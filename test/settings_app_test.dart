@@ -837,7 +837,7 @@ void main() {
     expect(state[PreferenceKeys.scrollCaptureMode], 'automatic');
     expect(tester.takeException(), isNull);
   });
-  testWidgets('截图录制页：指针开关默认关闭，「录制包含点击特效」默认关闭且6种样式可选并保存（#105、#143）', (
+  testWidgets('截图录制页：指针开关默认关闭，「录制包含点击特效」默认关闭可自动保存，同页下方 6 种样式可选并保存，个性化页不再出现（#105、#143）', (
     tester,
   ) async {
     const channel = MethodChannel(ChannelNames.settings);
@@ -898,13 +898,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(state[PreferenceKeys.recordingClickEffectEnabled], isTrue);
 
-    final effectPlayer = find.text('录制点击特效');
     await tester.scrollUntilVisible(
-      effectPlayer,
+      find.byKey(const Key('click-effect-liquid')),
       200,
       scrollable: settingsContentScrollable(),
     );
-    expect(effectPlayer, findsOneWidget);
+    expect(find.text('录制点击特效'), findsOneWidget);
     expect(find.text('关闭'), findsNothing);
     for (final effect in RecordingClickEffect.values) {
       expect(find.byKey(Key('click-effect-${effect.name}')), findsOneWidget);
