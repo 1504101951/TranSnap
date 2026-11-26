@@ -566,6 +566,10 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
                 }
                 result(["id": id, "name": (FileManager.default.displayName(atPath: url.path) as NSString).deletingPathExtension])
             }
+        case AppConstants.publishFontStateMethod:
+            NativeGlassFactory.fontState = call.arguments as? [String: Any] ?? [:]
+            NotificationCenter.default.post(name: AppConstants.appearanceChangedNotification, object: nil)
+            result(nil)
         case AppConstants.appReadyMethod:
             if let onReady {
                 onReady()
