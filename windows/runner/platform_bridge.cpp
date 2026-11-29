@@ -447,7 +447,7 @@ bool PlatformBridge::HandleLocal(const Call& call, Result& result) {
         L"主程序初始化失败：" +
             Utf16FromUtf8(Get<std::string>(args, "message").value_or(std::string())),
         protocol::kQuitButton, PrefersDark());
-    ::ExitProcess(EXIT_FAILURE);
+    std::_Exit(EXIT_FAILURE);
   } else if (method == protocol::kPreviewAppearance) {
     preview_ = args;
     BroadcastAppearance();
