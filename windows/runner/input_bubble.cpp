@@ -9,7 +9,6 @@
 #include "app_fonts.h"
 #include "text_encoding.h"
 
-
 namespace {
 
 constexpr wchar_t kWindowClass[] = L"TranSnapInputBubble";
@@ -44,6 +43,14 @@ constexpr COLORREF kLightError = RGB(0xFF, 0x3B, 0x30);
 
 int Physical(double logical, double scale) {
   return static_cast<int>(std::lround(logical * scale));
+}
+
+int ProgressTextLeft(double scale) {
+  return Physical(kProgressPaddingX + kSpinnerSize + kProgressSpacing, scale);
+}
+
+int FailureTextLeft(double scale) {
+  return Physical(kFailurePaddingX + kFailureIconSize + kFailureIconSpacing, scale);
 }
 
 constexpr app_fonts::Style kTextStyle{app_fonts::Role::kUi, kProgressFontSize, 400};
@@ -116,15 +123,12 @@ void InputBubble::ShowFailure(const std::string& message, const bubble_layout::I
   Close();
   message_ = Utf16FromUtf8(message);
   scale_ = Scale(anchor);
-  int max_text = Physical(kFailureMaxWidth - kFailurePaddingX * 2 - kFailureIconSize - kFailureIconSpacing,
-                          scale_);
+  int chrome = FailureTextLeft(scale_) + Physical(kFailurePaddingX, scale_);
+  int max_text = Physical(kFailureMaxWidth, scale_) - chrome;
   app_fonts::Extent text = app_fonts::Measure(message_, kTextStyle, scale_, max_text);
-  double text_width = std::min(text.width, max_text) / scale_;
-  double text_height = std::max(kFailureLineHeight, text.height / scale_);
-  double body = std::max(kFailureIconSize, text_height);
-  Present(Kind::kFailure,
-          std::ceil(kFailurePaddingX * 2 + kFailureIconSize + kFailureIconSpacing + text_width),
-          std::ceil(kFailurePaddingY * 2 + body), anchor);
+  int body = std::max(Physical(kFailureLineHeight, scale_), text.height);
+  Present(Kind::kFailure, chrome + std::min(text.width, max_text),
+          Physical(kFailurePaddingY, scale_) * 2 + body, anchor);
   ::SetTimer(window_, kDismissTimer, kFailureDurationMs, nullptr);
 }
 
@@ -144,7 +148,7 @@ void InputBubble::CloseProgress() {
   }
 }
 
-void InputBubble::Present(Kind kind, double width, double height, const bubble_layout::InputAnchor& anchor) {
+void InputBubble::Present(Kind kind, int width, int height, const bubble_layout::InputAnchor& anchor) {
   kind_ = kind;
   POINT corner{static_cast<LONG>(anchor.selection.left), static_cast<LONG>(anchor.selection.top)};
   MONITORINFO info{sizeof(info)};
@@ -155,8 +159,8 @@ void InputBubble::Present(Kind kind, double width, double height, const bubble_l
                               static_cast<double>(info.rcWork.bottom - info.rcWork.top)};
   bubble_layout::Rect area =
       bubble_layout::AvailableArea(visible, anchor.window ? &*anchor.window : nullptr);
-  bubble_layout::Rect frame = bubble_layout::InputFrame(width * scale_, height * scale_,
-                                                        anchor.selection, area, scale_);
+  bubble_layout::Rect frame =
+      bubble_layout::InputFrame(width, height, anchor.selection, area, scale_);
   int frame_width = static_cast<int>(std::ceil(frame.width));
   int frame_height = static_cast<int>(std::ceil(frame.height));
   int diameter = Physical((kind == Kind::kProgress ? kProgressRadius : kFailureRadius) * 2, scale_);
@@ -182,8 +186,8 @@ void InputBubble::Timer(unsigned long long id) {
     scale_ = Scale(anchor);
     app_fonts::Extent text = app_fonts::Measure(kProgressText, kTextStyle, scale_, 0);
     Present(Kind::kProgress,
-            std::ceil(kProgressPaddingX * 2 + kSpinnerSize + kProgressSpacing + text.width / scale_),
-            kProgressHeight, anchor);
+            ProgressTextLeft(scale_) + text.width + Physical(kProgressPaddingX, scale_),
+            Physical(kProgressHeight, scale_), anchor);
     spinner_frame_ = 0;
     ::SetTimer(window_, kSpinnerTimer, kSpinnerIntervalMs, nullptr);
     return;
@@ -245,7 +249,7 @@ void InputBubble::Paint() {
       ::DeleteObject(pen);
     }
     RECT text = client;
-    text.left = Physical(kProgressPaddingX + kSpinnerSize + kProgressSpacing, scale_);
+    text.left = ProgressTextLeft(scale_);
     app_fonts::Draw(context, text, kProgressText, kTextStyle, scale_, label,
                     app_fonts::Align::kLeading, false);
   }
@@ -259,7 +263,7 @@ void InputBubble::Paint() {
     ::DrawTextW(context, kWarningGlyph, -1, &icon, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     ::SelectObject(context, previous);
     ::DeleteObject(icon_font);
-    RECT text{icon.right + Physical(kFailureIconSpacing, scale_), client.top,
+    RECT text{FailureTextLeft(scale_), client.top,
               client.right - Physical(kFailurePaddingX, scale_), client.bottom};
     app_fonts::Draw(context, text, message_, kTextStyle, scale_, label, app_fonts::Align::kLeading,
                     true);

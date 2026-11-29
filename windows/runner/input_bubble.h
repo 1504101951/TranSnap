@@ -30,7 +30,7 @@ class InputBubble {
  private:
   enum class Kind { kNone, kProgress, kFailure };
 
-  void Present(Kind kind, double width, double height, const bubble_layout::InputAnchor& anchor);
+  void Present(Kind kind, int width, int height, const bubble_layout::InputAnchor& anchor);
 
   std::function<bool()> dark_;
   HWND__* window_ = nullptr;
