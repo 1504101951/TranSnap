@@ -54,11 +54,7 @@ SelectionWatcher::~SelectionWatcher() {
 }
 
 void SelectionWatcher::Watch(unsigned long process) {
-  unsigned generation = 0;
-  {
-    std::lock_guard<std::mutex> lock(state_->mutex);
-    generation = ++state_->generation;
-  }
+  unsigned generation = ++state_->generation;
   std::weak_ptr<char> alive = alive_;
   std::function<void()> changed = changed_;
   std::shared_ptr<State> state = state_;
@@ -102,11 +98,7 @@ void SelectionWatcher::Watch(unsigned long process) {
 
 void SelectionWatcher::Stop() {
   std::shared_ptr<State> state = state_;
-  unsigned generation = 0;
-  {
-    std::lock_guard<std::mutex> lock(state->mutex);
-    generation = ++state->generation;
-  }
+  unsigned generation = ++state->generation;
   main_thread::Background([state, generation]() {
     std::lock_guard<std::mutex> lock(state->mutex);
     if (state->generation != generation || !state->automation) {

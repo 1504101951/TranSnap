@@ -46,7 +46,7 @@ Windows 应用入口、主窗口与可执行文件资源。
 42. [selection_context.h](selection_context.h)：声明选区上下文类别、祖先层数上限与判定接口。
 43. [selection_monitor.cpp](selection_monitor.cpp)：低级鼠标与键盘钩子：左键按下与抬起附连击次数、逻辑坐标交给 Dart 判定划词手势，键盘选区键串行请求 Dart 并在同键抬起时采集；Esc 与按下鼠标使当前选区失效，忽略落在浮层内或本应用在前台时的鼠标手势与自身合成事件；录制快捷键时本应用在前台的下一个非修饰键按下交给录制方并吞掉。
 44. [selection_monitor.h](selection_monitor.h)：声明划词监控与其委托（请求 Dart、自动模式、采集、失效、选区校验）。
-45. [selection_watcher.cpp](selection_watcher.cpp)：在后台线程订阅 UI Automation 焦点变化与来源焦点控件的文本选区变化事件，事件回到主线程通知复核；切换或停止观察时移除全部事件处理。
+45. [selection_watcher.cpp](selection_watcher.cpp)：在后台线程（主线程不等待）订阅 UI Automation 焦点变化与来源焦点控件的文本选区变化事件，事件回到主线程通知复核；切换或停止观察时移除全部事件处理。
 46. [selection_watcher.h](selection_watcher.h)：声明选区变化观察接口。
 47. [shortcut_rules.cpp](shortcut_rules.cpp)：把偏好中的逻辑键名与修饰键名解析为扫描码组合并校验：至少含 Ctrl、Alt 或 Win，按键不能是 Esc，保留 Ctrl（可加 Shift）搭配 A、Z、Y、X、C、V 的文本编辑组合。
 48. [shortcut_rules.h](shortcut_rules.h)：声明快捷键用途（偏好键、标题、手势）、解析校验与相同判断。
@@ -54,7 +54,7 @@ Windows 应用入口、主窗口与可执行文件资源。
 50. [speech_service.h](speech_service.h)：声明朗读开关与停止接口。
 51. [synthetic_input.cpp](synthetic_input.cpp)：发送带本应用标记的 Ctrl 组合键，先抬起仍按住的 Alt、Shift、Win，避免组合变形。
 52. [synthetic_input.h](synthetic_input.h)：声明合成按键接口。
-53. [text_encoding.cpp](text_encoding.cpp)：UTF-8 与 UTF-16 互转（无效编码返回空串），不依赖 Flutter，原生单测直接编译。
+53. [text_encoding.cpp](text_encoding.cpp)：UTF-8 与 UTF-16 互转（无效 UTF-8 返回空串，不成对的代理项替换为 U+FFFD），不依赖 Flutter，原生单测直接编译。
 54. [text_encoding.h](text_encoding.h)：声明编码转换函数。
 55. [text_file.cpp](text_file.cpp)：读取 UTF-8 文本文件（非 UTF-8 时报错）并以临时文件加改名原子写入。
 56. [text_file.h](text_file.h)：声明文本文件读取与原子写入接口。

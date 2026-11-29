@@ -23,6 +23,7 @@ add_executable(native_tests
   "preferences_store_test.cpp"
   "selection_context_test.cpp"
   "shortcut_rules_test.cpp"
+  "text_encoding_test.cpp"
   "text_file_test.cpp"
   "${RUNNER_DIR}/bubble_layout.cpp"
   "${RUNNER_DIR}/json_codec.cpp"
