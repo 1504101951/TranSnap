@@ -39,6 +39,8 @@ inline constexpr char kPasteTargetPaste[] = "paste";
 inline constexpr char kPasteTargetSearch[] = "search";
 inline constexpr char kPasteTargetFocusCandidate[] = "focusCandidate";
 inline constexpr char kNoWritableInputMessage[] = "没有可写入的输入框，未替换原文。";
+inline constexpr char kSourceChangedMessage[] = "来源应用已切换，未替换原文。";
+inline constexpr char kClipboardFailedMessage[] = "无法写入剪贴板，未替换原文。";
 inline constexpr char kReadSelectionForTranslation[] = "readSelectionForTranslation";
 inline constexpr char kShowOverlay[] = "showOverlay";
 inline constexpr char kHideOverlay[] = "hideOverlay";
@@ -66,6 +68,7 @@ inline constexpr char kRollbackFailedError[] = "rollback_failed";
 inline constexpr char kCredentialsFailedError[] = "keychain_failed";
 inline constexpr char kDetectFailedError[] = "detect_failed";
 inline constexpr char kSaveFailedError[] = "save_failed";
+inline constexpr char kSpeechFailedError[] = "speech_failed";
 inline constexpr char kShortcutInvalidError[] = "shortcut_invalid";
 
 inline constexpr char kSelectionCapturedEvent[] = "selectionCaptured";

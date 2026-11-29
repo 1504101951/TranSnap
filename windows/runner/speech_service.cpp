@@ -86,9 +86,7 @@ bool SpeechService::Toggle(const std::string& text, const std::string& language)
     return false;
   }
   VoiceInformation voice = VoiceFor(language);
-  if (voice) {
-    state_->synthesizer.Voice(voice);
-  }
+  state_->synthesizer.Voice(voice ? voice : SpeechSynthesizer::DefaultVoice());
   state_->spoken_text = wide;
   state_->speaking = true;
   unsigned long long generation = ++state_->generation;

@@ -169,6 +169,8 @@ void OverlayWindow::Show(const std::string& session_id, double x, double y, doub
              anchor.y + gap + Physical(height, scale)};
   frame = Clamp(frame, monitor, scale);
   ::SetWindowPos(window_, HWND_TOPMOST, frame.left, frame.top, frame.right - frame.left,
+                 frame.bottom - frame.top, SWP_NOACTIVATE | SWP_NOREDRAW);
+  ::SetWindowPos(window_, HWND_TOPMOST, frame.left, frame.top, frame.right - frame.left,
                  frame.bottom - frame.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
 }
 

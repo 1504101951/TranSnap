@@ -32,6 +32,12 @@ bool ForegroundIsOwnProcess() {
   return process == GetCurrentProcessId();
 }
 
+bool PointIsOwnProcess(long x, long y) {
+  DWORD process = 0;
+  GetWindowThreadProcessId(WindowFromPoint(POINT{x, y}), &process);
+  return process == GetCurrentProcessId();
+}
+
 LRESULT CALLBACK MouseProc(int code, WPARAM message, LPARAM data) {
   const auto* event = reinterpret_cast<const MSLLHOOKSTRUCT*>(data);
   if (code == HC_ACTION && g_monitor && (message == WM_LBUTTONDOWN || message == WM_LBUTTONUP) &&
@@ -81,7 +87,7 @@ void SelectionMonitor::HandleMouse(bool down, long x, long y, unsigned long time
   }
   if (down) {
     ClearPendingKey();
-    ignore_mouse_ = delegate_.ignores(x, y) || ForegroundIsOwnProcess();
+    ignore_mouse_ = delegate_.ignores(x, y) || PointIsOwnProcess(x, y);
     bool repeated = time - last_down_time_ <= GetDoubleClickTime() &&
                     std::labs(x - last_down_x_) * 2 <= GetSystemMetrics(SM_CXDOUBLECLK) &&
                     std::labs(y - last_down_y_) * 2 <= GetSystemMetrics(SM_CYDOUBLECLK);

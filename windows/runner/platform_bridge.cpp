@@ -3,6 +3,7 @@
 #include <flutter/event_stream_handler_functions.h>
 #include <flutter/method_result_functions.h>
 #include <flutter/standard_method_codec.h>
+#include <winrt/base.h>
 
 #include <algorithm>
 #include <cctype>
@@ -463,10 +464,14 @@ bool PlatformBridge::HandleLocal(const Call& call, Result& result) {
       result->Error(protocol::kBadArgsError, "toggleSpeech 需要 text/language");
       return true;
     }
-    if (!speech_) {
-      speech_ = std::make_unique<SpeechService>();
+    try {
+      if (!speech_) {
+        speech_ = std::make_unique<SpeechService>();
+      }
+      result->Success(EncodableValue(speech_->Toggle(*text, *language)));
+    } catch (const winrt::hresult_error& error) {
+      result->Error(protocol::kSpeechFailedError, Utf8FromUtf16(error.message().c_str()));
     }
-    result->Success(EncodableValue(speech_->Toggle(*text, *language)));
   } else if (method == protocol::kStopSpeech) {
     if (speech_) {
       speech_->Stop();

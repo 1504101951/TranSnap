@@ -7,7 +7,7 @@ Windows 应用入口、主窗口与可执行文件资源。
 3. [auxiliary_window.h](auxiliary_window.h)：声明附属窗口及其入口点、标题、尺寸与刷新方法。
 4. [bubble_layout.cpp](bubble_layout.cpp)：计算气泡位置：悬停提示优先放在锚点上方或下方 6pt，放不下时换到另一侧，水平居中于锚点并夹取到屏幕工作区内缩 6pt；输入翻译浮标在来源窗口与工作区重叠区域内优先放在锚点下方 8pt，其次上方，都放不下时贴底，左边与锚点对齐。
 5. [bubble_layout.h](bubble_layout.h)：声明悬停提示与输入浮标的布局接口及输入锚点结构。
-6. [clipboard.cpp](clipboard.cpp)：剪贴板全部格式的快照与还原、序号与 Unicode 文本读写，以及发送复制后 250ms 内每 20ms 检查一次、取得文本即还原原剪贴板的复制读取。
+6. [clipboard.cpp](clipboard.cpp)：剪贴板内存类格式的快照与还原（剪贴板被占用时每 20ms 重试，内容已被他人改写则不还原）、序号与 Unicode 文本写入，以及发送复制后 250ms 内每 20ms 检查一次、取得文本即还原原剪贴板的复制读取；取不到快照时不发送复制。
 7. [clipboard.h](clipboard.h)：声明剪贴板快照、文本读写与复制读取接口。
 8. [CMakeLists.txt](CMakeLists.txt)：定义 Windows 可执行文件的源文件、编译选项与链接库。
 9. [credentials.cpp](credentials.cpp)：以 Windows 凭据管理器读取、保存与删除翻译服务凭据。

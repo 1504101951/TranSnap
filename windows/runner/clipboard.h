@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -12,13 +13,11 @@ namespace clipboard {
 
 using Snapshot = std::vector<std::pair<unsigned, std::vector<uint8_t>>>;
 
-Snapshot Capture();
+std::optional<Snapshot> Capture();
 
-void Restore(const Snapshot& snapshot);
+void Restore(std::shared_ptr<const Snapshot> snapshot, unsigned long expected_sequence);
 
 unsigned long Sequence();
-
-std::optional<std::string> Text();
 
 bool SetText(const std::string& text);
 

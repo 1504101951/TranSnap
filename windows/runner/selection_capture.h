@@ -73,7 +73,7 @@ class SelectionCapture {
   void ReadText(unsigned long process, bool allow_copy, bool keyboard, bool input,
                 std::function<void(const Outcome&)> done);
   void ReadInput(const Pending& pending);
-  void Paste(const std::string& text, std::function<void(std::optional<std::string>)> done);
+  void Paste(unsigned long process, const std::string& text, std::function<void(std::optional<std::string>)> done);
   void PasteIntoCandidate(unsigned long process, const flutter::EncodableMap& facts,
                           const std::string& text,
                           std::function<void(std::optional<std::string>)> done);

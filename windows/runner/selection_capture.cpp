@@ -386,7 +386,7 @@ void SelectionCapture::Replace(const std::string& session_id, const std::string&
   }
   unsigned long process = source_process_;
   if (uia_selection::ForegroundProcess() != process) {
-    done("来源应用已切换，未替换原文。");
+    done(protocol::kSourceChangedMessage);
     return;
   }
   std::weak_ptr<char> alive = alive_;
@@ -416,7 +416,7 @@ void SelectionCapture::Replace(const std::string& session_id, const std::string&
               return;
             }
             if (action && *action == protocol::kPasteTargetPaste) {
-              Paste(text, done);
+              Paste(process, text, done);
               return;
             }
             if (action && *action == protocol::kPasteTargetSearch) {
@@ -435,7 +435,7 @@ void SelectionCapture::PasteIntoCandidate(unsigned long process, const Encodable
   std::weak_ptr<char> alive = alive_;
   main_thread::Background([this, alive, process, facts, text, done]() {
     uia_selection::CandidateSearch search = uia_selection::FindWritableInputs(process);
-    main_thread::Post([this, alive, facts, text, done, search]() {
+    main_thread::Post([this, alive, process, facts, text, done, search]() {
       if (alive.expired()) {
         return;
       }
@@ -443,7 +443,7 @@ void SelectionCapture::PasteIntoCandidate(unsigned long process, const Encodable
       request[EncodableValue("candidates")] = EncodableValue(search.count);
       delegate_.request(
           protocol::kPasteTarget, EncodableValue(request),
-          [this, alive, text, done, search](const EncodableValue* reply) {
+          [this, alive, process, text, done, search](const EncodableValue* reply) {
             const auto* action = reply ? std::get_if<std::string>(reply) : nullptr;
             if (alive.expired()) {
               return;
@@ -452,9 +452,9 @@ void SelectionCapture::PasteIntoCandidate(unsigned long process, const Encodable
               done(protocol::kNoWritableInputMessage);
               return;
             }
-            main_thread::Background([this, alive, text, done, search]() {
+            main_thread::Background([this, alive, process, text, done, search]() {
               bool focused = uia_selection::Focus(search.first);
-              main_thread::Post([this, alive, text, done, focused]() {
+              main_thread::Post([this, alive, process, text, done, focused]() {
                 if (alive.expired()) {
                   return;
                 }
@@ -462,9 +462,9 @@ void SelectionCapture::PasteIntoCandidate(unsigned long process, const Encodable
                   done(protocol::kNoWritableInputMessage);
                   return;
                 }
-                main_thread::After(kSettleMilliseconds, [this, alive, text, done]() {
+                main_thread::After(kSettleMilliseconds, [this, alive, process, text, done]() {
                   if (!alive.expired()) {
-                    Paste(text, done);
+                    Paste(process, text, done);
                   }
                 });
               });
@@ -474,20 +474,27 @@ void SelectionCapture::PasteIntoCandidate(unsigned long process, const Encodable
   });
 }
 
-void SelectionCapture::Paste(const std::string& text,
+void SelectionCapture::Paste(unsigned long process, const std::string& text,
                              std::function<void(std::optional<std::string>)> done) {
-  auto snapshot = std::make_shared<clipboard::Snapshot>(clipboard::Capture());
+  if (uia_selection::ForegroundProcess() != process) {
+    done(protocol::kSourceChangedMessage);
+    return;
+  }
+  auto captured = clipboard::Capture();
+  if (!captured) {
+    done(protocol::kClipboardFailedMessage);
+    return;
+  }
+  auto snapshot = std::make_shared<const clipboard::Snapshot>(std::move(*captured));
   if (!clipboard::SetText(text)) {
-    clipboard::Restore(*snapshot);
-    done("无法写入剪贴板，未替换原文。");
+    clipboard::Restore(snapshot, clipboard::Sequence());
+    done(protocol::kClipboardFailedMessage);
     return;
   }
   unsigned long written = clipboard::Sequence();
   synthetic_input::SendControlShortcut('V');
   main_thread::After(kPasteRestoreMilliseconds, [snapshot, written, done]() {
-    if (clipboard::Sequence() == written) {
-      clipboard::Restore(*snapshot);
-    }
+    clipboard::Restore(snapshot, written);
     done(std::nullopt);
   });
 }
