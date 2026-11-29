@@ -28,6 +28,8 @@ class AuxiliaryWindow : public Win32Window {
 
   void Refresh();
 
+  void ApplyTheme();
+
  protected:
   bool OnCreate() override;
   void OnDestroy() override;

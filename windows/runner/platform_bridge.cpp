@@ -271,10 +271,16 @@ bool PlatformBridge::Automatic() const {
 
 void PlatformBridge::SetWindowHandlers(std::function<void()> settings_changed,
                                        std::function<void()> history_changed,
-                                       std::function<void()> open_settings) {
+                                       std::function<void()> open_settings,
+                                       std::function<void()> appearance_changed) {
   settings_changed_ = std::move(settings_changed);
   history_changed_ = std::move(history_changed);
   open_settings_ = std::move(open_settings);
+  appearance_changed_ = std::move(appearance_changed);
+}
+
+void PlatformBridge::SystemAppearanceChanged() {
+  BroadcastAppearance();
 }
 
 void PlatformBridge::ToggleAutomatic() {
@@ -787,5 +793,8 @@ void PlatformBridge::BroadcastAppearance() {
   for (const auto& entry : window_appearance_) {
     entry.second->InvokeMethod(protocol::kAppearanceChanged,
                                std::make_unique<EncodableValue>(snapshot));
+  }
+  if (appearance_changed_) {
+    appearance_changed_();
   }
 }

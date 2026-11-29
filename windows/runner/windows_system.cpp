@@ -104,6 +104,12 @@ bool SupportsAcrylic() {
          version.dwBuildNumber >= protocol::kAcrylicMinimumBuild;
 }
 
+void SetDarkFrame(HWND__* window, bool dark) {
+  BOOL enabled = dark;
+  ::DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE, &enabled,
+                          sizeof(enabled));
+}
+
 void ApplyAcrylic(HWND__* window) {
   MARGINS margins = {-1, -1, -1, -1};
   ::DwmExtendFrameIntoClientArea(window, &margins);

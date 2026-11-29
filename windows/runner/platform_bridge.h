@@ -31,7 +31,12 @@ class PlatformBridge {
 
   void SetWindowHandlers(std::function<void()> settings_changed,
                          std::function<void()> history_changed,
-                         std::function<void()> open_settings);
+                         std::function<void()> open_settings,
+                         std::function<void()> appearance_changed);
+
+  void SystemAppearanceChanged();
+
+  bool PrefersDark() const;
 
   using Call = flutter::MethodCall<flutter::EncodableValue>;
   using Result = std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>;
@@ -59,7 +64,6 @@ class PlatformBridge {
   void RequestApplication(const char* method, flutter::EncodableValue arguments,
                           SelectionMonitor::Reply reply);
   bool Excluded(const std::wstring& executable) const;
-  bool PrefersDark() const;
   bool RecordKey(unsigned scan_code, const key_names::Modifiers& modifiers);
   static bool HotkeyRequests(const flutter::EncodableMap& settings,
                              std::vector<GlobalHotkeys::Request>& requests, std::string& error);
@@ -77,6 +81,7 @@ class PlatformBridge {
   std::function<void()> settings_changed_;
   std::function<void()> history_changed_;
   std::function<void()> open_settings_;
+  std::function<void()> appearance_changed_;
   std::unique_ptr<SpeechService> speech_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> platform_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> appearance_;

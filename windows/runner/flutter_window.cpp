@@ -5,6 +5,7 @@
 #include "flutter/generated_plugin_registrant.h"
 #include "main_thread.h"
 #include "protocol.h"
+#include "windows_system.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -35,7 +36,9 @@ bool FlutterWindow::OnCreate() {
                                          520, 640, protocol::kHistoryChanged});
   bridge_->SetWindowHandlers([this]() { settings_window_->Refresh(); },
                              [this]() { history_window_->Refresh(); },
-                             [this]() { settings_window_->Open(); });
+                             [this]() { settings_window_->Open(); },
+                             [this]() { ApplyTheme(); });
+  ApplyTheme();
   tray_ = std::make_unique<TrayIcon>(
       GetHandle(),
       TrayIcon::Actions{[this]() { settings_window_->Open(); },
@@ -47,6 +50,12 @@ bool FlutterWindow::OnCreate() {
   flutter_controller_->ForceRedraw();
 
   return true;
+}
+
+void FlutterWindow::ApplyTheme() {
+  windows_system::SetDarkFrame(GetHandle(), bridge_->PrefersDark());
+  settings_window_->ApplyTheme();
+  history_window_->ApplyTheme();
 }
 
 void FlutterWindow::OnDestroy() {
@@ -83,6 +92,11 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   switch (message) {
     case WM_MOUSEACTIVATE:
       return MA_NOACTIVATE;
+    case WM_DWMCOLORIZATIONCOLORCHANGED:
+      if (bridge_) {
+        bridge_->SystemAppearanceChanged();
+      }
+      return 0;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;

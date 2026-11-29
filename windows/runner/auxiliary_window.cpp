@@ -75,6 +75,7 @@ bool AuxiliaryWindow::OnCreate() {
         HandleWindowRequest(call, std::move(result));
       });
   appearance_token_ = bridge_.AddAppearanceEngine(messenger);
+  ApplyTheme();
   if (windows_system::SupportsAcrylic()) {
     windows_system::ApplyAcrylic(GetHandle());
   }
@@ -105,6 +106,12 @@ void AuxiliaryWindow::OnDestroy() {
 void AuxiliaryWindow::Refresh() {
   if (window_channel_ && ready_ && !options_.refresh_method.empty()) {
     window_channel_->InvokeMethod(options_.refresh_method, nullptr);
+  }
+}
+
+void AuxiliaryWindow::ApplyTheme() {
+  if (GetHandle()) {
+    windows_system::SetDarkFrame(GetHandle(), bridge_.PrefersDark());
   }
 }
 
@@ -165,6 +172,9 @@ LRESULT AuxiliaryWindow::MessageHandler(HWND hwnd, UINT const message,
       windows_system::ShowWarning(
           "TranSnap", Utf8FromUtf16(options_.title.c_str()) + "窗口启动超时，请重试。");
     }
+    return 0;
+  }
+  if (message == WM_DWMCOLORIZATIONCOLORCHANGED) {
     return 0;
   }
   if (message == WM_FONTCHANGE && controller_) {
