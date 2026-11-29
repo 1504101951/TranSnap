@@ -252,7 +252,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
                     ?? (settings[AppConstants.screenshotSaveDirectoryKey] as? String)).path
             result(settings)
         case AppConstants.openSettingsMethod:
-            StatusBarController.shared.showSettings?()
+            MainActor.assumeIsolated { StatusBarController.shared.showSettings?() }
             result(nil)
         case AppConstants.chooseScreenshotDirectoryMethod:
             let panel = NSOpenPanel()
