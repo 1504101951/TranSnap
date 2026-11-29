@@ -33,8 +33,9 @@ bool FlutterWindow::OnCreate() {
   history_window_ = std::make_unique<AuxiliaryWindow>(
       *bridge_, AuxiliaryWindow::Options{protocol::kHistoryEntrypoint, L"翻译历史",
                                          520, 640, protocol::kHistoryChanged});
-  bridge_->SetWindowRefreshHandlers([this]() { settings_window_->Refresh(); },
-                                    [this]() { history_window_->Refresh(); });
+  bridge_->SetWindowHandlers([this]() { settings_window_->Refresh(); },
+                             [this]() { history_window_->Refresh(); },
+                             [this]() { settings_window_->Open(); });
   tray_ = std::make_unique<TrayIcon>(
       GetHandle(),
       TrayIcon::Actions{[this]() { settings_window_->Open(); },

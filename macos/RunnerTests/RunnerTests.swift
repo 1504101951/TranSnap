@@ -1169,6 +1169,19 @@ class RunnerTests: XCTestCase {
                        SelectionMonitor.HotKeyBinding(keyCode: 17, modifiers: 6144))
     }
 
+    func testDefaultShortcutsFillOnlyMissingPreferences() {
+        let stored: [String: Any] = [
+            AppConstants.inputShortcutKey: ["key": "Digit1", "modifiers": ["meta"], "label": "1"],
+        ]
+        let filled = AppPreferences.withDefaultShortcuts(stored)
+        XCTAssertEqual(filled[AppConstants.shortcutKey] as? NSDictionary,
+                       ["key": "KeyT", "modifiers": ["control", "alt"], "label": "T"] as NSDictionary)
+        XCTAssertEqual(filled[AppConstants.inputShortcutKey] as? NSDictionary,
+                       ["key": "Digit1", "modifiers": ["meta"], "label": "1"] as NSDictionary)
+        XCTAssertEqual(filled[AppConstants.screenshotShortcutKey] as? NSDictionary,
+                       ["key": "KeyS", "modifiers": ["control", "alt"], "label": "S"] as NSDictionary)
+    }
+
     func testLanguageCandidatesFollowHintsAndReportUnchangedChineseScripts() {
         let hints = ["en": 20.0, "zh-Hans": 30.0, "ro": 1.0, "it": 3.0, "ja": 3.0]
         let english = LanguageDetection.candidates("Animation duration", hints: hints)

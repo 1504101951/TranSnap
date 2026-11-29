@@ -3,7 +3,7 @@
 翻译记录、生词本与截图历史的SQLite存储、分页与历史窗口。
 
 1. [history_app.dart](history_app.dart)：展示历史卡片、搜索筛选、分页、刷新、删除、保留期限与记录开关，并以分段切换生词本与截图历史。
-2. [history_empty_state.dart](history_empty_state.dart)：历史窗口三段共用的居中空状态组件，支持内嵌快捷键键帽。
+2. [history_empty_state.dart](history_empty_state.dart)：历史窗口三段共用的居中空状态组件，支持内嵌快捷键键帽与说明下方的操作按钮。
 3. [history_list_card.dart](history_list_card.dart)：历史与生词本共用的日期分组圆角卡片、悬停感知行容器与普通图标按钮。
 4. [index.md](index.md)：索引本目录直接子文件和子目录的用途。
 5. [translation_history.dart](translation_history.dart)：定义翻译记录并管理SQLite写入、组合游标查询、删除、保留期限与记录设置。

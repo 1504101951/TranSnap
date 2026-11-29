@@ -9,9 +9,10 @@ class HistoryEmptyState extends StatelessWidget {
     super.key,
     required this.icon,
     required this.title,
-    required this.prefix,
+    this.prefix = '',
     this.shortcutTokens = const [],
     this.suffix = '',
+    this.action,
   });
 
   final IconData icon;
@@ -19,6 +20,7 @@ class HistoryEmptyState extends StatelessWidget {
   final String prefix;
   final List<String> shortcutTokens;
   final String suffix;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -75,6 +77,10 @@ class HistoryEmptyState extends StatelessWidget {
                   ),
                   textAlign: TextAlign.center,
                 ),
+              if (action case final action?) ...[
+                const SizedBox(height: GlassMetrics.space8),
+                action,
+              ],
             ],
           ),
         ),

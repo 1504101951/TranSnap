@@ -29,8 +29,9 @@ class PlatformBridge {
 
   void ToggleAutomatic();
 
-  void SetWindowRefreshHandlers(std::function<void()> settings_changed,
-                                std::function<void()> history_changed);
+  void SetWindowHandlers(std::function<void()> settings_changed,
+                         std::function<void()> history_changed,
+                         std::function<void()> open_settings);
 
   using Call = flutter::MethodCall<flutter::EncodableValue>;
   using Result = std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>;
@@ -75,6 +76,7 @@ class PlatformBridge {
   int next_appearance_token_ = 1;
   std::function<void()> settings_changed_;
   std::function<void()> history_changed_;
+  std::function<void()> open_settings_;
   std::unique_ptr<SpeechService> speech_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> platform_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> appearance_;

@@ -269,11 +269,12 @@ bool PlatformBridge::Automatic() const {
   return Get<bool>(preferences_, protocol::kAutomaticKey).value_or(true);
 }
 
-void PlatformBridge::SetWindowRefreshHandlers(
-    std::function<void()> settings_changed,
-    std::function<void()> history_changed) {
+void PlatformBridge::SetWindowHandlers(std::function<void()> settings_changed,
+                                       std::function<void()> history_changed,
+                                       std::function<void()> open_settings) {
   settings_changed_ = std::move(settings_changed);
   history_changed_ = std::move(history_changed);
+  open_settings_ = std::move(open_settings);
 }
 
 void PlatformBridge::ToggleAutomatic() {
@@ -413,6 +414,9 @@ bool PlatformBridge::HandleLocal(const Call& call, Result& result) {
       return true;
     }
     result->Success(EncodableValue(Utf8FromUtf16(data_directory_.wstring().c_str())));
+  } else if (method == protocol::kOpenSettings) {
+    open_settings_();
+    result->Success();
   } else if (method == protocol::kApplySettings) {
     ApplySettings(args, result);
   } else if (method == protocol::kReadCredentials) {

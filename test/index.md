@@ -5,7 +5,7 @@ Dart业务逻辑和Flutter界面行为回归测试。
 1. [api_translation_provider_test.dart](api_translation_provider_test.dart)：验证官方翻译服务和模型适配的请求与响应契约、模型服务未填 API Key 时不带认证头，术语表命中与未命中时的请求内容，以及按思考开关的请求体：DeepSeek 发送 enabled 或 disabled、Anthropic 发送 2048 预算且最大输出不大于预算时连接前失败、OpenAI 官方不发送思考参数，以及服务菜单先列谷歌翻译与Apple系统翻译、Apple对应本机Provider且无润色Provider，以及预热地址跟随默认服务、Apple不预热。
 2. [flutter_test_config.dart](flutter_test_config.dart)：统一初始化Flutter测试所需的运行配置。
 3. [glass_appearance_test.dart](glass_appearance_test.dart)：验证玻璃主题和跨窗口外观设置，以及外观快照玻璃材质的解析、非原生材质下玻璃表面与窗口根部的 Flutter 底色绘制。
-4. [history_app_test.dart](history_app_test.dart)：验证历史筛选、单条删除与清空、期限确认及刷新/分页失败后的重试。
+4. [history_app_test.dart](history_app_test.dart)：验证历史筛选、单条删除与清空、期限确认及刷新/分页失败后的重试，以及全局翻译快捷键未设置时的空状态与重新获得焦点后的更新。
 5. [history_channel_test.dart](history_channel_test.dart)：验证截图翻译与设置提交等待期间，历史分页和记录开关仍可独立完成。
 6. [index.md](index.md)：索引本目录直接子文件和子目录的用途。
 7. [language_direction_test.dart](language_direction_test.dart)：验证主要语言、次要语言及未知检测结果的翻译方向。
@@ -19,10 +19,10 @@ Dart业务逻辑和Flutter界面行为回归测试。
 15. [screenshot_toolbar_preferences_test.dart](screenshot_toolbar_preferences_test.dart)：验证截图工具栏网格与常用组的默认布局与格位快捷键、保存往返、旧配置重置、缺失功能补位、组合与格数校验、全局与系统快捷键的格位换算和互斥，以及网格编辑器的拖动交换、增删列、列顺序拖动、子级拖入拖出、隐藏与方向键移动和常用组与网格之间的移动、常用内交换与方向键排序。
 16. [selection_history_test.dart](selection_history_test.dart)：验证选区翻译成功、失败和取消时的历史记录边界，以及输入翻译不显示卡片、替换成功结束会话与未替换原因交给失败气泡。
 17. [selection_session_test.dart](selection_session_test.dart)：验证选区翻译生命周期、取消和状态变化，以及卡片服务菜单只影响本卡片、非模型服务的润色失败、输入翻译使用独立语言方向。
-18. [settings_app_test.dart](settings_app_test.dart)：验证设置页面侧边栏切换子页与保留草稿、默认翻译服务含Apple系统翻译、通用页语言包状态、服务显示、术语表增删改、提示词弹窗的四个字段、恢复默认与空值校验、思考开关随提示词保存、翻译语言分段只改输入翻译一组、贴纸添加与删除、确认截图动作、长截图滚动方式及配置更新。
+18. [settings_app_test.dart](settings_app_test.dart)：验证设置页面侧边栏切换子页与保留草稿、默认翻译服务含Apple系统翻译、通用页语言包状态、服务显示、术语表增删改、提示词弹窗的四个字段、恢复默认与空值校验、思考开关随提示词保存、翻译语言分段只改输入翻译一组、贴纸添加与删除、确认截图动作、长截图滚动方式及配置更新，以及无预设快捷键平台的「未设置」与「清除」。
 19. [settings_autosave_test.dart](settings_autosave_test.dart)：验证后台自动保存的串行、冲突和失败处理。
 20. [settings_spec_test.dart](settings_spec_test.dart)：验证设置界面是否符合数值、密度与交互规格，含侧边栏固定、权限卡片下方的离线翻译语言入口和新建服务四类且不含Apple。
-21. [settings_test.dart](settings_test.dart)：验证设置数据往返与配置校验，含模型服务 API Key 可留空、四种模式提示词的默认值和空值拒绝、思考开关缺省全关与往返，以及输入翻译语言的复制、隔离与往返，Apple系统翻译作为内置默认服务的校验，以及快捷键记录的往返、名称列表存储与组合校验。
+21. [settings_test.dart](settings_test.dart)：验证设置数据往返与配置校验，含模型服务 API Key 可留空、四种模式提示词的默认值和空值拒绝、思考开关缺省全关与往返，以及输入翻译语言的复制、隔离与往返，Apple系统翻译作为内置默认服务的校验，以及快捷键记录的往返、名称列表存储、未设置往返与组合校验。
 22. [translation_history_test.dart](translation_history_test.dart)：验证翻译历史组合查询、时间边界、游标分页、期限确认与清理事务、删除及记录开关。
 23. [translation_overlay_test.dart](translation_overlay_test.dart)：验证翻译按钮、双语结果与失败界面行为，以及服务菜单在润色模式只列模型服务。
 24. [translation_resume_test.dart](translation_resume_test.dart)：验证分片失败恢复、进度保留及取消边界。
@@ -63,7 +63,7 @@ Dart业务逻辑和Flutter界面行为回归测试。
 57. [toolbar_layout_test.dart](toolbar_layout_test.dart)：验证截图工具栏行布局：收起与展开的分组、子级托盘缩进对准锚点、忙碌状态组的追加条件。
 58. [foreign_terms_test.dart](foreign_terms_test.dart)：验证外文片段提取：两类目标语言的文字划分、相邻单词合并、排除规则，以及每处片段的起止偏移。
 59. [platform_capabilities_test.dart](platform_capabilities_test.dart)：验证按平台能力列出内置服务与卡片服务菜单，以及能力为空时设置窗口隐藏截图、MCP、权限、语言包与录制点击特效入口。
-60. [shortcut_tokens_test.dart](shortcut_tokens_test.dart)：验证快捷键记录拆分为键帽序列的顺序，以及修饰键名称与位的互转和快捷键记录的解析往返。
+60. [shortcut_tokens_test.dart](shortcut_tokens_test.dart)：验证快捷键记录拆分为键帽序列的顺序与 Windows 修饰键名称，以及修饰键名称与位的互转和快捷键记录的解析往返。
 61. [font_sets_test.dart](font_sets_test.dart)：验证主题按界面、正文、标题角色使用所选字体组合，显式样式继承主题字体，日文、韩文、繁体中文正文回退系统字体，组合文件与缺失体积计算，偏好往返，以及外观快照中所选组合文件缺失时退回中性。
 62. [font_library_test.dart](font_library_test.dart)：经本机 HTTP 服务验证字体下载的进度、校验通过后移入并切换、校验不符与下载失败的清理、取消与并发限制、卸载时保留其他组合需要的文件，启动时校验不符切回中性与残留临时文件清理，以及发布状态附带所选组合三个角色的字体文件位置。
 63. [font_set_picker_test.dart](font_set_picker_test.dart)：验证字体下拉框列出 8 套组合并按自身字体显示名称、按下载状态显示内置/已下载/缺失体积与卸载按钮，选择、下载与卸载请求，下载进度行与取消，以及下载失败时显示原因。

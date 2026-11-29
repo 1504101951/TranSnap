@@ -28,16 +28,25 @@ import 'support/capture_pixels.dart';
 
 void main() {
   test('截图快捷键独立保存并拒绝与翻译使用同一组合', () {
-    final settings = AppSettings(primaryLanguage: 'zh-CN');
-    settings.screenshotShortcut = (
+    const Shortcut translate = (
+      key: 'KeyT',
+      modifiers: ShortcutModifiers.control | ShortcutModifiers.alt,
+      label: 'T',
+    );
+    const Shortcut screenshot = (
       key: 'KeyX',
-      modifiers: ShortcutKeys.screenshot.modifiers,
+      modifiers: ShortcutModifiers.control | ShortcutModifiers.alt,
       label: 'X',
+    );
+    final settings = AppSettings(
+      primaryLanguage: 'zh-CN',
+      shortcut: translate,
+      screenshotShortcut: screenshot,
     );
     settings.validate();
     final restored = AppSettings.fromMap(settings.toMap());
-    expect(restored.screenshotShortcut.key, 'KeyX');
-    expect(restored.shortcut, ShortcutKeys.translate);
+    expect(restored.screenshotShortcut, screenshot);
+    expect(restored.shortcut, translate);
     restored.screenshotShortcut = restored.shortcut;
     expect(restored.validate, throwsFormatException);
     expect(

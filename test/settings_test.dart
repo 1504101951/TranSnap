@@ -183,22 +183,51 @@ void main() {
     expect(restored.validate, throwsFormatException);
   });
 
-  test('输入翻译快捷键默认 ⌃⌥R 可往返保存，三个全局快捷键任意两个相同都被拒绝', () {
-    final settings = AppSettings(primaryLanguage: 'zh-CN');
-    expect(settings.validate, returnsNormally);
-    final restored = AppSettings.fromMap(settings.toMap());
-    expect(restored.inputShortcut, (
-      key: 'KeyR',
-      modifiers: ShortcutModifiers.control | ShortcutModifiers.alt,
-      label: 'R',
-    ));
-    for (final other in [settings.shortcut, settings.screenshotShortcut]) {
-      final duplicate = AppSettings.fromMap(settings.toMap())
-        ..inputShortcut = (
-          key: other.key,
-          modifiers: other.modifiers,
-          label: '另一个标签',
-        );
+  test('全局快捷键未设置可往返保存；已设置的任意两个相同被拒绝，未设置的不参与比较', () {
+    const modifiers = ShortcutModifiers.control | ShortcutModifiers.alt;
+    const Shortcut translate = (key: 'KeyT', modifiers: modifiers, label: 'T');
+    const Shortcut input = (key: 'KeyR', modifiers: modifiers, label: 'R');
+    const Shortcut screenshot = (key: 'KeyS', modifiers: modifiers, label: 'S');
+    AppSettings settings({
+      Shortcut? shortcut,
+      Shortcut? inputShortcut,
+      Shortcut? screenshotShortcut,
+    }) => AppSettings(
+      primaryLanguage: 'zh-CN',
+      shortcut: shortcut,
+      inputShortcut: inputShortcut,
+      screenshotShortcut: screenshotShortcut,
+    );
+    final unset = AppSettings.fromMap(settings().toMap());
+    expect(unset.validate, returnsNormally);
+    expect(unset.globalShortcutSlots, isEmpty);
+    expect(
+      [unset.shortcut, unset.inputShortcut, unset.screenshotShortcut],
+      [null, null, null],
+    );
+    final complete = AppSettings.fromMap(
+      settings(
+        shortcut: translate,
+        inputShortcut: input,
+        screenshotShortcut: screenshot,
+      ).toMap(),
+    );
+    expect(complete.validate, returnsNormally);
+    expect(
+      [complete.shortcut, complete.inputShortcut, complete.screenshotShortcut],
+      [translate, input, screenshot],
+    );
+    final cleared = AppSettings.fromMap(
+      (complete..shortcut = null).toMap(),
+    );
+    expect(cleared.validate, returnsNormally);
+    expect(cleared.shortcut, isNull);
+    expect(cleared.inputShortcut, input);
+    for (final duplicate in [
+      settings(shortcut: translate, inputShortcut: translate),
+      settings(shortcut: translate, screenshotShortcut: translate),
+      settings(inputShortcut: translate, screenshotShortcut: translate),
+    ]) {
       expect(duplicate.validate, throwsFormatException);
     }
   });
@@ -296,7 +325,11 @@ void main() {
       label: 'Esc',
     );
     expect(settings.validate, throwsFormatException);
-    settings.shortcut = ShortcutKeys.translate;
+    settings.shortcut = (
+      key: 'KeyT',
+      modifiers: ShortcutModifiers.control,
+      label: 'T',
+    );
     expect(settings.validate, returnsNormally);
   });
 

@@ -4,7 +4,8 @@ enum PlatformCapability {
   permissions,
   screenshot,
   recording,
-  mcp;
+  mcp,
+  defaultShortcuts;
 
   static Set<PlatformCapability> parse(List<Object?> names) => {
     for (final name in names) PlatformCapability.values.byName(name! as String),

@@ -67,6 +67,12 @@ enum AppPreferences {
         UserDefaults.standard.dictionary(forKey: AppConstants.preferencesKey) ?? [:]
     }
 
+    static func withDefaultShortcuts(_ stored: [String: Any]) -> [String: Any] {
+        GlobalHotKey.allCases.reduce(into: stored) { preferences, purpose in
+            preferences[purpose.preferenceKey] = preferences[purpose.preferenceKey] ?? purpose.defaultShortcut
+        }
+    }
+
     static func normalizeShortcuts() {
         guard let normalized = normalizedShortcuts(current) else { return }
         UserDefaults.standard.set(normalized, forKey: AppConstants.preferencesKey)

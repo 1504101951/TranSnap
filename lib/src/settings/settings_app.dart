@@ -570,7 +570,7 @@ class _SettingsPageState extends State<_SettingsPage>
 
   Future<void> _recordShortcut(
     String target,
-    void Function(AppSettings settings, Shortcut shortcut) apply,
+    void Function(AppSettings settings, Shortcut? shortcut) apply,
   ) async {
     if (_recordingTarget != null) return;
     setState(() => _recordingTarget = target);
@@ -775,12 +775,11 @@ class _SettingsPageState extends State<_SettingsPage>
 
   List<Widget> _shortcutBlock({
     required String title,
-    required Shortcut shortcut,
-    required void Function(AppSettings, Shortcut) apply,
+    required Shortcut? shortcut,
+    required void Function(AppSettings, Shortcut?) apply,
     Widget? leading,
   }) {
     final isThisRecording = _recordingTarget == title;
-    final tokens = shortcutTokens(shortcut);
     return [
       ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 44),
@@ -814,9 +813,39 @@ class _SettingsPageState extends State<_SettingsPage>
                 icon: const LineIcon(LucideIcons.keyboard),
                 label: isThisRecording
                     ? const Text('请按下组合键，Esc 取消…')
-                    : NativeGlassKeycaps(tokens: tokens),
+                    : shortcut == null
+                    ? Text(
+                        '未设置',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      )
+                    : NativeGlassKeycaps(tokens: shortcutTokens(shortcut)),
               ),
             ),
+            if (!_has(PlatformCapability.defaultShortcuts)) ...[
+              const SizedBox(width: GlassMetrics.space8),
+              Visibility(
+                visible: shortcut != null,
+                maintainSize: true,
+                maintainAnimation: true,
+                maintainState: true,
+                child: NativeGlassSurface(
+                  material: true,
+                  child: TextButton(
+                    key: ValueKey('清除$title'),
+                    onPressed: _recordingTarget != null
+                        ? null
+                        : () => _edit(() => apply(_settings!, null)),
+                    child: Semantics(
+                      label: '清除$title',
+                      excludeSemantics: true,
+                      child: const Text('清除'),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),

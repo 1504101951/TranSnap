@@ -113,6 +113,8 @@ abstract final class MethodNames {
 
   static const loadSettings = 'loadSettings';
 
+  static const openSettings = 'openSettings';
+
   static const openAccessibility = 'openAccessibility';
 
   static const openLoginItems = 'openLoginItems';

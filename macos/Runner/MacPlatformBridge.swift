@@ -243,7 +243,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             }
             result(nil)
         case AppConstants.loadSettingsMethod:
-            var settings = AppPreferences.current
+            var settings = AppPreferences.withDefaultShortcuts(AppPreferences.current)
             settings["systemLanguage"] = Locale.preferredLanguages.first ?? "en"
             settings[AppConstants.launchAtLoginKey] = [.enabled, .requiresApproval].contains(SMAppService.mainApp.status)
             settings[AppConstants.screenshotSaveDirectoryKey] =
@@ -251,6 +251,9 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
                     UserDefaults.standard.string(forKey: AppConstants.screenshotSaveDirectoryKey)
                     ?? (settings[AppConstants.screenshotSaveDirectoryKey] as? String)).path
             result(settings)
+        case AppConstants.openSettingsMethod:
+            StatusBarController.shared.showSettings?()
+            result(nil)
         case AppConstants.chooseScreenshotDirectoryMethod:
             let panel = NSOpenPanel()
             panel.canChooseDirectories = true

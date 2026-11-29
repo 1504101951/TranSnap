@@ -180,7 +180,7 @@ enum AppConstants {
     static let nudgeScreenshotCropMethod = "nudgeScreenshotCrop"
     static let appReadyMethod = "appReady"
     static let capabilitiesMethod = "capabilities"
-    static let platformCapabilities = ["appleTranslation", "dictionary", "permissions", "screenshot", "recording", "mcp"]
+    static let platformCapabilities = ["appleTranslation", "dictionary", "permissions", "screenshot", "recording", "mcp", "defaultShortcuts"]
     static let appStartFailedMethod = "appStartFailed"
     static let perfMarkMethod = "perfMark"
     static let appearanceChangedMethod = "appearanceChanged"
@@ -248,6 +248,7 @@ enum AppConstants {
     static let credentialsKeychainService = "com.coolyang.transnap.credentials"
     static let launchAtLoginKey = "launchAtLogin"
     static let loadSettingsMethod = "loadSettings"
+    static let openSettingsMethod = "openSettings"
     static let ocrEmptyError = "ocr_empty"
     static let ocrFailedError = "ocr_failed"
     static let openAccessibilityMethod = "openAccessibility"
@@ -532,6 +533,15 @@ enum GlobalHotKey: CaseIterable {
         case .input: "输入翻译快捷键"
         case .screenshot: "区域截图快捷键"
         }
+    }
+
+    var defaultShortcut: [String: Any] {
+        let label = switch self {
+        case .translate: "T"
+        case .input: "R"
+        case .screenshot: "S"
+        }
+        return ["key": "Key\(label)", "modifiers": ["control", "alt"], "label": label]
     }
 
     func formattedShortcut(

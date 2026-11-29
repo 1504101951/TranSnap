@@ -20,9 +20,9 @@ class AppSettings {
     String? inputPrimaryLanguage,
     String? inputSecondaryLanguage,
     this.automatic = true,
-    this.shortcut = ShortcutKeys.translate,
-    this.inputShortcut = ShortcutKeys.input,
-    this.screenshotShortcut = ShortcutKeys.screenshot,
+    this.shortcut,
+    this.inputShortcut,
+    this.screenshotShortcut,
     this.screenshotSaveDirectory = '',
     this.gifFramesPerSecond = 10,
     this.liveRecording = false,
@@ -75,9 +75,9 @@ class AppSettings {
   String inputPrimaryLanguage;
   String? inputSecondaryLanguage;
   bool automatic;
-  Shortcut shortcut;
-  Shortcut inputShortcut;
-  Shortcut screenshotShortcut;
+  Shortcut? shortcut;
+  Shortcut? inputShortcut;
+  Shortcut? screenshotShortcut;
 
   String screenshotSaveDirectory;
 
@@ -166,15 +166,13 @@ class AppSettings {
             (e) => ServiceConfig.fromMap(Map<Object?, Object?>.from(e as Map)),
           )
           .toList(),
-      shortcut:
-          ShortcutKeys.parse(map[PreferenceKeys.shortcut] as Map?) ??
-          ShortcutKeys.translate,
-      inputShortcut:
-          ShortcutKeys.parse(map[PreferenceKeys.inputShortcut] as Map?) ??
-          ShortcutKeys.input,
-      screenshotShortcut:
-          ShortcutKeys.parse(map[PreferenceKeys.screenshotShortcut] as Map?) ??
-          ShortcutKeys.screenshot,
+      shortcut: ShortcutKeys.parse(map[PreferenceKeys.shortcut] as Map?),
+      inputShortcut: ShortcutKeys.parse(
+        map[PreferenceKeys.inputShortcut] as Map?,
+      ),
+      screenshotShortcut: ShortcutKeys.parse(
+        map[PreferenceKeys.screenshotShortcut] as Map?,
+      ),
       screenshotSaveDirectory:
           map[PreferenceKeys.screenshotSaveDirectory] as String? ?? '',
       gifFramesPerSecond: map[PreferenceKeys.gifFramesPerSecond] as int? ?? 10,
@@ -287,14 +285,14 @@ class AppSettings {
         glossary.map((entry) => entry.key).toSet().length != glossary.length) {
       throw const FormatException('术语不能为空，且同一目标语言下不能重复。');
     }
-    final shortcuts = [shortcut, inputShortcut, screenshotShortcut];
+    final shortcuts = [?shortcut, ?inputShortcut, ?screenshotShortcut];
     for (final (:key, :modifiers, :label) in shortcuts) {
       if (key.isEmpty ||
           key == ShortcutKeys.escape ||
           label.isEmpty ||
           modifiers & ShortcutModifiers.required == 0 ||
           modifiers & ~ShortcutModifiers.allowed != 0) {
-        throw const FormatException(ShortcutKeys.invalidMessage);
+        throw FormatException(ShortcutKeys.invalidMessage);
       }
     }
     final combinations = {
@@ -316,12 +314,13 @@ class AppSettings {
   }
 
   Map<({int modifiers, int digit}), String> get globalShortcutSlots => {
-    for (final (purpose, (:key, :modifiers, label: _)) in [
+    for (final (purpose, shortcut) in [
       ('全局翻译', shortcut),
       ('输入翻译', inputShortcut),
       ('区域截图', screenshotShortcut),
     ])
-      ?ToolbarGrid.slotOf(key, modifiers): purpose,
+      if (shortcut case (:final key, :final modifiers, label: _))
+        ?ToolbarGrid.slotOf(key, modifiers): purpose,
   };
 
   Map<String, Object> toMap() => {
@@ -334,9 +333,12 @@ class AppSettings {
     PreferenceKeys.inputPrimaryLanguage: inputPrimaryLanguage,
     PreferenceKeys.inputSecondaryLanguage: ?inputSecondaryLanguage,
     PreferenceKeys.automatic: automatic,
-    PreferenceKeys.shortcut: ShortcutKeys.encode(shortcut),
-    PreferenceKeys.inputShortcut: ShortcutKeys.encode(inputShortcut),
-    PreferenceKeys.screenshotShortcut: ShortcutKeys.encode(screenshotShortcut),
+    for (final (key, shortcut) in [
+      (PreferenceKeys.shortcut, shortcut),
+      (PreferenceKeys.inputShortcut, inputShortcut),
+      (PreferenceKeys.screenshotShortcut, screenshotShortcut),
+    ])
+      if (shortcut != null) key: ShortcutKeys.encode(shortcut),
     PreferenceKeys.screenshotSaveDirectory: screenshotSaveDirectory,
     PreferenceKeys.gifFramesPerSecond: gifFramesPerSecond,
     PreferenceKeys.liveRecording: liveRecording,

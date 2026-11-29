@@ -161,6 +161,84 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('⌃ ⌘ 1'), findsOneWidget);
   });
+  testWidgets('没有预设快捷键的平台：未录制显示「未设置」，录制后可清除，有预设的平台不提供清除', (tester) async {
+    const channel = MethodChannel(ChannelNames.settings);
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var saved = <String, Object?>{'revision': 0};
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case MethodNames.getSettings:
+          return saved;
+        case MethodNames.saveSettings:
+          final draft = Map<String, Object?>.from(call.arguments as Map);
+          return saved = {
+            ...draft,
+            'revision': (draft['revision'] as int) + 1,
+          };
+        case MethodNames.recordShortcut:
+          return {
+            'key': 'KeyR',
+            'modifiers': ['control', 'alt'],
+            'label': 'R',
+          };
+        case MethodNames.checkSystemTranslation:
+          return languagePackInstalledStatus;
+        case MethodNames.systemStatus:
+          return {'accessibility': true, 'screenAccess': true};
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    const global = ValueKey('全局翻译快捷键');
+    const input = ValueKey('输入翻译快捷键');
+    final clearInput = find.byKey(const ValueKey('清除输入翻译快捷键'));
+
+    await tester.pumpWidget(const SettingsApp(capabilities: {}));
+    await tester.pumpAndSettle();
+    await openSettingsPage(tester, '快捷键');
+    for (final button in [global, input]) {
+      expect(
+        find.descendant(of: find.byKey(button), matching: find.text('未设置')),
+        findsOneWidget,
+      );
+    }
+    expect(clearInput.hitTestable(), findsNothing);
+
+    await tester.tap(find.byKey(input));
+    await tester.pumpAndSettle();
+    expect(saved[PreferenceKeys.inputShortcut], isNotNull);
+    expect(clearInput.hitTestable(), findsOneWidget);
+    final globalRect = tester.getRect(find.byKey(global));
+    final inputRect = tester.getRect(find.byKey(input));
+    expect(globalRect.right, moreOrLessEquals(inputRect.right, epsilon: 0.01));
+
+    await tester.tap(clearInput);
+    await tester.pumpAndSettle();
+    expect(saved.containsKey(PreferenceKeys.inputShortcut), isFalse);
+    expect(
+      find.descendant(of: find.byKey(input), matching: find.text('未设置')),
+      findsOneWidget,
+    );
+    expect(clearInput.hitTestable(), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    saved = {
+      ...saved,
+      PreferenceKeys.inputShortcut: {
+        'key': 'KeyR',
+        'modifiers': ['control', 'alt'],
+        'label': 'R',
+      },
+    };
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
+    await tester.pumpAndSettle();
+    await openSettingsPage(tester, '快捷键');
+    expect(find.text('清除'), findsNothing);
+  });
+
   testWidgets('添加服务、测试草稿、默认切换和删除通过保存形成实际状态', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
     final messenger =

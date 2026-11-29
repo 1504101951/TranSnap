@@ -9,6 +9,7 @@ inline constexpr char kAppearanceChannel[] = "transnap/appearance";
 
 inline constexpr char kCapabilities[] = "capabilities";
 inline constexpr char kLoadSettings[] = "loadSettings";
+inline constexpr char kOpenSettings[] = "openSettings";
 inline constexpr char kApplySettings[] = "applySettings";
 inline constexpr char kApplicationSupportPath[] = "applicationSupportPath";
 inline constexpr char kReadCredentials[] = "readCredentials";

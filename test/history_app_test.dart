@@ -495,6 +495,45 @@ void main() {
     expect(find.text('hello world'), findsOneWidget);
   });
 
+  testWidgets('全局翻译快捷键未设置时空状态说明划词并提供打开设置，重新获得焦点后改为键帽说明', (tester) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    Map<String, Object>? shortcut;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == MethodNames.getSettings) {
+        return {PreferenceKeys.shortcut: ?shortcut};
+      }
+      return handleHistoryRequest(store, call);
+    });
+    await tester.pumpWidget(
+      HistoryApp(capabilities: const {}, channel: channel),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('点击出现的翻译按钮即可翻译'), findsOneWidget);
+    expect(find.text('打开设置').hitTestable(), findsOneWidget);
+    expect(find.byType(NativeGlassKeycaps), findsNothing);
+
+    shortcut = {
+      'key': 'KeyT',
+      'modifiers': ['control', 'alt'],
+      'label': 'T',
+    };
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('打开设置'), findsNothing);
+    expect(
+      tester
+          .widget<NativeGlassKeycaps>(find.byType(NativeGlassKeycaps))
+          .tokens,
+      ['⌃', '⌥', 'T'],
+    );
+  });
+
   testWidgets('分段切换同步窗口标题、延迟加载并保持搜索状态，支持悬停复制、键帽空状态与日期选择器', (tester) async {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;

@@ -70,10 +70,8 @@ class _HistoryAppState extends State<HistoryApp> {
   bool _managing = false;
   String? _managementError;
 
-  List<String> _globalShortcutTokens = shortcutTokens(ShortcutKeys.translate);
-  List<String> _screenshotShortcutTokens = shortcutTokens(
-    ShortcutKeys.screenshot,
-  );
+  ({List<String> translate, List<String> screenshot})? _shortcutTokens;
+  late final AppLifecycleListener _lifecycle;
 
   _HistorySection _section = _HistorySection.history;
 
@@ -107,6 +105,7 @@ class _HistoryAppState extends State<HistoryApp> {
     });
     _loadMore();
     _loadManagement(prompt: true);
+    _lifecycle = AppLifecycleListener(onResume: _loadShortcuts);
     _loadShortcuts();
   }
 
@@ -116,18 +115,17 @@ class _HistoryAppState extends State<HistoryApp> {
         MethodNames.getSettings,
       );
       if (!mounted || settings == null) return;
-      final global =
-          ShortcutKeys.parse(settings[PreferenceKeys.shortcut] as Map?) ??
-          ShortcutKeys.translate;
-      final shot =
-          ShortcutKeys.parse(
-            settings[PreferenceKeys.screenshotShortcut] as Map?,
-          ) ??
-          ShortcutKeys.screenshot;
-      setState(() {
-        _globalShortcutTokens = shortcutTokens(global);
-        _screenshotShortcutTokens = shortcutTokens(shot);
-      });
+      List<String> tokens(String key) =>
+          switch (ShortcutKeys.parse(settings[key] as Map?)) {
+            final shortcut? => shortcutTokens(shortcut),
+            null => const [],
+          };
+      setState(
+        () => _shortcutTokens = (
+          translate: tokens(PreferenceKeys.shortcut),
+          screenshot: tokens(PreferenceKeys.screenshotShortcut),
+        ),
+      );
     } on MissingPluginException catch (_) {
     } on PlatformException catch (_) {}
   }
@@ -875,6 +873,7 @@ class _HistoryAppState extends State<HistoryApp> {
   void dispose() {
     _searchDebounce?.cancel();
     widget.channel.setMethodCallHandler(null);
+    _lifecycle.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -966,13 +965,34 @@ class _HistoryAppState extends State<HistoryApp> {
           ),
         );
       }
-      return HistoryEmptyState(
-        icon: LucideIcons.languages,
-        title: '还没有翻译记录',
-        prefix: '在任意 App 里选中文字，按',
-        shortcutTokens: _globalShortcutTokens,
-        suffix: '即可翻译',
-      );
+      return switch (_shortcutTokens?.translate) {
+        null => const HistoryEmptyState(
+          icon: LucideIcons.languages,
+          title: '还没有翻译记录',
+        ),
+        [] => HistoryEmptyState(
+          icon: LucideIcons.languages,
+          title: '还没有翻译记录',
+          prefix:
+              '在任意应用里选中文字，点击出现的翻译按钮即可翻译\n'
+              '在设置中录制全局翻译快捷键后，也可以按快捷键翻译',
+          action: NativeGlassSurface(
+            material: true,
+            child: TextButton(
+              onPressed: () =>
+                  widget.channel.invokeMethod<void>(MethodNames.openSettings),
+              child: const Text('打开设置'),
+            ),
+          ),
+        ),
+        final tokens => HistoryEmptyState(
+          icon: LucideIcons.languages,
+          title: '还没有翻译记录',
+          prefix: '在任意 App 里选中文字，按',
+          shortcutTokens: tokens,
+          suffix: '即可翻译',
+        ),
+      };
     }
 
     final groups = _groupByDate(_items);
@@ -1070,7 +1090,8 @@ class _HistoryAppState extends State<HistoryApp> {
                     ScreenshotHistoryPage(
                       channel: widget.channel,
                       version: _changeVersion,
-                      screenshotShortcutTokens: _screenshotShortcutTokens,
+                      screenshotShortcutTokens:
+                          _shortcutTokens?.screenshot ?? const [],
                     )
                   else
                     const SizedBox.shrink(),

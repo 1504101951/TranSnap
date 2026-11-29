@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 typedef Shortcut = ({String key, int modifiers, String label});
 
 abstract final class ShortcutModifiers {
@@ -33,22 +35,6 @@ abstract final class ShortcutModifiers {
 abstract final class ShortcutKeys {
   static const escape = 'Escape';
 
-  static const Shortcut translate = (
-    key: 'KeyT',
-    modifiers: ShortcutModifiers.control | ShortcutModifiers.alt,
-    label: 'T',
-  );
-  static const Shortcut input = (
-    key: 'KeyR',
-    modifiers: ShortcutModifiers.control | ShortcutModifiers.alt,
-    label: 'R',
-  );
-  static const Shortcut screenshot = (
-    key: 'KeyS',
-    modifiers: ShortcutModifiers.control | ShortcutModifiers.alt,
-    label: 'S',
-  );
-
   static Shortcut? parse(Map<Object?, Object?>? map) => map == null
       ? null
       : (
@@ -63,6 +49,8 @@ abstract final class ShortcutKeys {
     'label': shortcut.label,
   };
 
-  static const invalidMessage =
-      '快捷键至少需要 Control、Option 或 Command，并搭配一个非 Esc 按键。';
+  static String get invalidMessage =>
+      defaultTargetPlatform == TargetPlatform.windows
+      ? '快捷键至少需要 Ctrl、Alt 或 Win，并搭配一个非 Esc 按键。'
+      : '快捷键至少需要 Control、Option 或 Command，并搭配一个非 Esc 按键。';
 }
