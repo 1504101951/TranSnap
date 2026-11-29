@@ -296,7 +296,7 @@ void main() {
       shortcut: (key: key, modifiers: modifiers, label: 'x'),
     );
     expect(
-      () => withTranslate('Digit1', cmd).validate(),
+      () => withTranslate('Digit1', cmd).validateToolbarSlots(),
       throwsA(
         isA<FormatException>().having(
           (error) => error.message,
@@ -305,8 +305,8 @@ void main() {
         ),
       ),
     );
-    expect(() => withTranslate('Digit5', cmd | opt).validate(), returnsNormally);
-    expect(() => withTranslate('Digit7', cmd).validate(), returnsNormally);
+    expect(withTranslate('Digit5', cmd | opt).validateToolbarSlots, returnsNormally);
+    expect(withTranslate('Digit7', cmd).validateToolbarSlots, returnsNormally);
     expect(withTranslate('Digit5', cmd | opt).globalShortcutSlots, {
       (modifiers: cmd | opt, digit: 5): '全局翻译',
     });

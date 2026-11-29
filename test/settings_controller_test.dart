@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:transnap/src/common/constants/channel_names.dart';
 import 'package:transnap/src/common/constants/error_codes.dart';
 import 'package:transnap/src/common/constants/method_names.dart';
+import 'package:transnap/src/common/constants/platform_capabilities.dart';
 import 'package:transnap/src/common/constants/preference_keys.dart';
 import 'package:transnap/src/common/constants/screenshot_enums.dart';
 import 'package:transnap/src/platform/settings_platform.dart';
@@ -25,6 +26,7 @@ void main() {
     controller = SettingsController(
       initial: AppSettings(primaryLanguage: 'zh-CN'),
       platform: _FileSettingsPlatform(saved),
+      capabilities: PlatformCapability.values.toSet(),
       onSaved: (_) {},
     );
   });
@@ -38,6 +40,7 @@ void main() {
     controller = SettingsController(
       initial: initial,
       platform: _FileSettingsPlatform(saved),
+      capabilities: PlatformCapability.values.toSet(),
       onSaved: (published) {
         published.primaryLanguage = 'ja';
         published.excludedApps.clear();
@@ -99,6 +102,39 @@ void main() {
     );
     expect(controller.current.recordingDelay, 5);
     expect(controller.current.recordingClickEffectEnabled, isTrue);
+  });
+
+  test('快捷键与截图工具栏格位相同：有截图能力时拒绝提交，没有截图能力时允许', () async {
+    final toolbarSlot = {
+      ...controller.current.toMap(),
+      'revision': 0,
+      PreferenceKeys.shortcut: {
+        'key': 'Digit1',
+        'modifiers': ['meta'],
+        'label': '1',
+      },
+    };
+    await expectLater(
+      controller.handle(MethodCall(MethodNames.saveSettings, toolbarSlot)),
+      throwsA(
+        isA<PlatformException>().having(
+          (error) => error.code,
+          'code',
+          ErrorCodes.invalidSettings,
+        ),
+      ),
+    );
+    final withoutScreenshot = SettingsController(
+      initial: AppSettings(primaryLanguage: 'zh-CN'),
+      platform: _FileSettingsPlatform(saved),
+      capabilities: const {},
+      onSaved: (_) {},
+    );
+    final committed = await withoutScreenshot.handle(
+      MethodCall(MethodNames.saveSettings, toolbarSlot),
+    ) as Map;
+    expect(committed['revision'], 1);
+    expect(withoutScreenshot.current.shortcut?.key, 'Digit1');
   });
 
   test('存储目录不可用时不发布配置，修复目录后下一次提交成功', () async {
@@ -219,6 +255,7 @@ void main() {
             secondaryLanguage: secondary,
           ),
           platform: _FileSettingsPlatform(saved),
+          capabilities: PlatformCapability.values.toSet(),
           onSaved: (_) {},
         ).handle(const MethodCall(MethodNames.checkSystemTranslation));
 

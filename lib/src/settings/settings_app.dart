@@ -512,6 +512,9 @@ class _SettingsPageState extends State<_SettingsPage>
     try {
       while (_dirty && !_conflicted && !_adjustingOpacity) {
         _settings!.validate();
+        if (_has(PlatformCapability.screenshot)) {
+          _settings!.validateToolbarSlots();
+        }
         final generation = _editGeneration;
         final preferences = AppSettings.fromMap(_settings!.toMap()).toMap();
         final credentials = _credentials.map(
@@ -646,7 +649,7 @@ class _SettingsPageState extends State<_SettingsPage>
     final confirmed = await NativeGlassDialog.confirm(
       context: context,
       title: '删除翻译服务',
-      message: '确定删除“${service.displayName}”吗？关联的钥匙串凭据将一并清除，且无法撤销。',
+      message: '确定删除“${service.displayName}”吗？关联的${ServiceConfig.credentialStore}凭据将一并清除，且无法撤销。',
       confirmLabel: '删除',
       destructive: true,
     );

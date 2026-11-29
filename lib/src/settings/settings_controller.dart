@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 
+import '../common/constants/platform_capabilities.dart';
 import '../common/constants/error_codes.dart';
 import '../common/constants/method_names.dart';
 import '../common/constants/preference_keys.dart';
@@ -16,10 +17,12 @@ class SettingsController {
   SettingsController({
     required AppSettings initial,
     required this.platform,
+    required this.capabilities,
     required this.onSaved,
   }) : _current = AppSettings.fromMap(initial.toMap());
 
   final SettingsPlatform platform;
+  final Set<PlatformCapability> capabilities;
   final void Function(AppSettings) onSaved;
   AppSettings _current;
   int _revision = 0;
@@ -43,6 +46,9 @@ class SettingsController {
     Map<String, Map<String, String>?> drafts,
   ) async {
     candidate.validate();
+    if (capabilities.contains(PlatformCapability.screenshot)) {
+      candidate.validateToolbarSlots();
+    }
     final credentials = await prepareCredentialChanges(
       previous: _current.services,
       current: candidate.services,

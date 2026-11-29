@@ -153,6 +153,8 @@ class _ServiceEditorState extends State<ServiceEditor> {
   @override
   Widget build(BuildContext context) {
     final isModel = ServiceConfig.isModelKind(_kind);
+    final credentialStore =
+        '${ServiceConfig.credentialOwner} ${ServiceConfig.credentialStore}';
     return PopScope(
       canPop: !_testing,
       child: NativeGlassDialog(
@@ -244,10 +246,10 @@ class _ServiceEditorState extends State<ServiceEditor> {
               NativeGlassField(
                 label: _kind == 'baidu' ? '百度密钥' : 'API Key',
                 helper: widget.hasCredentials
-                    ? '已保存，留空保留；凭据保存在 macOS 钥匙串。'
+                    ? '已保存，留空保留；凭据保存在 $credentialStore。'
                     : isModel
-                    ? '可留空；凭据保存在 macOS 钥匙串。'
-                    : '凭据保存在 macOS 钥匙串。',
+                    ? '可留空；凭据保存在 $credentialStore。'
+                    : '凭据保存在 $credentialStore。',
                 child: TextField(
                   key: ValueKey(_kind == 'baidu' ? '百度密钥' : 'API Key'),
                   controller: _key,

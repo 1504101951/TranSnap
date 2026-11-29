@@ -104,6 +104,7 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
   final settings = SettingsController(
     initial: initial,
     platform: bridge,
+    capabilities: capabilities,
     onSaved: (candidate) {
       final closedId = session.dismissIfServiceRemoved({
         for (final service in candidate.services) service.id,

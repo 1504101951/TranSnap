@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../common/constants/platform_capabilities.dart';
 
 class ServiceConfig {
@@ -10,6 +12,12 @@ class ServiceConfig {
     this.semanticPairs = false,
     this.maxOutputTokens = 4096,
   });
+  static String get credentialOwner =>
+      defaultTargetPlatform == TargetPlatform.windows ? 'Windows' : 'macOS';
+
+  static String get credentialStore =>
+      defaultTargetPlatform == TargetPlatform.windows ? '凭据管理器' : '钥匙串';
+
   static const builtinId = 'unofficial-google';
 
   static const builtinEndpoint =

@@ -301,6 +301,9 @@ class AppSettings {
     if (combinations.length != shortcuts.length) {
       throw const FormatException('翻译、输入翻译与截图快捷键不能相同。');
     }
+  }
+
+  void validateToolbarSlots() {
     for (final MapEntry(key: slot, value: purpose)
         in globalShortcutSlots.entries) {
       final action = screenshotToolbar.actionAt(slot.modifiers, slot.digit);
