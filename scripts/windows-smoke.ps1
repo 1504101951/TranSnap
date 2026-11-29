@@ -77,6 +77,17 @@ public static class Native {
     mouse_event(4, 0, 0, 0, UIntPtr.Zero);
   }
 
+  public static void Drag(int fromX, int fromY, int toX, int toY) {
+    SetCursorPos(fromX, fromY);
+    System.Threading.Thread.Sleep(150);
+    mouse_event(2, 0, 0, 0, UIntPtr.Zero);
+    for (int step = 1; step <= 20; step++) {
+      SetCursorPos(fromX + (toX - fromX) * step / 20, fromY + (toY - fromY) * step / 20);
+      System.Threading.Thread.Sleep(20);
+    }
+    mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+  }
+
   public static void Key(byte key, bool up) {
     keybd_event(key, (byte)MapVirtualKey(key, 0), up ? 2u : 0u, UIntPtr.Zero);
     System.Threading.Thread.Sleep(60);
@@ -132,6 +143,28 @@ function Get-Preferences {
 
 function Test-LoginItem {
   $null -ne (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name TranSnap -ErrorAction SilentlyContinue)
+}
+
+function Get-BrowserTitle {
+  (Get-Process msedge -ErrorAction SilentlyContinue | Where-Object MainWindowTitle | Select-Object -First 1).MainWindowTitle
+}
+
+function Open-Browser([string] $name, [string] $body) {
+  $page = Join-Path $env:TEMP "$name.html"
+  Set-Content -Path $page -Encoding utf8 -Value "<!doctype html><meta charset=utf-8><title>$name</title><body style='margin:40px;font:24px sans-serif'>$body</body>"
+  $arguments = @('--no-first-run', '--no-default-browser-check', "--user-data-dir=$env:TEMP\smoke-edge", '--window-position=0,0', '--window-size=1000,600', '--new-window', ([Uri] $page).AbsoluteUri)
+  Start-Process msedge.exe -ArgumentList $arguments
+  Wait-Until { (Get-BrowserTitle) -like "$name*" } 30 | Out-Null
+  Start-Sleep -Seconds 3
+}
+
+function Close-Browser {
+  Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  Start-Sleep -Seconds 2
+}
+
+function Test-Trigger {
+  @(Get-AppWindows | Where-Object { $_.Title -eq 'TranSnap' -and $_.Visible }).Count -eq 1
 }
 
 function Open-FromTray([int] $downs) {
@@ -257,6 +290,35 @@ Assert-That '输入翻译后还原剪贴板' (Wait-Until { (Get-Clipboard -Raw) 
 Start-Sleep -Seconds 1
 Save-Screen '12-input-empty'
 Start-Sleep -Seconds 4
+
+Open-Browser 'paragraph' '<p>The quick brown fox jumps over the lazy dog.</p>'
+Save-Screen '12-browser'
+[Native]::Drag(60, 180, 500, 182)
+Assert-That '浏览器拖选出现触发按钮' (Wait-Until { Test-Trigger } 10)
+Start-Sleep -Seconds 1
+Save-Screen '12-browser-trigger'
+[Native]::Press(0x11, 0x12, 0x47)
+Assert-That '浏览器选区用快捷键打开卡片' (Wait-Until { @(Get-AppWindows | Where-Object { $_.Title -eq 'TranSnap' -and $_.Visible -and ($_.Bounds.Right - $_.Bounds.Left) -gt 300 }).Count -eq 1 } 10)
+Start-Sleep -Seconds 4
+Save-Screen '12-browser-card'
+[Native]::Press(0x1B)
+Close-Browser
+
+Open-Browser 'textarea' '<textarea autofocus rows=6 cols=40 oninput="document.title=this.value">今天天气很好，我们去公园散步。</textarea>'
+[Native]::Press(0x11, 0x12, 0x49)
+Assert-That '浏览器文本框输入翻译替换' (Wait-Until { (Get-BrowserTitle) -match 'weather' } 20)
+Write-Host "window browser $(Get-BrowserTitle)"
+Start-Sleep -Seconds 1
+Save-Screen '12-browser-input'
+Close-Browser
+
+Open-Browser 'password' '<input type=password autofocus value="smoke-value" oninput="document.title=this.value">'
+[Native]::Press(0x11, 0x12, 0x49)
+Start-Sleep -Seconds 1
+Save-Screen '12-browser-password'
+Start-Sleep -Seconds 4
+Assert-That '密码框不做输入翻译' ((Get-BrowserTitle) -like 'password*')
+Close-Browser
 
 Open-FromTray 1
 Wait-Until { @(Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' }).Count -ge 1 } 15 | Out-Null
