@@ -24,6 +24,8 @@ public static class Native {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string className, string title);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr count, StringBuilder text);
   [DllImport("user32.dll")] static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
   [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
   [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint type);
@@ -59,6 +61,12 @@ public static class Native {
       return true;
     }, IntPtr.Zero);
     return found;
+  }
+
+  public static string EditText(IntPtr window) {
+    var text = new StringBuilder(4096);
+    SendMessage(FindWindowEx(window, IntPtr.Zero, "Edit", null), 0x0D, (IntPtr)text.Capacity, text);
+    return text.ToString();
   }
 
   public static void Click(int x, int y) {
@@ -113,6 +121,19 @@ function Assert-That([string] $name, [bool] $passed) {
   if (-not $passed) { $script:failures += $name }
 }
 
+function Click-Settings([int] $x, [int] $y) {
+  [Native]::Click($settings.Bounds.Left + $x, $settings.Bounds.Top + $y)
+  Start-Sleep -Seconds 2
+}
+
+function Get-Preferences {
+  Get-Content $preferences -Raw -Encoding utf8 | ConvertFrom-Json
+}
+
+function Test-LoginItem {
+  $null -ne (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name TranSnap -ErrorAction SilentlyContinue)
+}
+
 function Open-FromTray([int] $downs) {
   $main = Get-AppWindows | Where-Object Title -eq 'TranSnap' | Select-Object -First 1
   [Native]::SetCursorPos(400, 300) | Out-Null
@@ -139,10 +160,37 @@ Get-AppWindows | ForEach-Object { Write-Host "window $_" }
 
 $settings = Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' } | Select-Object -First 1
 foreach ($page in @(@('personal', 143), @('language', 203), @('services', 231), @('shortcuts', 259), @('exclusions', 287))) {
-  [Native]::Click($settings.Bounds.Left + 60, $settings.Bounds.Top + $page[1])
-  Start-Sleep -Seconds 2
+  Click-Settings 60 $page[1]
   Save-Screen "02-settings-$($page[0])"
 }
+
+Click-Settings 60 115
+Click-Settings 694 137
+Assert-That '打开登录时启动写入启动项' (Wait-Until { Test-LoginItem } 5)
+Click-Settings 694 137
+Assert-That '关闭登录时启动移除启动项' (Wait-Until { -not (Test-LoginItem) } 5)
+
+Click-Settings 60 143
+Click-Settings 674 161
+Assert-That '深色外观写入偏好' (Wait-Until { (Get-Preferences).glassAppearance -eq 'dark' } 5)
+Save-Screen '02-settings-dark'
+Click-Settings 522 161
+
+Click-Settings 60 259
+Click-Settings 576 237
+Save-Screen '02-settings-recording'
+[Native]::Press(0x11, 0x41)
+Start-Sleep -Seconds 2
+Save-Screen '02-settings-reserved'
+Assert-That '保留的组合键不写入偏好' ($null -eq (Get-Preferences).shortcut)
+Click-Settings 576 237
+[Native]::Press(0x11, 0x12, 0x47)
+Assert-That '录制全局翻译快捷键' (Wait-Until { (Get-Preferences).shortcut.key -eq 'KeyG' } 5)
+Click-Settings 576 282
+[Native]::Press(0x11, 0x12, 0x49)
+Assert-That '录制输入翻译快捷键' (Wait-Until { (Get-Preferences).inputShortcut.key -eq 'KeyI' } 5)
+Start-Sleep -Seconds 1
+Save-Screen '02-settings-recorded'
 
 Open-FromTray 2
 $opened = Wait-Until { @(Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' }).Count -ge 2 } 15
@@ -182,6 +230,42 @@ if ($triggered) {
   [Native]::Press(0x1B)
   Assert-That 'Esc 关闭翻译卡片' (Wait-Until { @(Get-AppWindows | Where-Object { $_.Title -eq 'TranSnap' -and $_.Visible }).Count -eq 0 } 5)
 }
+
+[Native]::SetForegroundWindow($notepad.MainWindowHandle) | Out-Null
+Start-Sleep -Seconds 1
+[Native]::Press(0x11, 0x41)
+Start-Sleep -Seconds 2
+[Native]::Press(0x11, 0x12, 0x47)
+Assert-That '全局翻译快捷键打开翻译卡片' (Wait-Until { @(Get-AppWindows | Where-Object { $_.Title -eq 'TranSnap' -and $_.Visible -and ($_.Bounds.Right - $_.Bounds.Left) -gt 300 }).Count -eq 1 } 10)
+Start-Sleep -Seconds 4
+Save-Screen '09-shortcut-card'
+[Native]::Press(0x1B)
+Start-Sleep -Seconds 1
+[Native]::Press(0x11, 0x12, 0x49)
+Start-Sleep -Milliseconds 400
+Save-Screen '10-input-progress'
+$replaced = Wait-Until { [Native]::EditText($notepad.MainWindowHandle) -match 'weather' } 15
+Assert-That '输入翻译替换记事本文字' $replaced
+Write-Host "window notepad $([Native]::EditText($notepad.MainWindowHandle))"
+Start-Sleep -Seconds 1
+Save-Screen '11-input-replaced'
+[Native]::Press(0x11, 0x41)
+[Native]::Press(0x2E)
+[Native]::Press(0x11, 0x12, 0x49)
+Start-Sleep -Seconds 1
+Save-Screen '12-input-empty'
+Start-Sleep -Seconds 4
+
+Open-FromTray 1
+Wait-Until { @(Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' }).Count -ge 1 } 15 | Out-Null
+Start-Sleep -Seconds 3
+$settings = Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' } | Select-Object -First 1
+Click-Settings 60 259
+Click-Settings 676 237
+Assert-That '清除全局翻译快捷键' (Wait-Until { $null -eq (Get-Preferences).shortcut } 5)
+Save-Screen '13-cleared'
+[Native]::PostMessage($settings.Handle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+Start-Sleep -Seconds 2
 
 Set-ItemProperty $preferences IsReadOnly $true
 Open-FromTray 3
