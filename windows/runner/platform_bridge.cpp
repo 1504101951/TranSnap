@@ -16,9 +16,11 @@
 #include <utility>
 #include <vector>
 
+#include "app_fonts.h"
 #include "credentials.h"
 #include "file_dialogs.h"
 #include "language_detection.h"
+#include "message_window.h"
 #include "preferences_store.h"
 #include "protocol.h"
 #include "text_encoding.h"
@@ -293,9 +295,10 @@ void PlatformBridge::ToggleAutomatic() {
               settings_changed_();
             }
           },
-          [](const std::string& code, const std::string& message,
-             const EncodableValue*) {
-            windows_system::ShowWarning("设置未保存", message.empty() ? code : message);
+          [this](const std::string& code, const std::string& message,
+                 const EncodableValue*) {
+            message_window::Show(L"设置未保存", Utf16FromUtf8(message.empty() ? code : message),
+                                 protocol::kAcknowledgeButton, PrefersDark());
           },
           nullptr));
 }
@@ -432,14 +435,19 @@ bool PlatformBridge::HandleLocal(const Call& call, Result& result) {
     CredentialIds(args, result);
   } else if (method == protocol::kPublishFontState) {
     font_state_ = args;
+    app_fonts::Update(args);
     BroadcastAppearance();
     result->Success();
   } else if (method == protocol::kAppReady || method == protocol::kPerfMark) {
     result->Success();
   } else if (method == protocol::kAppStartFailed) {
     result->Success();
-    windows_system::ShowStartFailure(
-        Get<std::string>(args, "message").value_or(std::string()));
+    message_window::Show(
+        L"TranSnap 无法启动",
+        L"主程序初始化失败：" +
+            Utf16FromUtf8(Get<std::string>(args, "message").value_or(std::string())),
+        protocol::kQuitButton, PrefersDark());
+    ::ExitProcess(EXIT_FAILURE);
   } else if (method == protocol::kPreviewAppearance) {
     preview_ = args;
     BroadcastAppearance();

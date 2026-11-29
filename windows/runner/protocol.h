@@ -114,6 +114,8 @@ inline constexpr double kAccentCustomDarkLift = 0.35;
 
 inline constexpr wchar_t kDataDirectoryName[] = L"TranSnap";
 inline constexpr wchar_t kPreferencesFile[] = L"preferences.json";
+inline constexpr wchar_t kAcknowledgeButton[] = L"好";
+inline constexpr wchar_t kQuitButton[] = L"退出";
 inline constexpr wchar_t kFontsDirectoryName[] = L"Fonts";
 inline constexpr wchar_t kCredentialTargetPrefix[] = L"TranSnap/credentials/";
 inline constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";

@@ -119,6 +119,7 @@ function Open-FromTray([int] $downs) {
   [Native]::PostMessage($main.Handle, 0x8001, [IntPtr]::Zero, [IntPtr]0x400) | Out-Null
   Start-Sleep -Seconds 1
   for ($index = 0; $index -lt $downs; $index++) { [Native]::Press(0x28) }
+  Save-Screen "tray-menu-$downs"
   [Native]::Press(0x0D)
 }
 
@@ -136,6 +137,13 @@ Start-Sleep -Seconds 3
 Save-Screen '02-settings'
 Get-AppWindows | ForEach-Object { Write-Host "window $_" }
 
+$settings = Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' } | Select-Object -First 1
+foreach ($page in @(@('personal', 143), @('language', 203), @('services', 231), @('shortcuts', 259), @('exclusions', 287))) {
+  [Native]::Click($settings.Bounds.Left + 60, $settings.Bounds.Top + $page[1])
+  Start-Sleep -Seconds 2
+  Save-Screen "02-settings-$($page[0])"
+}
+
 Open-FromTray 2
 $opened = Wait-Until { @(Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' }).Count -ge 2 } 15
 Assert-That '托盘菜单打开翻译历史窗口' $opened
@@ -147,7 +155,7 @@ $closed = Wait-Until { @(Get-AppWindows | Where-Object Visible).Count -eq 0 } 10
 Assert-That '窗口关闭后进程仍在托盘' ($closed -and -not $script:app.HasExited)
 
 $document = Join-Path $env:TEMP 'smoke.txt'
-Set-Content -Path $document -Value 'The quick brown fox jumps over the lazy dog.' -Encoding utf8
+Set-Content -Path $document -Value '今天天气很好，我们去公园散步。' -Encoding utf8
 $notepad = Start-Process notepad.exe -ArgumentList $document -PassThru
 Start-Sleep -Seconds 5
 Save-Screen '04-notepad'

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "app_fonts.h"
 #include "text_encoding.h"
 
 
@@ -45,21 +46,12 @@ int Physical(double logical, double scale) {
   return static_cast<int>(std::lround(logical * scale));
 }
 
-HFONT Font(double size, double scale, const wchar_t* face) {
-  return ::CreateFontW(-Physical(size, scale), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
-                       DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-                       DEFAULT_PITCH, face);
-}
+constexpr app_fonts::Style kTextStyle{app_fonts::Role::kUi, kProgressFontSize, 400};
 
-SIZE Measure(HWND window, const std::wstring& text, HFONT font, int max_width) {
-  HDC context = ::GetDC(window);
-  HGDIOBJ previous = ::SelectObject(context, font);
-  RECT bounds{0, 0, max_width, 0};
-  UINT flags = DT_CALCRECT | (max_width > 0 ? DT_WORDBREAK : DT_SINGLELINE);
-  ::DrawTextW(context, text.c_str(), -1, &bounds, flags);
-  ::SelectObject(context, previous);
-  ::ReleaseDC(window, context);
-  return {bounds.right - bounds.left, bounds.bottom - bounds.top};
+HFONT IconFont(double scale) {
+  return ::CreateFontW(-Physical(kFailureIconSize, scale), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+                       DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                       DEFAULT_PITCH, L"Segoe MDL2 Assets");
 }
 
 double Scale(const bubble_layout::InputAnchor& anchor) {
@@ -126,11 +118,9 @@ void InputBubble::ShowFailure(const std::string& message, const bubble_layout::I
   scale_ = Scale(anchor);
   int max_text = Physical(kFailureMaxWidth - kFailurePaddingX * 2 - kFailureIconSize - kFailureIconSpacing,
                           scale_);
-  HFONT font = Font(kProgressFontSize, scale_, L"Segoe UI");
-  SIZE text = Measure(window_, message_, font, max_text);
-  ::DeleteObject(font);
-  double text_width = std::min<double>(text.cx, max_text) / scale_;
-  double text_height = std::max(kFailureLineHeight, text.cy / scale_);
+  app_fonts::Extent text = app_fonts::Measure(message_, kTextStyle, scale_, max_text);
+  double text_width = std::min(text.width, max_text) / scale_;
+  double text_height = std::max(kFailureLineHeight, text.height / scale_);
   double body = std::max(kFailureIconSize, text_height);
   Present(Kind::kFailure,
           std::ceil(kFailurePaddingX * 2 + kFailureIconSize + kFailureIconSpacing + text_width),
@@ -190,11 +180,9 @@ void InputBubble::Timer(unsigned long long id) {
     bubble_layout::InputAnchor anchor = *pending_anchor_;
     pending_anchor_.reset();
     scale_ = Scale(anchor);
-    HFONT font = Font(kProgressFontSize, scale_, L"Segoe UI");
-    SIZE text = Measure(window_, kProgressText, font, 0);
-    ::DeleteObject(font);
+    app_fonts::Extent text = app_fonts::Measure(kProgressText, kTextStyle, scale_, 0);
     Present(Kind::kProgress,
-            std::ceil(kProgressPaddingX * 2 + kSpinnerSize + kProgressSpacing + text.cx / scale_),
+            std::ceil(kProgressPaddingX * 2 + kSpinnerSize + kProgressSpacing + text.width / scale_),
             kProgressHeight, anchor);
     spinner_frame_ = 0;
     ::SetTimer(window_, kSpinnerTimer, kSpinnerIntervalMs, nullptr);
@@ -256,36 +244,25 @@ void InputBubble::Paint() {
       ::SelectObject(context, previous);
       ::DeleteObject(pen);
     }
-    HFONT font = Font(kProgressFontSize, scale_, L"Segoe UI");
-    HGDIOBJ previous = ::SelectObject(context, font);
-    ::SetTextColor(context, label);
     RECT text = client;
     text.left = Physical(kProgressPaddingX + kSpinnerSize + kProgressSpacing, scale_);
-    ::DrawTextW(context, kProgressText, -1, &text, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    ::SelectObject(context, previous);
-    ::DeleteObject(font);
+    app_fonts::Draw(context, text, kProgressText, kTextStyle, scale_, label,
+                    app_fonts::Align::kLeading, false);
   }
   if (kind_ == Kind::kFailure) {
     COLORREF error = dark ? kDarkError : kLightError;
-    HFONT icon_font = Font(kFailureIconSize, scale_, L"Segoe MDL2 Assets");
+    HFONT icon_font = IconFont(scale_);
     HGDIOBJ previous = ::SelectObject(context, icon_font);
     ::SetTextColor(context, error);
     RECT icon{Physical(kFailurePaddingX, scale_), client.top,
               Physical(kFailurePaddingX + kFailureIconSize, scale_), client.bottom};
     ::DrawTextW(context, kWarningGlyph, -1, &icon, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    HFONT font = Font(kProgressFontSize, scale_, L"Segoe UI");
-    ::SelectObject(context, font);
-    RECT text{icon.right + Physical(kFailureIconSpacing, scale_), 0,
-              client.right - Physical(kFailurePaddingX, scale_), 0};
-    ::DrawTextW(context, message_.c_str(), -1, &text, DT_CALCRECT | DT_WORDBREAK);
-    int text_height = text.bottom - text.top;
-    text.top = (client.bottom - text_height) / 2;
-    text.bottom = text.top + text_height;
-    text.right = client.right - Physical(kFailurePaddingX, scale_);
-    ::DrawTextW(context, message_.c_str(), -1, &text, DT_LEFT | DT_WORDBREAK);
     ::SelectObject(context, previous);
-    ::DeleteObject(font);
     ::DeleteObject(icon_font);
+    RECT text{icon.right + Physical(kFailureIconSpacing, scale_), client.top,
+              client.right - Physical(kFailurePaddingX, scale_), client.bottom};
+    app_fonts::Draw(context, text, message_, kTextStyle, scale_, label, app_fonts::Align::kLeading,
+                    true);
   }
   ::EndPaint(window_, &paint);
 }

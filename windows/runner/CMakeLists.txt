@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.14)
 project(runner LANGUAGES CXX)
 
 add_executable(${BINARY_NAME} WIN32
+  "app_fonts.cpp"
   "auxiliary_window.cpp"
   "bubble_layout.cpp"
   "clipboard.cpp"
@@ -15,6 +16,7 @@ add_executable(${BINARY_NAME} WIN32
   "language_detection.cpp"
   "main.cpp"
   "main_thread.cpp"
+  "message_window.cpp"
   "overlay_window.cpp"
   "platform_bridge.cpp"
   "preferences_store.cpp"
@@ -50,7 +52,7 @@ target_compile_options(${BINARY_NAME} PRIVATE /utf-8)
 target_compile_features(${BINARY_NAME} PRIVATE cxx_std_20)
 
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
-target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
+target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib" "d2d1.lib" "dwrite.lib" "oleacc.lib" "uxtheme.lib")
 target_link_libraries(${BINARY_NAME} PRIVATE "advapi32.lib" "elscore.lib" "version.lib" "windowsapp.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 

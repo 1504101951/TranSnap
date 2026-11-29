@@ -26,7 +26,11 @@ class TrayIcon {
   enum Command : UINT { kOpenSettings = 1, kOpenHistory, kToggleAutomatic, kQuit };
 
   void Add();
+  struct Item;
+
   void ShowMenu();
+  void MeasureItem(MEASUREITEMSTRUCT& measured) const;
+  void DrawItem(const DRAWITEMSTRUCT& drawn) const;
 
   HWND window_;
   Actions actions_;

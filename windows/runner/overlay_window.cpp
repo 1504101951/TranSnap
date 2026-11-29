@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "app_fonts.h"
 #include "bubble_layout.h"
 #include "text_encoding.h"
 #include "windows_system.h"
@@ -42,11 +43,7 @@ constexpr COLORREF kTooltipLightText = RGB(255, 255, 255);
 constexpr COLORREF kTooltipDarkBackground = RGB(229, 229, 234);
 constexpr COLORREF kTooltipDarkText = RGB(28, 28, 30);
 
-HFONT TooltipFont(double scale) {
-  return ::CreateFontW(-Physical(kTooltipFontSize, scale), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
-                       DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-                       DEFAULT_PITCH, L"Segoe UI");
-}
+constexpr app_fonts::Style kTooltipStyle{app_fonts::Role::kUi, kTooltipFontSize, 400};
 
 LRESULT CALLBACK TooltipProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
   if (message == WM_PAINT) {
@@ -101,16 +98,9 @@ void OverlayWindow::ShowTooltip(const std::string& session_id, const std::string
   tooltip_scale_ = scale;
   tooltip_text_ = Utf16FromUtf8(message);
   tooltip_dark_ = dark;
-  HDC context = ::GetDC(tooltip_);
-  HFONT font = TooltipFont(scale);
-  HGDIOBJ previous = ::SelectObject(context, font);
-  RECT measured{};
-  ::DrawTextW(context, tooltip_text_.c_str(), -1, &measured, DT_CALCRECT | DT_SINGLELINE);
-  ::SelectObject(context, previous);
-  ::DeleteObject(font);
-  ::ReleaseDC(tooltip_, context);
-  double bubble_width = std::ceil(measured.right - measured.left + kTooltipPaddingX * scale);
-  double bubble_height = std::ceil(measured.bottom - measured.top + kTooltipPaddingY * scale);
+  app_fonts::Extent text = app_fonts::Measure(tooltip_text_, kTooltipStyle, scale, 0);
+  double bubble_width = std::ceil(text.width + kTooltipPaddingX * scale);
+  double bubble_height = std::ceil(text.height + kTooltipPaddingY * scale);
   MONITORINFO info{sizeof(info)};
   ::GetMonitorInfoW(::MonitorFromWindow(window_, MONITOR_DEFAULTTONEAREST), &info);
   bubble_layout::Rect anchor{overlay.left + x * scale, overlay.top + y * scale, width * scale,
@@ -146,13 +136,9 @@ void OverlayWindow::PaintTooltip() {
   HBRUSH background = ::CreateSolidBrush(tooltip_dark_ ? kTooltipDarkBackground : kTooltipLightBackground);
   ::FillRect(context, &client, background);
   ::DeleteObject(background);
-  HFONT font = TooltipFont(tooltip_scale_);
-  HGDIOBJ previous = ::SelectObject(context, font);
-  ::SetBkMode(context, TRANSPARENT);
-  ::SetTextColor(context, tooltip_dark_ ? kTooltipDarkText : kTooltipLightText);
-  ::DrawTextW(context, tooltip_text_.c_str(), -1, &client, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-  ::SelectObject(context, previous);
-  ::DeleteObject(font);
+  app_fonts::Draw(context, client, tooltip_text_, kTooltipStyle, tooltip_scale_,
+                  tooltip_dark_ ? kTooltipDarkText : kTooltipLightText, app_fonts::Align::kCenter,
+                  false);
   ::EndPaint(tooltip_, &paint);
 }
 

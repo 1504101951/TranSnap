@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "message_window.h"
 #include "protocol.h"
 #include "text_encoding.h"
 #include "windows_system.h"
@@ -169,8 +170,8 @@ LRESULT AuxiliaryWindow::MessageHandler(HWND hwnd, UINT const message,
     ::KillTimer(hwnd, kStartupTimer);
     if (!ready_) {
       ::PostMessageW(hwnd, WM_CLOSE, 0, 0);
-      windows_system::ShowWarning(
-          "TranSnap", Utf8FromUtf16(options_.title.c_str()) + "窗口启动超时，请重试。");
+      message_window::Show(L"TranSnap", options_.title + L"窗口启动超时，请重试。",
+                           protocol::kAcknowledgeButton, bridge_.PrefersDark());
     }
     return 0;
   }
