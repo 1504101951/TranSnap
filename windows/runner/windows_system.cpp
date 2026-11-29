@@ -5,6 +5,8 @@
 #include <dwmapi.h>
 #include <shlobj.h>
 #include <uxtheme.h>
+#include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.System.UserProfile.h>
 
 #include <cctype>
 #include <cmath>
@@ -31,11 +33,8 @@ std::filesystem::path DataDirectory() {
 }
 
 std::string SystemLanguage() {
-  wchar_t locale[LOCALE_NAME_MAX_LENGTH] = {};
-  if (::GetUserDefaultLocaleName(locale, LOCALE_NAME_MAX_LENGTH) == 0) {
-    return "en";
-  }
-  return Utf8FromUtf16(locale);
+  return winrt::to_string(
+      winrt::Windows::System::UserProfile::GlobalizationPreferences::Languages().GetAt(0));
 }
 
 bool LaunchAtLogin() {
