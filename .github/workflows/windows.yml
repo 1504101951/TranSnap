@@ -28,3 +28,11 @@ jobs:
           name: TranSnap-windows-x64-${{ github.sha }}
           path: build/windows/x64/runner/Release
           if-no-files-found: error
+      - shell: pwsh
+        run: scripts/windows-smoke.ps1 -Executable (Get-ChildItem build/windows/x64/runner/Release/*.exe | Select-Object -First 1).FullName -Output build/smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: TranSnap-windows-smoke-${{ github.sha }}
+          path: build/smoke
+          if-no-files-found: ignore
