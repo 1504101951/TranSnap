@@ -67,11 +67,13 @@ struct SpeechService::State {
 
 SpeechService::SpeechService() : state_(std::make_shared<State>()) {
   std::weak_ptr<State> weak = state_;
-  state_->player.MediaEnded([weak](const MediaPlayer&, const auto&) {
+  auto finished = [weak](const MediaPlayer&, const auto&) {
     if (auto state = weak.lock()) {
       state->speaking = false;
     }
-  });
+  };
+  state_->player.MediaEnded(finished);
+  state_->player.MediaFailed(finished);
 }
 
 SpeechService::~SpeechService() {

@@ -304,40 +304,6 @@ Save-Screen '12-browser-card'
 [Native]::Press(0x1B)
 Close-Browser
 
-Open-Browser 'copyprobe' '<p>The quick brown fox.</p>'
-[Native]::Press(0x11, 0x41)
-Start-Sleep -Seconds 1
-Set-Clipboard 'probe-before'
-[Native]::Press(0x11, 0x2D)
-Start-Sleep -Seconds 1
-Write-Host "window probe edge ctrl+insert: $(Get-Clipboard -Raw)"
-Close-Browser
-[Native]::SetForegroundWindow($notepad.MainWindowHandle) | Out-Null
-Start-Sleep -Seconds 1
-[Native]::Press(0x11, 0x5A)
-[Native]::Press(0x11, 0x41)
-Set-Clipboard 'probe-before'
-[Native]::Press(0x11, 0x2D)
-Start-Sleep -Seconds 1
-Write-Host "window probe notepad ctrl+insert: $(Get-Clipboard -Raw)"
-[Native]::Press(0x1B)
-foreach ($hosted in @(@('conhost.exe', @('cmd.exe', '/c', 'ping -t 127.0.0.1')), @('wt.exe', @('cmd.exe', '/c', 'ping -t 127.0.0.1')))) {
-  foreach ($keys in @(@('hotkey', [byte[]](0x11, 0x12, 0x47)), @('ctrl+insert', [byte[]](0x11, 0x2D)))) {
-    Get-Process PING -ErrorAction SilentlyContinue | Stop-Process -Force
-    try { Start-Process $hosted[0] -ArgumentList $hosted[1] } catch { Write-Host "window probe $($hosted[0]) unavailable: $_"; continue }
-    Start-Sleep -Seconds 6
-    $before = @(Get-Process PING -ErrorAction SilentlyContinue).Count
-    [Native]::Press($keys[1])
-    Start-Sleep -Seconds 4
-    $after = @(Get-Process PING -ErrorAction SilentlyContinue).Count
-    Write-Host "window probe $($hosted[0]) $($keys[0]): ping before=$before after=$after"
-    Save-Screen "probe-$($hosted[0])-$($keys[0] -replace '\+', '-')"
-    [Native]::Press(0x1B)
-    Get-Process PING -ErrorAction SilentlyContinue | Stop-Process -Force
-    Start-Sleep -Seconds 2
-  }
-}
-
 Open-Browser 'textarea' '<textarea autofocus rows=6 cols=40 oninput="document.title=this.value">今天天气很好，我们去公园散步。</textarea>'
 [Native]::Press(0x11, 0x12, 0x49)
 Assert-That '浏览器文本框输入翻译替换' (Wait-Until { (Get-BrowserTitle) -match 'weather' } 20)
