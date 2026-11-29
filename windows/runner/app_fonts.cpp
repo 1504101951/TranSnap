@@ -174,10 +174,45 @@ ID2D1DCRenderTarget* EnsureTarget() {
   if (factory && !Target()) {
     D2D1_RENDER_TARGET_PROPERTIES properties = D2D1::RenderTargetProperties(
         D2D1_RENDER_TARGET_TYPE_DEFAULT,
-        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96.0f, 96.0f);
+        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 96.0f, 96.0f);
     factory->CreateDCRenderTarget(&properties, Target().GetAddressOf());
   }
   return Target().Get();
+}
+
+ComPtr<ID2D1Bitmap> Background(ID2D1DCRenderTarget* target, HDC context, const RECT& bounds) {
+  ComPtr<ID2D1Bitmap> bitmap;
+  int width = bounds.right - bounds.left;
+  int height = bounds.bottom - bounds.top;
+  BITMAPINFO info{};
+  info.bmiHeader.biSize = sizeof(info.bmiHeader);
+  info.bmiHeader.biWidth = width;
+  info.bmiHeader.biHeight = -height;
+  info.bmiHeader.biPlanes = 1;
+  info.bmiHeader.biBitCount = 32;
+  info.bmiHeader.biCompression = BI_RGB;
+  void* pixels = nullptr;
+  HBITMAP section = ::CreateDIBSection(context, &info, DIB_RGB_COLORS, &pixels, nullptr, 0);
+  HDC memory = ::CreateCompatibleDC(context);
+  if (section && memory) {
+    HGDIOBJ previous = ::SelectObject(memory, section);
+    ::BitBlt(memory, 0, 0, width, height, context, bounds.left, bounds.top, SRCCOPY);
+    ::GdiFlush();
+    target->CreateBitmap(
+        D2D1::SizeU(static_cast<UINT32>(width), static_cast<UINT32>(height)), pixels,
+        static_cast<UINT32>(width) * 4,
+        D2D1::BitmapProperties(
+            D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 96.0f, 96.0f),
+        bitmap.GetAddressOf());
+    ::SelectObject(memory, previous);
+  }
+  if (memory) {
+    ::DeleteDC(memory);
+  }
+  if (section) {
+    ::DeleteObject(section);
+  }
+  return bitmap;
 }
 
 }
@@ -239,8 +274,11 @@ void Draw(HDC__* context, const tagRECT& bounds, const std::wstring& text, const
   layout->SetTextAlignment(align == Align::kCenter ? DWRITE_TEXT_ALIGNMENT_CENTER
                                                    : DWRITE_TEXT_ALIGNMENT_LEADING);
   layout->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+  ComPtr<ID2D1Bitmap> background = Background(target, context, bounds);
   target->BeginDraw();
-  target->Clear(D2D1::ColorF(0, 0, 0, 0));
+  if (background) {
+    target->DrawBitmap(background.Get(), D2D1::RectF(0, 0, width, height));
+  }
   target->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
   target->DrawTextLayout(D2D1::Point2F(0, 0), layout.Get(), brush.Get());
   if (target->EndDraw() == D2DERR_RECREATE_TARGET) {

@@ -114,6 +114,19 @@ void main() {
     );
   });
 
+  testWidgets('字体触发器的可见表面高 28', (tester) async {
+    await pumpPersonalization(tester);
+    final label = find.descendant(
+      of: find.byKey(const ValueKey('font-set-trigger')),
+      matching: find.byType(Row),
+    );
+    final material = find.ancestor(
+      of: label.first,
+      matching: find.byType(Material),
+    );
+    expect(tester.getSize(material.first).height, 28);
+  });
+
   testWidgets('选择已下载的组合直接保存，选择未下载的组合发起下载，卸载交给主引擎', (tester) async {
     await pumpPersonalization(tester);
     await openMenu(tester);

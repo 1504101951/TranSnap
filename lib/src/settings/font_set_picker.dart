@@ -82,7 +82,6 @@ class _FontSetPickerState extends State<FontSetPicker> {
             ],
             builder: (context, controller, _) => SizedBox(
               width: FontSetPicker.triggerWidth,
-              height: FontSetPicker.triggerHeight,
               child: NativeGlassSurface(
                 material: true,
                 child: TextButton(
@@ -92,7 +91,7 @@ class _FontSetPickerState extends State<FontSetPicker> {
                       ? controller.close()
                       : controller.open(),
                   style: TextButton.styleFrom(
-                    minimumSize: Size.zero,
+                    minimumSize: const Size(0, FontSetPicker.triggerHeight),
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                   ),
                   child: Row(

@@ -66,7 +66,7 @@ Dart业务逻辑和Flutter界面行为回归测试。
 60. [shortcut_tokens_test.dart](shortcut_tokens_test.dart)：验证快捷键记录拆分为键帽序列的顺序与 Windows 修饰键名称，以及修饰键名称与位的互转和快捷键记录的解析往返。
 61. [font_sets_test.dart](font_sets_test.dart)：验证主题按界面、正文、标题角色使用所选字体组合，显式样式继承主题字体，日文、韩文、繁体中文正文回退系统字体，组合文件与缺失体积计算，偏好往返，以及外观快照中所选组合文件缺失时退回中性。
 62. [font_library_test.dart](font_library_test.dart)：经本机 HTTP 服务验证字体下载的进度、校验通过后移入并切换、校验不符与下载失败的清理、取消与并发限制、卸载时保留其他组合需要的文件，启动时校验不符切回中性与残留临时文件清理，以及发布状态附带所选组合三个角色的字体文件位置。
-63. [font_set_picker_test.dart](font_set_picker_test.dart)：验证字体下拉框列出 8 套组合并按自身字体显示名称、按下载状态显示内置/已下载/缺失体积与卸载按钮，选择、下载与卸载请求，下载进度行与取消，以及下载失败时显示原因。
+63. [font_set_picker_test.dart](font_set_picker_test.dart)：验证字体下拉框列出 8 套组合、触发器可见表面高 28，并按自身字体显示名称、按下载状态显示内置/已下载/缺失体积与卸载按钮，选择、下载与卸载请求，下载进度行与取消，以及下载失败时显示原因。
 64. [language_detection_test.dart](language_detection_test.dart)：验证语言判定的置信度门槛与各级回退、中文简繁改写、无置信度候选的首位处理、识别权重，以及用户语言只取已保存的语言偏好。
 65. [selection_context_test.dart](selection_context_test.dart)：验证复制兜底的触发条件、复制结果与读到文本的匹配规则、采用复制结果的条件，以及原生请求的分发。
 66. [selection_gestures_test.dart](selection_gestures_test.dart)：验证按下到抬起位移的 4pt 拖选边界、双击与三击判定、抬起后清除按下位置，以及全选与 Shift 搭配导航键的键盘选区手势和原生请求分发。

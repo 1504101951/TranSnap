@@ -175,9 +175,25 @@ if ($triggered) {
   Assert-That '点击触发按钮不抢走前台' ([Native]::GetForegroundWindow() -eq $foreground)
   Start-Sleep -Seconds 6
   Save-Screen '06-card'
+  $card = Get-AppWindows | Where-Object { $_.Title -eq 'TranSnap' -and $_.Visible } | Select-Object -First 1
+  [Native]::SetCursorPos($card.Bounds.Right - 24, $card.Bounds.Top + 22) | Out-Null
+  Assert-That '悬停关闭按钮出现原生提示' (Wait-Until { @([Native]::Windows($script:app.Id, 'TranSnapOverlayTooltip') | Where-Object Visible).Count -eq 1 } 5)
+  Save-Screen '07-tooltip'
   [Native]::Press(0x1B)
   Assert-That 'Esc 关闭翻译卡片' (Wait-Until { @(Get-AppWindows | Where-Object { $_.Title -eq 'TranSnap' -and $_.Visible }).Count -eq 0 } 5)
 }
+
+Set-ItemProperty $preferences IsReadOnly $true
+Open-FromTray 3
+$reported = Wait-Until { @([Native]::Windows($script:app.Id, 'TranSnapMessage') | Where-Object Visible).Count -eq 1 } 10
+Assert-That '偏好文件只读时提示设置未保存' $reported
+Start-Sleep -Seconds 1
+Save-Screen '08-message'
+if ($reported) {
+  [Native]::Press(0x0D)
+  Assert-That '回车关闭提示窗' (Wait-Until { @([Native]::Windows($script:app.Id, 'TranSnapMessage') | Where-Object Visible).Count -eq 0 } 5)
+}
+Set-ItemProperty $preferences IsReadOnly $false
 
 Assert-That '全程进程存活' (-not $script:app.HasExited)
 Stop-Process -Id $notepad.Id -Force -ErrorAction SilentlyContinue
