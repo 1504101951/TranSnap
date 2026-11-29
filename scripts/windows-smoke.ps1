@@ -241,6 +241,7 @@ Start-Sleep -Seconds 4
 Save-Screen '09-shortcut-card'
 [Native]::Press(0x1B)
 Start-Sleep -Seconds 1
+Set-Clipboard '剪贴板原文'
 [Native]::Press(0x11, 0x12, 0x49)
 Start-Sleep -Milliseconds 400
 Save-Screen '10-input-progress'
@@ -249,6 +250,7 @@ Assert-That '输入翻译替换记事本文字' $replaced
 Write-Host "window notepad $([Native]::EditText($notepad.MainWindowHandle))"
 Start-Sleep -Seconds 1
 Save-Screen '11-input-replaced'
+Assert-That '输入翻译后还原剪贴板' (Wait-Until { (Get-Clipboard -Raw) -eq '剪贴板原文' } 5)
 [Native]::Press(0x11, 0x41)
 [Native]::Press(0x2E)
 [Native]::Press(0x11, 0x12, 0x49)
@@ -264,8 +266,32 @@ Click-Settings 60 259
 Click-Settings 676 237
 Assert-That '清除全局翻译快捷键' (Wait-Until { $null -eq (Get-Preferences).shortcut } 5)
 Save-Screen '13-cleared'
+Click-Settings 676 282
+Assert-That '清除输入翻译快捷键' (Wait-Until { $null -eq (Get-Preferences).inputShortcut } 5)
 [Native]::PostMessage($settings.Handle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
 Start-Sleep -Seconds 2
+
+Open-FromTray 2
+Wait-Until { @(Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' }).Count -ge 1 } 15 | Out-Null
+Start-Sleep -Seconds 3
+Save-Screen '14-history'
+Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' } | ForEach-Object { [Native]::PostMessage($_.Handle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }
+Start-Sleep -Seconds 2
+
+[Native]::SetForegroundWindow($notepad.MainWindowHandle) | Out-Null
+Start-Sleep -Seconds 1
+Set-Clipboard 'A quiet morning by the lake.'
+[Native]::Press(0x11, 0x56)
+[Native]::Press(0x11, 0x41)
+Start-Sleep -Seconds 2
+[Native]::Press(0x11, 0x12, 0x47)
+[Native]::Press(0x11, 0x12, 0x49)
+Start-Sleep -Seconds 4
+Save-Screen '15-cleared-shortcuts'
+Assert-That '清除后组合键不打开卡片' (@(Get-AppWindows | Where-Object { $_.Title -eq 'TranSnap' -and $_.Visible -and ($_.Bounds.Right - $_.Bounds.Left) -gt 300 }).Count -eq 0)
+Assert-That '清除后组合键不替换文字' ([Native]::EditText($notepad.MainWindowHandle) -match 'quiet morning')
+[Native]::Press(0x1B)
+Start-Sleep -Seconds 1
 
 Set-ItemProperty $preferences IsReadOnly $true
 Open-FromTray 3
