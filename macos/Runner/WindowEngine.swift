@@ -83,7 +83,28 @@ enum WindowEngine {
             resources = nil
         }
 
-        deinit { cancel() }
+        deinit {
+            guard state == .waiting else { return }
+            state = .cancelled
+            deadline?.cancel()
+            deadline = nil
+            let ack = acknowledgement
+            let work = resources
+            acknowledgement = nil
+            resources = nil
+            completion = nil
+            if Thread.isMainThread {
+                ack?.setMethodCallHandler(nil)
+                work?.channel.setMethodCallHandler(nil)
+                work?.engine.shutDownEngine()
+            } else {
+                DispatchQueue.main.async {
+                    ack?.setMethodCallHandler(nil)
+                    work?.channel.setMethodCallHandler(nil)
+                    work?.engine.shutDownEngine()
+                }
+            }
+        }
     }
 
     static func start(name: String, entrypoint: String, channel: String,

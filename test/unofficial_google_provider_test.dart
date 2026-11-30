@@ -251,4 +251,39 @@ void main() {
     final genericFailure = genericEvents.single as TranslationFailure;
     expect(genericFailure.message, contains('被重定向拦截（HTTP 302）'));
   });
+
+  test('302 redirects to /sorry are not followed and report rate limit', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((incoming) async {
+      if (incoming.uri.path == '/sorry/index') {
+        incoming.response.statusCode = 200;
+        incoming.response.write('<html>captcha</html>');
+        await incoming.response.close();
+        return;
+      }
+      incoming.response.statusCode = 302;
+      incoming.response.headers.set(
+        HttpHeaders.locationHeader,
+        'http://127.0.0.1:${server.port}/sorry/index',
+      );
+      await incoming.response.close();
+    });
+    final provider = UnofficialGoogleProvider(
+      endpoint: 'http://127.0.0.1:${server.port}/translate',
+    );
+    final events = await provider
+        .translate(
+          const TranslationRequest(
+            sourceText: 'Hello',
+            detectedLanguage: 'en',
+            targetLanguage: 'zh-CN',
+          ),
+        )
+        .toList();
+    expect(
+      (events.single as TranslationFailure).message,
+      contains('触发风控验证（HTTP 302）'),
+    );
+  });
 }

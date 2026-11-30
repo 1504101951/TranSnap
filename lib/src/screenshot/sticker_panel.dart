@@ -171,7 +171,7 @@ class _StickerPanelState extends State<StickerPanel> {
                       key: const ValueKey('sticker-manage'),
                       onPressed: () =>
                           Navigator.pop(context, const ManageStickers()),
-                      child: const Text('管理贴纸…'),
+                      child: const Text('管理贴纸'),
                     ),
                   ),
                 ),

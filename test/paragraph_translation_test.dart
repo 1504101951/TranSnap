@@ -373,4 +373,64 @@ void main() {
       source,
     );
   });
+
+  test('批量段落翻译取消订阅后不挂起且关闭底层批次流', () async {
+    final cancelled = Completer<void>();
+    final started = Completer<void>();
+    final provider = _HangingBatchProvider(
+      onListen: () {
+        if (!started.isCompleted) started.complete();
+      },
+      onCancel: () {
+        if (!cancelled.isCompleted) cancelled.complete();
+      },
+    );
+    final subscription = translateParagraphBatches(
+      provider,
+      const TranslationRequest(
+        sourceText: 'Hello\nWorld',
+        detectedLanguage: 'en',
+        targetLanguage: 'zh-CN',
+      ),
+      maxChars: 4000,
+      maxItems: 10,
+    ).listen((_) {});
+    await started.future.timeout(const Duration(seconds: 2));
+    await subscription.cancel().timeout(const Duration(seconds: 2));
+    await cancelled.future.timeout(const Duration(seconds: 2));
+  });
+}
+
+class _HangingBatchProvider implements BatchTranslationProvider {
+  _HangingBatchProvider({required this.onListen, required this.onCancel});
+
+  final void Function() onListen;
+  final void Function() onCancel;
+
+  @override
+  String get id => 'hanging-batch';
+  @override
+  bool get usesSlidingContext => false;
+  @override
+  bool get allowsParallelBatches => false;
+
+  @override
+  Stream<TranslationEvent> translate(TranslationRequest request) =>
+      const Stream.empty();
+
+  @override
+  Stream<BatchTranslationEvent> translateBatch(
+    BatchTranslationRequest request, {
+    required HttpClient client,
+  }) {
+    late StreamController<BatchTranslationEvent> controller;
+    controller = StreamController<BatchTranslationEvent>(
+      onListen: onListen,
+      onCancel: () {
+        onCancel();
+        return controller.close();
+      },
+    );
+    return controller.stream;
+  }
 }

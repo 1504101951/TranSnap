@@ -138,6 +138,7 @@ class UnofficialGoogleProvider implements BatchTranslationProvider {
     required String target,
   }) async {
     final connection = await client.postUrl(Uri.parse(endpoint));
+    connection.followRedirects = false;
     connection.headers.set(
       'Content-Type',
       'application/x-www-form-urlencoded;charset=UTF-8',

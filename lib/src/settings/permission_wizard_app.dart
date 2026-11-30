@@ -130,14 +130,7 @@ class _PermissionWizardAppState extends State<PermissionWizardApp>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          '使用前需要两项权限',
-                          style: TextStyle(
-                            fontSize: 20,
-                            height: 26 / 20,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                        const GlassText.pageTitle('使用前需要两项权限'),
                         const SizedBox(height: GlassMetrics.space8),
                         const Text('授权后 TranSnap 会出现在系统列表中。都完成后即可进入应用。'),
                         const SizedBox(height: GlassMetrics.space20),
@@ -226,7 +219,7 @@ class _PermissionRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+              GlassText.body(title),
               const SizedBox(height: GlassMetrics.space4),
               NativeGlassStatus(granted: granted),
             ],

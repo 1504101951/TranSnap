@@ -180,8 +180,8 @@ class _CaptureAppState extends State<CaptureApp> {
   Future<void> _discard() => _invoke(MethodNames.cancelCapture);
 
   Future<void> _copyImage() async {
-    await _invoke(MethodNames.copyScreenshot);
-    if (!mounted || _feedback != null) return;
+    final ok = await _invoke(MethodNames.copyScreenshot);
+    if (!ok || !mounted || _feedback != null) return;
     _showFeedback('已复制');
   }
 
@@ -378,7 +378,9 @@ class _CaptureAppState extends State<CaptureApp> {
       (_state['width'] as num).toDouble(),
       (_state['height'] as num).toDouble(),
     );
-    final logical = pixels / (_state['previewScale'] as num).toDouble();
+    final rawScale = (_state['previewScale'] as num?)?.toDouble() ?? 1.0;
+    final previewScale = rawScale > 0 ? rawScale : 1.0;
+    final logical = pixels / previewScale;
     final duration = ((_state['duration'] as num?)?.toDouble() ?? 0).clamp(
       0.0,
       86400.0,
@@ -427,13 +429,15 @@ class _CaptureAppState extends State<CaptureApp> {
                       ),
                       child: LayoutBuilder(
                         builder: (context, mediaBox) {
-                          final scale = math.min(
-                            1.0,
-                            math.min(
-                              mediaBox.maxWidth / logical.width,
-                              mediaBox.maxHeight / logical.height,
-                            ),
-                          );
+                          final scale = logical.width > 0 && logical.height > 0
+                              ? math.min(
+                                  1.0,
+                                  math.min(
+                                    mediaBox.maxWidth / logical.width,
+                                    mediaBox.maxHeight / logical.height,
+                                  ),
+                                )
+                              : 1.0;
                           final size = logical * scale;
                           return ResultMediaFrame(
                             child: SizedBox.fromSize(
@@ -668,7 +672,9 @@ class _CaptureAppState extends State<CaptureApp> {
       (_state['width'] as num).toDouble(),
       (_state['height'] as num).toDouble(),
     );
-    final logical = pixels / (_state['previewScale'] as num).toDouble();
+    final rawScale = (_state['previewScale'] as num?)?.toDouble() ?? 1.0;
+    final previewScale = rawScale > 0 ? rawScale : 1.0;
+    final logical = pixels / previewScale;
     final bytes = _state['imageBytes'] as Uint8List;
     final enabled = !_pending;
 
@@ -694,7 +700,7 @@ class _CaptureAppState extends State<CaptureApp> {
                           1.0,
                           mediaBox.maxWidth - pad * 2,
                         );
-                        final scale = _fitWidth
+                        final scale = _fitWidth && logical.width > 0
                             ? math.min(1.0, availableWidth / logical.width)
                             : 1.0;
                         final displaySize = logical * scale;

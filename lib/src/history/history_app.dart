@@ -372,26 +372,32 @@ class _HistoryAppState extends State<HistoryApp> {
       if (capabilities.contains(PlatformCapability.screenshot))
         _HistorySection.screenshots: '截图历史',
     };
-    return WindowDragArea(
-      channel: widget.channel,
-      child: SizedBox(
-        height: GlassMetrics.compactTitlebarHeight,
-        child: options.length > 1
-            ? Center(
-                child: NativeGlassSegments<_HistorySection>(
-                  value: _section,
-                  options: options,
-                  navigation: true,
-                  onChanged: _selectSection,
-                ),
-              )
-            : null,
+    final segments = options.length > 1
+        ? NativeGlassSegments<_HistorySection>(
+            value: _section,
+            options: options,
+            navigation: true,
+            onChanged: _selectSection,
+          )
+        : null;
+    return SizedBox(
+      height: GlassMetrics.compactTitlebarHeight,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned.fill(
+            child: WindowDragArea(
+              channel: widget.channel,
+              child: const SizedBox.expand(),
+            ),
+          ),
+          if (segments != null) Center(child: segments),
+        ],
       ),
     );
   }
 
   Widget _buildFilterMenu(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final hasFilterChoices = _source.isNotEmpty || _from != null || _to != null;
     final sources = {..._sources, if (_source.isNotEmpty) _source};
     return MenuAnchor(
@@ -400,16 +406,9 @@ class _HistoryAppState extends State<HistoryApp> {
       menuChildren: [
         NativeGlassMenuPanel(
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              child: Text(
-                '来源',
-                style: TextStyle(
-                  fontSize: GlassMetrics.groupHeaderFont,
-                  fontWeight: FontWeight.w600,
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              child: GlassText.eyebrow('来源'),
             ),
             NativeGlassMenuItem(
               label: '全部来源',
@@ -433,23 +432,16 @@ class _HistoryAppState extends State<HistoryApp> {
               height: 8,
               thickness: GlassMetrics.groupDividerThickness,
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              child: Text(
-                '日期范围',
-                style: TextStyle(
-                  fontSize: GlassMetrics.groupHeaderFont,
-                  fontWeight: FontWeight.w600,
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              child: GlassText.eyebrow('日期范围'),
             ),
             NativeGlassMenuItem(
-              label: _from == null ? '起始日期…' : '起始：${dateText(_from!)}',
+              label: _from == null ? '起始日期' : '起始：${dateText(_from!)}',
               onPressed: () => _pickDate(context, start: true),
             ),
             NativeGlassMenuItem(
-              label: _to == null ? '结束日期…' : '结束：${dateText(_to!)}',
+              label: _to == null ? '结束日期' : '结束：${dateText(_to!)}',
               onPressed: () => _pickDate(context, start: false),
             ),
             if (hasFilterChoices) ...[
@@ -499,15 +491,9 @@ class _HistoryAppState extends State<HistoryApp> {
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              child: Text(
+              child: GlassText.eyebrow(
                 retentionTitle,
-                style: TextStyle(
-                  fontSize: GlassMetrics.groupHeaderFont,
-                  fontWeight: FontWeight.w600,
-                  color: _retentionConfirmed
-                      ? colors.onSurfaceVariant
-                      : colors.primary,
-                ),
+                color: _retentionConfirmed ? null : colors.primary,
               ),
             ),
             for (final option
@@ -943,15 +929,7 @@ class _HistoryAppState extends State<HistoryApp> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  '没有匹配的翻译历史',
-                  style: TextStyle(
-                    fontSize: 15,
-                    height: 22 / 15,
-                    fontWeight: FontWeight.w600,
-                    color: colors.onSurface,
-                  ),
-                ),
+                const GlassText.sectionTitle('没有匹配的翻译历史'),
                 const SizedBox(height: GlassMetrics.space12),
                 NativeGlassSurface(
                   material: true,

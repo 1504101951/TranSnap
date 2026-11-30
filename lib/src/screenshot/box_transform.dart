@@ -144,7 +144,8 @@ BoxFrame dragBox(
   }
   final point = _local(start, to);
   final ratio =
-      rules.ratio ?? (rules.keepRatio ? rect.width / rect.height : null);
+      rules.ratio ??
+      (rules.keepRatio && rect.height > 0 ? rect.width / rect.height : null);
   final next = ratio == null
       ? _freeResize(rect, handle, point, rules.minSide)
       : _ratioResize(rect, handle, point, ratio, rules);
@@ -174,23 +175,16 @@ Rect _freeResize(Rect rect, BoxHandle handle, Offset point, double minSide) {
   var right = rect.right;
   var bottom = rect.bottom;
   if (const {BoxHandle.nw, BoxHandle.w, BoxHandle.sw}.contains(handle)) {
-    left = point.dx;
-  }
-  if (const {BoxHandle.ne, BoxHandle.e, BoxHandle.se}.contains(handle)) {
-    right = point.dx;
+    left = math.min(point.dx, right - minSide);
+  } else if (const {BoxHandle.ne, BoxHandle.e, BoxHandle.se}.contains(handle)) {
+    right = math.max(point.dx, left + minSide);
   }
   if (const {BoxHandle.nw, BoxHandle.n, BoxHandle.ne}.contains(handle)) {
-    top = point.dy;
+    top = math.min(point.dy, bottom - minSide);
+  } else if (const {BoxHandle.sw, BoxHandle.s, BoxHandle.se}.contains(handle)) {
+    bottom = math.max(point.dy, top + minSide);
   }
-  if (const {BoxHandle.sw, BoxHandle.s, BoxHandle.se}.contains(handle)) {
-    bottom = point.dy;
-  }
-  return Rect.fromLTRB(
-    left <= right - minSide ? left : right - minSide,
-    top <= bottom - minSide ? top : bottom - minSide,
-    right,
-    bottom,
-  );
+  return Rect.fromLTRB(left, top, right, bottom);
 }
 
 Rect _ratioResize(

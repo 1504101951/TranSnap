@@ -27,7 +27,7 @@ flutter build windows --release
 
 运行要求：Windows 10 1903 及以上 x64；Windows 11 22H2 及以上使用系统亚克力背景，更早版本使用不透明底色。
 
-1. 启动后只在托盘显示图标，菜单为「设置…」「翻译历史…」「仅使用快捷键」「退出」；设置与翻译历史窗口打开时出现在任务栏。
+1. 启动后只在托盘显示图标，菜单为「设置」「翻译历史」「仅使用快捷键」「退出」；设置与翻译历史窗口打开时出现在任务栏。
 2. 数据位置：偏好 `%APPDATA%\TranSnap\preferences.json`，翻译历史等应用数据在 `%APPDATA%\TranSnap\`，服务密钥在 Windows 凭据管理器（目标名 `TranSnap/credentials/<服务标识>`），登录时启动写入当前用户的 `Run` 注册表项。
 3. 不需要系统权限授权；不提供 Apple 系统翻译、词典释义与生词本、截图、录制、实时翻译与 MCP 入口。
 4. 划词：拖选、双击、三击、Ctrl+A、Shift 配合方向键与 Home、End、PageUp、PageDown 后出现触发按钮；选中文字经 UI Automation 读取，读不到时用 Ctrl+C 复制兜底并还原剪贴板；密码框不读取。

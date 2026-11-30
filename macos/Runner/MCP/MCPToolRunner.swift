@@ -16,14 +16,16 @@ enum MCPToolRunner {
                 guard let id = displayID(index) else { return displayOutOfRange(index) }
                 return try await capture {
                     try await MCPImageOutput.reply(ScreenCaptureService.captureDisplayImage(
-                        displayID: id, showsCursor: false, excludingWindowIDs: Set(MCPControl.shared.indicatorWindowIDs)
+                        displayID: id, showsCursor: false, excludingWindowIDs: Set(MCPControl.shared.indicatorWindowIDs),
+                        excludingBundleIDs: MCPAccessibility.blockedBundleIDs()
                     ).image, options: options)
                 }
             case .captureRect(let index, let x, let y, let width, let height, let reference, let options):
                 guard let id = displayID(index) else { return displayOutOfRange(index) }
                 return try await capture {
                     let image = try await ScreenCaptureService.captureDisplayImage(
-                        displayID: id, showsCursor: false, excludingWindowIDs: Set(MCPControl.shared.indicatorWindowIDs)
+                        displayID: id, showsCursor: false, excludingWindowIDs: Set(MCPControl.shared.indicatorWindowIDs),
+                        excludingBundleIDs: MCPAccessibility.blockedBundleIDs()
                     ).image
                     guard let rect = MCPImageOutput.sourceRect(
                         x: x, y: y, width: width, height: height, detail: reference,
@@ -38,6 +40,11 @@ enum MCPToolRunner {
                 return try await capture {
                     guard let window = try await ScreenCaptureService.visibleWindows().first(where: { $0.windowID == windowID }) else {
                         return .failed(message: AppConstants.mcpWindowNotFoundMessage(windowID: windowID))
+                    }
+                    if let owner = window.owningApplication,
+                       MCPAccessibility.isBlocked(pid: owner.processID, bundleID: owner.bundleIdentifier) {
+                        let name = owner.applicationName.isEmpty ? owner.bundleIdentifier : owner.applicationName
+                        return .failed(message: AppConstants.mcpBlockedAppMessage(name))
                     }
                     return try await MCPImageOutput.reply(ScreenCaptureService.captureWindowImage(window), options: options)
                 }
@@ -92,6 +99,10 @@ enum MCPToolRunner {
     private static func windows() async throws -> [MCPWindowInfo] {
         let displays = displays()
         return try await ScreenCaptureService.visibleWindows().compactMap { window in
+            if let owner = window.owningApplication,
+               MCPAccessibility.isBlocked(pid: owner.processID, bundleID: owner.bundleIdentifier) {
+                return nil
+            }
             guard let place = standardRect(window.frame, displays: displays) else { return nil }
             return MCPWindowInfo(
                 windowID: window.windowID,

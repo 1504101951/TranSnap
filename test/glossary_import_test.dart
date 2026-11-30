@@ -200,7 +200,7 @@ void main() {
     await tester.ensureVisible(find.text('管理术语（0）'));
     await tester.tap(find.text('管理术语（0）'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('导入…'));
+    await tester.tap(find.text('导入'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('确认导入'));
     await tester.pump();
@@ -272,7 +272,7 @@ void main() {
     await tester.ensureVisible(find.text('管理术语（0）'));
     await tester.tap(find.text('管理术语（0）'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('导入…'));
+    await tester.tap(find.text('导入'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('确认导入'));
     await tester.pumpAndSettle();
@@ -348,7 +348,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     for (final format in ['CSV', 'JSON']) {
-      await tester.tap(find.text('导出…'));
+      await tester.tap(find.text('导出'));
       await tester.pumpAndSettle();
       await tester.tap(find.text(format));
       await tester.pumpAndSettle();
@@ -399,10 +399,10 @@ void main() {
       find.ancestor(of: find.text(text), matching: find.byType(BusyRing)).first,
     );
 
-    await tester.tap(find.text('导入…'));
+    await tester.tap(find.text('导入'));
     await tester.pump();
-    expect(ringFor('导入…').active, isTrue);
-    expect(ringFor('导出…').active, isFalse);
+    expect(ringFor('导入').active, isTrue);
+    expect(ringFor('导出').active, isFalse);
 
     picking.complete({
       'name': 't.json',
@@ -419,7 +419,7 @@ void main() {
 
     saving.complete();
     await tester.pumpAndSettle();
-    expect(ringFor('导入…').active, isFalse);
+    expect(ringFor('导入').active, isFalse);
     expect(tester.takeException(), isNull);
   });
 }

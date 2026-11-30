@@ -65,8 +65,6 @@ abstract final class GlassMetrics {
   static const sidebarIconSize = 12.0;
   static const sidebarSelectionInset = 6.0;
   static const toolbarPadding = 8.0;
-  static const toolbarThickness = hitSize + toolbarPadding * 2;
-  static const captureResultActionGap = 12.0;
 
   static const resultCanvasPadding = 24.0;
   static const resultBarHeight = 52.0;

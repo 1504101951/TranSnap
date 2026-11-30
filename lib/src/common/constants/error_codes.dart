@@ -7,11 +7,7 @@ abstract final class ErrorCodes {
 
   static const invalidSettings = 'invalid_settings';
 
-  static const ocrEmpty = 'ocr_empty';
-
   static const settingsConflict = 'settings_conflict';
-
-  static const staleCapture = 'stale_capture';
 
   static const testFailed = 'test_failed';
 

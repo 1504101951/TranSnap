@@ -202,7 +202,8 @@ class EditDocument extends ChangeNotifier {
   bool get hasImage => _source != null;
 
   void loadCapture(ui.Image image) {
-    _source?.dispose();
+    _disposeSource(_source);
+    _disposeStickers();
     _source = image;
     _width = image.width;
     _height = image.height;
@@ -216,13 +217,16 @@ class EditDocument extends ChangeNotifier {
 
   @override
   void dispose() {
-    _source?.dispose();
+    _disposeSource(_source);
+    _source = null;
+    _disposeStickers();
     super.dispose();
   }
 
   void clear() {
-    _source?.dispose();
+    _disposeSource(_source);
     _source = null;
+    _disposeStickers();
     _width = 0;
     _height = 0;
     _crop = Rect.zero;
@@ -231,6 +235,20 @@ class EditDocument extends ChangeNotifier {
     _redo.clear();
     _nextId = 0;
     notifyListeners();
+  }
+
+  static void _disposeSource(ui.Image? source) {
+    if (source == null) return;
+    _mosaicImages[source]?.dispose();
+    _mosaicImages[source] = null;
+    source.dispose();
+  }
+
+  void _disposeStickers() {
+    for (final image in stickerImages.values) {
+      image.dispose();
+    }
+    stickerImages.clear();
   }
 
   void setCrop(Rect crop) {
@@ -354,16 +372,20 @@ class EditDocument extends ChangeNotifier {
               padding - srcRect.top,
             ),
           );
-    final image = await picture.toImage(
-      outWidth + padding * 2,
-      outHeight + padding * 2,
-    );
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    if (!identical(picture, content)) picture.dispose();
-    content.dispose();
-    if (data == null) throw StateError('无法编码截图 PNG');
-    return data.buffer.asUint8List();
+    ui.Image? image;
+    try {
+      image = await picture.toImage(
+        outWidth + padding * 2,
+        outHeight + padding * 2,
+      );
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (data == null) throw StateError('无法编码截图 PNG');
+      return data.buffer.asUint8List();
+    } finally {
+      image?.dispose();
+      if (!identical(picture, content)) picture.dispose();
+      content.dispose();
+    }
   }
 
   static ui.Picture _beautified(
@@ -437,8 +459,9 @@ class EditDocument extends ChangeNotifier {
   }
 
   Rect _clampCrop(Rect crop) {
-    final left = crop.left.clamp(0, _width.toDouble()).toDouble();
-    final top = crop.top.clamp(0, _height.toDouble()).toDouble();
+    if (_width < 1 || _height < 1) return Rect.zero;
+    final left = crop.left.clamp(0.0, (_width - 1).toDouble()).toDouble();
+    final top = crop.top.clamp(0.0, (_height - 1).toDouble()).toDouble();
     final right = crop.right.clamp(left + 1, _width.toDouble()).toDouble();
     final bottom = crop.bottom.clamp(top + 1, _height.toDouble()).toDouble();
     return Rect.fromLTRB(left, top, right, bottom);
@@ -570,13 +593,20 @@ class EditDocument extends ChangeNotifier {
         canvas.translate(-center.dx, -center.dy);
         final id = annotation.stickerId;
         if (id != null) {
-          final image = stickers[id]!;
-          canvas.drawImageRect(
-            image,
-            Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
-            annotation.bounds,
-            Paint()..filterQuality = ui.FilterQuality.medium,
-          );
+          final image = stickers[id];
+          if (image != null) {
+            canvas.drawImageRect(
+              image,
+              Rect.fromLTWH(
+                0,
+                0,
+                image.width.toDouble(),
+                image.height.toDouble(),
+              ),
+              annotation.bounds,
+              Paint()..filterQuality = ui.FilterQuality.medium,
+            );
+          }
         } else {
           _paintEmoji(canvas, annotation.text, annotation.bounds);
         }

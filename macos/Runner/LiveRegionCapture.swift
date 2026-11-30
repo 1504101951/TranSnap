@@ -13,14 +13,29 @@ final class LiveRegionCapture {
     var onUnavailable: ((String) -> Void)?
     var onFrame: ((NSRect) -> Void)?
 
+    private final class ObserverBag {
+        private var entries: [(NotificationCenter, NSObjectProtocol)] = []
+
+        func add(_ center: NotificationCenter, token: NSObjectProtocol) {
+            entries.append((center, token))
+        }
+
+        func clear() {
+            for (center, token) in entries {
+                center.removeObserver(token)
+            }
+            entries.removeAll()
+        }
+
+        deinit { clear() }
+    }
+
     private let background = CGColor(gray: 0, alpha: 1)
     private var acceptedGeneration = 0
     private var captureTask: Task<Void, Never>?
     private var running = false
     private var targetDisplayID: CGDirectDisplayID?
-    private var screenObserver: NSObjectProtocol?
-    private var sleepObserver: NSObjectProtocol?
-    private var lockObserver: NSObjectProtocol?
+    private let observers = ObserverBag()
 
     func start(
         source: [String: Any],
@@ -175,27 +190,36 @@ final class LiveRegionCapture {
 
     private func observeSystem() {
         removeObservers()
-        screenObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.didChangeScreenParametersNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in self?.noteScreens() }
-        }
-        sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.screensDidSleepNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in self?.fail("屏幕已锁定或进入睡眠。") }
-        }
-        lockObserver = DistributedNotificationCenter.default().addObserver(
-            forName: Notification.Name("com.apple.screenIsLocked"),
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in self?.fail("屏幕已锁定或进入睡眠。") }
-        }
+        observers.add(
+            NotificationCenter.default,
+            token: NotificationCenter.default.addObserver(
+                forName: NSApplication.didChangeScreenParametersNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in self?.noteScreens() }
+            }
+        )
+        observers.add(
+            NSWorkspace.shared.notificationCenter,
+            token: NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.screensDidSleepNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in self?.fail("屏幕已锁定或进入睡眠。") }
+            }
+        )
+        observers.add(
+            DistributedNotificationCenter.default(),
+            token: DistributedNotificationCenter.default().addObserver(
+                forName: Notification.Name("com.apple.screenIsLocked"),
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in self?.fail("屏幕已锁定或进入睡眠。") }
+            }
+        )
     }
 
     private func noteScreens() {
@@ -207,12 +231,7 @@ final class LiveRegionCapture {
     }
 
     private func removeObservers() {
-        if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
-        if let sleepObserver { NSWorkspace.shared.notificationCenter.removeObserver(sleepObserver) }
-        if let lockObserver { DistributedNotificationCenter.default().removeObserver(lockObserver) }
-        screenObserver = nil
-        sleepObserver = nil
-        lockObserver = nil
+        observers.clear()
     }
 
     private func build(

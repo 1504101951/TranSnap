@@ -165,9 +165,9 @@ void TrayIcon::DrawItem(const DRAWITEMSTRUCT& drawn) const {
 
 void TrayIcon::ShowMenu() {
   std::vector<Item> items(6);
-  items[0].text = L"设置…";
+  items[0].text = L"设置";
   items[0].command = kOpenSettings;
-  items[1].text = L"翻译历史…";
+  items[1].text = L"翻译历史";
   items[1].command = kOpenHistory;
   items[3].text = L"仅使用快捷键";
   items[3].command = kToggleAutomatic;

@@ -228,11 +228,15 @@ class _SettingsPageState extends State<_SettingsPage>
   Future<void> _checkLanguagePacks() async {
     String status;
     try {
-      status = (await _channel.invokeMethod<String>(
-        MethodNames.checkSystemTranslation,
-      ))!;
+      status =
+          await _channel.invokeMethod<String>(
+            MethodNames.checkSystemTranslation,
+          ) ??
+          '无法检查语言包状态';
     } on PlatformException catch (error) {
-      status = error.message!;
+      status = error.message ?? '无法检查语言包状态';
+    } on MissingPluginException {
+      status = '无法检查语言包状态';
     }
     if (mounted) setState(() => _languagePackStatus = status);
   }
@@ -469,7 +473,7 @@ class _SettingsPageState extends State<_SettingsPage>
       NativeGlassStatus(granted: granted),
       if (!granted) ...[
         const SizedBox(width: GlassMetrics.space12),
-        _grantButton(label: '授权…', onPressed: onGrant),
+        _grantButton(label: '授权', onPressed: onGrant),
       ],
     ],
   );
@@ -790,21 +794,12 @@ class _SettingsPageState extends State<_SettingsPage>
   }) {
     final isThisRecording = _recordingTarget == title;
     return [
-      ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 44),
+      NativeGlassSettingRow(
+        title: title,
+        leading: leading,
         child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            if (leading != null) ...[
-              leading,
-              const SizedBox(width: GlassMetrics.rowIconGap),
-            ],
-            Expanded(
-              child: Text(
-                title,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ),
-            const SizedBox(width: GlassMetrics.space12),
             NativeGlassSurface(
               material: true,
               busy: isThisRecording,
@@ -925,13 +920,7 @@ class _SettingsPageState extends State<_SettingsPage>
                     GlassMetrics.pagePadding,
                     GlassMetrics.space16,
                   ),
-                  child: Text(
-                    _pageTitle(_page),
-                    style: const TextStyle(
-                      fontSize: GlassMetrics.pageTitleFont,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+                  child: GlassText.pageTitle(_pageTitle(_page)),
                 ),
                 Expanded(
                   child: ListView(
@@ -1028,7 +1017,7 @@ class _SettingsPageState extends State<_SettingsPage>
                                         icon: LucideIcons.triangleAlert,
                                       ),
                                       child: _grantButton(
-                                        label: '允许…',
+                                        label: '允许',
                                         onPressed: () =>
                                             _channel.invokeMethod<void>(
                                               MethodNames.openLoginItems,
@@ -1226,8 +1215,8 @@ class _SettingsPageState extends State<_SettingsPage>
                                             MethodNames.downloadFontSet,
                                             set.name,
                                           ),
-                                          onCancel: () =>
-                                              _channel.invokeMethod<void>(
+                                          onCancel: () => _channel
+                                              .invokeMethod<void>(
                                                 MethodNames.cancelFontDownload,
                                               ),
                                           onUninstall: (set) => _fontRequest(
@@ -1242,31 +1231,17 @@ class _SettingsPageState extends State<_SettingsPage>
                               NativeGlassGroup(
                                 dividerIndent: 0,
                                 children: [
-                                  ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      minHeight: GlassMetrics.rowHeight,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        const Expanded(
-                                          child: Text(
-                                            '翻译语言',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ),
-                                        NativeGlassSegments<bool>(
-                                          value: _inputLanguages,
-                                          options: const {
-                                            false: '全局翻译',
-                                            true: '输入翻译',
-                                          },
-                                          onChanged: (value) => setState(
-                                            () => _inputLanguages = value,
-                                          ),
-                                        ),
-                                      ],
+                                  NativeGlassCardHeader(
+                                    title: '翻译语言',
+                                    trailing: NativeGlassSegments<bool>(
+                                      value: _inputLanguages,
+                                      options: const {
+                                        false: '全局翻译',
+                                        true: '输入翻译',
+                                      },
+                                      onChanged: (value) => setState(
+                                        () => _inputLanguages = value,
+                                      ),
                                     ),
                                   ),
                                   _language(
@@ -1356,7 +1331,6 @@ class _SettingsPageState extends State<_SettingsPage>
                                 ],
                               ),
                               NativeGlassGroup(
-                                title: '历史记录',
                                 children: [
                                   NativeGlassSwitchTile(
                                     leading: const NativeGlassRowIcon(
@@ -1377,32 +1351,18 @@ class _SettingsPageState extends State<_SettingsPage>
                               NativeGlassGroup(
                                 dividerIndent: 0,
                                 children: [
-                                  ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      minHeight: GlassMetrics.rowHeight,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        const Expanded(
-                                          child: Text(
-                                            '翻译服务',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
+                                  NativeGlassCardHeader(
+                                    title: '翻译服务',
+                                    trailing: NativeGlassSurface(
+                                      material: true,
+                                      child: TextButton.icon(
+                                        onPressed: () => _editService(),
+                                        icon: const LineIcon(
+                                          LucideIcons.plus,
+                                          size: 18,
                                         ),
-                                        NativeGlassSurface(
-                                          material: true,
-                                          child: TextButton.icon(
-                                            onPressed: () => _editService(),
-                                            icon: const LineIcon(
-                                              LucideIcons.plus,
-                                              size: 18,
-                                            ),
-                                            label: const Text('添加服务'),
-                                          ),
-                                        ),
-                                      ],
+                                        label: const Text('添加服务'),
+                                      ),
                                     ),
                                   ),
                                   if (settings.services.isEmpty)
@@ -1507,32 +1467,18 @@ class _SettingsPageState extends State<_SettingsPage>
                               NativeGlassGroup(
                                 dividerIndent: 0,
                                 children: [
-                                  ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      minHeight: GlassMetrics.rowHeight,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        const Expanded(
-                                          child: Text(
-                                            '排除应用',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
+                                  NativeGlassCardHeader(
+                                    title: '排除应用',
+                                    trailing: NativeGlassSurface(
+                                      material: true,
+                                      child: TextButton.icon(
+                                        onPressed: _addExclusion,
+                                        icon: const LineIcon(
+                                          LucideIcons.plus,
+                                          size: 18,
                                         ),
-                                        NativeGlassSurface(
-                                          material: true,
-                                          child: TextButton.icon(
-                                            onPressed: _addExclusion,
-                                            icon: const LineIcon(
-                                              LucideIcons.plus,
-                                              size: 18,
-                                            ),
-                                            label: const Text('添加应用'),
-                                          ),
-                                        ),
-                                      ],
+                                        label: const Text('添加应用'),
+                                      ),
                                     ),
                                   ),
                                   if (settings.excludedApps.isEmpty)
@@ -1663,7 +1609,7 @@ class _SettingsPageState extends State<_SettingsPage>
                               ),
                             ] else if (_page == SettingsPage.recording) ...[
                               NativeGlassGroup(
-                                title: '录制选项与点击特效',
+                                title: '录制选项',
                                 children: [
                                   NativeGlassSwitchTile(
                                     leading: const NativeGlassRowIcon(
@@ -1773,12 +1719,7 @@ class _SettingsPageState extends State<_SettingsPage>
                                     crossAxisAlignment:
                                         CrossAxisAlignment.stretch,
                                     children: [
-                                      const Text(
-                                        '贴纸',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
+                                      const NativeGlassCardHeader(title: '贴纸'),
                                       const SizedBox(height: 8),
                                       if (settings.stickers.isEmpty)
                                         Text(
@@ -1843,9 +1784,6 @@ class _SettingsPageState extends State<_SettingsPage>
                               ),
                             ] else if (_page == SettingsPage.mcp) ...[
                               McpSettingsPage(
-                                enabled: settings.mcpEnabled,
-                                onChanged: (v) =>
-                                    _edit(() => settings.mcpEnabled = v),
                                 controlEnabled: settings.mcpControlEnabled,
                                 onControlChanged: (v) =>
                                     _edit(() => settings.mcpControlEnabled = v),

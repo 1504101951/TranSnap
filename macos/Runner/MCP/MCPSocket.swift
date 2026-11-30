@@ -5,10 +5,12 @@ enum MCPSocketError: Error, Equatable {
     case notRunning
     case alreadyServing
     case pathTooLong
+    case lineTooLong
     case system(Int32)
 }
 
 enum MCPSocket {
+    static let maxLineBytes = 16 * 1024 * 1024
     static var defaultURL: URL {
         AppConstants.applicationSupportURL
             .appendingPathComponent(AppConstants.mcpSocketFileName)
@@ -79,9 +81,11 @@ enum MCPSocket {
             }
             if count == 0 { return nil }
             if let newline = chunk[0..<count].firstIndex(of: 0x0A) {
+                if line.count + newline > maxLineBytes { throw MCPSocketError.lineTooLong }
                 line.append(contentsOf: chunk[0..<newline])
                 return line
             }
+            if line.count + count > maxLineBytes { throw MCPSocketError.lineTooLong }
             line.append(contentsOf: chunk[0..<count])
         }
     }

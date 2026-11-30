@@ -23,15 +23,6 @@ enum MCPToolRequest: Codable, Equatable {
     case pressKey(keys: String, app: String?, screenshot: Bool)
     case scroll(target: MCPPointTarget, direction: MCPScrollDirection, amount: Int, screenshot: Bool)
     case drag(from: MCPPointTarget, toX: Int, toY: Int, screenshot: Bool)
-
-    var isControl: Bool {
-        switch self {
-        case .listDisplays, .listWindows, .captureScreen, .captureRect, .captureWindow, .snapshot, .find:
-            false
-        case .click, .typeText, .pressKey, .scroll, .drag:
-            true
-        }
-    }
 }
 
 enum MCPPointTarget: Codable, Equatable {
@@ -411,7 +402,7 @@ enum MCPProtocol {
             guard let target = try pointTarget(arguments) else { throw .invalidArgument(AppConstants.mcpPointTargetMessage) }
             return .scroll(
                 target: target, direction: try choice(arguments, "direction", default: MCPScrollDirection.down),
-                amount: try integer(arguments, "amount", minimum: 1) ?? 3,
+                amount: try integer(arguments, "amount", minimum: 1, maximum: 1000) ?? 3,
                 screenshot: try boolean(arguments, "return_screenshot") ?? false
             )
         case .drag:
@@ -569,12 +560,17 @@ enum MCPProtocol {
         return value
     }
 
-    private static func integer(_ arguments: [String: Any], _ key: String, minimum: Int) throws(MCPRequestError) -> Int? {
+    private static func integer(
+        _ arguments: [String: Any], _ key: String, minimum: Int, maximum: Int? = nil
+    ) throws(MCPRequestError) -> Int? {
         guard let raw = arguments[key] else { return nil }
+        let upper = maximum ?? Int.max
         guard let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
               number.doubleValue == number.doubleValue.rounded(), number.doubleValue >= Double(minimum),
-              number.doubleValue <= Double(Int.max) else {
-            throw .invalidArgument("\(key) must be an integer ≥ \(minimum)")
+              number.doubleValue <= Double(upper) else {
+            let rangeMessage = maximum.map { "\(key) must be an integer between \(minimum) and \($0)" }
+                ?? "\(key) must be an integer ≥ \(minimum)"
+            throw .invalidArgument(rangeMessage)
         }
         return number.intValue
     }
@@ -712,7 +708,7 @@ final class MCPHelperSession {
         DispatchQueue.global(qos: .userInitiated).async { [self] in
             let reply = forward.run(request, path: socketPath)
             lock.lock()
-            calls[key] = nil
+            if calls[key] === forward { calls[key] = nil }
             lock.unlock()
             guard let reply else { return }
             emit(MCPProtocol.response(id: id, result: MCPProtocol.toolResult(reply)))

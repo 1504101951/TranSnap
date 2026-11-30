@@ -23,6 +23,9 @@ import 'package:motor/motor.dart';
 import 'app_motion.dart';
 import '../constants/app_colors.dart';
 import 'focus_visibility.dart';
+import 'glass_typography.dart';
+
+export 'glass_typography.dart';
 
 class NativeGlassWindowPage extends StatelessWidget {
   const NativeGlassWindowPage({super.key, required this.child});
@@ -457,10 +460,7 @@ class _NativeGlassFieldState extends State<NativeGlassField> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (widget.label != null) ...[
-            Text(
-              widget.label!,
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
+            GlassText.fieldLabel(widget.label!),
             const SizedBox(height: GlassMetrics.labelGap),
           ],
           Semantics(
@@ -1076,7 +1076,6 @@ class NativeGlassGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final colors = Theme.of(context).colorScheme;
     final line = (dark ? Colors.white : Colors.black).withValues(alpha: 0.10);
     final card = DecoratedBox(
       decoration: ShapeDecoration(
@@ -1123,16 +1122,7 @@ class NativeGlassGroup extends StatelessWidget {
                     left: GlassMetrics.groupHeaderIndent,
                     bottom: GlassMetrics.groupHeaderGap,
                   ),
-                  child: Text(
-                    title!,
-                    style: TextStyle(
-                      fontSize: GlassMetrics.groupHeaderFont,
-                      height: 16 / GlassMetrics.groupHeaderFont,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.2,
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
+                  child: GlassText.eyebrow(title!),
                 ),
                 card,
               ],
@@ -2740,56 +2730,4 @@ class GlassAccent extends ThemeExtension<GlassAccent> {
           Color.lerp(color, other.color, t)!,
           foreground: t < 0.5 ? foreground : other.foreground,
         );
-}
-
-class GlassFonts extends ThemeExtension<GlassFonts> {
-  const GlassFonts({required this.ui, required this.body, required this.title});
-
-  final TextStyle ui;
-  final TextStyle body;
-  final TextStyle title;
-
-  static TextStyle _style(FontPair pair) => TextStyle(
-    fontFamily: pair.latin.family,
-    fontFamilyFallback: [pair.cjk.family],
-  );
-
-  factory GlassFonts.of(FontSet set) => GlassFonts(
-    ui: _style(set.ui),
-    body: _style(set.body),
-    title: _style(set.title),
-  );
-
-  static const _systemCjkLanguages = {'ja', 'ko', 'zh-TW', 'zh-HK', 'zh-Hant'};
-
-  TextStyle bodyFor(String? language) {
-    if (language == null ||
-        !_systemCjkLanguages.contains(language) &&
-            !_systemCjkLanguages.contains(language.split('-').first)) {
-      return body;
-    }
-    final code = language.split('-').first;
-    return TextStyle(
-      fontFamily: body.fontFamily,
-      locale: code == 'zh'
-          ? const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant')
-          : Locale(code),
-    );
-  }
-
-  static GlassFonts resolve(BuildContext context) =>
-      Theme.of(context).extension<GlassFonts>() ??
-      GlassFonts.of(FontSet.fallback);
-
-  @override
-  GlassFonts copyWith({TextStyle? ui, TextStyle? body, TextStyle? title}) =>
-      GlassFonts(
-        ui: ui ?? this.ui,
-        body: body ?? this.body,
-        title: title ?? this.title,
-      );
-
-  @override
-  GlassFonts lerp(GlassFonts? other, double t) =>
-      t < 0.5 || other == null ? this : other;
 }

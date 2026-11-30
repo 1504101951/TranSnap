@@ -48,9 +48,9 @@ final class MCPTests: XCTestCase {
     }
 
     @MainActor
-    private func startServer(enabled: Bool = true, control: Bool = true, run: @escaping MCPCaptureServer.Run) {
+    private func startServer(enabled: Bool = true, run: @escaping MCPCaptureServer.Run) {
         let server = MCPCaptureServer(
-            isEnabled: { enabled }, isControlEnabled: { control }, run: run, isTrustedPeer: { _ in true }
+            isEnabled: { enabled }, run: run, isTrustedPeer: { _ in true }
         )
         server.start(path: socketPath)
         self.server = server
@@ -168,7 +168,7 @@ final class MCPTests: XCTestCase {
     }
 
     @MainActor
-    func testControlSwitchBlocksWriteToolsOnly() async {
+    func testControlSwitchBlocksAllToolsWhenDisabled() async {
         let listed = await exchangeOutput([#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#], count: 1)
         let names = ((listed.all[0]["result"] as! [String: Any])["tools"] as! [[String: Any]]).map { $0["name"] as! String }
         XCTAssertEqual(names, [
@@ -177,17 +177,17 @@ final class MCPTests: XCTestCase {
         ])
 
         var executed = false
-        startServer(control: false) { _ in
+        startServer(enabled: false) { _ in
             executed = true
             return .displays([])
         }
         let snapshot = await exchange([#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"snapshot"}}"#], count: 1)
-        XCTAssertFalse(toolResult(snapshot[0]).isError)
-        XCTAssertTrue(executed)
+        XCTAssertEqual(toolResult(snapshot[0]).content.first?["text"] as? String, AppConstants.mcpDisabledMessage)
+        XCTAssertTrue(toolResult(snapshot[0]).isError)
+        XCTAssertFalse(executed)
 
-        executed = false
         let click = await exchange([#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"click","arguments":{"display_index":0,"x":1,"y":1}}}"#], count: 1)
-        XCTAssertEqual(toolResult(click[0]).content.first?["text"] as? String, AppConstants.mcpControlDisabledMessage)
+        XCTAssertEqual(toolResult(click[0]).content.first?["text"] as? String, AppConstants.mcpDisabledMessage)
         XCTAssertTrue(toolResult(click[0]).isError)
         XCTAssertFalse(executed)
     }
@@ -239,6 +239,7 @@ final class MCPTests: XCTestCase {
             ["name": "click"],
             ["name": "click", "arguments": ["ref": "@s1:e2", "count": 3]],
             ["name": "scroll", "arguments": ["ref": "@s1:e2"]],
+            ["name": "scroll", "arguments": ["ref": "@s1:e2", "direction": "down", "amount": 1001]],
             ["name": "type_text", "arguments": ["text": ""]],
         ]
         for params in invalid {
@@ -397,7 +398,7 @@ final class MCPTests: XCTestCase {
     @MainActor
     func testUntrustedPeerIsRefusedBeforeExecution() async {
         var executed = false
-        let server = MCPCaptureServer(isEnabled: { true }, isControlEnabled: { true }, run: { _ in
+        let server = MCPCaptureServer(isEnabled: { true }, run: { _ in
             executed = true
             return .displays([])
         }, isTrustedPeer: MCPPeer.isTrustedHelper)
@@ -510,6 +511,51 @@ final class MCPTests: XCTestCase {
         XCTAssertThrowsError(try MCPSocket.listen(path: socketPath)) {
             XCTAssertEqual($0 as? MCPSocketError, .alreadyServing)
         }
+    }
+
+    func testReadLineRejectsLinesExceedingMaxLineBytes() throws {
+        var pair: [Int32] = [0, 0]
+        XCTAssertEqual(socketpair(AF_UNIX, SOCK_STREAM, 0, &pair), 0)
+        let reader = pair[0]
+        let writer = pair[1]
+        defer { close(reader) }
+        DispatchQueue.global().async {
+            let chunk = [UInt8](repeating: 0x41, count: 64 * 1024)
+            var remaining = MCPSocket.maxLineBytes + 1
+            chunk.withUnsafeBufferPointer { buffer in
+                while remaining > 0 {
+                    let count = min(remaining, chunk.count)
+                    let written = Darwin.write(writer, buffer.baseAddress, count)
+                    if written <= 0 { break }
+                    remaining -= written
+                }
+            }
+            close(writer)
+        }
+        XCTAssertThrowsError(try MCPSocket.readLine(from: reader)) {
+            XCTAssertEqual($0 as? MCPSocketError, .lineTooLong)
+        }
+    }
+
+    @MainActor
+    func testMCPAccessibilityBlocksExcludedAppsAndSelf() throws {
+        let saved = UserDefaults.standard.object(forKey: AppConstants.preferencesKey)
+        defer {
+            if let saved {
+                UserDefaults.standard.set(saved, forKey: AppConstants.preferencesKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: AppConstants.preferencesKey)
+            }
+        }
+        var prefs = AppPreferences.current
+        prefs[AppConstants.excludedAppsKey] = ["com.example.Excluded": "Excluded"]
+        UserDefaults.standard.set(prefs, forKey: AppConstants.preferencesKey)
+
+        let systemBlocked = try XCTUnwrap(AppConstants.controlBlockedBundleIDs.first)
+        XCTAssertTrue(MCPAccessibility.isBlocked(pid: ProcessInfo.processInfo.processIdentifier, bundleID: "com.example.Safe"))
+        XCTAssertTrue(MCPAccessibility.isBlocked(pid: 99999, bundleID: systemBlocked))
+        XCTAssertTrue(MCPAccessibility.isBlocked(pid: 99999, bundleID: "com.example.Excluded"))
+        XCTAssertFalse(MCPAccessibility.isBlocked(pid: 99999, bundleID: "com.example.Allowed"))
     }
 
     private func tokens(_ size: (width: Int, height: Int)) -> Int {

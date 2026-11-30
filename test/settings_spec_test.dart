@@ -281,6 +281,9 @@ void main() {
     expect(maxScroll(), 0, reason: '录制');
     for (final page in ['保存与导出', '操作', '工具栏']) {
       await openSettingsPage(tester, page);
+      if (page == '录制') {
+        expect(find.byKey(const Key('click-effect-stage')), findsOneWidget);
+      }
       expect(maxScroll(), 0, reason: page);
     }
   });

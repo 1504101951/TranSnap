@@ -100,8 +100,12 @@ remove_app_copy() {
     "$lsregister" -u "$app" >/dev/null 2>&1 || true
     removed_registration=1
     if ! rm -rf "$app" 2>/dev/null; then
-      escaped="$(printf '%q' "$app")"
-      osascript -e "do shell script \"/bin/rm -rf -- $escaped\" with administrator privileges"
+      osascript - "$app" <<'EOF'
+on run argv
+  set targetPath to quoted form of item 1 of argv
+  do shell script "/bin/rm -rf -- " & targetPath with administrator privileges
+end run
+EOF
     fi
     if [[ -e "$app" ]]; then
       echo "无法删除：$app" >&2
@@ -205,7 +209,13 @@ install_bundle() {
   if ditto "$src" "$dest" 2>/dev/null; then
     return 0
   fi
-  osascript -e "do shell script \"/bin/rm -rf '$dest' && /usr/bin/ditto '$src' '$dest'\" with administrator privileges"
+  osascript - "$src" "$dest" <<'EOF'
+on run argv
+  set srcPath to quoted form of item 1 of argv
+  set dstPath to quoted form of item 2 of argv
+  do shell script "/bin/rm -rf -- " & dstPath & " && /usr/bin/ditto -- " & srcPath & " " & dstPath with administrator privileges
+end run
+EOF
 }
 
 kill_process_tree() {

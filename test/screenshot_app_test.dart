@@ -1251,7 +1251,7 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
-  testWidgets('贴纸下拉框：两段都有「管理贴纸…」且高度不变，点击收起并发出 openStickerSettings（#103）', (
+  testWidgets('贴纸下拉框：两段都有「管理贴纸」且高度不变，点击收起并发出 openStickerSettings（#103）', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(900, 900);

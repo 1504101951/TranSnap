@@ -1048,6 +1048,55 @@ void main() {
     await tester.pump();
     expect(hides, 2);
   });
+
+  testWidgets('双击卡片左上角抓手收起为触发小按钮，点击重新展开且不重发翻译请求', (tester) async {
+    var calls = 0;
+    final session = SelectionSession(
+      provider: _CountingProvider(() => calls += 1),
+      detectLanguage: (_) async => 'en',
+    );
+    addTearDown(session.dispose);
+    session.begin(sessionId: 's-collapse', text: 'Hello');
+    await session.activate();
+    expect(calls, 1);
+
+    await tester.pumpWidget(
+      NativeGlassApp(
+        home: TranslationOverlay(
+          session: session,
+          onActivate: () {},
+          onDismiss: session.dismiss,
+          onDrag: () {},
+          onMode: (_) {},
+          onService: (_) {},
+          onLanguages: (_, _) {},
+          onSpeak: (_) {},
+          onAddVocabulary: () {},
+          onCollapse: session.collapse,
+          onExpand: session.expand,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('你好'), findsOneWidget);
+
+    final grip = find.byKey(const ValueKey('card-drag-handle'));
+    await tester.tap(grip);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(grip);
+    await tester.pumpAndSettle();
+
+    expect(session.isCollapsed, isTrue);
+    expect(session.isExpanded, isTrue);
+    expect(find.text('你好'), findsNothing);
+    expect(find.text('翻译'), findsOneWidget);
+
+    await tester.tap(find.text('翻译'));
+    await tester.pumpAndSettle();
+    expect(session.isCollapsed, isFalse);
+    expect(find.text('你好'), findsOneWidget);
+    expect(calls, 1);
+  });
 }
 
 class _FailProvider implements TranslationProvider {
@@ -1059,5 +1108,23 @@ class _FailProvider implements TranslationProvider {
   @override
   Stream<TranslationEvent> translate(TranslationRequest request) async* {
     yield const TranslationFailure('服务连接超时');
+  }
+}
+
+class _CountingProvider implements TranslationProvider {
+  _CountingProvider(this.onCall);
+
+  final VoidCallback onCall;
+
+  @override
+  String get id => 'local-count';
+  @override
+  bool get usesSlidingContext => false;
+
+  @override
+  Stream<TranslationEvent> translate(TranslationRequest request) async* {
+    onCall();
+    yield const TranslationUpdate('你好');
+    yield const TranslationCompleted(pairs: [TranslationPair('Hello', '你好')]);
   }
 }

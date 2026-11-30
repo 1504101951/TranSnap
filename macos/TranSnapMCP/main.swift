@@ -10,7 +10,7 @@ let stdout = FileHandle.standardOutput
 let session = MCPHelperSession(
     socketPath: MCPSocket.defaultURL.path, version: enclosingAppVersion()
 ) { message in
-    stdout.write(message + Data([0x0A]))
+    try? stdout.write(contentsOf: message + Data([0x0A]))
 }
 while let line = readLine(strippingNewline: true) {
     guard !line.isEmpty else { continue }

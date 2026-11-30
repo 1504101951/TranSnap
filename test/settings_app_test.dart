@@ -1213,7 +1213,7 @@ void main() {
     await openSettingsPage(tester, '权限与启动');
     expect(
       tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, '授权…'))
+          .widget<FilledButton>(find.widgetWithText(FilledButton, '授权'))
           .onPressed,
       isNotNull,
     );

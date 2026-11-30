@@ -93,9 +93,25 @@ class SelectionSession extends ChangeNotifier {
   static const assistUnavailable =
       '润色、纠错与解释需要模型服务（OpenAI、DeepSeek 或 Anthropic）；可在卡片上切换服务，或把默认翻译服务设为模型服务。';
 
+  bool _collapsed = false;
+
   bool get isExpanded =>
       snapshot.phase != TranslationPhase.idle &&
       snapshot.phase != TranslationPhase.trigger;
+
+  bool get isCollapsed => _collapsed && isExpanded;
+
+  void collapse() {
+    if (!isExpanded || _collapsed) return;
+    _collapsed = true;
+    notifyListeners();
+  }
+
+  void expand() {
+    if (!_collapsed) return;
+    _collapsed = false;
+    notifyListeners();
+  }
 
   TranslationProgress? _progress;
   TranslationProvider? _activeProvider;
@@ -142,6 +158,7 @@ class SelectionSession extends ChangeNotifier {
     String? readFailure,
   }) {
     this.sessionId = sessionId;
+    _collapsed = false;
     _input = input;
     _readFailure = readFailure;
     _cancelTranslation();
@@ -326,10 +343,12 @@ class SelectionSession extends ChangeNotifier {
   }
 
   Future<void> _lookup(String term, int generation) async {
-    final found = await lookupDefinition(term);
-    if (generation != _generation || found == null) return;
-    definition = found;
-    notifyListeners();
+    try {
+      final found = await lookupDefinition(term);
+      if (generation != _generation || found == null) return;
+      definition = found;
+      notifyListeners();
+    } catch (_) {}
   }
 
   Future<void> retry() async {
@@ -404,6 +423,7 @@ class SelectionSession extends ChangeNotifier {
 
   void dismiss() {
     _cancelTranslation();
+    _collapsed = false;
     sessionId = null;
     serviceOverride = null;
     sourceOverride = null;

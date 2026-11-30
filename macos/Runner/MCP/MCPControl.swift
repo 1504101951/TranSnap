@@ -117,16 +117,23 @@ final class MCPControl {
                     reference: reference.rawValue, display: index, width: size.0, height: size.1
                 )))
             }
-            guard let app = Self.application(at: point) else { return .failure(MCPFailure(AppConstants.mcpNoWindowAtPointMessage)) }
+            guard let app = Self.application(at: point, excluding: Set(indicatorWindowIDs)) else { return .failure(MCPFailure(AppConstants.mcpNoWindowAtPointMessage)) }
             return MCPAccessibility.allowed(app).map { Target(app: app, appName: $0, element: nil, point: point, displayIndex: index) }
         }
     }
 
-    private static func application(at point: CGPoint) -> NSRunningApplication? {
+    private static func application(at point: CGPoint, excluding windowIDs: Set<CGWindowID>) -> NSRunningApplication? {
         let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        for window in windows where window[kCGWindowLayer as String] as? Int == 0 {
+        for window in windows {
+            if let number = window[kCGWindowNumber as String] as? CGWindowID, windowIDs.contains(number) {
+                continue
+            }
+            if let alpha = window[kCGWindowAlpha as String] as? Double, alpha <= 0 {
+                continue
+            }
             guard let bounds = (window[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }),
-                  bounds.contains(point), let pid = window[kCGWindowOwnerPID as String] as? pid_t else { continue }
+                  bounds.width > 0, bounds.height > 0, bounds.contains(point),
+                  let pid = window[kCGWindowOwnerPID as String] as? pid_t else { continue }
             return NSRunningApplication(processIdentifier: pid)
         }
         return nil
@@ -236,7 +243,19 @@ final class MCPControl {
               let end = MCPToolRunner.globalPoint(x: toX, y: toY, reference: reference, display: displays[index]) else {
             return .failure(MCPFailure(AppConstants.mcpDragTargetMessage))
         }
+        guard let endApp = Self.application(at: end, excluding: Set(indicatorWindowIDs)) else {
+            return .failure(MCPFailure(AppConstants.mcpNoWindowAtPointMessage))
+        }
+        let endAppName: String
+        switch MCPAccessibility.allowed(endApp) {
+        case .success(let name): endAppName = name
+        case .failure(let failure): return .failure(failure)
+        }
         return await act(on: from, displays: displays, action: "drag") { [self] found in
+            if endApp.processIdentifier != found.app.processIdentifier {
+                let endTarget = Target(app: endApp, appName: endAppName, element: nil, point: end, displayIndex: index)
+                if let denied = await admit(endTarget) { throw denied }
+            }
             guard let start = found.point else { throw MCPFailure(AppConstants.mcpNoWindowAtPointMessage) }
             try await borrowForeground(of: found.app) {
                 Self.post(Self.mouseEvent(.leftMouseDown, at: start, button: .left))
@@ -385,7 +404,8 @@ final class MCPControl {
         guard await ScreenCaptureService.requestAccess(),
               let id = NSScreen.screens.indices.contains(displayIndex) ? NSScreen.screens[displayIndex].displayID : nil,
               let image = try? await ScreenCaptureService.captureDisplayImage(
-                  displayID: id, showsCursor: false, excludingWindowIDs: Set(indicatorWindowIDs)
+                  displayID: id, showsCursor: false, excludingWindowIDs: Set(indicatorWindowIDs),
+                  excludingBundleIDs: MCPAccessibility.blockedBundleIDs()
               ).image,
               case .image(let png, _) = try? await MCPImageOutput.reply(
                   image, options: MCPCaptureOptions(output: .image, detail: .standard, includePositions: false)
@@ -402,8 +422,8 @@ final class MCPControl {
         let line = "\(ISO8601DateFormatter().string(from: Date()))\t\(app.bundleIdentifier ?? app.localizedName ?? "")\t\(action)\t\(where_)\n"
         let url = AppConstants.applicationSupportURL.appendingPathComponent(AppConstants.controlLogFileName)
         if let handle = try? FileHandle(forWritingTo: url) {
-            handle.seekToEndOfFile()
-            handle.write(Data(line.utf8))
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: Data(line.utf8))
             try? handle.close()
         } else {
             try? Data(line.utf8).write(to: url)
@@ -520,30 +540,41 @@ enum MCPControlApproval {
         dismiss()
         let screen = point.flatMap { location in
             NSScreen.screens.first { $0.displayID.map { CGDisplayBounds($0).contains(location) } ?? false }
-        } ?? NSScreen.main ?? NSScreen.screens[0]
-        return await withCheckedContinuation { continuation in
-            pending = continuation
-            let totalSeconds = max(1, Int(AppConstants.controlApprovalTimeout.rounded()))
-            let built = makePanel(appName: appName, detail: detail, initialSeconds: totalSeconds)
-            let panel = built.panel
-            let countdownLabel = built.countdownLabel
-            let visible = screen.visibleFrame
-            panel.setFrameOrigin(NSPoint(
-                x: visible.midX - panel.frame.width / 2,
-                y: visible.maxY - AppConstants.controlPanelTopInset - panel.frame.height
-            ))
-            panel.orderFrontRegardless()
-            self.panel = panel
-            countdownTask = Task { @MainActor in
-                for remaining in stride(from: totalSeconds - 1, through: 0, by: -1) {
-                    try? await Task.sleep(for: .seconds(1))
-                    guard !Task.isCancelled, self.panel === panel else { return }
-                    if remaining == 0 {
-                        finish(false)
-                        return
-                    }
-                    countdownLabel.stringValue = countdownText(remaining)
+        } ?? NSScreen.main ?? NSScreen.screens.first
+        guard let screen else { return false }
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                if Task.isCancelled {
+                    continuation.resume(returning: false)
+                    return
                 }
+                pending = continuation
+                let totalSeconds = max(1, Int(AppConstants.controlApprovalTimeout.rounded()))
+                let built = makePanel(appName: appName, detail: detail, initialSeconds: totalSeconds)
+                let panel = built.panel
+                let countdownLabel = built.countdownLabel
+                let visible = screen.visibleFrame
+                panel.setFrameOrigin(NSPoint(
+                    x: visible.midX - panel.frame.width / 2,
+                    y: visible.maxY - AppConstants.controlPanelTopInset - panel.frame.height
+                ))
+                panel.orderFrontRegardless()
+                self.panel = panel
+                countdownTask = Task { @MainActor in
+                    for remaining in stride(from: totalSeconds - 1, through: 0, by: -1) {
+                        try? await Task.sleep(for: .seconds(1))
+                        guard !Task.isCancelled, self.panel === panel else { return }
+                        if remaining == 0 {
+                            finish(false)
+                            return
+                        }
+                        countdownLabel.stringValue = countdownText(remaining)
+                    }
+                }
+            }
+        } onCancel: {
+            Task { @MainActor in
+                MCPControlApproval.dismiss()
             }
         }
     }

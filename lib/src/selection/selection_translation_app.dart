@@ -142,7 +142,8 @@ class _TranSnapAppState extends State<TranSnapApp> {
       widget.overlay.hideOverlay(sessionId: id);
       return;
     }
-    final size = phase == TranslationPhase.trigger
+    final size =
+        phase == TranslationPhase.trigger || widget.session.isCollapsed
         ? _triggerSize
         : _resultSize();
     if (_sizedOverlay == (id, size)) return;
@@ -390,6 +391,8 @@ class _TranSnapAppState extends State<TranSnapApp> {
           speakingSource: _speakingSource,
           onActivate: _activate,
           onDismiss: _dismiss,
+          onCollapse: widget.session.collapse,
+          onExpand: widget.session.expand,
           onMode: (mode) => unawaited(_switchMode(mode)),
           onService: (serviceId) => unawaited(_switchService(serviceId)),
           onLanguages: (source, target) =>

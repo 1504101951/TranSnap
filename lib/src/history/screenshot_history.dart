@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -127,11 +128,24 @@ ON CONFLICT(key) DO NOTHING
       '${directory.path}/.$fileName.tmp',
     ).writeAsBytes(png, flush: true);
     await temporary.rename('${directory.path}/$fileName');
-    database.execute(
-      '''INSERT INTO screenshot_history(capture_id, file_name, width, height, captured_at) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(capture_id) DO UPDATE SET width = excluded.width, height = excluded.height''',
-      [captureId, fileName, width, height, capturedAt],
-    );
+    try {
+      database.execute(
+        '''INSERT INTO screenshot_history(capture_id, file_name, width, height, captured_at) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(capture_id) DO UPDATE SET width = excluded.width, height = excluded.height''',
+        [captureId, fileName, width, height, capturedAt],
+      );
+    } catch (error) {
+      final savedFile = File('${directory.path}/$fileName');
+      if (await savedFile.exists()) {
+        try {
+          await savedFile.delete();
+        } on FileSystemException catch (cleanupError) {
+          debugPrint('回滚删除截图文件失败: $cleanupError');
+        }
+      }
+      debugPrint('写入截图历史失败: $error');
+      rethrow;
+    }
   }
 
   List<ScreenshotRecord> list() => [
@@ -180,7 +194,11 @@ ON CONFLICT(key) DO NOTHING
   Future<void> _remove(ResultSet rows) async {
     for (final row in rows) {
       final file = File('${directory.path}/${row['file_name']}');
-      if (await file.exists()) await file.delete();
+      try {
+        if (await file.exists()) await file.delete();
+      } on FileSystemException catch (error) {
+        debugPrint('删除截图文件失败: $error');
+      }
       database.execute('DELETE FROM screenshot_history WHERE id = ?', [
         row['id'],
       ]);
@@ -188,6 +206,7 @@ ON CONFLICT(key) DO NOTHING
   }
 
   static (int, int) pngSize(Uint8List png) {
+    if (png.length < 24) throw const FormatException('PNG 数据不完整');
     final data = ByteData.sublistView(png);
     return (data.getUint32(16), data.getUint32(20));
   }

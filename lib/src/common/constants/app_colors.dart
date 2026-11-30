@@ -20,8 +20,10 @@ abstract final class AppColors {
   static Color card(bool dark) =>
       dark ? const Color(0xFF232326) : const Color(0xFFFFFFFF);
 
+  static const shortcutConflict = Color(0xFFFF3B30);
+
   static Color error(bool dark) =>
-      dark ? const Color(0xFFFF6961) : const Color(0xFFB3261E);
+      dark ? const Color(0xFFFF453A) : const Color(0xFFD70015);
 
   static Color warning(bool dark) =>
       dark ? const Color(0xFFFF9F0A) : const Color(0xFF8A4A00);

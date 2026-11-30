@@ -95,13 +95,20 @@ enum MCPAccessibility {
         }
     }
 
+    static func blockedBundleIDs() -> Set<String> {
+        let excluded = (AppPreferences.current[AppConstants.excludedAppsKey] as? [String: String]).map { Set($0.keys) } ?? []
+        return AppConstants.controlBlockedBundleIDs.union(excluded)
+    }
+
+    static func isBlocked(pid: pid_t, bundleID: String?) -> Bool {
+        if pid == ProcessInfo.processInfo.processIdentifier { return true }
+        guard let bundleID, !bundleID.isEmpty else { return false }
+        return blockedBundleIDs().contains(bundleID)
+    }
+
     static func allowed(_ app: NSRunningApplication) -> Result<String, MCPFailure> {
         let name = app.localizedName ?? app.bundleIdentifier ?? "pid \(app.processIdentifier)"
-        let excluded = (AppPreferences.current[AppConstants.excludedAppsKey] as? [String: String]).map { Set($0.keys) } ?? []
-        let bundle = app.bundleIdentifier ?? ""
-        let blocked = app.processIdentifier == ProcessInfo.processInfo.processIdentifier
-            || AppConstants.controlBlockedBundleIDs.contains(bundle)
-            || excluded.contains(bundle)
+        let blocked = isBlocked(pid: app.processIdentifier, bundleID: app.bundleIdentifier)
         return blocked ? .failure(MCPFailure(AppConstants.mcpBlockedAppMessage(name))) : .success(name)
     }
 

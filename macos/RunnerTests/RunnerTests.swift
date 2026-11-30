@@ -571,7 +571,7 @@ class RunnerTests: XCTestCase {
         let bridge = MacPlatformBridge.register(with: Messenger(), overlay: OverlayPanelController(),
                                                 selectionMonitor: SelectionMonitor())
         var forwarded: Any?
-        bridge.routeWindowRequest(FlutterMethodCall(methodName: AppConstants.vocabularyListMethod, arguments: nil)) {
+        bridge.routeWindowRequest(FlutterMethodCall(methodName: "test/forward", arguments: nil)) {
             forwarded = $0
         }
         XCTAssertEqual(forwarded as? String, "from-main")

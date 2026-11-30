@@ -112,11 +112,13 @@ Stream<TranslationEvent> translateParagraphBatches(
   required int maxChars,
 }) {
   StreamSubscription<BatchTranslationEvent>? current;
+  void Function()? abortBatch;
   var cancelled = false;
   late StreamController<TranslationEvent> output;
   output = StreamController<TranslationEvent>(
     onCancel: () {
       cancelled = true;
+      abortBatch?.call();
       return current?.cancel();
     },
     onListen: () async {
@@ -169,6 +171,7 @@ Stream<TranslationEvent> translateParagraphBatches(
               if (!done.isCompleted) done.complete(message);
             }
 
+            abortBatch = () => settle(null);
             current = provider
                 .translateBatch(
                   BatchTranslationRequest(
@@ -195,6 +198,7 @@ Stream<TranslationEvent> translateParagraphBatches(
                   onDone: () => settle(incompleteTranslationMessage),
                 );
             final failure = await done.future;
+            abortBatch = null;
             await current?.cancel();
             current = null;
             if (cancelled) return;

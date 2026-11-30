@@ -25,11 +25,9 @@ class HistoryEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final bodyStyle = TextStyle(
-      fontSize: GlassMetrics.bodyFont,
-      height: GlassMetrics.bodyLine / GlassMetrics.bodyFont,
-      color: colors.onSurfaceVariant,
-    );
+    final bodyStyle = GlassTextStyles.body(
+      context,
+    ).copyWith(color: colors.onSurfaceVariant);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(GlassMetrics.pagePadding),
@@ -40,16 +38,7 @@ class HistoryEmptyState extends StatelessWidget {
             children: [
               LineIcon(icon, size: 32, color: colors.onSurfaceVariant),
               const SizedBox(height: GlassMetrics.space8),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 15,
-                  height: 22 / 15,
-                  fontWeight: FontWeight.w600,
-                  color: colors.onSurface,
-                ),
-              ),
+              GlassText.sectionTitle(title, textAlign: TextAlign.center),
               const SizedBox(height: GlassMetrics.space8),
               if (shortcutTokens.isEmpty)
                 Text(

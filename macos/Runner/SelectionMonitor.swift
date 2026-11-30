@@ -145,6 +145,7 @@ final class SelectionMonitor {
     }
 
     func start() {
+        stopMonitors()
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), AppConstants.axMessagingTimeout)
         let mouseMask: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseUp]
         localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: mouseMask) { [weak self] event in
@@ -191,18 +192,26 @@ final class SelectionMonitor {
         }
     }
 
+    private func stopMonitors() {
+        for monitor in [localMouseMonitor, globalMouseMonitor, keyboardMonitor].compactMap({ $0 }) {
+            NSEvent.removeMonitor(monitor)
+        }
+        localMouseMonitor = nil
+        globalMouseMonitor = nil
+        keyboardMonitor = nil
+        if let activationObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(activationObserver)
+        }
+        activationObserver = nil
+    }
+
     deinit {
         for registered in hotKeys.values { UnregisterEventHotKey(registered.reference) }
         if let hotKeyHandler { RemoveEventHandler(hotKeyHandler) }
         captureTask?.cancel()
         validationTask?.cancel()
         keyEvents?.cancel()
-        for monitor in [localMouseMonitor, globalMouseMonitor, keyboardMonitor].compactMap({ $0 }) {
-            NSEvent.removeMonitor(monitor)
-        }
-        if let activationObserver {
-            NSWorkspace.shared.notificationCenter.removeObserver(activationObserver)
-        }
+        stopMonitors()
         if let selectionObserver {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(selectionObserver), .commonModes)
         }

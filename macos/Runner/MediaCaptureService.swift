@@ -831,6 +831,7 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
     }
 
     private func watchScrollTakeover() {
+        stopWatchingScrollTakeover()
         scrollWheelMonitor = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [weak self] _ in
             let location = NSEvent.mouseLocation
             Task { @MainActor in

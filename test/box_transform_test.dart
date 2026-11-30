@@ -154,4 +154,26 @@ void main() {
     expect(next.rect.size, isNot(turned.rect.size));
     expectOffset(topLeftOnScreen(next), topLeftOnScreen(turned));
   });
+
+  test('自由缩放向右/下越过最小边长时，固定对侧锚点不被推动，且零高矩形等比缩放不产生 NaN', () {
+    final clampedRight = dragBox(
+      box,
+      BoxHandle.se,
+      from: const Offset(90, 90),
+      to: const Offset(-50, -50),
+      rules: const BoxRules(minSide: 12),
+    );
+    expect(clampedRight.rect, const Rect.fromLTWH(10, 10, 12, 12));
+
+    const zeroHeight = BoxFrame(Rect.fromLTWH(10, 10, 40, 0), 0);
+    final ratioResized = dragBox(
+      zeroHeight,
+      BoxHandle.se,
+      from: const Offset(50, 10),
+      to: const Offset(70, 30),
+      rules: const BoxRules(keepRatio: true, minSide: 12),
+    );
+    expect(ratioResized.rect.width.isFinite, isTrue);
+    expect(ratioResized.rect.height.isFinite, isTrue);
+  });
 }
