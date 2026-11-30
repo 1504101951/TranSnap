@@ -161,6 +161,7 @@ class _SettingsPageState extends State<_SettingsPage>
   void _openPage(SettingsPage page) {
     setState(() {
       _page = page;
+      if (page == SettingsPage.general) _languagePackStatus = null;
       _recordingTarget = null;
       if (!_dirty && !_conflicted) {
         _message = null;
@@ -202,9 +203,6 @@ class _SettingsPageState extends State<_SettingsPage>
   }
 
   Future<void> _checkLanguagePacks() async {
-    if (_languagePackStatus != null) {
-      setState(() => _languagePackStatus = null);
-    }
     String status;
     try {
       status = (await _channel.invokeMethod<String>(
@@ -296,7 +294,9 @@ class _SettingsPageState extends State<_SettingsPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refreshStatus();
+    if (state != AppLifecycleState.resumed) return;
+    _refreshStatus();
+    if (_page == SettingsPage.general) _checkLanguagePacks();
   }
 
   Future<void> _refreshStatus() async {
