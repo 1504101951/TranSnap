@@ -54,7 +54,7 @@ enum WebMExporter {
             async let upcoming = frames.next()
             for frame in try await session.encode(next.pixels, timestamp: timestamp) { try writer.append(frame) }
             count += 1
-            progress(Double(timestamp) / Double(duration))
+            progress(duration > 0 ? Double(timestamp) / Double(duration) : 1)
             guard let frame = try await upcoming else { break }
             next = frame
         }
@@ -204,9 +204,26 @@ private final class EncoderSession: NSObject, WKNavigationDelegate {
     }
 
     func load() async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            loading = continuation
-            webView.load(URLRequest(url: URL(string: "\(AppConstants.webMEncoderScheme)://encoder/index.html")!))
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                if Task.isCancelled {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                loading = continuation
+                guard let url = URL(string: "\(AppConstants.webMEncoderScheme)://encoder/index.html") else {
+                    loading = nil
+                    continuation.resume(throwing: GIFExporter.ExportError(message: "WebM 编码器地址无效。"))
+                    return
+                }
+                webView.load(URLRequest(url: url))
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                self?.webView.stopLoading()
+                self?.loading?.resume(throwing: CancellationError())
+                self?.loading = nil
+            }
         }
     }
 
@@ -319,6 +336,7 @@ final class WebMWriter {
     private var held: Frame?
     private var lastTime: Int64?
     private var received = 0
+    private var closed = false
 
     init(url: URL, width: Int, height: Int, duration: Int64, colour: Colour) throws {
         guard FileManager.default.createFile(atPath: url.path, contents: nil) else {
@@ -364,7 +382,14 @@ final class WebMWriter {
         try handle.write(contentsOf: Data([0x01]) + Self.bigEndian(segmentSize, width: 7))
         try handle.seek(toOffset: cuesPositionField)
         try handle.write(contentsOf: Self.bigEndian(cuesPosition, width: 8))
+        closed = true
         try handle.close()
+    }
+
+    deinit {
+        if !closed {
+            try? handle.close()
+        }
     }
 
     private func write(_ frame: Frame, last: Bool) throws {
@@ -378,7 +403,7 @@ final class WebMWriter {
         let blockHeader = Self.vint(1) + Data([UInt8(relative >> 8), UInt8(relative & 0xFF)])
         if last {
             var group = Self.element(ID.block, blockHeader + Data([0x00]) + frame.data) +
-                Self.uint(ID.blockDuration, UInt64(durationMs - time))
+                Self.uint(ID.blockDuration, UInt64(max(0, durationMs - time)))
             if !frame.key, let lastTime { group += Self.signed(ID.referenceBlock, lastTime - time) }
             cluster += Self.element(ID.blockGroup, group)
         } else {

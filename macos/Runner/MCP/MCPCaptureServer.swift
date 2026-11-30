@@ -10,28 +10,32 @@ final class MCPCaptureServer {
 
     private static let log = Logger(subsystem: "TranSnap", category: "MCP")
     private let isEnabled: () -> Bool
-    private let isControlEnabled: () -> Bool
     private let run: Run
     nonisolated private let isTrustedPeer: @Sendable (Int32) -> Bool
     private var listener: DispatchSourceRead?
 
     init(
-        isEnabled: @escaping () -> Bool, isControlEnabled: @escaping () -> Bool, run: @escaping Run,
+        isEnabled: @escaping () -> Bool, run: @escaping Run,
         isTrustedPeer: @escaping @Sendable (Int32) -> Bool
     ) {
         self.isEnabled = isEnabled
-        self.isControlEnabled = isControlEnabled
         self.run = run
         self.isTrustedPeer = isTrustedPeer
     }
 
     func start(path: String) {
+        stop()
         do {
             let directory = URL(fileURLWithPath: path).deletingLastPathComponent()
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700]
+            )
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
             let fd = try MCPSocket.listen(path: path)
             let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .global(qos: .userInitiated))
-            source.setEventHandler { [self] in
+            source.setEventHandler { [weak self] in
+                guard let self else { return }
                 let connection = accept(fd, nil, nil)
                 guard connection >= 0 else { return }
                 var on: Int32 = 1
@@ -62,7 +66,6 @@ final class MCPCaptureServer {
 
     func handle(_ request: MCPToolRequest) async -> MCPToolReply {
         guard isEnabled() else { return .failed(message: AppConstants.mcpDisabledMessage) }
-        guard !request.isControl || isControlEnabled() else { return .failed(message: AppConstants.mcpControlDisabledMessage) }
         return await run(request)
     }
 

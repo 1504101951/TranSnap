@@ -88,7 +88,7 @@ security find-identity -v -p codesigning
 ## 四、本地 MCP 配置与排查
 
 - **helper 固定位置**：`/Applications/TranSnap.app/Contents/MacOS/transnap-mcp`（签名标识符为 `com.coolyang.transnap.mcp`）。
-- **客户端集成**：在「设置 → MCP」开启 **允许 agent 截图**（按需开启 **允许操控电脑**）后，可一键安装到 Claude Code、Claude 桌面、Codex 或 Grok。
+- **客户端集成**：在「设置 → MCP」开启 **允许操控电脑** 后，可一键安装到 Claude Code、Claude 桌面、Codex 或 Grok。
 - **使用前提与常见排查**：
   1. 外部客户端调用 MCP 工具时，**TranSnap 主应用必须处于运行状态**；未运行时将收到显式启动提示。
   2. 如果你曾手动挪动 App 安装位置，请回到「设置 → MCP」重新点击一次安装以更新 helper 路径。

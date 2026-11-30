@@ -837,7 +837,7 @@ void main() {
     expect(state[PreferenceKeys.scrollCaptureMode], 'automatic');
     expect(tester.takeException(), isNull);
   });
-  testWidgets('截图录制页：指针开关默认关闭，「录制包含点击特效」默认关闭可自动保存；个性化页 6 种样式可选并保存（#105、#143）', (
+  testWidgets('截图录制页：指针开关默认关闭，「录制包含点击特效」默认关闭且6种样式可选并保存（#105、#143）', (
     tester,
   ) async {
     const channel = MethodChannel(ChannelNames.settings);
@@ -898,8 +898,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(state[PreferenceKeys.recordingClickEffectEnabled], isTrue);
 
-    await openSettingsPage(tester, '个性化');
-    expect(find.text('录制点击特效'), findsOneWidget);
+    final effectPlayer = find.text('录制点击特效');
+    await tester.scrollUntilVisible(
+      effectPlayer,
+      200,
+      scrollable: settingsContentScrollable(),
+    );
+    expect(effectPlayer, findsOneWidget);
     expect(find.text('关闭'), findsNothing);
     for (final effect in RecordingClickEffect.values) {
       expect(find.byKey(Key('click-effect-${effect.name}')), findsOneWidget);
@@ -907,6 +912,9 @@ void main() {
     await tester.tap(find.byKey(const Key('click-effect-liquid')));
     await tester.pumpAndSettle();
     expect(state[PreferenceKeys.recordingClickEffect], 'liquid');
+
+    await openSettingsPage(tester, '个性化');
+    expect(find.text('录制点击特效'), findsNothing);
   });
 
   testWidgets(
@@ -1118,7 +1126,7 @@ void main() {
     await openSettingsPage(tester, '权限与启动');
     expect(
       tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, '授权…'))
+          .widget<FilledButton>(find.widgetWithText(FilledButton, '授权'))
           .onPressed,
       isNotNull,
     );

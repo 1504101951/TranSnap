@@ -1835,6 +1835,8 @@ class _ScreenshotAppState extends State<ScreenshotApp>
     final anchor = anchorBox is RenderBox && anchorBox.attached
         ? anchorBox.localToGlobal(Offset.zero) & anchorBox.size
         : null;
+    final directory = _stickerDirectory;
+    if (directory == null) return;
     _dialogOpen = true;
     final choice = await showDialog<StickerChoice>(
       context: _editorKey.currentContext!,
@@ -1842,7 +1844,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
       useSafeArea: false,
       builder: (_) => CustomSingleChildLayout(
         delegate: StickerPanelLayout(anchor),
-        child: StickerPanel(stickers: _stickers, directory: _stickerDirectory!),
+        child: StickerPanel(stickers: _stickers, directory: directory),
       ),
     );
     _dialogOpen = false;
@@ -1872,15 +1874,31 @@ class _ScreenshotAppState extends State<ScreenshotApp>
     String? stickerId,
     String text = '',
   }) async {
+    final captureId = _capture['id'];
     final id = stickerId;
     if (id != null && !_document.stickerImages.containsKey(id)) {
-      final bytes = await File('$_stickerDirectory/$id.png').readAsBytes();
-      final codec = await ui.instantiateImageCodec(bytes);
-      final frame = await codec.getNextFrame();
-      codec.dispose();
-      _document.stickerImages[id] = frame.image;
+      final directory = _stickerDirectory;
+      if (directory == null) return;
+      ui.Codec? codec;
+      try {
+        final bytes = await File('$directory/$id.png').readAsBytes();
+        codec = await ui.instantiateImageCodec(bytes);
+        final frame = await codec.getNextFrame();
+        if (!mounted || captureId != _capture['id']) {
+          frame.image.dispose();
+          return;
+        }
+        _document.stickerImages[id] = frame.image;
+      } catch (_) {
+        if (mounted && captureId == _capture['id']) {
+          setState(() => _setFeedback('无法加载贴纸', isError: true));
+        }
+        return;
+      } finally {
+        codec?.dispose();
+      }
     }
-    if (!mounted) return;
+    if (!mounted || captureId != _capture['id']) return;
     final crop = _document.cropRect;
     final width = size.width * _pixelRatio;
     final height = size.height * _pixelRatio;

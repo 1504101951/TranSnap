@@ -141,16 +141,18 @@ final class AutoScrollTarget {
               var current = hit else { return nil }
         for _ in 0..<30 {
             if Self.attribute(current, kAXRoleAttribute) as? String == kAXScrollAreaRole as String,
-               let found = Self.attribute(current, kAXVerticalScrollBarAttribute) {
-                let bar = found as! AXUIElement
+               let found = Self.attribute(current, kAXVerticalScrollBarAttribute),
+               CFGetTypeID(found) == AXUIElementGetTypeID() {
+                let bar = unsafeBitCast(found, to: AXUIElement.self)
                 var settable = DarwinBoolean(false)
                 guard AXUIElementIsAttributeSettable(bar, kAXValueAttribute as CFString, &settable) == .success,
                       settable.boolValue else { return nil }
                 self.bar = bar
                 return
             }
-            guard let parent = Self.attribute(current, kAXParentAttribute) else { return nil }
-            current = parent as! AXUIElement
+            guard let parent = Self.attribute(current, kAXParentAttribute),
+                  CFGetTypeID(parent) == AXUIElementGetTypeID() else { return nil }
+            current = unsafeBitCast(parent, to: AXUIElement.self)
         }
         return nil
     }

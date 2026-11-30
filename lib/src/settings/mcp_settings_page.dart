@@ -15,16 +15,12 @@ import 'mcp_platforms.dart';
 class McpSettingsPage extends StatefulWidget {
   const McpSettingsPage({
     super.key,
-    required this.enabled,
-    required this.onChanged,
     required this.controlEnabled,
     required this.onControlChanged,
     required this.channel,
     this.createService = defaultService,
   });
 
-  final bool enabled;
-  final ValueChanged<bool> onChanged;
   final bool controlEnabled;
   final ValueChanged<bool> onControlChanged;
   final MethodChannel channel;
@@ -268,14 +264,9 @@ class _McpSettingsPageState extends State<McpSettingsPage> {
           dividerIndent: 0,
           children: [
             NativeGlassSwitchTile(
-              title: '允许 agent 截图',
-              value: widget.enabled,
-              onChanged: widget.onChanged,
-            ),
-            NativeGlassSwitchTile(
               title: '允许操控电脑',
               value: widget.controlEnabled,
-              onChanged: widget.enabled ? widget.onControlChanged : null,
+              onChanged: widget.onControlChanged,
             ),
             ConstrainedBox(
               constraints: const BoxConstraints(

@@ -65,10 +65,10 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             }
 
             menu.addItem(.separator())
-            let settings = NSMenuItem(title: "设置…", action: #selector(openSettings), keyEquivalent: ",")
+            let settings = NSMenuItem(title: "设置", action: #selector(openSettings), keyEquivalent: ",")
             settings.target = self
             menu.addItem(settings)
-            let history = NSMenuItem(title: "翻译历史…", action: #selector(openHistory), keyEquivalent: "")
+            let history = NSMenuItem(title: "翻译历史", action: #selector(openHistory), keyEquivalent: "")
             history.target = self
             menu.addItem(history)
             menu.addItem(.separator())
@@ -86,12 +86,12 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             menu.addItem(stop)
             menu.addItem(.separator())
         }
-        let settings = NSMenuItem(title: "设置…", action: #selector(openSettings), keyEquivalent: ",")
+        let settings = NSMenuItem(title: "设置", action: #selector(openSettings), keyEquivalent: ",")
         settings.target = self
         menu.addItem(settings)
 
         menu.addItem(.separator())
-        let screenshot = NSMenuItem(title: "区域截图…", action: #selector(captureScreenshot), keyEquivalent: "")
+        let screenshot = NSMenuItem(title: "区域截图", action: #selector(captureScreenshot), keyEquivalent: "")
         screenshot.target = self
         screenshotItem = screenshot
         applyScreenshotShortcut()
@@ -103,7 +103,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         displays.submenu = displayMenu
         self.displayMenu = displayMenu
         menu.addItem(displays)
-        let image = NSMenuItem(title: "打开图片…", action: #selector(openImage), keyEquivalent: "")
+        let image = NSMenuItem(title: "打开图片", action: #selector(openImage), keyEquivalent: "")
         image.target = self
         menu.addItem(image)
         let clipboard = NSMenuItem(title: "从剪贴板打开图片", action: #selector(openClipboardImage), keyEquivalent: "")
@@ -115,7 +115,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         stopCaptureItem = stop
         menu.addItem(stop)
         menu.addItem(.separator())
-        let history = NSMenuItem(title: "翻译历史…", action: #selector(openHistory), keyEquivalent: "")
+        let history = NSMenuItem(title: "翻译历史", action: #selector(openHistory), keyEquivalent: "")
         history.target = self
         menu.addItem(history)
         let automatic = NSMenuItem(title: "仅使用快捷键", action: #selector(toggleAutomatic), keyEquivalent: "")
@@ -243,25 +243,25 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     }
 
     private func applyAccessState(to item: NSMenuItem, trusted: Bool) {
-        item.title = trusted ? "辅助功能已开启" : "授予辅助功能权限…"
+        item.title = trusted ? "辅助功能已开启" : "授予辅助功能权限"
         item.isEnabled = !trusted
     }
 
     private func applyScreenCaptureState(to item: NSMenuItem, authorized: Bool) {
-        item.title = authorized ? "屏幕录制已开启" : "授予屏幕录制权限…"
+        item.title = authorized ? "屏幕录制已开启" : "授予屏幕录制权限"
         item.isEnabled = !authorized
     }
 
     private func applyScreenshotShortcut() {
         guard let screenshotItem else { return }
-        screenshotItem.title = "区域截图…"
+        screenshotItem.title = "区域截图"
         screenshotItem.keyEquivalent = ""
         screenshotItem.keyEquivalentModifierMask = []
         guard let formatted = GlobalHotKey.screenshot.formattedShortcut(in: AppPreferences.current) else {
             return
         }
         if !formatted.titleSuffix.isEmpty {
-            screenshotItem.title = "区域截图…\(formatted.titleSuffix)"
+            screenshotItem.title = "区域截图\(formatted.titleSuffix)"
         } else {
             screenshotItem.keyEquivalent = formatted.keyEquivalent
             screenshotItem.keyEquivalentModifierMask = formatted.modifiers

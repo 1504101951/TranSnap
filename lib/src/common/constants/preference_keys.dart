@@ -64,8 +64,6 @@ abstract final class PreferenceKeys {
 
   static const liveRecording = 'liveRecording';
 
-  static const mcpEnabled = 'mcpEnabled';
-
   static const mcpControlEnabled = 'mcpControlEnabled';
 
   static const gifMaximumWidth = 'gifMaximumWidth';

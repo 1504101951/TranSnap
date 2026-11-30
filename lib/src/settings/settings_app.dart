@@ -205,11 +205,15 @@ class _SettingsPageState extends State<_SettingsPage>
   Future<void> _checkLanguagePacks() async {
     String status;
     try {
-      status = (await _channel.invokeMethod<String>(
-        MethodNames.checkSystemTranslation,
-      ))!;
+      status =
+          await _channel.invokeMethod<String>(
+            MethodNames.checkSystemTranslation,
+          ) ??
+          '无法检查语言包状态';
     } on PlatformException catch (error) {
-      status = error.message!;
+      status = error.message ?? '无法检查语言包状态';
+    } on MissingPluginException {
+      status = '无法检查语言包状态';
     }
     if (mounted) setState(() => _languagePackStatus = status);
   }
@@ -427,7 +431,7 @@ class _SettingsPageState extends State<_SettingsPage>
       NativeGlassStatus(granted: granted),
       if (!granted) ...[
         const SizedBox(width: GlassMetrics.space12),
-        _grantButton(label: '授权…', onPressed: onGrant),
+        _grantButton(label: '授权', onPressed: onGrant),
       ],
     ],
   );
@@ -954,7 +958,7 @@ class _SettingsPageState extends State<_SettingsPage>
                                         icon: LucideIcons.triangleAlert,
                                       ),
                                       child: _grantButton(
-                                        label: '允许…',
+                                        label: '允许',
                                         onPressed: () =>
                                             _channel.invokeMethod<void>(
                                               MethodNames.openLoginItems,
@@ -1141,25 +1145,6 @@ class _SettingsPageState extends State<_SettingsPage>
                                   ),
                                 ],
                               ),
-                              NativeGlassGroup(
-                                title: '录制点击特效',
-                                children: [
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: GlassMetrics.space4,
-                                    ),
-                                    child: Center(
-                                      child: ClickEffectPlayer(
-                                        effect: settings.recordingClickEffect,
-                                        onChanged: (v) => _edit(
-                                          () =>
-                                              settings.recordingClickEffect = v,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
                             ] else if (_page == SettingsPage.languages) ...[
                               NativeGlassGroup(
                                 dividerIndent: 0,
@@ -1279,7 +1264,6 @@ class _SettingsPageState extends State<_SettingsPage>
                                 ],
                               ),
                               NativeGlassGroup(
-                                title: '历史记录',
                                 children: [
                                   NativeGlassSwitchTile(
                                     leading: const NativeGlassRowIcon(
@@ -1592,7 +1576,7 @@ class _SettingsPageState extends State<_SettingsPage>
                               ),
                             ] else if (_page == SettingsPage.recording) ...[
                               NativeGlassGroup(
-                                title: '录制选项与点击特效',
+                                title: '录制选项',
                                 children: [
                                   NativeGlassSwitchTile(
                                     leading: const NativeGlassRowIcon(
@@ -1624,6 +1608,25 @@ class _SettingsPageState extends State<_SettingsPage>
                                       () =>
                                           settings.recordingClickEffectEnabled =
                                               v,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              NativeGlassGroup(
+                                title: '录制点击特效',
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: GlassMetrics.space4,
+                                    ),
+                                    child: Center(
+                                      child: ClickEffectPlayer(
+                                        effect: settings.recordingClickEffect,
+                                        onChanged: (v) => _edit(
+                                          () =>
+                                              settings.recordingClickEffect = v,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -1758,9 +1761,6 @@ class _SettingsPageState extends State<_SettingsPage>
                               ),
                             ] else if (_page == SettingsPage.mcp) ...[
                               McpSettingsPage(
-                                enabled: settings.mcpEnabled,
-                                onChanged: (v) =>
-                                    _edit(() => settings.mcpEnabled = v),
                                 controlEnabled: settings.mcpControlEnabled,
                                 onControlChanged: (v) =>
                                     _edit(() => settings.mcpControlEnabled = v),

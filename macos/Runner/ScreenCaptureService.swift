@@ -102,7 +102,8 @@ enum ScreenCaptureService {
     }
 
     static func captureDisplayImage(
-        displayID: CGDirectDisplayID, showsCursor: Bool, excludingWindowIDs: Set<CGWindowID>
+        displayID: CGDirectDisplayID, showsCursor: Bool, excludingWindowIDs: Set<CGWindowID>,
+        excludingBundleIDs: Set<String> = []
     ) async throws -> (image: CGImage, scale: CGFloat) {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
@@ -112,8 +113,12 @@ enum ScreenCaptureService {
                 userInfo: [NSLocalizedDescriptionKey: displayUnreadableMessage]
             )
         }
+        let excludedWindows = content.windows.filter { window in
+            excludingWindowIDs.contains(window.windowID)
+                || (window.owningApplication.map { excludingBundleIDs.contains($0.bundleIdentifier) } ?? false)
+        }
         let filter = SCContentFilter(
-            display: display, excludingWindows: content.windows.filter { excludingWindowIDs.contains($0.windowID) }
+            display: display, excludingWindows: excludedWindows
         )
         let scale = CGFloat(filter.pointPixelScale)
         let configuration = imageConfiguration(

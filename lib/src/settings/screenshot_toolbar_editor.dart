@@ -45,8 +45,7 @@ class ScreenshotToolbarEditor extends StatefulWidget {
 
   static const childRowHeight = 40.0;
 
-  static Color conflictColor(BuildContext context) =>
-      AppColors.error(Theme.of(context).brightness == Brightness.dark);
+  static Color conflictColor(BuildContext context) => AppColors.shortcutConflict;
 
   static const cellFillLight = Color(0xFFFFFFFF);
   static const cellFillDark = Color(0xFF2C2C2E);
@@ -1140,7 +1139,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
                 child: TextButton(
                   key: ValueKey('toolbar-add-child-$parent'),
                   onPressed: () => _pickChildToDemote(parent, movable),
-                  child: const Text('移入工具…'),
+                  child: const Text('移入工具'),
                 ),
               ),
           ],

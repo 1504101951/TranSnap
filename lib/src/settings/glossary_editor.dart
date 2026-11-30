@@ -262,7 +262,7 @@ class _GlossaryManagerState extends State<GlossaryManager> {
         busy: _workingAction == 'import',
         child: TextButton(
           onPressed: _working ? null : _import,
-          child: const Text('导入…'),
+          child: const Text('导入'),
         ),
       ),
       NativeGlassSurface(
@@ -270,7 +270,7 @@ class _GlossaryManagerState extends State<GlossaryManager> {
         busy: _workingAction == 'export',
         child: TextButton(
           onPressed: _working ? null : _export,
-          child: const Text('导出…'),
+          child: const Text('导出'),
         ),
       ),
       NativeGlassSurface(

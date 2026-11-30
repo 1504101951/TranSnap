@@ -56,6 +56,11 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
                     result(nil)
                     return
                 }
+                if call.method == AppConstants.zoomWindowMethod {
+                    self?.window?.performZoom(nil)
+                    result(nil)
+                    return
+                }
                 let bridge = MacPlatformBridge.Shared.instance!
                 bridge.routeWindowRequest(call, result: result)
             }, completion: { [weak self] started in

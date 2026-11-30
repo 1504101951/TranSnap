@@ -122,8 +122,8 @@ enum AccessibilitySelection {
     }
 
     private static func axElement(_ value: AnyObject?) -> AXUIElement? {
-        guard let value else { return nil }
-        return (value as! AXUIElement)
+        guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        return unsafeBitCast(value, to: AXUIElement.self)
     }
 
     private static func selection(from element: AXUIElement) -> String? {
@@ -150,9 +150,10 @@ enum AccessibilitySelection {
 
     private static func selectedTextFromValue(_ element: AXUIElement) -> String? {
         guard let value = stringAttribute(element, kAXValueAttribute as CFString) else { return nil }
-        guard let rangeValue = attribute(element, kAXSelectedTextRangeAttribute as CFString) else { return nil }
+        guard let rangeValue = attribute(element, kAXSelectedTextRangeAttribute as CFString),
+              CFGetTypeID(rangeValue) == AXValueGetTypeID() else { return nil }
         var range = CFRange()
-        guard AXValueGetValue(rangeValue as! AXValue, .cfRange, &range) else { return nil }
+        guard AXValueGetValue(unsafeBitCast(rangeValue, to: AXValue.self), .cfRange, &range) else { return nil }
         guard range.location >= 0, range.length > 0 else { return nil }
         let utf16 = value.utf16
         guard range.location + range.length <= utf16.count else { return nil }
@@ -179,8 +180,8 @@ enum AccessibilitySelection {
 
     private static func children(of element: AXUIElement) -> [AXUIElement] {
         guard let value = attribute(element, kAXChildrenAttribute as CFString) else { return [] }
-        guard let array = value as? NSArray else { return [] }
-        return array.map { $0 as! AXUIElement }
+        guard let array = value as? [AnyObject] else { return [] }
+        return array.compactMap(axElement)
     }
 
     private static func role(of element: AXUIElement) -> String? {
@@ -281,9 +282,11 @@ enum AccessibilitySelection {
         var position = CGPoint.zero
         var size = CGSize.zero
         guard let positionValue = attribute(element, kAXPositionAttribute as CFString),
-              AXValueGetValue(positionValue as! AXValue, .cgPoint, &position),
+              CFGetTypeID(positionValue) == AXValueGetTypeID(),
+              AXValueGetValue(unsafeBitCast(positionValue, to: AXValue.self), .cgPoint, &position),
               let sizeValue = attribute(element, kAXSizeAttribute as CFString),
-              AXValueGetValue(sizeValue as! AXValue, .cgSize, &size),
+              CFGetTypeID(sizeValue) == AXValueGetTypeID(),
+              AXValueGetValue(unsafeBitCast(sizeValue, to: AXValue.self), .cgSize, &size),
               size.width > 0, size.height > 0 else { return nil }
         return CaptureGeometry.appKitRect(fromCGWindowBounds: CGRect(origin: position, size: size))
     }

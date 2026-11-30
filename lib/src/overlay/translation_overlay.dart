@@ -29,6 +29,8 @@ class TranslationOverlay extends StatefulWidget {
     required this.onLanguages,
     required this.onSpeak,
     required this.onAddVocabulary,
+    this.onCollapse,
+    this.onExpand,
     this.speakingSource,
   });
 
@@ -38,6 +40,8 @@ class TranslationOverlay extends StatefulWidget {
   final VoidCallback onActivate;
   final VoidCallback onDismiss;
   final VoidCallback onDrag;
+  final VoidCallback? onCollapse;
+  final VoidCallback? onExpand;
   final ValueChanged<TextMode> onMode;
 
   final ValueChanged<String> onService;
@@ -153,10 +157,15 @@ class _TranslationOverlayState extends State<TranslationOverlay> {
     if (snap.phase == TranslationPhase.idle) {
       return const SizedBox.shrink();
     }
-    if (snap.phase == TranslationPhase.trigger) {
+    final collapsed = widget.session.isCollapsed;
+    if (snap.phase == TranslationPhase.trigger || collapsed) {
       return Center(
         child: BouncyPresence(
-          key: ValueKey('trigger-${widget.session.sessionId}'),
+          key: ValueKey(
+            collapsed
+                ? 'collapsed-${widget.session.sessionId}'
+                : 'trigger-${widget.session.sessionId}',
+          ),
           fromScale: 0.88,
           quick: true,
           child: GestureDetector(
@@ -165,7 +174,9 @@ class _TranslationOverlayState extends State<TranslationOverlay> {
               material: true,
               radius: GlassMetrics.primaryRadius,
               child: FilledButton(
-                onPressed: widget.onActivate,
+                onPressed: collapsed
+                    ? (widget.onExpand ?? widget.session.expand)
+                    : widget.onActivate,
                 style: FilledButton.styleFrom(
                   foregroundColor: Theme.of(context).colorScheme.primary,
                   backgroundColor: Colors.transparent,
@@ -458,7 +469,11 @@ class _TranslationOverlayState extends State<TranslationOverlay> {
                       ),
                       Row(
                         children: [
-                          _CardDragHandle(onDrag: widget.onDrag),
+                          _CardDragHandle(
+                            onDrag: widget.onDrag,
+                            onCollapse:
+                                widget.onCollapse ?? widget.session.collapse,
+                          ),
                           const SizedBox(width: GlassMetrics.space4),
                           NativeGlassMenuButton<TextMode>(
                             key: const ValueKey('card-mode-menu'),
@@ -831,9 +846,10 @@ class _TranslationOverlayState extends State<TranslationOverlay> {
 }
 
 class _CardDragHandle extends StatefulWidget {
-  const _CardDragHandle({required this.onDrag});
+  const _CardDragHandle({required this.onDrag, required this.onCollapse});
 
   final VoidCallback onDrag;
+  final VoidCallback onCollapse;
 
   @override
   State<_CardDragHandle> createState() => _CardDragHandleState();
@@ -846,7 +862,7 @@ class _CardDragHandleState extends State<_CardDragHandle> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return AppTooltip(
-      message: '拖动移动卡片',
+      message: '拖动移动卡片，双击收起',
       child: MouseRegion(
         cursor: SystemMouseCursors.grab,
         onEnter: (_) => setState(() => _hovered = true),
@@ -855,6 +871,7 @@ class _CardDragHandleState extends State<_CardDragHandle> {
           key: const ValueKey('card-drag-handle'),
           behavior: HitTestBehavior.opaque,
           onPanStart: (_) => widget.onDrag(),
+          onDoubleTap: widget.onCollapse,
           child: SizedBox.square(
             dimension: GlassMetrics.hitSize,
             child: Center(

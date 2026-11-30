@@ -731,4 +731,10 @@ void main() {
     );
     expect(restored.styleFor(ScreenshotTool.text).gradient, isNull);
   });
+
+  test('setCrop 在极右与极下边界安全钳制，不抛出 ArgumentError', () async {
+    final doc = EditDocument()..loadCapture(await decodePng(await fixture()));
+    doc.setCrop(const Rect.fromLTRB(999, 999, 1200, 1200));
+    expect(doc.cropRect, const Rect.fromLTRB(47, 47, 48, 48));
+  });
 }

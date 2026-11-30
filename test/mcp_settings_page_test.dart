@@ -101,9 +101,9 @@ void main() {
     await openSettingsPage(tester, section);
   }
 
-  Finder mcpSwitch() => find.descendant(
+  Finder mcpControlSwitch() => find.descendant(
     of: find.byWidgetPredicate(
-      (w) => w is NativeGlassSwitchTile && w.title == '允许 agent 截图',
+      (w) => w is NativeGlassSwitchTile && w.title == '允许操控电脑',
     ),
     matching: find.byType(NativeGlassSwitch),
   );
@@ -119,45 +119,24 @@ void main() {
   testWidgets('MCP 是侧边栏的一级子页，保存与导出子页不包含 MCP 内容', (tester) async {
     await open(tester, section: '保存与导出');
     expect(find.text('MCP 接口'), findsNothing);
-    expect(find.text('允许 agent 截图'), findsNothing);
+    expect(find.text('允许操控电脑'), findsNothing);
 
     await openSettingsPage(tester, 'MCP');
     expect(find.text('MCP 接口'), findsOneWidget);
+    expect(find.text('允许 agent 截图'), findsNothing);
     expect(find.text('接入平台'), findsOneWidget);
     expect(find.text('截图目录'), findsNothing);
   });
 
-  testWidgets('「允许操控电脑」默认关闭，「允许 agent 截图」关闭时不可切换，开启后经自动保存提交（#140）', (
-    tester,
-  ) async {
+  testWidgets('「允许操控电脑」默认关闭，开启后经自动保存提交（#140）', (tester) async {
     final saved = <Map<String, Object?>>[];
     await open(tester, saved: saved);
-    final control = find.descendant(
-      of: find.byWidgetPredicate(
-        (w) => w is NativeGlassSwitchTile && w.title == '允许操控电脑',
-      ),
-      matching: find.byType(NativeGlassSwitch),
-    );
-    expect(tester.widget<NativeGlassSwitch>(control).value, isFalse);
-    expect(tester.widget<NativeGlassSwitch>(control).onChanged, isNull);
+    expect(tester.widget<NativeGlassSwitch>(mcpControlSwitch()).value, isFalse);
 
-    await tester.tap(mcpSwitch());
-    await tester.pumpAndSettle();
-    await tester.tap(control);
+    await tester.tap(mcpControlSwitch());
     await tester.pumpAndSettle();
     expect(saved.last[PreferenceKeys.mcpControlEnabled], isTrue);
-    expect(saved.last[PreferenceKeys.mcpEnabled], isTrue);
-  });
-
-  testWidgets('开关默认关闭并经自动保存提交', (tester) async {
-    final saved = <Map<String, Object?>>[];
-    await open(tester, saved: saved);
-    expect(tester.widget<NativeGlassSwitch>(mcpSwitch()).value, isFalse);
-
-    await tester.tap(mcpSwitch());
-    await tester.pumpAndSettle();
-    expect(saved.last[PreferenceKeys.mcpEnabled], isTrue);
-    expect(tester.widget<NativeGlassSwitch>(mcpSwitch()).value, isTrue);
+    expect(tester.widget<NativeGlassSwitch>(mcpControlSwitch()).value, isTrue);
   });
 
   testWidgets('开关关闭时显示完整路径并可复制客户端配置，「已复制」保持 1000ms', (tester) async {
@@ -311,8 +290,6 @@ void main() {
         home: Scaffold(
           body: SingleChildScrollView(
             child: McpSettingsPage(
-              enabled: false,
-              onChanged: (_) {},
               controlEnabled: false,
               onControlChanged: (_) {},
               channel: pageChannel,

@@ -366,9 +366,10 @@ final class InputStatusBubble {
         }
         content.addSubview(icon)
         content.addSubview(label)
-        let container = present(content: content, size: size, anchor: anchor, kind: .failure, ignoresMouse: false)
-        NSAccessibility.post(element: container, notification: .announcementRequested,
-                             userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        if let container = present(content: content, size: size, anchor: anchor, kind: .failure, ignoresMouse: false) {
+            NSAccessibility.post(element: container, notification: .announcementRequested,
+                                 userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        }
         scheduleFailureDismiss()
     }
 
@@ -394,8 +395,10 @@ final class InputStatusBubble {
     }
 
     @discardableResult
-    private func present(content: NSView, size: NSSize, anchor: InputAnchor, kind: Kind, ignoresMouse: Bool) -> NSView {
-        let screen = NSScreen.screens.first { $0.frame.intersects(anchor.selection) } ?? NSScreen.screens[0]
+    private func present(content: NSView, size: NSSize, anchor: InputAnchor, kind: Kind, ignoresMouse: Bool) -> NSView? {
+        guard let screen = NSScreen.screens.first(where: { $0.frame.intersects(anchor.selection) }) ?? NSScreen.main ?? NSScreen.screens.first else {
+            return nil
+        }
         let area = Self.availableArea(visible: screen.visibleFrame, window: anchor.window)
         let frame = Self.frame(size: size, anchor: anchor.selection, area: area)
         let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)

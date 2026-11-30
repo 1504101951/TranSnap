@@ -6,7 +6,6 @@ abstract final class DrawingMetrics {
   static const gap = 8.0;
   static const fieldWidth = 256.0;
   static const fieldHeight = 144.0;
-  static const hueHeight = 16.0;
   static const swatch = 24.0;
   static const minWidth = 1.0;
   static const maxWidth = 20.0;

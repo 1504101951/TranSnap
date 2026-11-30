@@ -13,6 +13,7 @@ class WindowDragArea extends StatelessWidget {
   Widget build(BuildContext context) => GestureDetector(
     behavior: HitTestBehavior.opaque,
     onPanStart: (_) => channel.invokeMethod<void>(MethodNames.startWindowDrag),
+    onDoubleTap: () => channel.invokeMethod<void>(MethodNames.zoomWindow),
     child: child,
   );
 }

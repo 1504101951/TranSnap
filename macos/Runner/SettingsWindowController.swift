@@ -35,6 +35,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
                 case AppConstants.startWindowDragMethod:
                     WindowEngine.beginDrag(self?.window)
                     result(nil)
+                case AppConstants.zoomWindowMethod:
+                    self?.window?.performZoom(nil)
+                    result(nil)
                 default:
                     bridge.routeWindowRequest(call, result: result)
                 }
@@ -121,6 +124,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         pendingStartup?.cancel()
         pendingStartup = nil
         finishRecording(nil)
+        if let window { DockPresence.leave(window) }
         window?.delegate = nil
         window?.close()
         window = nil

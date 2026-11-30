@@ -23,11 +23,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
         return controller
     }()
     @MainActor lazy var mcp = MCPCaptureServer(
-        isEnabled: {
-            let preferences = AppPreferences.current
-            return preferences[AppConstants.mcpEnabledKey] as? Bool == true
-        },
-        isControlEnabled: { AppPreferences.current[AppConstants.mcpControlEnabledKey] as? Bool == true },
+        isEnabled: { AppPreferences.current[AppConstants.mcpControlEnabledKey] as? Bool == true },
         run: MCPToolRunner.run,
         isTrustedPeer: MCPPeer.isTrustedHelper
     )
@@ -231,6 +227,10 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
                 guard await AccessibilitySelection.focusWritableInput(sourcePID: pid, selection: self.inputSelection) else {
                     result("没有可写入的输入框，未替换原文。"); return
                 }
+                guard self.currentSessionId == sessionId,
+                      NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
+                    result("来源应用已切换，未替换原文。"); return
+                }
                 let pasted = await AccessibilitySelection.pasteReplacingSelection(text, pasteboard: .general, paste: AccessibilitySelection.postPasteKey)
                 result(pasted ? nil : "无法写入剪贴板，未替换原文。")
             }
@@ -284,8 +284,9 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
                 }
             }
         case AppConstants.saveStickerMethod:
-            guard let id = args["id"] as? String, let bytes = args["bytes"] as? FlutterStandardTypedData else {
-                result(Self.badArguments("保存贴纸需要 id/bytes")); return
+            guard let id = args["id"] as? String, Self.isValidStickerID(id),
+                  let bytes = args["bytes"] as? FlutterStandardTypedData else {
+                result(Self.badArguments("保存贴纸需要有效 id/bytes")); return
             }
             do {
                 try FileManager.default.createDirectory(at: AppConstants.stickersURL, withIntermediateDirectories: true)
@@ -298,8 +299,8 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
         case AppConstants.stickerDirectoryMethod:
             result(AppConstants.stickersURL.path)
         case AppConstants.deleteStickerMethod:
-            guard let id = args["id"] as? String else {
-                result(Self.badArguments("删除贴纸需要 id")); return
+            guard let id = args["id"] as? String, Self.isValidStickerID(id) else {
+                result(Self.badArguments("删除贴纸需要有效 id")); return
             }
             try? FileManager.default.removeItem(at: AppConstants.stickersURL.appendingPathComponent("\(id).png"))
             result(nil)
@@ -630,8 +631,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             NotificationCenter.default.post(name: AppConstants.appearanceChangedNotification, object: nil)
             screenshot.toolbarPreferencesChanged()
             DispatchQueue.main.async { StatusBarController.shared.updateAutomatic(automatic) }
-            let controlEnabled = settings[AppConstants.mcpEnabledKey] as? Bool == true
-                && settings[AppConstants.mcpControlEnabledKey] as? Bool == true
+            let controlEnabled = settings[AppConstants.mcpControlEnabledKey] as? Bool == true
             if !controlEnabled { Task { @MainActor in MCPControl.shared.endSession() } }
             result(nil)
         } catch {
@@ -713,6 +713,12 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
                 return
             }
             self.requestApplication(call.method, arguments: call.arguments, result: result)
+        }
+    }
+
+    private static func isValidStickerID(_ id: String) -> Bool {
+        !id.isEmpty && id.unicodeScalars.allSatisfy {
+            ($0 >= "a" && $0 <= "z") || ($0 >= "A" && $0 <= "Z") || ($0 >= "0" && $0 <= "9") || $0 == "-" || $0 == "_"
         }
     }
 

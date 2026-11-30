@@ -992,6 +992,9 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
         globalKeySource = nil
     }
 
+    deinit {
+        removeScreenshotKeys()
+    }
 }
 
 final class ScreenshotPanel: NSPanel {

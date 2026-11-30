@@ -450,7 +450,7 @@ final class LiveTextOverlay {
 
 @MainActor
 final class LiveRegionCoordinator {
-    private let bridge: MacPlatformBridge
+    private weak var bridge: MacPlatformBridge?
     private let controls: CaptureWindowController
     private let overlay = LiveTextOverlay()
     private let capture = LiveRegionCapture()
@@ -506,7 +506,7 @@ final class LiveRegionCoordinator {
         let preferences = AppPreferences.current
         recording = preferences[AppConstants.liveRecordingKey] as? Bool == true
         overlay.open()
-        bridge.screenshot.hideForCapture()
+        bridge?.screenshot.hideForCapture()
         controls.showLiveControls(id: "live-\(token)", screen: screen)
         StatusBarController.shared.setLiveAbort(true) { [weak self] in
             Task { await self?.end() }
@@ -525,12 +525,14 @@ final class LiveRegionCoordinator {
             if token != generation { try? await command(.discard, generation: generation) }
             running = false
             overlay.close()
-            bridge.screenshot.restoreAfterCapturePreparation()
+            bridge?.screenshot.restoreAfterCapturePreparation()
+            StatusBarController.shared.setLiveAbort(false)
+            controls.setLiveShade(nil)
             controls.hideLiveControls()
             throw error
         }
         guard running, generation == token else { return }
-        bridge.screenshot.closeForCapture()
+        bridge?.screenshot.closeForCapture()
         controls.showLiveControls(id: "live-\(token)", screen: screen)
     }
 
@@ -637,6 +639,9 @@ final class LiveRegionCoordinator {
     private var windowVisible: Bool { running || ended }
 
     private func command(_ action: LiveRegionAction, generation: Int, failure: String? = nil) async throws {
+        guard let bridge else {
+            throw GIFExporter.ExportError(message: "实时翻译通道不可用。")
+        }
         var arguments: [String: Any] = ["action": action.rawValue, "generation": generation]
         if let failure { arguments["failure"] = failure }
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
@@ -654,7 +659,7 @@ final class LiveRegionCoordinator {
         var arguments: [String: Any] = ["generation": generation]
         if let blocks { arguments["blocks"] = blocks.map(\.channelValue) }
         if let failure { arguments["failure"] = failure }
-        bridge.requestApplication(AppConstants.liveRegionOcrMethod, arguments: arguments) { _ in }
+        bridge?.requestApplication(AppConstants.liveRegionOcrMethod, arguments: arguments) { _ in }
     }
 
     func publish(_ state: [String: Any]) {
@@ -666,7 +671,7 @@ final class LiveRegionCoordinator {
         }
         for item in metrics {
             let fields = ["blocks", "chars", "waitMs", "firstMs", "totalMs", "inflight", "outcome"]
-                .map { "\($0)=\(item[$0]!)" }
+                .map { "\($0)=\(item[$0] ?? "")" }
                 .joined(separator: " ")
             LiveRegionLog.note("batch \(fields)")
         }

@@ -108,6 +108,7 @@ class AppDelegate: FlutterAppDelegate {
     }
 
     override func applicationWillTerminate(_ notification: Notification) {
+        MacPlatformBridge.Shared.instance?.mcp.stop()
         MacPlatformBridge.Shared.instance?.screenshot.shutdown()
     }
 

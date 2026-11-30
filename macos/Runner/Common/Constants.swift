@@ -304,8 +304,8 @@ enum AppConstants {
     static let openFileMethod = "openFile"
     static let copyImageFileMethod = "copyImageFile"
     static let lookupDefinitionMethod = "lookupDefinition"
-    static let vocabularyListMethod = "vocabularyList"
     static let saveTextFileMethod = "saveTextFile"
+    static let zoomWindowMethod = "zoomWindow"
     static let openGlossaryFileMethod = "openGlossaryFile"
     static let cancelScreenshotTranslationMethod = "cancelScreenshotTranslation"
     static let toggleSpeechMethod = "toggleSpeech"
@@ -366,7 +366,7 @@ enum AppConstants {
     static let mcpNotRunningMessage = "TranSnap is not running."
     static let mcpHelperIdentifier = "com.coolyang.transnap.mcp"
     static let mcpUntrustedPeerMessage = "Connection refused: the caller is not the TranSnap MCP helper."
-    static let mcpDisabledMessage = "MCP is disabled in TranSnap settings."
+    static let mcpDisabledMessage = "Computer control is disabled in TranSnap settings."
     static let mcpPermissionMessage = "TranSnap lacks Screen Recording permission. Allow it in System Settings > Privacy & Security > Screen Recording, then retry."
     static let mcpVersionMismatchMessage = "TranSnap and its MCP helper are different versions. Restart TranSnap, then retry."
     static let mcpNoTextMessage = "No text recognized."
@@ -391,9 +391,7 @@ enum AppConstants {
     static func mcpUnknownToolMessage(_ name: String) -> String { "Unknown tool: \(name)" }
     static let mcpPixelReadFailedMessage = "Unable to read screenshot pixels."
     static let mcpScaleFailedMessage = "Unable to scale screenshot."
-    static let mcpEnabledKey = "mcpEnabled"
     static let mcpControlEnabledKey = "mcpControlEnabled"
-    static let mcpControlDisabledMessage = "Computer control is disabled in TranSnap settings. click, type_text, press_key, scroll, and drag are not allowed."
     static let mcpAccessibilityPermissionMessage = "TranSnap lacks Accessibility permission. Allow it in System Settings > Privacy & Security > Accessibility, then retry."
     static func mcpBlockedAppMessage(_ name: String) -> String { "\(name) is blocked from computer control." }
     static func mcpAppNotRunningMessage(_ name: String) -> String { "App \(name) is not running; check list_windows." }

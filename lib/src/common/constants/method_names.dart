@@ -247,4 +247,6 @@ abstract final class MethodNames {
   static const cancelScreenshotTranslation = 'cancelScreenshotTranslation';
 
   static const undoPressed = 'undoPressed';
+
+  static const zoomWindow = 'zoomWindow';
 }

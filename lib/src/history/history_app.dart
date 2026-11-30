@@ -372,11 +372,19 @@ class _HistoryAppState extends State<HistoryApp> {
       navigation: true,
       onChanged: _selectSection,
     );
-    return WindowDragArea(
-      channel: widget.channel,
-      child: SizedBox(
-        height: GlassMetrics.compactTitlebarHeight,
-        child: Center(child: segments),
+    return SizedBox(
+      height: GlassMetrics.compactTitlebarHeight,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned.fill(
+            child: WindowDragArea(
+              channel: widget.channel,
+              child: const SizedBox.expand(),
+            ),
+          ),
+          Center(child: segments),
+        ],
       ),
     );
   }
@@ -436,11 +444,11 @@ class _HistoryAppState extends State<HistoryApp> {
               ),
             ),
             NativeGlassMenuItem(
-              label: _from == null ? '起始日期…' : '起始：${dateText(_from!)}',
+              label: _from == null ? '起始日期' : '起始：${dateText(_from!)}',
               onPressed: () => _pickDate(context, start: true),
             ),
             NativeGlassMenuItem(
-              label: _to == null ? '结束日期…' : '结束：${dateText(_to!)}',
+              label: _to == null ? '结束日期' : '结束：${dateText(_to!)}',
               onPressed: () => _pickDate(context, start: false),
             ),
             if (hasFilterChoices) ...[

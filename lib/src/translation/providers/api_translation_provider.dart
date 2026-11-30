@@ -253,6 +253,16 @@ class ApiTranslationProvider implements BatchTranslationProvider {
     HttpClientRequest? pending;
     StreamIterator<String>? additions;
 
+    Future<String> readBody(HttpClientResponse response) async {
+      final body = StringBuffer();
+      final stream = StreamIterator(utf8.decoder.bind(response));
+      additions = stream;
+      while (await stream.moveNext()) {
+        body.write(stream.current);
+      }
+      return body.toString();
+    }
+
     void emit(BatchTranslationEvent event) {
       if (active && !output.isClosed) output.add(event);
     }
@@ -326,13 +336,12 @@ class ApiTranslationProvider implements BatchTranslationProvider {
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw _statusFailure(
           response.statusCode,
-          await utf8.decoder.bind(response).join(),
+          await readBody(response),
           response.headers.value('retry-after'),
         );
       }
       if (!config.isModel) {
-        final data =
-            jsonDecode(await utf8.decoder.bind(response).join()) as Map;
+        final data = jsonDecode(await readBody(response)) as Map;
         emitItems(
           config.kind == 'baidu'
               ? _baiduTranslations(data)
@@ -646,18 +655,15 @@ class ApiTranslationProvider implements BatchTranslationProvider {
     var finished = false;
     String? stopReason;
     var dataLines = <String>[];
-    await for (final line
-        in response.transform(utf8.decoder).transform(const LineSplitter())) {
-      if (line.isNotEmpty) {
-        if (line.startsWith('data:')) {
-          dataLines.add(line.substring(5).replaceFirst(RegExp(r'^ '), ''));
-        }
-        continue;
-      }
-      if (dataLines.isEmpty) continue;
+
+    String? parseEvent() {
+      if (dataLines.isEmpty) return null;
       final data = dataLines.join('\n');
       dataLines = [];
-      if (data == '[DONE]') break;
+      if (data == '[DONE]') {
+        finished = true;
+        return null;
+      }
       final chunk = jsonDecode(data) as Map;
       if (chunk['error'] != null || chunk['type'] == 'error') {
         throw const _ApiFailure('模型服务在生成过程中返回错误。');
@@ -693,8 +699,24 @@ class ApiTranslationProvider implements BatchTranslationProvider {
             finished = true;
         }
       }
-      yield addition;
+      return addition;
+    }
+
+    await for (final line
+        in response.transform(utf8.decoder).transform(const LineSplitter())) {
+      if (line.isNotEmpty) {
+        if (line.startsWith('data:')) {
+          dataLines.add(line.substring(5).replaceFirst(RegExp(r'^ '), ''));
+        }
+        continue;
+      }
+      final addition = parseEvent();
+      if (addition != null) yield addition;
       if (finished) break;
+    }
+    if (!finished && dataLines.isNotEmpty) {
+      final addition = parseEvent();
+      if (addition != null) yield addition;
     }
     if (stopReason == 'length' || stopReason == 'max_tokens') {
       throw const _ApiFailure(

@@ -58,8 +58,8 @@
 1. **会话生命周期（`SelectionSession`）**：每次划词或快捷键触发创建冻结会话身份（锁定来源服务与语言方向），按分段并发或流式更新 `TranslationProgress`（保存已完成分段与双尾上下文，支持失败片单独 `retry`）。
 2. **智能上下文与防误触**：`SelectionMonitor` 过滤非文本焦点及排除应用；仅在确实产生有效选区且内容变化时展示触发按钮（`84×32` 命中窗）或直接展开译文。
 3. **译文浮层（`TranslationOverlay`）**：
-   - 使用 `TranslationOverlay.layoutFor` 统一 Dart 布局与原生窗口尺寸契约：单栏卡片固定 `560pt` 宽、高度随内容自适应（上译文、下原文）；双语对照（左译右原）与单词词典模式采用 `720×420`。
-   - 底部操作栏与各栏朗读/复制控件按悬停交互呈现，避免静态遮挡正文阅读区。
+   - 使用 `TranslationOverlay.layoutFor` 统一 Dart 布局与原生窗口尺寸契约：结果卡片固定 `720×420`（原文与译文左右对照，查到词典时左 2/5 原文/译文、右 3/5 词典）；双击卡片左上角抓手按钮可收起回 `84×30` 触发小按钮。
+   - 各栏栏头高 `32pt` 放置该栏复制、朗读及词典栏「加入生词本」控件，默认 `65%` 不透明度、悬停该栏 `100%`。
 
 ---
 
@@ -96,4 +96,4 @@
 
 - **独立可信 helper**：位于 `TranSnap.app/Contents/MacOS/transnap-mcp`（由 Xcode 目标 `TranSnapMCP` 构建），通过 stdio 处理 JSON-RPC 最小子集（`initialize`、`tools/list`、`tools/call`、`ping`、`notifications/cancelled`），并与主 App 共用 `AppConstants`。
 - **安全校验链路**：`MCPCaptureServer` 随主 App 启动监听本地 Unix socket；接入前由 `MCPPeer` 按进程审计令牌校验对端是否为本 App 包内签名一致的 helper（Bundle ID 为 `com.coolyang.transnap.mcp` 且叶证书匹配）。
-- **权限分层与隔离**：所有工具受设置项「允许 agent 截图」控制；点击/输入/快捷键/滚动/拖拽等界面操作受独立开关「允许操控电脑」二次隔离，并在首次操控目标应用时弹出人工授权面板；客户端设置页通过 `mcp_platforms.dart` 注册表读写 `mcpServers.transnap`。
+- **单一开关与过滤隔离**：全部 MCP 工具（含截屏、窗口清单、无障碍查询及点击/输入/快捷键/滚动/拖拽操作）统一受「允许操控电脑」开关控制，并自动过滤用户排除应用与系统敏感黑名单；首次操控目标应用时弹出人工授权面板；客户端设置页通过 `mcp_platforms.dart` 注册表读写 `mcpServers.transnap`。

@@ -11,6 +11,7 @@ import 'package:transnap/src/common/constants/preference_keys.dart';
 import 'package:transnap/src/common/constants/shortcut_keys.dart';
 import 'package:transnap/src/common/widgets/app_motion.dart';
 import 'package:transnap/src/common/widgets/native_glass.dart';
+import 'package:transnap/src/common/widgets/window_drag_area.dart';
 import 'package:transnap/src/history/history_app.dart';
 import 'package:transnap/src/history/history_empty_state.dart';
 import 'package:transnap/src/history/history_list_card.dart';
@@ -584,10 +585,35 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('history-filter-button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('起始日期…'));
+    await tester.tap(find.text('起始日期'));
     await tester.pumpAndSettle();
     expect(find.byType(DatePickerDialog), findsOneWidget);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('双击历史窗口顶部拖动区触发原生窗口缩放', (tester) async {
+    const zoomChannel = MethodChannel('test/history-zoom');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final methods = <String>[];
+    messenger.setMockMethodCallHandler(zoomChannel, (call) async {
+      methods.add(call.method);
+      if (call.method == MethodNames.zoomWindow) return null;
+      return handleHistoryRequest(store, call);
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(zoomChannel, null));
+
+    await tester.pumpWidget(const HistoryApp(channel: zoomChannel));
+    await tester.pumpAndSettle();
+
+    final drag = find.byType(WindowDragArea);
+    expect(drag, findsOneWidget);
+    final top = tester.getTopLeft(drag) + const Offset(20, 10);
+    await tester.tapAt(top);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tapAt(top);
+    await tester.pumpAndSettle();
+    expect(methods, contains(MethodNames.zoomWindow));
   });
 }
