@@ -85,8 +85,8 @@ enum AppPreferences {
             let codeKey = "\(purpose.preferenceKey)KeyCode"
             let modifiersKey = "\(purpose.preferenceKey)Modifiers"
             let labelKey = "\(purpose.preferenceKey)Label"
-            guard let keyCode = preferences[codeKey] as? UInt32 else { continue }
-            if let modifiers = preferences[modifiersKey] as? UInt32,
+            guard let keyCode = (preferences[codeKey] as? UInt32) ?? (preferences[codeKey] as? Int).flatMap(UInt32.init(exactly:)) else { continue }
+            if let modifiers = (preferences[modifiersKey] as? UInt32) ?? (preferences[modifiersKey] as? Int).flatMap(UInt32.init(exactly:)),
                let label = preferences[labelKey] as? String,
                let shortcut = ShortcutNames.shortcut(.init(keyCode: keyCode, modifiers: modifiers), label: label) {
                 preferences[purpose.preferenceKey] = shortcut

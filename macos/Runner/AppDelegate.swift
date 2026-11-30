@@ -65,6 +65,7 @@ class AppDelegate: FlutterAppDelegate {
         bridge.onReady = { [weak self, weak bridge] in
             bridge?.screenshot.prewarm()
             ScreenCaptureService.prewarmTextRecognition()
+            guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
             let access = AccessibilitySelection.isTrusted(prompt: false)
             let screen = ScreenCaptureService.isAuthorized()
             if access && screen {

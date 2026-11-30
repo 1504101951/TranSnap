@@ -224,8 +224,8 @@ final class CaptureMediaTests: XCTestCase {
         NativeGlassFactory.installContent(flutter, in: panel)
         panel.setContentSize(AppConstants.captureControlSize)
         panel.contentView?.layoutSubtreeIfNeeded()
-        XCTAssertEqual(flutter.view.frame.width, 320, accuracy: 0.01)
-        XCTAssertEqual(flutter.view.frame.height, 84, accuracy: 0.01)
+        XCTAssertEqual(flutter.view.frame.width, AppConstants.captureControlSize.width, accuracy: 0.01)
+        XCTAssertEqual(flutter.view.frame.height, AppConstants.captureControlSize.height, accuracy: 0.01)
         let hit = try XCTUnwrap(panel.contentView?.hitTest(NSPoint(x: 160, y: 42)))
         XCTAssertTrue(hit.acceptsFirstMouse(for: nil))
 
@@ -1722,7 +1722,11 @@ final class CaptureMediaTests: XCTestCase {
         )
 
         XCTAssertEqual(CharRevealBatch.progress(elapsed: 0.0, index: 1, stagger: 0.018), 0, accuracy: 0.0001)
-        XCTAssertEqual(CharRevealBatch.progress(elapsed: 0.148, index: 1, stagger: 0.018), 0.5, accuracy: 0.001)
+        XCTAssertEqual(
+            CharRevealBatch.progress(elapsed: 0.018 + AppConstants.charRevealDuration * 0.5, index: 1, stagger: 0.018),
+            0.5,
+            accuracy: 0.001
+        )
         XCTAssertEqual(CharRevealBatch.progress(elapsed: 1.0, index: 1, stagger: 0.018), 1, accuracy: 0.0001)
         XCTAssertEqual(CharRevealBatch.blurRadius(progress: 0), AppConstants.charRevealBlur, accuracy: 0.0001)
         XCTAssertEqual(CharRevealBatch.blurRadius(progress: 0.5), 1.5, accuracy: 0.0001)

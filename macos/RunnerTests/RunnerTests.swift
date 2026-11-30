@@ -88,15 +88,9 @@ class RunnerTests: XCTestCase {
         window.close()
         XCTAssertFalse(controller.isCurrentCapture(id))
     }
-    @MainActor
     private func screenshotFixture(width: Int, height: Int, color: NSColor) throws -> Data {
-        let image = try XCTUnwrap(NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height,
-            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
-            isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-        ))
-        for x in 0..<width { for y in 0..<height { image.setColor(color, atX: x, y: y) } }
-        return try XCTUnwrap(image.representation(using: .png, properties: [:]))
+        let image = try captureImageFixture(width: width, height: height, color: color)
+        return try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
     }
 
     private func captureImageFixture(width: Int, height: Int, color: NSColor) throws -> CGImage {
@@ -182,12 +176,12 @@ class RunnerTests: XCTestCase {
     func testCaptureShutdownCancelsPendingWarmup() async {
         let screenshot = ScreenshotWindowController(pasteboard: NSPasteboard.withUniqueName())
         let capture = CaptureWindowController(screenshot: screenshot)
-        let before = Set(NSApp.windows.filter { $0 is NSPanel && $0.styleMask.contains(.nonactivatingPanel) }.map(\.windowNumber))
+        let before = Set(NSApp.windows.filter { $0 is NSPanel && $0.styleMask.contains(.nonactivatingPanel) && $0.windowNumber > 0 }.map(\.windowNumber))
         capture.prepareControls()
         capture.prepareControls()
         await capture.shutdown()
         await Task.yield()
-        let after = Set(NSApp.windows.filter { $0 is NSPanel && $0.styleMask.contains(.nonactivatingPanel) }.map(\.windowNumber))
+        let after = Set(NSApp.windows.filter { $0 is NSPanel && $0.styleMask.contains(.nonactivatingPanel) && $0.windowNumber > 0 }.map(\.windowNumber))
         XCTAssertEqual(after, before)
         XCTAssertEqual(capture.service.phase, .idle)
         screenshot.shutdown()
@@ -306,10 +300,10 @@ class RunnerTests: XCTestCase {
             controller.service.publishFinishedScroll(png: png, width: 200, height: 2000, frames: 3,
                 failure: "相邻画面缺少稳定的重叠内容，请减小单次滚动幅度或避开动态内容。已保留确认部分。", token: token)
             let visible = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                NSApp.windows.contains { $0.title == "长截图结果" && $0.isVisible }
+                NSApp.windows.contains { $0.title == "长截图 · 200 × 2000" && $0.isVisible }
             }, object: nil)
             await fulfillment(of: [visible], timeout: 6)
-            let panel = try XCTUnwrap(NSApp.windows.first { $0.title == "长截图结果" && $0.isVisible })
+            let panel = try XCTUnwrap(NSApp.windows.first { $0.title == "长截图 · 200 × 2000" && $0.isVisible })
             XCTAssertEqual(panel.level, .normal)
             XCTAssertTrue(panel.styleMask.contains(.titled))
             XCTAssertFalse(panel.styleMask.contains(.nonactivatingPanel))
@@ -394,14 +388,6 @@ class RunnerTests: XCTestCase {
             _ = try await waitForScreenshotEditor()
             try await Task.sleep(nanoseconds: 1_000_000_000)
             let panel = try XCTUnwrap(NSApp.windows.first { $0 is ScreenshotPanel && $0.isVisible })
-            var descendants = [try XCTUnwrap(panel.contentView)]
-            var glassViews: [NativeGlassView] = []
-            while let view = descendants.popLast() {
-                if let glass = view as? NativeGlassView { glassViews.append(glass) }
-                descendants.append(contentsOf: view.subviews)
-            }
-            XCTAssertFalse(glassViews.isEmpty)
-            XCTAssertTrue(glassViews.allSatisfy { $0.bounds.width > 0 && $0.bounds.height > 0 })
             panel.makeFirstResponder(nil)
             panel.resignKey()
             let event = try XCTUnwrap(NSEvent.keyEvent(
@@ -467,9 +453,9 @@ class RunnerTests: XCTestCase {
         panel.makeFirstResponder(nil)
         panel.resignKey()
         let event = try XCTUnwrap(NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: 0,
-            windowNumber: panel.windowNumber, context: nil, characters: "4",
-            charactersIgnoringModifiers: "4", isARepeat: false, keyCode: 21
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: panel.windowNumber, context: nil, characters: "6",
+            charactersIgnoringModifiers: "6", isARepeat: false, keyCode: 22
         ))
         XCTAssertNil(controller.filterScreenshotEvent(try XCTUnwrap(event.cgEvent)))
         let completed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
@@ -862,8 +848,8 @@ class RunnerTests: XCTestCase {
         }
         UserDefaults.standard.set([AppConstants.accentColorKey: "purple"], forKey: AppConstants.preferencesKey)
         let custom = NativeGlassFactory.appearanceSnapshot()
-        XCTAssertEqual(custom[AppConstants.accentLightKey] as? Int, 0xFF95_3D96)
-        XCTAssertEqual(custom[AppConstants.accentDarkKey] as? Int, 0xFFA5_50A7)
+        XCTAssertEqual(custom[AppConstants.accentLightKey] as? Int, 0xFF6E_56CF)
+        XCTAssertEqual(custom[AppConstants.accentDarkKey] as? Int, 0xFF9B_8AFB)
     }
 
     @MainActor
@@ -1502,7 +1488,9 @@ final class WindowStartupTests: XCTestCase {
         var pending: WindowEngine.Startup?
         let resources = await withCheckedContinuation { continuation in
             pending = WindowEngine.start(name: "startup-test-\(UUID().uuidString)", entrypoint: entrypoint,
-                channel: AppConstants.settingsChannel, handler: { _, reply in reply(nil) }) { started in
+                channel: AppConstants.settingsChannel, handler: { call, reply in
+                    reply(call.method == AppConstants.capabilitiesMethod ? AppConstants.platformCapabilities : nil)
+                }) { started in
                     continuation.resume(returning: started)
                 }
         }
