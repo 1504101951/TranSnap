@@ -141,8 +141,13 @@ function Get-Preferences {
   Get-Content $preferences -Raw -Encoding utf8 | ConvertFrom-Json
 }
 
+function Close-AppWindows {
+  Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' } | ForEach-Object { [Native]::PostMessage($_.Handle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }
+  Wait-Until { @(Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' }).Count -eq 0 } 10 | Out-Null
+}
+
 function Test-LoginItem {
-  $null -ne (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name TranSnap -ErrorAction SilentlyContinue)
+  (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name TranSnap -ErrorAction SilentlyContinue).TranSnap -like '*--launched-at-login'
 }
 
 function Get-BrowserTitle {
@@ -181,8 +186,18 @@ $script:app = Start-Process -FilePath $Executable -PassThru
 $preferences = Join-Path $env:APPDATA 'TranSnap\preferences.json'
 Assert-That '启动后写入偏好文件' (Wait-Until { Test-Path $preferences } 30)
 Assert-That '启动后进程存活' (-not $script:app.HasExited)
+Assert-That '手动启动打开设置窗口' (Wait-Until { @(Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' }).Count -eq 1 } 20)
+Start-Sleep -Seconds 2
 Get-AppWindows | ForEach-Object { Write-Host "window $_" }
 Save-Screen '01-started'
+Close-AppWindows
+$second = Start-Process -FilePath $Executable -PassThru
+Assert-That '再次启动的实例退出' ($second.WaitForExit(10000))
+Assert-That '再次启动由已有实例打开设置窗口' (Wait-Until { @(Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' }).Count -eq 1 } 15)
+Start-Sleep -Seconds 2
+Close-AppWindows
+$login = Start-Process -FilePath $Executable -ArgumentList '--launched-at-login' -PassThru
+Assert-That '登录启动遇到已有实例时退出且不打开窗口' ($login.WaitForExit(10000) -and -not (Wait-Until { @(Get-AppWindows | Where-Object Visible).Count -gt 0 } 4))
 
 Open-FromTray 1
 $opened = Wait-Until { @(Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' }).Count -ge 1 } 15
@@ -337,7 +352,7 @@ Open-FromTray 2
 Wait-Until { @(Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' }).Count -ge 1 } 15 | Out-Null
 Start-Sleep -Seconds 3
 Save-Screen '14-history'
-Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' } | ForEach-Object { [Native]::PostMessage($_.Handle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }
+Close-AppWindows
 Start-Sleep -Seconds 2
 
 [Native]::SetForegroundWindow($notepad.MainWindowHandle) | Out-Null
@@ -369,6 +384,12 @@ Set-ItemProperty $preferences IsReadOnly $false
 
 Assert-That '全程进程存活' (-not $script:app.HasExited)
 Stop-Process -Id $notepad.Id -Force -ErrorAction SilentlyContinue
+Stop-Process -Id $script:app.Id -Force -ErrorAction SilentlyContinue
+Start-Sleep -Seconds 2
+$script:app = Start-Process -FilePath $Executable -ArgumentList '--launched-at-login' -PassThru
+$appeared = Wait-Until { @(Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' }).Count -gt 0 } 12
+Assert-That '登录启动不打开窗口' (-not $appeared -and -not $script:app.HasExited)
+Save-Screen '16-login'
 Stop-Process -Id $script:app.Id -Force -ErrorAction SilentlyContinue
 if ($failures.Count -gt 0) {
   Write-Host "失败：$($failures -join '、')"

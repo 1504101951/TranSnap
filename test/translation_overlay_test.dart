@@ -1,6 +1,7 @@
 import 'package:transnap/src/common/constants/selection_gesture_types.dart';
 import 'package:transnap/src/common/constants/method_names.dart';
 import 'package:transnap/src/common/constants/text_mode.dart';
+import 'package:transnap/src/common/constants/appearance_modes.dart';
 import 'package:transnap/src/common/constants/glass_metrics.dart';
 import 'package:transnap/src/common/constants/bridge_event_types.dart';
 
@@ -186,6 +187,56 @@ void main() {
     await tester.pumpAndSettle();
     expect(session.snapshot.phase, TranslationPhase.failed);
     expect(find.text('密码框中的文字不会被读取。'), findsOneWidget);
+  });
+
+  testWidgets('原生材质的触发窗口高 32、按钮圆角 10、卡片圆角 16；其他材质的触发窗口与按钮同尺寸，两者圆角均为 8', (
+    tester,
+  ) async {
+    addTearDown(() => GlassAppearance.current.value = const GlassAppearance());
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    for (final (material, window, trigger, card) in [
+      (GlassMaterials.native, const Size(84, 32), 10.0, 16.0),
+      (GlassMaterials.acrylic, const Size(84, 30), 8.0, 8.0),
+      (GlassMaterials.opaque, const Size(84, 30), 8.0, 8.0),
+    ]) {
+      GlassAppearance.current.value = GlassAppearance(material: material);
+      expect(TranslationOverlay.triggerWindowSize, window);
+      tester.view.physicalSize = window;
+      final session = SelectionSession(
+        detectLanguage: (_) async => 'en',
+        provider: _Provider(),
+      );
+      session.begin(sessionId: material, text: 'Hello');
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TranslationOverlay(
+            key: ValueKey(material),
+            session: session,
+            onActivate: session.activate,
+            onDismiss: session.dismiss,
+            onDrag: () {},
+            onMode: session.switchMode,
+            onService: session.switchService,
+            onLanguages: (_, _) {},
+            onSpeak: (_) {},
+            onAddVocabulary: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      BorderRadiusGeometry outline() => tester
+          .widget<ClipRSuperellipse>(find.byType(ClipRSuperellipse).first)
+          .borderRadius;
+      expect(outline(), BorderRadius.circular(trigger));
+
+      tester.view.physicalSize = const Size(720, 420);
+      await tester.tap(find.text('翻译'));
+      await tester.pumpAndSettle();
+      expect(outline(), BorderRadius.circular(card));
+      await tester.pumpWidget(const SizedBox.shrink());
+      session.dispose();
+    }
   });
 
   testWidgets(

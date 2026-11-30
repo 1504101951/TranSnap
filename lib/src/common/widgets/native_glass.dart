@@ -2571,6 +2571,10 @@ class GlassAppearance {
     );
   }
 
+  double overlayRadius(double radius) => material == GlassMaterials.native
+      ? radius
+      : GlassMetrics.systemWindowRadius;
+
   GlassAppearance withFontSet(FontSet value) => GlassAppearance(
     mode: mode,
     opacity: opacity,

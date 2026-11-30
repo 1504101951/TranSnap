@@ -41,7 +41,7 @@ class TranSnapApp extends StatefulWidget {
 }
 
 class _TranSnapAppState extends State<TranSnapApp> {
-  static const _triggerSize = TranslationOverlay.triggerWindowSize;
+  Size get _triggerSize => TranslationOverlay.triggerWindowSize;
   late final StreamSubscription<PlatformEvent> _bridgeSubscription;
 
   (String, Size)? _sizedOverlay;

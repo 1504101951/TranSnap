@@ -16,7 +16,7 @@ Windows 应用入口、主窗口与可执行文件资源。
 12. [credentials.h](credentials.h)：声明凭据读取结果与读写接口。
 13. [file_dialogs.cpp](file_dialogs.cpp)：以系统文件对话框选择要导入的术语表（CSV、JSON）、要排除的应用程序（.exe，默认打开 Program Files）与导出保存位置，取消时不返回路径。
 14. [file_dialogs.h](file_dialogs.h)：声明术语表打开、排除应用选择与保存位置选择接口。
-15. [flutter_window.cpp](flutter_window.cpp)：以主窗口承载主引擎 Flutter 视图并作为浮层（点击不激活），启动主线程调度，创建主引擎平台通道、设置与翻译历史窗口及托盘图标并转发窗口消息；系统强调色或深浅色变化时广播外观，按应用外观更新各窗口框架的深浅色。
+15. [flutter_window.cpp](flutter_window.cpp)：以主窗口承载主引擎 Flutter 视图并作为浮层（点击不激活），启动主线程调度，创建主引擎平台通道、设置与翻译历史窗口及托盘图标并转发窗口消息；系统强调色或深浅色变化时广播外观，按应用外观更新各窗口框架的深浅色；主引擎就绪后，手动启动打开设置窗口、登录启动不打开，收到其他实例的通知时打开设置窗口。
 16. [flutter_window.h](flutter_window.h)：声明承载 Flutter 视图的主窗口。
 17. [global_hotkeys.cpp](global_hotkeys.cpp)：以 `RegisterHotKey`（不重复触发）注册全局翻译与输入翻译快捷键并在按下时触发对应采集手势；整组生效，组合相同时报错，沿用未变的注册，任一注册失败即撤销本次新注册并指明是哪个快捷键。
 18. [global_hotkeys.h](global_hotkeys.h)：声明全局快捷键注册与按下分发。
@@ -29,7 +29,7 @@ Windows 应用入口、主窗口与可执行文件资源。
 25. [key_names.h](key_names.h)：声明键名互查、修饰键与选区键名接口。
 26. [language_detection.cpp](language_detection.cpp)：以 Win32 扩展语言服务（ELS）返回至多 3 个不带置信度的候选语言，以及简繁转换后不变的中文书写体系。
 27. [language_detection.h](language_detection.h)：声明候选语言识别接口。
-28. [main.cpp](main.cpp)：Windows 应用入口：初始化 COM、创建主窗口并运行消息循环。
+28. [main.cpp](main.cpp)：Windows 应用入口：已有实例在运行时通知它打开设置窗口（登录启动不通知）并退出，否则初始化 COM、创建主窗口并运行消息循环。
 29. [main_thread.cpp](main_thread.cpp)：以消息专用窗口在主线程执行其他线程投递的任务与毫秒定时任务，并在后台线程（多线程套间）执行阻塞任务。
 30. [main_thread.h](main_thread.h)：声明主线程调度、后台执行与消息窗口接口。
 31. [message_window.cpp](message_window.cpp)：本应用提示框：置顶、标题与正文使用所选字体、单个强调色按钮，深浅色跟随应用外观，Enter、Esc 或关闭按钮结束。

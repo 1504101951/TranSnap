@@ -275,11 +275,13 @@ bool PlatformBridge::Automatic() const {
 void PlatformBridge::SetWindowHandlers(std::function<void()> settings_changed,
                                        std::function<void()> history_changed,
                                        std::function<void()> open_settings,
-                                       std::function<void()> appearance_changed) {
+                                       std::function<void()> appearance_changed,
+                                       std::function<void()> app_ready) {
   settings_changed_ = std::move(settings_changed);
   history_changed_ = std::move(history_changed);
   open_settings_ = std::move(open_settings);
   appearance_changed_ = std::move(appearance_changed);
+  app_ready_ = std::move(app_ready);
 }
 
 void PlatformBridge::SystemAppearanceChanged() {
@@ -438,7 +440,10 @@ bool PlatformBridge::HandleLocal(const Call& call, Result& result) {
     app_fonts::Update(args);
     BroadcastAppearance();
     result->Success();
-  } else if (method == protocol::kAppReady || method == protocol::kPerfMark) {
+  } else if (method == protocol::kAppReady) {
+    app_ready_();
+    result->Success();
+  } else if (method == protocol::kPerfMark) {
     result->Success();
   } else if (method == protocol::kAppStartFailed) {
     result->Success();

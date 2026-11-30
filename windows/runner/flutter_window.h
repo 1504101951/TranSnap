@@ -14,7 +14,7 @@
 
 class FlutterWindow : public Win32Window {
  public:
-  explicit FlutterWindow(const flutter::DartProject& project);
+  FlutterWindow(const flutter::DartProject& project, bool launched_at_login);
   virtual ~FlutterWindow();
 
  protected:
@@ -27,6 +27,8 @@ class FlutterWindow : public Win32Window {
   void ApplyTheme();
 
   flutter::DartProject project_;
+  bool launched_at_login_;
+  UINT open_settings_message_;
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
   std::unique_ptr<OverlayWindow> overlay_;
   std::unique_ptr<PlatformBridge> bridge_;

@@ -120,6 +120,9 @@ inline constexpr wchar_t kFontsDirectoryName[] = L"Fonts";
 inline constexpr wchar_t kCredentialTargetPrefix[] = L"TranSnap/credentials/";
 inline constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 inline constexpr wchar_t kRunValue[] = L"TranSnap";
+inline constexpr char kLaunchedAtLoginArgument[] = "--launched-at-login";
+inline constexpr wchar_t kInstanceMutex[] = L"Local\\TranSnapInstance";
+inline constexpr wchar_t kOpenSettingsMessage[] = L"TranSnapOpenSettings";
 
 }
 

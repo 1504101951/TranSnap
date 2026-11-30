@@ -7,8 +7,10 @@
 #include "protocol.h"
 #include "windows_system.h"
 
-FlutterWindow::FlutterWindow(const flutter::DartProject& project)
-    : project_(project) {}
+FlutterWindow::FlutterWindow(const flutter::DartProject& project, bool launched_at_login)
+    : project_(project),
+      launched_at_login_(launched_at_login),
+      open_settings_message_(::RegisterWindowMessageW(protocol::kOpenSettingsMessage)) {}
 
 FlutterWindow::~FlutterWindow() {}
 
@@ -37,7 +39,12 @@ bool FlutterWindow::OnCreate() {
   bridge_->SetWindowHandlers([this]() { settings_window_->Refresh(); },
                              [this]() { history_window_->Refresh(); },
                              [this]() { settings_window_->Open(); },
-                             [this]() { ApplyTheme(); });
+                             [this]() { ApplyTheme(); },
+                             [this]() {
+                               if (!launched_at_login_) {
+                                 settings_window_->Open();
+                               }
+                             });
   ApplyTheme();
   tray_ = std::make_unique<TrayIcon>(
       GetHandle(),
@@ -86,6 +93,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   if (tray_ && tray_->HandleMessage(message, wparam, lparam)) {
+    return 0;
+  }
+  if (message == open_settings_message_ && settings_window_) {
+    settings_window_->Open();
     return 0;
   }
 

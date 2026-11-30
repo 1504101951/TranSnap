@@ -51,7 +51,8 @@ bool SetLaunchAtLogin(bool enabled, std::string& error) {
       error = "无法取得程序路径，未能设置登录时启动。";
       return false;
     }
-    std::wstring command = L"\"" + std::wstring(path, length) + L"\"";
+    std::wstring command = L"\"" + std::wstring(path, length) + L"\" " +
+                           Utf16FromUtf8(protocol::kLaunchedAtLoginArgument);
     status = ::RegSetKeyValueW(
         HKEY_CURRENT_USER, protocol::kRunKey, protocol::kRunValue, REG_SZ,
         command.c_str(),

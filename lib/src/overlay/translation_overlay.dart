@@ -1,4 +1,5 @@
 import '../common/widgets/line_icon.dart';
+import '../common/constants/appearance_modes.dart';
 import '../common/constants/glass_metrics.dart';
 import '../common/constants/motion_metrics.dart';
 import '../common/constants/text_mode.dart';
@@ -33,7 +34,10 @@ class TranslationOverlay extends StatefulWidget {
   });
 
   static const triggerSize = Size(84, 30);
-  static const triggerWindowSize = Size(84, 32);
+  static Size get triggerWindowSize =>
+      GlassAppearance.current.value.material == GlassMaterials.native
+      ? const Size(84, 32)
+      : triggerSize;
   final SelectionSession session;
   final VoidCallback onActivate;
   final VoidCallback onDismiss;
@@ -153,6 +157,8 @@ class _TranslationOverlayState extends State<TranslationOverlay> {
     if (snap.phase == TranslationPhase.idle) {
       return const SizedBox.shrink();
     }
+    final appearance = GlassAppearance.current.value;
+    final cardRadius = appearance.overlayRadius(GlassMetrics.panelRadius);
     if (snap.phase == TranslationPhase.trigger) {
       return Center(
         child: BouncyPresence(
@@ -163,7 +169,7 @@ class _TranslationOverlayState extends State<TranslationOverlay> {
             onPanStart: (_) => widget.onDrag(),
             child: NativeGlassSurface(
               material: true,
-              radius: GlassMetrics.primaryRadius,
+              radius: appearance.overlayRadius(GlassMetrics.primaryRadius),
               child: FilledButton(
                 onPressed: widget.onActivate,
                 style: FilledButton.styleFrom(
@@ -431,9 +437,10 @@ class _TranslationOverlayState extends State<TranslationOverlay> {
       fromScale: 0.94,
       quick: true,
       child: OpticalPrismOverlay(
-        radius: GlassMetrics.panelRadius,
+        radius: cardRadius,
         sweepTrigger: _sweepCount,
         child: NativeGlassSurface(
+          radius: cardRadius,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -550,8 +557,8 @@ class _TranslationOverlayState extends State<TranslationOverlay> {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: Theme.of(context).cardTheme.color,
-                    borderRadius: const BorderRadius.vertical(
-                      bottom: Radius.circular(GlassMetrics.panelRadius),
+                    borderRadius: BorderRadius.vertical(
+                      bottom: Radius.circular(cardRadius),
                     ),
                   ),
                   child: body,

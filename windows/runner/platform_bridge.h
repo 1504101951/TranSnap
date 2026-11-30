@@ -32,7 +32,8 @@ class PlatformBridge {
   void SetWindowHandlers(std::function<void()> settings_changed,
                          std::function<void()> history_changed,
                          std::function<void()> open_settings,
-                         std::function<void()> appearance_changed);
+                         std::function<void()> appearance_changed,
+                         std::function<void()> app_ready);
 
   void SystemAppearanceChanged();
 
@@ -82,6 +83,7 @@ class PlatformBridge {
   std::function<void()> history_changed_;
   std::function<void()> open_settings_;
   std::function<void()> appearance_changed_;
+  std::function<void()> app_ready_;
   std::unique_ptr<SpeechService> speech_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> platform_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> appearance_;
