@@ -69,9 +69,12 @@ class SettingsApp extends StatelessWidget {
   final Set<PlatformCapability> capabilities;
   final McpPlatformService Function(String helperPath) createMcpService;
 
+  static String generalTitle(Set<PlatformCapability> capabilities) =>
+      capabilities.contains(PlatformCapability.permissions) ? '权限与启动' : '启动';
+
   @override
   Widget build(BuildContext context) => NativeGlassApp(
-    title: '权限与启动',
+    title: generalTitle(capabilities),
     home: NativeGlassWindowPage(
       child: _SettingsPage(
         capabilities: capabilities,
@@ -129,7 +132,7 @@ class _SettingsPageState extends State<_SettingsPage>
       icon: LucideIcons.sliders,
       value: null,
       children: {
-        SettingsPage.general: '权限与启动',
+        SettingsPage.general: SettingsApp.generalTitle(widget.capabilities),
         SettingsPage.personalization: '个性化',
       },
     ),
@@ -178,6 +181,7 @@ class _SettingsPageState extends State<_SettingsPage>
   void _openPage(SettingsPage page) {
     setState(() {
       _page = page;
+      if (page == SettingsPage.general) _languagePackStatus = null;
       _recordingTarget = null;
       if (!_dirty && !_conflicted) {
         _message = null;
@@ -222,9 +226,6 @@ class _SettingsPageState extends State<_SettingsPage>
   }
 
   Future<void> _checkLanguagePacks() async {
-    if (_languagePackStatus != null) {
-      setState(() => _languagePackStatus = null);
-    }
     String status;
     try {
       status = (await _channel.invokeMethod<String>(
@@ -318,7 +319,12 @@ class _SettingsPageState extends State<_SettingsPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refreshStatus();
+    if (state != AppLifecycleState.resumed) return;
+    _refreshStatus();
+    if (_page == SettingsPage.general &&
+        _has(PlatformCapability.appleTranslation)) {
+      _checkLanguagePacks();
+    }
   }
 
   Future<void> _refreshStatus() async {

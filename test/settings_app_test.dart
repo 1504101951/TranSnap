@@ -196,6 +196,8 @@ void main() {
 
     await tester.pumpWidget(const SettingsApp(capabilities: {}));
     await tester.pumpAndSettle();
+    expect(find.text('启动'), findsNWidgets(2));
+    expect(find.text('权限与启动'), findsNothing);
     await openSettingsPage(tester, '快捷键');
     for (final button in [global, input]) {
       expect(
@@ -1121,6 +1123,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('日语 → 简体中文 语言包未安装'), findsOneWidget);
     expect(find.text('正在检查语言包…'), findsNothing);
+  });
+
+  testWidgets('设置窗口重新获得焦点时复查语言包，复查期间保留原状态；停在其他子页时不复查', (tester) async {
+    const channel = MethodChannel(ChannelNames.settings);
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var reply = Completer<String>()..complete('英语 → 简体中文 语言包未安装');
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case MethodNames.checkSystemTranslation:
+          return reply.future;
+        case MethodNames.systemStatus:
+          return {'accessibility': true};
+        case MethodNames.getSettings:
+          return {'revision': 0};
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('英语 → 简体中文 语言包未安装'), findsOneWidget);
+
+    Future<void> refocus() async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+    }
+
+    reply = Completer<String>();
+    await refocus();
+    expect(find.text('英语 → 简体中文 语言包未安装'), findsOneWidget);
+    expect(find.text('正在检查语言包…'), findsNothing);
+    reply.complete('语言包已安装：英语 → 简体中文');
+    await tester.pumpAndSettle();
+    expect(find.text('语言包已安装：英语 → 简体中文'), findsOneWidget);
+
+    await openSettingsPage(tester, '快捷键');
+    reply = Completer<String>()..complete('不应显示');
+    await refocus();
+    await tester.pumpAndSettle();
+    reply = Completer<String>();
+    await openSettingsPage(tester, '权限与启动');
+    expect(find.text('正在检查语言包…'), findsOneWidget);
+    expect(find.text('不应显示'), findsNothing);
   });
 
   testWidgets('全局与输入快捷键录制状态隔离，切页取消录制且不阻塞非快捷键按钮（#144）', (tester) async {
