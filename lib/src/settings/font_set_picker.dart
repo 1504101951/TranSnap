@@ -3,7 +3,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../common/constants/font_sets.dart';
 import '../common/constants/glass_metrics.dart';
-import '../common/widgets/glass_icon_button.dart';
+import '../common/widgets/app_motion.dart';
+import '../common/widgets/app_tooltip.dart';
+import '../common/widgets/focus_visibility.dart';
 import '../common/widgets/line_icon.dart';
 import '../common/widgets/native_glass.dart';
 import '../fonts/font_state.dart';
@@ -206,18 +208,13 @@ class _FontSetPickerState extends State<FontSetPicker> {
                 color: set.isBundled ? accent : secondary,
               ),
             ),
-            if (available && !set.isBundled)
-              GlassIconButton(
+            if (available && !set.isBundled) ...[
+              const SizedBox(width: GlassMetrics.space4),
+              _FontUninstallButton(
                 buttonKey: ValueKey('font-set-uninstall-${set.name}'),
-                tooltip: '卸载',
-                icon: const LineIcon(
-                  LucideIcons.trash2,
-                  size: FontSetPicker.smallIcon,
-                ),
-                iconSize: FontSetPicker.smallIcon,
-                material: false,
                 onPressed: () => widget.onUninstall(set),
               ),
+            ],
           ],
         ),
       ),
@@ -274,6 +271,87 @@ class _FontSetPickerState extends State<FontSetPicker> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _FontUninstallButton extends StatefulWidget {
+  const _FontUninstallButton({required this.buttonKey, required this.onPressed});
+
+  final Key buttonKey;
+  final VoidCallback onPressed;
+
+  static const _visual = 24.0;
+  static const _iconSize = 13.0;
+
+  @override
+  State<_FontUninstallButton> createState() => _FontUninstallButtonState();
+}
+
+class _FontUninstallButtonState extends State<_FontUninstallButton> {
+  bool _hovered = false;
+  bool _pressed = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final highlighted = _hovered || _pressed || _focused;
+    final fill = _pressed
+        ? colors.error.withValues(alpha: 0.18)
+        : highlighted
+        ? colors.error.withValues(alpha: 0.12)
+        : Colors.transparent;
+    return Semantics(
+      label: '卸载',
+      button: true,
+      enabled: true,
+      child: AppTooltip(
+        message: '卸载',
+        child: SizedBox.square(
+          dimension: GlassMetrics.hitSize,
+          child: Center(
+            child: InkWell(
+              key: widget.buttonKey,
+              onTap: widget.onPressed,
+              onHover: (value) => setState(() => _hovered = value),
+              onHighlightChanged: (value) => setState(() => _pressed = value),
+              onFocusChange: (value) => setState(
+                () => _focused = value && FocusVisibility.fromKeyboard,
+              ),
+              borderRadius: BorderRadius.circular(GlassMetrics.menuItemRadius),
+              hoverColor: Colors.transparent,
+              highlightColor: Colors.transparent,
+              splashColor: Colors.transparent,
+              child: AnimatedContainer(
+                duration: AppMotion.reduced(context)
+                    ? Duration.zero
+                    : GlassMetrics.transition,
+                width: _FontUninstallButton._visual,
+                height: _FontUninstallButton._visual,
+                decoration: BoxDecoration(
+                  color: fill,
+                  borderRadius: BorderRadius.circular(
+                    GlassMetrics.menuItemRadius,
+                  ),
+                  border: _focused
+                      ? Border.all(
+                          color: NativeGlassTheme.accentOf(context),
+                          width: GlassMetrics.focusRingWidth,
+                        )
+                      : null,
+                ),
+                alignment: Alignment.center,
+                child: LineIcon(
+                  LucideIcons.trash2,
+                  size: _FontUninstallButton._iconSize,
+                  color: highlighted ? colors.error : colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

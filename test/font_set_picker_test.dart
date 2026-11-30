@@ -8,6 +8,7 @@ import 'package:transnap/src/common/constants/font_sets.dart';
 import 'package:transnap/src/common/constants/method_names.dart';
 import 'package:transnap/src/common/constants/platform_capabilities.dart';
 import 'package:transnap/src/common/constants/preference_keys.dart';
+import 'package:transnap/src/common/widgets/native_glass.dart';
 import 'package:transnap/src/fonts/font_state.dart';
 import 'package:transnap/src/settings/settings_app.dart';
 
@@ -143,9 +144,25 @@ void main() {
     );
 
     await openMenu(tester);
-    await tester.tap(
-      find.byKey(const ValueKey('font-set-uninstall-geometric')),
+    final geometricItem = find.byKey(const ValueKey('font-set-geometric'));
+    final uninstallButton = find.byKey(
+      const ValueKey('font-set-uninstall-geometric'),
     );
+    expect(
+      find.descendant(
+        of: geometricItem,
+        matching: find.byType(NativeGlassSurface),
+      ),
+      findsNothing,
+    );
+    final box = tester.widget<AnimatedContainer>(
+      find.descendant(
+        of: uninstallButton,
+        matching: find.byType(AnimatedContainer),
+      ),
+    );
+    expect((box.decoration! as BoxDecoration).color, Colors.transparent);
+    await tester.tap(uninstallButton);
     await tester.pumpAndSettle();
     expect(
       calls.where((call) => call.method == MethodNames.uninstallFontSet).single,
