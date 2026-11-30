@@ -163,13 +163,8 @@ class _PromptEditorState extends State<PromptEditor> {
                     ),
                   ),
                   const SizedBox(width: GlassMetrics.space8),
-                  Expanded(
-                    child: Text(
-                      label,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  const Text('思考', style: TextStyle(fontSize: 13)),
+                  Expanded(child: GlassText.fieldLabel(label)),
+                  const GlassText.body('思考'),
                   const SizedBox(width: 6),
                   NativeGlassSwitch(
                     key: ValueKey('思考-$label'),
