@@ -41,7 +41,7 @@ abstract final class ScreenshotActions {
     scrolling: (icon: LucideIcons.unfoldVertical, hostsChildren: false),
     rect: (icon: LucideIcons.square, hostsChildren: true),
     arrow: (icon: LucideIcons.arrowUpRight, hostsChildren: true),
-    step: (icon: LucideIcons.listOrdered, hostsChildren: true),
+    step: (icon: LucideIcons.circle, hostsChildren: true),
     text: (icon: LucideIcons.type, hostsChildren: true),
     brush: (icon: LucideIcons.brush, hostsChildren: true),
     eyedropper: (icon: LucideIcons.pipette, hostsChildren: true),

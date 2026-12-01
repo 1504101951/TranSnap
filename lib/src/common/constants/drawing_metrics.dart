@@ -6,6 +6,7 @@ abstract final class DrawingMetrics {
   static const gap = 8.0;
   static const fieldWidth = 256.0;
   static const fieldHeight = 144.0;
+  static const hueHeight = 16.0;
   static const swatch = 24.0;
   static const minWidth = 1.0;
   static const maxWidth = 20.0;
@@ -17,8 +18,8 @@ abstract final class DrawingMetrics {
 
   static const stepDiameter = 28.0;
   static const stepFontRatio = 0.55;
-  static const stepTextMaxRatio = 0.8;
-  static const stepLightThreshold = 0.5;
+  static const stepTextMaxRatio = 0.7;
+  static const stepStroke = 2.0;
   static const colors = <Color>[
     Color(0xFFFF3B30),
     Color(0xFFFF9500),

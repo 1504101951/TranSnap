@@ -63,8 +63,19 @@ extension NSScreen {
 }
 
 enum AppPreferences {
+    static let isTestHost = ProcessInfo.processInfo.environment[AppConstants.testHostEnvironmentKey] != nil
+
+    static let store: UserDefaults = {
+        guard isTestHost else { return .standard }
+        UserDefaults.standard.removePersistentDomain(forName: AppConstants.testPreferencesSuite)
+        let store = UserDefaults(suiteName: AppConstants.testPreferencesSuite)!
+        let captures = FileManager.default.temporaryDirectory.appendingPathComponent(AppConstants.testPreferencesSuite)
+        store.set(captures.path, forKey: AppConstants.screenshotSaveDirectoryKey)
+        return store
+    }()
+
     static var current: [String: Any] {
-        UserDefaults.standard.dictionary(forKey: AppConstants.preferencesKey) ?? [:]
+        store.dictionary(forKey: AppConstants.preferencesKey) ?? [:]
     }
 
     static func withDefaultShortcuts(_ stored: [String: Any]) -> [String: Any] {
@@ -75,7 +86,7 @@ enum AppPreferences {
 
     static func normalizeShortcuts() {
         guard let normalized = normalizedShortcuts(current) else { return }
-        UserDefaults.standard.set(normalized, forKey: AppConstants.preferencesKey)
+        store.set(normalized, forKey: AppConstants.preferencesKey)
     }
 
     static func normalizedShortcuts(_ stored: [String: Any]) -> [String: Any]? {

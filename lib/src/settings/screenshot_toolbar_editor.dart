@@ -6,6 +6,8 @@ import '../common/widgets/line_icon.dart';
 import '../common/constants/glass_metrics.dart';
 import '../common/constants/screenshot_actions.dart';
 import '../common/constants/toolbar_grid.dart';
+import '../common/widgets/app_tooltip.dart';
+import '../common/widgets/glass_icon_button.dart';
 import '../common/widgets/native_glass.dart';
 import 'screenshot_toolbar_preferences.dart';
 import '../common/constants/app_colors.dart';
@@ -47,17 +49,13 @@ class ScreenshotToolbarEditor extends StatefulWidget {
 
   static Color conflictColor(BuildContext context) => AppColors.shortcutConflict;
 
-  static const cellFillLight = Color(0xFFFFFFFF);
-  static const cellFillDark = Color(0xFF2C2C2E);
-  static const cellLineLight = Color(0x1A000000);
-  static const cellLineDark = Color(0x1AFFFFFF);
   static const hairline = 0.5;
-  static const selectedBorder = 1.5;
+  static const cellRadius = 9.0;
 
-  static ({Color fill, Color line}) cellColors(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark
-      ? (fill: cellFillDark, line: cellLineDark)
-      : (fill: cellFillLight, line: cellLineLight);
+  static ({Color fill, Color line}) cellColors(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return (fill: AppColors.face(dark), line: AppColors.hairline(dark));
+  }
 
   static const draggingOpacity = 0.6;
   static const targetBorder = 2.0;
@@ -279,10 +277,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
                       onPressed: () => Navigator.pop(dialogContext, id),
                       child: Row(
                         children: [
-                          LineIcon(
-                            ScreenshotActions.icons[id],
-                            size: GlassMetrics.icon,
-                          ),
+                          ScreenshotActionIcon(id, size: GlassMetrics.icon),
                           const SizedBox(width: GlassMetrics.space8),
                           Text(ScreenshotActions.labels[id]!),
                         ],
@@ -405,7 +400,9 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
                       style: TextStyle(
                         fontSize: ScreenshotToolbarEditor.labelFont,
                         fontWeight: FontWeight.w600,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        color: AppColors.onSurfaceTertiary(
+                          Theme.of(context).brightness == Brightness.dark,
+                        ),
                       ),
                     ),
                   ),
@@ -418,7 +415,6 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
   );
 
   Widget _favorites(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     return Column(
       key: const ValueKey('toolbar-favorites'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -446,7 +442,9 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
                     '无修饰键',
                     style: TextStyle(
                       fontSize: ScreenshotToolbarEditor.noteFont,
-                      color: colors.onSurfaceVariant,
+                      color: AppColors.onSurfaceTertiary(
+                        Theme.of(context).brightness == Brightness.dark,
+                      ),
                     ),
                   ),
                 ],
@@ -496,7 +494,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
             : id == _selected
             ? BorderSide(
                 color: NativeGlassTheme.accentOf(context),
-                width: ScreenshotToolbarEditor.selectedBorder,
+                width: ScreenshotToolbarEditor.targetBorder,
               )
             : BorderSide(
                 color: cellColors.line,
@@ -507,7 +505,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
           decoration: ShapeDecoration(
             color: id == null ? null : cellColors.fill,
             shape: RoundedSuperellipseBorder(
-              borderRadius: BorderRadius.circular(GlassMetrics.controlRadius),
+              borderRadius: BorderRadius.circular(ScreenshotToolbarEditor.cellRadius),
               side: side,
             ),
           ),
@@ -520,10 +518,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
                   key: ValueKey('toolbar-favorite-cell-$id'),
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    LineIcon(
-                      ScreenshotActions.icons[id],
-                      size: GlassMetrics.icon,
-                    ),
+                    ScreenshotActionIcon(id, size: GlassMetrics.icon),
                     Text(
                       ScreenshotActions.labels[id]!,
                       maxLines: 1,
@@ -557,7 +552,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
               action();
               return KeyEventResult.handled;
             },
-            child: Tooltip(
+            child: AppTooltip(
               message: '拖到下方格位即移出常用并获得该格快捷键；聚焦后用左右方向键调整顺序',
               child: MouseRegion(
                 cursor: SystemMouseCursors.grab,
@@ -568,7 +563,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
                     color: Colors.transparent,
                     child: Opacity(
                       opacity: ScreenshotToolbarEditor.draggingOpacity,
-                      child: LineIcon(ScreenshotActions.icons[id], size: 24),
+                      child: ScreenshotActionIcon(id, size: 24),
                     ),
                   ),
                   childWhenDragging: Opacity(
@@ -703,7 +698,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(bottom: GlassMetrics.space8),
-            child: NativeGlassBanner(message: _error!, isError: true),
+            child: NativeGlassBanner(message: _error!),
           ),
         ConstrainedBox(
           constraints: const BoxConstraints(
@@ -867,7 +862,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
                     return KeyEventResult.handled;
                   },
                   child: Builder(
-                    builder: (context) => Tooltip(
+                    builder: (context) => AppTooltip(
                       message: '拖动调整$label的位置，快捷键不变',
                       child: Listener(
                         onPointerDown: (_) => Focus.of(context).requestFocus(),
@@ -897,32 +892,23 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
                 ),
               ),
               if (!empty)
-                IconButton(
+                GlassIconButton(
                   key: ValueKey('toolbar-hide-column-$index'),
                   tooltip: _columnHidden(column) ? '显示$label' : '隐藏$label',
-                  constraints: const BoxConstraints.tightFor(
-                    width: GlassMetrics.hitSize,
-                    height: GlassMetrics.hitSize,
-                  ),
-                  padding: EdgeInsets.zero,
+                  iconSize: GlassMetrics.icon,
                   icon: LineIcon(
                     _columnHidden(column)
                         ? LucideIcons.eyeOff
                         : LucideIcons.eye,
-                    size: GlassMetrics.icon,
                   ),
                   onPressed: () => _toggleColumnVisible(column),
                 ),
               if (empty)
-                IconButton(
+                GlassIconButton(
                   key: ValueKey('toolbar-remove-column-$index'),
                   tooltip: '删除组',
-                  constraints: const BoxConstraints.tightFor(
-                    width: GlassMetrics.hitSize,
-                    height: GlassMetrics.hitSize,
-                  ),
-                  padding: EdgeInsets.zero,
-                  icon: const LineIcon(LucideIcons.x, size: GlassMetrics.icon),
+                  iconSize: GlassMetrics.icon,
+                  icon: const LineIcon(LucideIcons.x),
                   onPressed: () => _removeColumn(index),
                 ),
             ],
@@ -969,7 +955,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
       builder: (context, candidates, rejected) {
         final colors = Theme.of(context).colorScheme;
         final shape = RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(GlassMetrics.controlRadius),
+          borderRadius: BorderRadius.circular(ScreenshotToolbarEditor.cellRadius),
           side: candidates.isNotEmpty
               ? BorderSide(
                   color: NativeGlassTheme.accentOf(context),
@@ -980,13 +966,13 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
                   color: ScreenshotToolbarEditor.conflictColor(context),
                   width: ScreenshotToolbarEditor.targetBorder,
                 )
+              : id == null
+              ? BorderSide.none
               : id == _selected
               ? BorderSide(
                   color: NativeGlassTheme.accentOf(context),
-                  width: ScreenshotToolbarEditor.selectedBorder,
+                  width: ScreenshotToolbarEditor.targetBorder,
                 )
-              : id == null
-              ? BorderSide.none
               : BorderSide(
                   color: ScreenshotToolbarEditor.cellColors(context).line,
                   width: ScreenshotToolbarEditor.hairline,
@@ -1007,7 +993,10 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: ScreenshotToolbarEditor.noteFont,
-                              color: colors.onSurfaceVariant,
+                              color: AppColors.onSurfaceTertiary(
+                                Theme.of(context).brightness ==
+                                    Brightness.dark,
+                              ),
                             ),
                           ),
                         ),
@@ -1035,8 +1024,8 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
     final body = Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        LineIcon(
-          ScreenshotActions.icons[id],
+        ScreenshotActionIcon(
+          id,
           size: GlassMetrics.icon,
           color: visible ? null : colors.onSurfaceVariant,
         ),
@@ -1106,7 +1095,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
       child: cell,
     );
     return conflict
-        ? Tooltip(message: '与系统快捷键冲突，系统优先', child: draggable)
+        ? AppTooltip(message: '与系统快捷键冲突，系统优先', child: draggable)
         : draggable;
   }
 
@@ -1170,9 +1159,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
                   ),
             child: Text(
               children.isEmpty ? '把工具拖到这里成为子级' : '拖到这里放在末尾',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
         ),
@@ -1199,7 +1186,8 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
           border: Border(
             top: candidates.isEmpty
                 ? BorderSide(
-                    color: Theme.of(context).colorScheme.outlineVariant,
+                    color: ScreenshotToolbarEditor.cellColors(context).line,
+                    width: ScreenshotToolbarEditor.hairline,
                   )
                 : BorderSide(
                     color: NativeGlassTheme.accentOf(context),
@@ -1219,7 +1207,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
                 _ => null,
               },
             ),
-            LineIcon(ScreenshotActions.icons[id], size: GlassMetrics.icon),
+            ScreenshotActionIcon(id, size: GlassMetrics.icon),
             const SizedBox(width: GlassMetrics.actionGap),
             Expanded(
               child: Text(
@@ -1231,17 +1219,12 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
                 ),
               ),
             ),
-            NativeGlassSurface(
-              material: true,
-              child: IconButton(
-                key: ValueKey('promote-child-$id'),
-                tooltip: '移出到一级工具栏',
-                icon: const LineIcon(LucideIcons.arrowUp, size: GlassMetrics.icon),
-                visualDensity: VisualDensity.standard,
-                onPressed: () => _promoteChild(id),
-              ),
+            GlassIconButton(
+              buttonKey: ValueKey('promote-child-$id'),
+              tooltip: '移出到一级工具栏',
+              icon: const LineIcon(LucideIcons.arrowUp),
+              onPressed: () => _promoteChild(id),
             ),
-            const SizedBox(width: GlassMetrics.actionGap),
             _eye(id, label, visible),
           ],
         ),
@@ -1264,7 +1247,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
           height: child == null ? GlassMetrics.hitSize : null,
           decoration: ShapeDecoration(
             shape: RoundedSuperellipseBorder(
-              borderRadius: BorderRadius.circular(GlassMetrics.controlRadius),
+              borderRadius: BorderRadius.circular(ScreenshotToolbarEditor.cellRadius),
               side: focused
                   ? BorderSide(
                       color: Theme.of(context).colorScheme.primary,
@@ -1292,7 +1275,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
           return KeyEventResult.handled;
         },
         child: Builder(
-          builder: (context) => Tooltip(
+          builder: (context) => AppTooltip(
             message: '拖到格位获得该格快捷键；聚焦后用方向键移动 $label',
             child: Listener(
               onPointerDown: (_) => Focus.of(context).requestFocus(),
@@ -1305,7 +1288,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
                     color: Colors.transparent,
                     child: Opacity(
                       opacity: ScreenshotToolbarEditor.draggingOpacity,
-                      child: LineIcon(ScreenshotActions.icons[id], size: 24),
+                      child: ScreenshotActionIcon(id, size: 24),
                     ),
                   ),
                   childWhenDragging: Opacity(
@@ -1330,20 +1313,25 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
     double hit = GlassMetrics.hitSize,
   }) => Semantics(
     toggled: visible,
-    child: IconButton(
-      key: ValueKey('visibility-$id'),
-      tooltip: '${visible ? '隐藏' : '显示'} $label',
-      constraints: BoxConstraints.tightFor(width: hit, height: hit),
-      padding: EdgeInsets.zero,
-      style: IconButton.styleFrom(
-        backgroundColor: Colors.transparent,
-        shadowColor: Colors.transparent,
-        foregroundColor: visible
-            ? NativeGlassTheme.accentOf(context)
-            : const Color(0xFF929292),
+    child: AppTooltip(
+      message: '${visible ? '隐藏' : '显示'} $label',
+      child: IconButton(
+        key: ValueKey('visibility-$id'),
+        constraints: BoxConstraints.tightFor(width: hit, height: hit),
+        padding: EdgeInsets.zero,
+        style: IconButton.styleFrom(
+          backgroundColor: Colors.transparent,
+          shadowColor: Colors.transparent,
+          foregroundColor: visible
+              ? NativeGlassTheme.accentOf(context)
+              : const Color(0xFF929292),
+        ),
+        icon: LineIcon(
+          visible ? LucideIcons.eye : LucideIcons.eyeOff,
+          size: size,
+        ),
+        onPressed: () => _toggleVisible(id),
       ),
-      icon: LineIcon(visible ? LucideIcons.eye : LucideIcons.eyeOff, size: size),
-      onPressed: () => _toggleVisible(id),
     ),
   );
 }
@@ -1362,7 +1350,7 @@ class _DashedBorder extends CustomPainter {
       ..addRRect(
         RRect.fromRectAndRadius(
           (Offset.zero & size).deflate(0.5),
-          const Radius.circular(GlassMetrics.controlRadius),
+          const Radius.circular(ScreenshotToolbarEditor.cellRadius),
         ),
       );
     for (final metric in path.computeMetrics()) {

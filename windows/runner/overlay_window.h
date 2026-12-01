@@ -4,6 +4,8 @@
 #include <optional>
 #include <string>
 
+#include "overlay_morph.h"
+
 struct HWND__;
 
 class OverlayWindow {
@@ -25,12 +27,19 @@ class OverlayWindow {
   void PaintTooltip();
 
  private:
+  void StepMorph();
+  void FinishMorph();
+  void StopMorph();
+  void Place(const overlay_morph::Frame& frame);
+
   HWND__* window_;
   HWND__* tooltip_ = nullptr;
   std::wstring tooltip_text_;
   bool tooltip_dark_ = false;
   double tooltip_scale_ = 1;
   std::optional<std::string> session_;
+  std::optional<overlay_morph::Morph> morph_;
+  unsigned long long morph_start_ = 0;
 };
 
 #endif

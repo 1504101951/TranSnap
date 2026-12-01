@@ -212,11 +212,11 @@ void main() {
     );
     expect(
       indicatorRect.left,
-      moreOrLessEquals(sidebarRect.left + 6, epsilon: 0.01),
+      moreOrLessEquals(sidebarRect.left + 12, epsilon: 0.01),
     );
     expect(
       indicatorRect.right,
-      moreOrLessEquals(sidebarRect.right - 6, epsilon: 0.01),
+      moreOrLessEquals(sidebarRect.right - 12, epsilon: 0.01),
     );
     expect(
       indicatorRect.top,

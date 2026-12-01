@@ -127,7 +127,7 @@ class _ColorPickerState extends State<ColorPicker> {
           border: Border.all(
             color: selected
                 ? Theme.of(context).colorScheme.primary
-                : Colors.grey,
+                : Theme.of(context).colorScheme.outlineVariant,
             width: border,
           ),
         ),
@@ -295,13 +295,26 @@ class _ColorPickerState extends State<ColorPicker> {
                 alignment: Alignment.center,
                 children: [
                   Container(
-                    height: 6,
-                    margin: const EdgeInsets.symmetric(
-                      horizontal: GlassMetrics.space8,
-                    ),
+                    height: DrawingMetrics.hueHeight,
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(3),
+                      borderRadius: BorderRadius.circular(
+                        DrawingMetrics.hueHeight / 2,
+                      ),
                       gradient: const LinearGradient(
+                        begin: Alignment(
+                          2 *
+                                  GlassMetrics.sliderOverlayRadius /
+                                  DrawingMetrics.fieldWidth -
+                              1,
+                          0,
+                        ),
+                        end: Alignment(
+                          1 -
+                              2 *
+                                  GlassMetrics.sliderOverlayRadius /
+                                  DrawingMetrics.fieldWidth,
+                          0,
+                        ),
                         colors: [
                           Color(0xFFFF0000),
                           Color(0xFFFFFF00),
@@ -316,7 +329,7 @@ class _ColorPickerState extends State<ColorPicker> {
                   ),
                   SliderTheme(
                     data: SliderTheme.of(context).copyWith(
-                      trackHeight: 6,
+                      trackHeight: DrawingMetrics.hueHeight,
                       activeTrackColor: Colors.transparent,
                       inactiveTrackColor: Colors.transparent,
                     ),
@@ -353,8 +366,16 @@ class _ColorPickerState extends State<ColorPicker> {
                   for (final (direction, icon, label) in const [
                     (GradientDirection.right, LucideIcons.arrowRight, '向右'),
                     (GradientDirection.down, LucideIcons.arrowDown, '向下'),
-                    (GradientDirection.downRight, LucideIcons.arrowDownRight, '向右下'),
-                    (GradientDirection.upRight, LucideIcons.arrowUpRight, '向右上'),
+                    (
+                      GradientDirection.downRight,
+                      LucideIcons.arrowDownRight,
+                      '向右下',
+                    ),
+                    (
+                      GradientDirection.upRight,
+                      LucideIcons.arrowUpRight,
+                      '向右上',
+                    ),
                   ]) ...[
                     SizedBox.square(
                       dimension: DrawingMetrics.directionButton,
@@ -406,31 +427,34 @@ class _ColorPickerState extends State<ColorPicker> {
             const SizedBox(height: DrawingMetrics.gap),
             SizedBox(
               height: 32,
-              child: TextField(
-                key: const Key('color-hex'),
-                controller: _hex,
-                decoration: const InputDecoration(
-                  prefixText: '#',
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
+              child: NativeGlassInputBox(
+                hasError: _invalid,
+                child: TextField(
+                  key: const Key('color-hex'),
+                  controller: _hex,
+                  decoration: const InputDecoration(
+                    prefixText: '#',
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 7,
+                    ),
                   ),
-                ),
-                onChanged: (text) {
-                  final color = parseDrawingColor(text);
-                  setState(() {
-                    _invalid = color == null;
-                    if (color == null) return;
-                    if (_gradient && _editingEnd) {
-                      _end = HSVColor.fromColor(color);
-                    } else {
-                      _start = HSVColor.fromColor(color);
+                  onChanged: (text) {
+                    final color = parseDrawingColor(text);
+                    setState(() {
+                      _invalid = color == null;
+                      if (color == null) return;
+                      if (_gradient && _editingEnd) {
+                        _end = HSVColor.fromColor(color);
+                      } else {
+                        _start = HSVColor.fromColor(color);
+                      }
+                    });
+                    if (color != null && !_gradient) {
+                      widget.onPreview?.call(color);
                     }
-                  });
-                  if (color != null && !_gradient) {
-                    widget.onPreview?.call(color);
-                  }
-                },
+                  },
+                ),
               ),
             ),
             if (_invalid)
@@ -460,7 +484,13 @@ class _ColorPickerState extends State<ColorPicker> {
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                TextButton(onPressed: widget.onCancel, child: const Text('取消')),
+                NativeGlassSurface(
+                  material: true,
+                  child: TextButton(
+                    onPressed: widget.onCancel,
+                    child: const Text('取消'),
+                  ),
+                ),
                 const SizedBox(width: DrawingMetrics.gap),
                 FilledButton(
                   key: const Key('apply-color'),
@@ -526,7 +556,13 @@ class _StrokeWidthPickerState extends State<StrokeWidthPicker> {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextButton(onPressed: widget.onCancel, child: const Text('取消')),
+            NativeGlassSurface(
+              material: true,
+              child: TextButton(
+                onPressed: widget.onCancel,
+                child: const Text('取消'),
+              ),
+            ),
             const SizedBox(width: DrawingMetrics.gap),
             FilledButton(
               key: const Key('apply-stroke-width'),

@@ -2,7 +2,7 @@
 
 macOS应用生命周期、系统能力与窗口控制器。
 
-1. [Assets.xcassets/](Assets.xcassets/)：应用图标等Xcode资源目录。
+1. [AppIcon.icon/](AppIcon.icon/)：应用图标的分层源文件，由 Icon Composer 维护，系统据此生成浅色、深色、着色与透明外观。
 2. [Base.lproj/](Base.lproj/)：macOS基础语言的窗口和菜单界面资源。
 3. [Common/](Common/index.md)：Swift平台协议常量与共享工具。
 4. [Configs/](Configs/index.md)：应用标识、编译模式与警告配置。
@@ -14,7 +14,7 @@ macOS应用生命周期、系统能力与窗口控制器。
 10. [MacPlatformBridge.swift](MacPlatformBridge.swift)：处理Flutter平台请求并发送选区与系统事件。
 11. [MainFlutterWindow.swift](MainFlutterWindow.swift)：隐藏XIB主窗口并安装菜单栏入口。
 12. [NativeGlass.swift](NativeGlass.swift)：注册原生玻璃平台视图并同步窗口材料与外观；`AppFonts` 按主引擎发布的字体角色文件经 Core Text 注册字体，为原生自绘文字、菜单与提示框提供所选组合的字体。
-13. [OverlayPanel.swift](OverlayPanel.swift)：管理不抢来源焦点的翻译浮层及其定位和拖动。
+13. [OverlayPanel.swift](OverlayPanel.swift)：管理不抢来源焦点的翻译浮层及其定位、拖动，以及触发按钮与卡片之间的逐帧变形。
 14. [PinOverlayController.swift](PinOverlayController.swift)：管理独立置顶贴图的选择、拖动和关闭。
 15. [Release.entitlements](Release.entitlements)：声明发布构建所需的系统授权能力。
 16. [ScreenCaptureService.swift](ScreenCaptureService.swift)：通过系统屏幕捕获能力获取图像并执行设备OCR。

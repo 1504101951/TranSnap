@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../common/constants/font_sets.dart';
+import '../common/constants/app_colors.dart';
 import '../common/constants/glass_metrics.dart';
+import '../common/constants/interaction_metrics.dart';
 import '../common/widgets/app_motion.dart';
 import '../common/widgets/app_tooltip.dart';
 import '../common/widgets/focus_visibility.dart';
@@ -31,7 +33,7 @@ class FontSetPicker extends StatefulWidget {
   static const triggerWidth = 240.0;
   static const triggerHeight = 28.0;
   static const menuWidth = 320.0;
-  static const itemHeight = 38.0;
+  static const itemHeight = 44.0;
   static const checkColumn = 28.0;
   static const smallIcon = 14.0;
   static const progressHeight = 4.0;
@@ -73,6 +75,7 @@ class _FontSetPickerState extends State<FontSetPicker> {
             }),
             menuChildren: [
               NativeGlassMenuPanel(
+                maxHeight: GlassMetrics.fontMenuMaxHeight,
                 children: [
                   for (final set in FontSet.values)
                     SizedBox(
@@ -124,8 +127,7 @@ class _FontSetPickerState extends State<FontSetPicker> {
 
   Widget _item(BuildContext context, FontSet set) {
     final theme = Theme.of(context);
-    final secondary = theme.colorScheme.onSurfaceVariant;
-    final accent = NativeGlassTheme.accentOf(context);
+    final dark = theme.brightness == Brightness.dark;
     final state = widget.state;
     final available = state.isAvailable(set);
     final status = set.isBundled
@@ -136,86 +138,91 @@ class _FontSetPickerState extends State<FontSetPicker> {
     return NativeGlassButtonFeedback(
       radius: GlassMetrics.menuItemRadius,
       enabled: true,
-      pressScale: 0.98,
+      hoverFeedback: false,
+      pressScale: InteractionMetrics.rowPressedScale,
       child: MenuItemButton(
         key: ValueKey('font-set-${set.name}'),
         focusNode: set == widget.value ? _selectedFocus : null,
         onPressed: () =>
             available ? widget.onSelect(set) : widget.onDownload(set),
-        style: ButtonStyle(
-          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-          minimumSize: const WidgetStatePropertyAll(
-            Size(0, FontSetPicker.itemHeight),
-          ),
-          padding: const WidgetStatePropertyAll(
-            EdgeInsets.only(right: GlassMetrics.space8),
-          ),
-          shape: WidgetStatePropertyAll(
-            RoundedSuperellipseBorder(
-              borderRadius: BorderRadius.circular(GlassMetrics.menuItemRadius),
-            ),
-          ),
+        style: NativeGlassMenuItem.style(
+          context,
+          height: FontSetPicker.itemHeight,
+          padding: const EdgeInsets.only(right: GlassMetrics.space8),
         ),
-        child: Row(
-          children: [
-            SizedBox(
-              width: FontSetPicker.checkColumn,
-              child: set == widget.value
-                  ? LineIcon(
-                      LucideIcons.check,
-                      size: FontSetPicker.smallIcon,
-                      color: accent,
-                    )
-                  : null,
-            ),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    set.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: set.nameFamily,
-                      fontFamilyFallback: [set.nameTitleFamily],
-                      fontSize: 13,
-                      height: 18 / 13,
-                      fontWeight: FontWeight.w500,
-                    ),
+        child: Builder(
+          builder: (context) {
+            final highlighted = Focus.of(context).hasFocus;
+            final onAccent = NativeGlassTheme.onAccentOf(context);
+            final secondary = highlighted
+                ? onAccent.withValues(alpha: 0.85)
+                : AppColors.onSurfaceTertiary(dark);
+            final marker = highlighted
+                ? onAccent
+                : NativeGlassTheme.accentOf(context);
+            return Row(
+              children: [
+                SizedBox(
+                  width: FontSetPicker.checkColumn,
+                  child: set == widget.value
+                      ? LineIcon(
+                          LucideIcons.check,
+                          size: FontSetPicker.smallIcon,
+                          color: marker,
+                        )
+                      : null,
+                ),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        set.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: set.nameFamily,
+                          fontFamilyFallback: [set.nameTitleFamily],
+                          fontSize: 13,
+                          height: 18 / 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      Text(
+                        set.composition,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: set.nameFamily,
+                          fontFamilyFallback: [set.nameTextFamily],
+                          fontSize: GlassMetrics.microFont,
+                          height: 14 / GlassMetrics.microFont,
+                          color: secondary,
+                        ),
+                      ),
+                    ],
                   ),
-                  Text(
-                    set.composition,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: set.nameFamily,
-                      fontFamilyFallback: [set.nameTextFamily],
-                      fontSize: GlassMetrics.statusFont,
-                      height: 14 / GlassMetrics.statusFont,
-                      color: secondary,
-                    ),
+                ),
+                const SizedBox(width: GlassMetrics.space8),
+                Text(
+                  status,
+                  style: theme.textTheme.bodySmall!.copyWith(
+                    fontSize: GlassMetrics.microFont,
+                    color: set.isBundled ? marker : secondary,
+                  ),
+                ),
+                if (available && !set.isBundled) ...[
+                  const SizedBox(width: GlassMetrics.space4),
+                  _FontUninstallButton(
+                    buttonKey: ValueKey('font-set-uninstall-${set.name}'),
+                    onPressed: () => widget.onUninstall(set),
+                    highlighted: highlighted,
                   ),
                 ],
-              ),
-            ),
-            const SizedBox(width: GlassMetrics.space8),
-            Text(
-              status,
-              style: theme.textTheme.bodySmall!.copyWith(
-                fontSize: GlassMetrics.statusFont,
-                color: set.isBundled ? accent : secondary,
-              ),
-            ),
-            if (available && !set.isBundled) ...[
-              const SizedBox(width: GlassMetrics.space4),
-              _FontUninstallButton(
-                buttonKey: ValueKey('font-set-uninstall-${set.name}'),
-                onPressed: () => widget.onUninstall(set),
-              ),
-            ],
-          ],
+              ],
+            );
+          },
         ),
       ),
     );
@@ -242,8 +249,7 @@ class _FontSetPickerState extends State<FontSetPicker> {
                   '正在下载 ${download.set.label} · ${(fraction * 100).floor()}%'
                   '（${FontSetPicker.megabytes(download.received)} / '
                   '${FontSetPicker.megabytes(download.total)}）',
-                  style: Theme.of(context).textTheme.bodySmall!
-                      .copyWith(color: secondary),
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
                 const SizedBox(height: GlassMetrics.space4),
                 ClipRRect(
@@ -277,10 +283,15 @@ class _FontSetPickerState extends State<FontSetPicker> {
 }
 
 class _FontUninstallButton extends StatefulWidget {
-  const _FontUninstallButton({required this.buttonKey, required this.onPressed});
+  const _FontUninstallButton({
+    required this.buttonKey,
+    required this.onPressed,
+    required this.highlighted,
+  });
 
   final Key buttonKey;
   final VoidCallback onPressed;
+  final bool highlighted;
 
   static const _visual = 24.0;
   static const _iconSize = 13.0;
@@ -298,10 +309,13 @@ class _FontUninstallButtonState extends State<_FontUninstallButton> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final highlighted = _hovered || _pressed || _focused;
+    final onAccent = NativeGlassTheme.onAccentOf(context);
+    final active = widget.highlighted ? onAccent : colors.error;
+    final idle = widget.highlighted ? onAccent : colors.onSurfaceVariant;
     final fill = _pressed
-        ? colors.error.withValues(alpha: 0.18)
+        ? active.withValues(alpha: 0.18)
         : highlighted
-        ? colors.error.withValues(alpha: 0.12)
+        ? active.withValues(alpha: 0.12)
         : Colors.transparent;
     return Semantics(
       label: '卸载',
@@ -320,7 +334,7 @@ class _FontUninstallButtonState extends State<_FontUninstallButton> {
               onFocusChange: (value) => setState(
                 () => _focused = value && FocusVisibility.fromKeyboard,
               ),
-              borderRadius: BorderRadius.circular(GlassMetrics.menuItemRadius),
+              borderRadius: BorderRadius.circular(GlassMetrics.smallRadius),
               hoverColor: Colors.transparent,
               highlightColor: Colors.transparent,
               splashColor: Colors.transparent,
@@ -332,9 +346,7 @@ class _FontUninstallButtonState extends State<_FontUninstallButton> {
                 height: _FontUninstallButton._visual,
                 decoration: BoxDecoration(
                   color: fill,
-                  borderRadius: BorderRadius.circular(
-                    GlassMetrics.menuItemRadius,
-                  ),
+                  borderRadius: BorderRadius.circular(GlassMetrics.smallRadius),
                   border: _focused
                       ? Border.all(
                           color: NativeGlassTheme.accentOf(context),
@@ -346,7 +358,7 @@ class _FontUninstallButtonState extends State<_FontUninstallButton> {
                 child: LineIcon(
                   LucideIcons.trash2,
                   size: _FontUninstallButton._iconSize,
-                  color: highlighted ? colors.error : colors.onSurfaceVariant,
+                  color: highlighted ? active : idle,
                 ),
               ),
             ),

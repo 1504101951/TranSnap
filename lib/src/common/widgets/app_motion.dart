@@ -285,9 +285,11 @@ class GentleReveal extends StatelessWidget {
 }
 
 class GentleShimmerSkeleton extends StatelessWidget {
-  const GentleShimmerSkeleton({super.key, this.lines = 2});
+  const GentleShimmerSkeleton({super.key, this.lines = 3});
 
   final int lines;
+
+  static const _widths = [0.92, 0.84, 0.46];
 
   @override
   Widget build(BuildContext context) {
@@ -296,18 +298,16 @@ class GentleShimmerSkeleton extends StatelessWidget {
     final highlight = colors.primary.withValues(alpha: 0.24);
     final bars = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 10,
+      spacing: GlassMetrics.skeletonGap,
       children: [
         for (var i = 0; i < lines; i++)
           FractionallySizedBox(
-            widthFactor: i.isEven ? 0.88 : 0.62,
+            widthFactor: _widths[i % _widths.length],
             child: Container(
-              height: 14,
+              height: GlassMetrics.skeletonHeight,
               decoration: BoxDecoration(
                 color: base,
-                borderRadius: BorderRadius.circular(
-                  GlassMetrics.menuItemRadius,
-                ),
+                borderRadius: BorderRadius.circular(GlassMetrics.smallRadius),
               ),
             ),
           ),
@@ -622,23 +622,30 @@ class _TranslationStatusIconState extends State<TranslationStatusIcon>
         ? 1.0
         : 0.96;
 
-    Widget icon = SizedBox.square(
-      dimension: widget.size,
-      child: AnimatedBuilder(
-        animation: Listenable.merge([_spinController, _stateController]),
-        builder: (context, _) => CustomPaint(
-          painter: _TranslationStatusPainter(
-            phase: widget.phase,
-            spin: reduced ? 0.2 : _spinController.value,
-            progress: reduced ? 1.0 : _stateController.value,
-            primary: colors.primary,
-            success: SystemHues.green,
-            error: colors.error,
-            muted: colors.onSurfaceVariant,
-          ),
-        ),
-      ),
-    );
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final Widget icon = widget.phase == TranslationPhase.sizeLimited
+        ? LineIcon(
+            LucideIcons.triangleAlert,
+            size: widget.size,
+            color: AppColors.warning(dark),
+          )
+        : SizedBox.square(
+            dimension: widget.size,
+            child: AnimatedBuilder(
+              animation: Listenable.merge([_spinController, _stateController]),
+              builder: (context, _) => CustomPaint(
+                painter: _TranslationStatusPainter(
+                  phase: widget.phase,
+                  spin: reduced ? 0.2 : _spinController.value,
+                  progress: reduced ? 1.0 : _stateController.value,
+                  primary: colors.primary,
+                  success: AppColors.success(dark),
+                  error: colors.error,
+                  muted: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          );
     if (reduced || widget.phase == TranslationPhase.translating) return icon;
     return SingleMotionBuilder(
       key: ValueKey(widget.phase),
@@ -743,8 +750,7 @@ class _TranslationStatusPainter extends CustomPainter {
       }
       return;
     }
-    if (phase == TranslationPhase.failed ||
-        phase == TranslationPhase.sizeLimited) {
+    if (phase == TranslationPhase.failed) {
       canvas.drawCircle(
         center,
         radius,
@@ -1114,7 +1120,7 @@ class _CopyConfirmIconState extends State<CopyConfirmIcon>
     }
     final reduced = AppMotion.reduced(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final success = dark ? const Color(0xFF32D74B) : const Color(0xFF126326);
+    final success = AppColors.success(dark);
     final check = Semantics(
       liveRegion: true,
       label: '已复制',

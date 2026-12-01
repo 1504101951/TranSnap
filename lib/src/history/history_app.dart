@@ -2,9 +2,10 @@ import 'dart:async';
 
 import '../common/widgets/line_icon.dart';
 import '../common/constants/channel_names.dart';
+import '../common/constants/app_colors.dart';
 import '../common/constants/glass_metrics.dart';
+import '../common/widgets/glass_icon_button.dart';
 import '../common/constants/method_names.dart';
-import '../common/constants/motion_metrics.dart';
 import '../common/constants/platform_capabilities.dart';
 import '../common/constants/preference_keys.dart';
 import '../common/constants/shortcut_keys.dart';
@@ -20,7 +21,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import 'history_empty_state.dart';
+import '../common/widgets/glass_empty_state.dart';
 import 'history_list_card.dart';
 import 'screenshot_history_page.dart';
 import 'translation_history.dart';
@@ -376,7 +377,6 @@ class _HistoryAppState extends State<HistoryApp> {
         ? NativeGlassSegments<_HistorySection>(
             value: _section,
             options: options,
-            navigation: true,
             onChanged: _selectSection,
           )
         : null;
@@ -428,10 +428,7 @@ class _HistoryAppState extends State<HistoryApp> {
                   _loadMore(reset: true);
                 },
               ),
-            const Divider(
-              height: 8,
-              thickness: GlassMetrics.groupDividerThickness,
-            ),
+            const NativeGlassMenuDivider(),
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               child: GlassText.eyebrow('日期范围'),
@@ -445,27 +442,27 @@ class _HistoryAppState extends State<HistoryApp> {
               onPressed: () => _pickDate(context, start: false),
             ),
             if (hasFilterChoices) ...[
-              const Divider(
-                height: 8,
-                thickness: GlassMetrics.groupDividerThickness,
-              ),
+              const NativeGlassMenuDivider(),
               NativeGlassMenuItem(label: '清除筛选', onPressed: _clearFilters),
             ],
           ],
         ),
       ],
-      builder: (context, controller, _) => SizedBox(
-        height: GlassMetrics.hitSize,
-        child: HistoryFieldBox(
-          child: TextButton.icon(
-            key: const ValueKey('history-filter-button'),
-            onPressed: () =>
-                controller.isOpen ? controller.close() : controller.open(),
-            icon: const LineIcon(
-              LucideIcons.listFilter,
-              size: GlassMetrics.icon,
+      builder: (context, controller, _) => NativeGlassSurface(
+        material: true,
+        child: TextButton(
+          key: const ValueKey('history-filter-button'),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(
+              GlassMetrics.buttonMinWidth,
+              GlassMetrics.hitSize,
             ),
-            label: const Text('筛选'),
+          ),
+          onPressed: () =>
+              controller.isOpen ? controller.close() : controller.open(),
+          child: const NativeGlassIconLabel(
+            icon: LucideIcons.listFilter,
+            label: Text('筛选'),
           ),
         ),
       ),
@@ -485,10 +482,7 @@ class _HistoryAppState extends State<HistoryApp> {
               label: '刷新',
               onPressed: _loading ? null : _refresh,
             ),
-            const Divider(
-              height: 8,
-              thickness: GlassMetrics.groupDividerThickness,
-            ),
+            const NativeGlassMenuDivider(),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               child: GlassText.eyebrow(
@@ -508,47 +502,22 @@ class _HistoryAppState extends State<HistoryApp> {
                     ? null
                     : () => _changeRetention(context, option.key),
               ),
-            const Divider(
-              height: 8,
-              thickness: GlassMetrics.groupDividerThickness,
-            ),
+            const NativeGlassMenuDivider(),
             NativeGlassMenuItem(
               label: '清空全部',
+              destructive: true,
               onPressed: _managing ? null : () => _deleteHistory(context),
             ),
           ],
         ),
       ],
-      builder: (context, controller, _) => SizedBox.square(
-        dimension: GlassMetrics.hitSize,
-        child: BusyRing(
-          active: _loading && _items.isNotEmpty,
-          color: NativeGlassTheme.accentOf(context),
-          radius: GlassMetrics.controlRadius + MotionMetrics.busyRingOutset,
-          child: AppTooltip(
-            message: '更多操作',
-            child: IconButton(
-              key: const ValueKey('history-more-button'),
-              padding: EdgeInsets.zero,
-              style: IconButton.styleFrom(
-                hoverColor: colors.onSurface.withValues(
-                  alpha: GlassMetrics.hoverOpacity,
-                ),
-                shape: RoundedSuperellipseBorder(
-                  borderRadius: BorderRadius.circular(
-                    GlassMetrics.controlRadius,
-                  ),
-                ),
-              ),
-              onPressed: () =>
-                  controller.isOpen ? controller.close() : controller.open(),
-              icon: const LineIcon(
-                LucideIcons.ellipsis,
-                size: GlassMetrics.icon,
-              ),
-            ),
-          ),
-        ),
+      builder: (context, controller, _) => GlassIconButton(
+        buttonKey: const ValueKey('history-more-button'),
+        tooltip: '更多操作',
+        busy: _loading && _items.isNotEmpty,
+        onPressed: () =>
+            controller.isOpen ? controller.close() : controller.open(),
+        icon: const LineIcon(LucideIcons.ellipsis),
       ),
     );
   }
@@ -590,9 +559,7 @@ class _HistoryAppState extends State<HistoryApp> {
               message: '移除$label筛选',
               child: InkWell(
                 onTap: onRemove,
-                borderRadius: BorderRadius.circular(
-                  GlassMetrics.menuItemRadius,
-                ),
+                borderRadius: BorderRadius.circular(GlassMetrics.smallRadius),
                 child: SizedBox.square(
                   dimension: GlassMetrics.minTouchTarget,
                   child: LineIcon(
@@ -626,17 +593,13 @@ class _HistoryAppState extends State<HistoryApp> {
               Expanded(
                 child: SizedBox(
                   height: GlassMetrics.hitSize,
-                  child: HistoryFieldBox(
+                  child: NativeGlassInputBox(
                     child: TextField(
                       key: const ValueKey('history-search'),
                       controller: _search,
                       maxLines: 1,
                       textAlignVertical: TextAlignVertical.center,
                       decoration: InputDecoration(
-                        isDense: true,
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
                         hintText: '搜索原文或译文',
                         prefixIconConstraints: const BoxConstraints.tightFor(
                           width: GlassMetrics.hitSize,
@@ -728,14 +691,8 @@ class _HistoryAppState extends State<HistoryApp> {
             const SizedBox(height: GlassMetrics.space8),
             NativeGlassBanner(
               message: _managementError!,
-              isError: true,
-              action: NativeGlassSurface(
-                material: true,
-                child: TextButton(
-                  onPressed: _loadManagement,
-                  child: const Text('重新读取管理设置'),
-                ),
-              ),
+              actionLabel: '重新读取管理设置',
+              onAction: _loadManagement,
             ),
           ],
         ],
@@ -768,6 +725,7 @@ class _HistoryAppState extends State<HistoryApp> {
 
   Widget _buildRecordRow(BuildContext context, TranslationRecord item) {
     final colors = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final dt = DateTime.fromMillisecondsSinceEpoch(item.completedAt);
     final timestamp = dateTimeText(dt);
     final source = item.sourceLabel == null || item.sourceLabel!.isEmpty
@@ -785,22 +743,22 @@ class _HistoryAppState extends State<HistoryApp> {
               Expanded(
                 child: SelectableText(
                   item.translatedText,
-                  style: GlassFonts.resolve(
-                    context,
-                  ).bodyFor(item.targetLanguage).copyWith(
-                    fontSize: 14,
-                    height: 20 / 14,
-                    color: colors.onSurface,
-                  ),
+                  style: GlassFonts.resolve(context)
+                      .bodyFor(item.targetLanguage)
+                      .copyWith(
+                        fontSize: 14,
+                        height: 20 / 14,
+                        color: colors.onSurface,
+                      ),
                 ),
               ),
               const SizedBox(width: GlassMetrics.space12),
               Text(
                 '$source · ${timeText(dt)}',
                 style: TextStyle(
-                  fontSize: GlassMetrics.statusFont,
-                  height: 16 / GlassMetrics.statusFont,
-                  color: colors.onSurfaceVariant,
+                  fontSize: GlassMetrics.microFont,
+                  height: 16 / GlassMetrics.microFont,
+                  color: AppColors.onSurfaceTertiary(dark),
                 ),
               ),
             ],
@@ -810,20 +768,26 @@ class _HistoryAppState extends State<HistoryApp> {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Expanded(
-                child: SelectableText(
-                  item.sourceText,
-                  style: GlassFonts.resolve(context).body.copyWith(
-                    fontSize: GlassMetrics.captionFont,
-                    height: GlassMetrics.captionLine / GlassMetrics.captionFont,
-                    color: colors.onSurfaceVariant,
+                child: Container(
+                  constraints: const BoxConstraints(
+                    minHeight: GlassMetrics.hitSize,
+                  ),
+                  alignment: Alignment.topLeft,
+                  child: SelectableText(
+                    item.sourceText,
+                    style: GlassFonts.resolve(context).body.copyWith(
+                      fontSize: GlassMetrics.captionFont,
+                      height:
+                          GlassMetrics.captionLine / GlassMetrics.captionFont,
+                      color: AppColors.onSurfaceTertiary(dark),
+                    ),
                   ),
                 ),
               ),
               const SizedBox(width: GlassMetrics.space8),
               HistoryHoverActions(
                 visible: showActions,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                child: GlassIconActions(
                   children: [
                     HistoryHoverIconButton(
                       tooltip: '复制译文',
@@ -831,7 +795,7 @@ class _HistoryAppState extends State<HistoryApp> {
                       onPressed: () => _copyItem(item),
                       icon: CopyConfirmIcon(
                         trigger: _copyTriggers[item.id] ?? 0,
-                        size: GlassMetrics.icon,
+                        size: GlassMetrics.iconButtonIcon,
                       ),
                     ),
                     HistoryHoverIconButton(
@@ -840,10 +804,7 @@ class _HistoryAppState extends State<HistoryApp> {
                       onPressed: _managing
                           ? null
                           : () => _deleteHistory(context, id: item.id),
-                      icon: const LineIcon(
-                        LucideIcons.trash2,
-                        size: GlassMetrics.icon,
-                      ),
+                      icon: const LineIcon(LucideIcons.trash2),
                     ),
                   ],
                 ),
@@ -866,39 +827,28 @@ class _HistoryAppState extends State<HistoryApp> {
 
   Widget _buildFooter() {
     if (_loading) {
-      final muted = Theme.of(context).colorScheme.onSurfaceVariant;
       return Row(
         key: const ValueKey('history-loading-more'),
         mainAxisSize: MainAxisSize.min,
         children: [
-          CupertinoActivityIndicator(radius: 8, color: muted),
-          const SizedBox(width: GlassMetrics.space8),
-          Text(
-            '正在加载更早的记录',
-            style: TextStyle(
-              fontSize: GlassMetrics.captionFont,
-              height: GlassMetrics.captionLine / GlassMetrics.captionFont,
-              color: muted,
-            ),
+          CupertinoActivityIndicator(
+            radius: 8,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
+          const SizedBox(width: GlassMetrics.space8),
+          const GlassText.caption('正在加载更早的记录'),
         ],
       );
     }
     if (_pageError != null) {
       return NativeGlassBanner(
         message: _pageError!,
-        isError: true,
-        action: NativeGlassSurface(
-          material: true,
-          child: TextButton(
-            onPressed: () => _loadMore(reset: _failedReset),
-            child: const Text('重试加载'),
-          ),
-        ),
+        actionLabel: '重试加载',
+        onAction: () => _loadMore(reset: _failedReset),
       );
     }
     if (_items.isEmpty) return const SizedBox.shrink();
-    if (_done) return const Text('已显示全部历史');
+    if (_done) return const GlassText.caption('已显示全部历史');
     return NativeGlassSurface(
       material: true,
       child: TextButton(onPressed: _loadMore, child: const Text('加载更多')),
@@ -944,11 +894,11 @@ class _HistoryAppState extends State<HistoryApp> {
         );
       }
       return switch (_shortcutTokens?.translate) {
-        null => const HistoryEmptyState(
+        null => const GlassEmptyState(
           icon: LucideIcons.languages,
           title: '还没有翻译记录',
         ),
-        [] => HistoryEmptyState(
+        [] => GlassEmptyState(
           icon: LucideIcons.languages,
           title: '还没有翻译记录',
           prefix:
@@ -963,7 +913,7 @@ class _HistoryAppState extends State<HistoryApp> {
             ),
           ),
         ),
-        final tokens => HistoryEmptyState(
+        final tokens => GlassEmptyState(
           icon: LucideIcons.languages,
           title: '还没有翻译记录',
           prefix: '在任意 App 里选中文字，按',

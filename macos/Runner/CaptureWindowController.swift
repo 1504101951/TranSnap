@@ -90,7 +90,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
         window?.close()
         DockPresence.leave(self)
         channel?.setMethodCallHandler(nil)
-        engine?.shutDownEngine()
+        WindowEngine.shutDown(engine)
         engine = nil
         channel = nil
         window = nil
@@ -728,7 +728,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
                         throw GIFExporter.ExportError(message: "当前没有可保存的长图。")
                     }
                     let name = args["name"] as? String ?? "长截图.png"
-                    let basePath = UserDefaults.standard.string(forKey: AppConstants.screenshotSaveDirectoryKey)
+                    let basePath = AppPreferences.store.string(forKey: AppConstants.screenshotSaveDirectoryKey)
                     let token = service.id
                     let url = try await Task.detached {
                         let directory = try ScreenshotStorage.datedDirectory(basePath: basePath, category: .screenshot)
@@ -747,7 +747,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
 
     private func outputURL(_ kind: RecordingExport, date: Date) throws -> URL {
         let directory = try ScreenshotStorage.datedDirectory(
-            basePath: UserDefaults.standard.string(forKey: AppConstants.screenshotSaveDirectoryKey),
+            basePath: AppPreferences.store.string(forKey: AppConstants.screenshotSaveDirectoryKey),
             category: ScreenshotStorage.Category(kind), date: date)
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
@@ -1074,8 +1074,8 @@ final class CaptureShadeView: NSView {
     func showHint(_ text: String, isError: Bool, visible: NSRect? = nil, avoiding: [NSRect] = []) {
         hintView?.removeFromSuperview()
         let padding = AppConstants.scrollHintPadding
-        let iconSize = isError ? AppConstants.inputFailureIconSize : 0
-        let iconSpacing = isError ? AppConstants.inputFailureIconSpacing : 0
+        let iconSize = isError ? AppConstants.scrollHintIconSize : 0
+        let iconSpacing = isError ? AppConstants.scrollHintIconSpacing : 0
         let iconExtra = isError ? (iconSize + iconSpacing) : 0
         let outsideMaxTextWidth = max(1, AppConstants.scrollHintMaxWidth - padding.width * 2 - iconExtra)
         let outside = Self.hintTextSize(text, width: outsideMaxTextWidth)
@@ -1126,7 +1126,7 @@ final class CaptureShadeView: NSView {
                 height: iconSize
             ))
             icon.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: "错误")
-            icon.contentTintColor = .systemRed
+            icon.contentTintColor = NativeGlassFactory.errorColor
             icon.imageScaling = .scaleProportionallyDown
             content.addSubview(icon)
         }
@@ -1189,7 +1189,7 @@ final class CaptureShadeView: NSView {
         paragraph.alignment = .center
         return NSAttributedString(string: text, attributes: [
             .font: AppFonts.font(.ui, size: 13),
-            .foregroundColor: isError ? NSColor.systemRed : NSColor.labelColor,
+            .foregroundColor: isError ? NativeGlassFactory.errorColor : NSColor.labelColor,
             .paragraphStyle: paragraph,
         ])
     }

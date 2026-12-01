@@ -242,18 +242,15 @@ final class LiveFitTextView: NSView {
 
     private func overlayColors() -> (background: NSColor, text: NSColor, border: NSColor) {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let highContrast = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
-            || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-        let alpha: CGFloat = highContrast ? 0.96 : 0.88
         if dark {
             return (
-                NSColor(srgbRed: 28.0 / 255.0, green: 28.0 / 255.0, blue: 30.0 / 255.0, alpha: alpha),
+                NSColor(srgbRed: 28.0 / 255.0, green: 28.0 / 255.0, blue: 30.0 / 255.0, alpha: 1),
                 NSColor(srgbRed: 0.96, green: 0.96, blue: 0.97, alpha: 1),
                 NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.14)
             )
         }
         return (
-            NSColor(srgbRed: 249.0 / 255.0, green: 249.0 / 255.0, blue: 251.0 / 255.0, alpha: alpha),
+            NSColor(srgbRed: 249.0 / 255.0, green: 249.0 / 255.0, blue: 251.0 / 255.0, alpha: 1),
             NSColor(srgbRed: 0.08, green: 0.08, blue: 0.10, alpha: 1),
             NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.10)
         )

@@ -106,7 +106,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('深色分段选中仍为白字，背景覆盖76×28', (tester) async {
+  testWidgets('深色分段选中为 #4A4B51 浮块配主文字加粗，未选为次要文字，轨道总宽228', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: NativeGlassTheme.data(Brightness.dark),
@@ -120,11 +120,31 @@ void main() {
       ),
     );
     final selected = find.widgetWithText(TextButton, '深色');
-    expect(tester.getSize(selected), const Size(76, 28));
-    final paragraph = tester.widget<RichText>(
-      find.descendant(of: selected, matching: find.byType(RichText)),
+    TextStyle styleOf(Finder segment) => tester
+        .widget<RichText>(
+          find.descendant(of: segment, matching: find.byType(RichText)),
+        )
+        .text
+        .style!;
+    await tester.pumpAndSettle();
+    final indicator = find.byKey(
+      const ValueKey('native-glass-segments-indicator'),
     );
-    expect(paragraph.text.style!.color, Colors.white);
+    expect(tester.getRect(indicator), tester.getRect(selected));
+    expect(tester.getSize(selected).height, 24);
+    expect(
+      tester.getRect(selected).right -
+          tester.getRect(find.widgetWithText(TextButton, '跟随系统')).left,
+      moreOrLessEquals(224, epsilon: 0.01),
+    );
+    final decoration =
+        tester.widget<DecoratedBox>(indicator).decoration as ShapeDecoration;
+    expect(decoration.color, const Color(0xFF4A4B51));
+    expect(styleOf(selected).color, Colors.white);
+    expect(styleOf(selected).fontWeight, FontWeight.w600);
+    final idle = styleOf(find.widgetWithText(TextButton, '浅色'));
+    expect(idle.color, const Color(0xFFCDD0D6));
+    expect(idle.fontWeight, isNot(FontWeight.w600));
   });
 
   testWidgets('开关标题区域悬停不绘制整行背景', (tester) async {
@@ -212,7 +232,7 @@ void main() {
     expect(enabled, isTrue);
   });
 
-  testWidgets('默认窗口单服务时除列表子页外的子页无需滚动，服务操作之间保留8pt空白', (tester) async {
+  testWidgets('默认窗口单服务时除列表子页外的子页无需滚动，服务操作可见28pt、间距4pt', (tester) async {
     tester.view.physicalSize = const Size(760, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -251,8 +271,8 @@ void main() {
     final delete = tester.getRect(
       find.ancestor(of: findLineIcon(LucideIcons.trash2), matching: find.byType(IconButton)),
     );
-    expect(edit.size, const Size(32, 32));
-    expect(delete.left - edit.right, 8);
+    expect(edit.size, const Size(28, 28));
+    expect(delete.left - edit.right, 4);
     double maxScroll() => tester
         .state<ScrollableState>(settingsContentScrollable())
         .position

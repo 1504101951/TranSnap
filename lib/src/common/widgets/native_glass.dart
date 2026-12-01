@@ -4,6 +4,7 @@ import '../constants/channel_names.dart';
 import '../constants/preference_keys.dart';
 import '../constants/platform_view_types.dart';
 import '../constants/glass_metrics.dart';
+import '../constants/interaction_metrics.dart';
 import '../constants/motion_metrics.dart';
 import '../constants/appearance_modes.dart';
 import '../constants/font_sets.dart';
@@ -55,7 +56,6 @@ class NativeGlassSurface extends StatelessWidget {
   static ({
     bool isButton,
     bool isFilled,
-    bool isIconButton,
     VoidCallback? onPressed,
   })
   _inspectButton(Widget child) {
@@ -65,15 +65,6 @@ class NativeGlassSurface extends StatelessWidget {
         return (
           isButton: true,
           isFilled: current is FilledButton,
-          isIconButton: false,
-          onPressed: current.onPressed,
-        );
-      }
-      if (current is IconButton) {
-        return (
-          isButton: true,
-          isFilled: false,
-          isIconButton: true,
           onPressed: current.onPressed,
         );
       }
@@ -95,7 +86,6 @@ class NativeGlassSurface extends StatelessWidget {
         return (
           isButton: false,
           isFilled: false,
-          isIconButton: false,
           onPressed: null,
         );
       }
@@ -112,6 +102,14 @@ class NativeGlassSurface extends StatelessWidget {
                   ? GlassMetrics.primaryRadius
                   : GlassMetrics.controlRadius)
             : GlassMetrics.panelRadius);
+    if (material && button.isButton) {
+      return _buildButton(
+        context,
+        radius: radius,
+        filled: button.isFilled,
+        onPressed: button.onPressed,
+      );
+    }
     context.dependOnInheritedWidgetOfExactType<_GlassAppearanceScope>();
     final brightness = Theme.of(context).brightness;
     final highContrast = MediaQuery.highContrastOf(context);
@@ -119,19 +117,15 @@ class NativeGlassSurface extends StatelessWidget {
     if (material &&
         context.dependOnInheritedWidgetOfExactType<_GlassMaterialScope>() !=
             null) {
-      return button.isButton
-          ? NativeGlassButtonFeedback(
-              radius: radius,
-              enabled: button.onPressed != null,
-              child: child,
-            )
-          : child;
+      return child;
     }
     if (!material) {
       return ClipRSuperellipse(
         borderRadius: BorderRadius.circular(radius),
         child: ColoredBox(
-          color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.78),
+          color: Theme.of(context).colorScheme.surface.withValues(
+            alpha: GlassMetrics.surfaceOpacity,
+          ),
           child: Material(type: MaterialType.transparency, child: child),
         ),
       );
@@ -190,44 +184,60 @@ class NativeGlassSurface extends StatelessWidget {
         ],
       ),
     );
-    final interactiveGlass = button.isButton
-        ? NativeGlassButtonFeedback(
-            radius: radius,
-            enabled: button.onPressed != null,
-            bezel: !button.isIconButton,
-            child: glass,
-          )
-        : glass;
-    final surface = Align(
-      alignment: AlignmentDirectional.centerStart,
-      widthFactor: 1,
-      heightFactor: 1,
-      child: BusyRing(
-        active: busy,
-        color: NativeGlassTheme.accentOf(context),
-        radius: radius + MotionMetrics.busyRingOutset,
-        child: interactiveGlass,
-      ),
-    );
-    if (!button.isButton) return surface;
-    return GestureDetector(
-      excludeFromSemantics: true,
-      behavior: HitTestBehavior.opaque,
-      onTap: button.onPressed,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          minWidth: GlassMetrics.hitSize,
-          minHeight: GlassMetrics.hitSize,
-        ),
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          widthFactor: 1,
-          heightFactor: 1,
-          child: surface,
-        ),
-      ),
-    );
+    return _busyRing(context, radius, glass);
   }
+
+  Widget _busyRing(BuildContext context, double radius, Widget content) =>
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        widthFactor: 1,
+        heightFactor: 1,
+        child: BusyRing(
+          active: busy,
+          color: NativeGlassTheme.accentOf(context),
+          radius: radius + MotionMetrics.busyRingOutset,
+          child: content,
+        ),
+      );
+
+  Widget _buildButton(
+    BuildContext context, {
+    required double radius,
+    required bool filled,
+    required VoidCallback? onPressed,
+  }) => GestureDetector(
+    excludeFromSemantics: true,
+    behavior: HitTestBehavior.opaque,
+    onTap: onPressed,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(
+        minWidth: GlassMetrics.hitSize,
+        minHeight: GlassMetrics.hitSize,
+      ),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        widthFactor: 1,
+        heightFactor: 1,
+        child: _busyRing(
+          context,
+          radius,
+          NativeGlassButtonFeedback(
+            radius: radius,
+            enabled: onPressed != null,
+            child: filled
+                ? child
+                : DecoratedBox(
+                    decoration: NativeGlassTheme.faceDecoration(
+                      Theme.of(context).brightness,
+                      radius: radius,
+                    ),
+                    child: child,
+                  ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class NativeGlassButtonFeedback extends StatefulWidget {
@@ -238,9 +248,7 @@ class NativeGlassButtonFeedback extends StatefulWidget {
     required this.enabled,
     this.inset = EdgeInsets.zero,
     this.hoverFeedback = true,
-    this.pressScale = GlassMetrics.buttonPressedScale,
-    this.accentHighlight = false,
-    this.bezel = false,
+    this.pressScale = InteractionMetrics.pressedScale,
   });
 
   final Widget child;
@@ -249,8 +257,6 @@ class NativeGlassButtonFeedback extends StatefulWidget {
   final EdgeInsets inset;
   final bool hoverFeedback;
   final double pressScale;
-  final bool accentHighlight;
-  final bool bezel;
 
   @override
   State<NativeGlassButtonFeedback> createState() =>
@@ -268,28 +274,15 @@ class _NativeGlassButtonFeedbackState extends State<NativeGlassButtonFeedback> {
     final colors = outerTheme.colorScheme;
     final accent = NativeGlassTheme.accentOf(context);
     final reduced = AppMotion.reduced(context);
-    final alpha = !widget.enabled
-        ? 0.0
-        : _pressed
-        ? (widget.hoverFeedback
-              ? GlassMetrics.pressedOpacity
-              : (Theme.of(context).brightness == Brightness.dark ? 0.10 : 0.08))
-        : _hovered && widget.hoverFeedback
-        ? GlassMetrics.hoverOpacity
-        : 0.0;
-    final BorderSide side;
-    if (_focused && widget.enabled) {
-      side = BorderSide(color: accent, width: GlassMetrics.focusRingWidth);
-    } else if (_hovered && widget.enabled && widget.hoverFeedback) {
-      side = BorderSide(
-        color: widget.accentHighlight
-            ? accent.withValues(alpha: 0.45)
-            : colors.onSurface.withValues(alpha: 0.14),
-        width: 1,
-      );
-    } else {
-      side = BorderSide.none;
-    }
+    final active = widget.enabled && widget.hoverFeedback;
+    final layer = InteractionMetrics.layer(
+      colors,
+      hovered: active && _hovered,
+      pressed: active && _pressed,
+    );
+    final side = _focused && widget.enabled
+        ? BorderSide(color: accent, width: GlassMetrics.focusRingWidth)
+        : BorderSide.none;
 
     const transparentOverlay = WidgetStatePropertyAll(Colors.transparent);
     final noneSide = const WidgetStatePropertyAll(BorderSide.none);
@@ -304,9 +297,7 @@ class _NativeGlassButtonFeedbackState extends State<NativeGlassButtonFeedback> {
         outlinedButtonTheme: OutlinedButtonThemeData(
           style: outerTheme.outlinedButtonTheme.style?.copyWith(
             overlayColor: transparentOverlay,
-            side: WidgetStatePropertyAll(
-              BorderSide(color: colors.outlineVariant),
-            ),
+            side: noneSide,
           ),
         ),
         textButtonTheme: TextButtonThemeData(
@@ -356,42 +347,6 @@ class _NativeGlassButtonFeedbackState extends State<NativeGlassButtonFeedback> {
             curve: Curves.easeOutCubic,
             child: Stack(
               children: [
-                if (widget.bezel && widget.enabled)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: Padding(
-                        padding: widget.inset,
-                        child: DecoratedBox(
-                          decoration: ShapeDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: outerTheme.brightness == Brightness.dark
-                                  ? [
-                                      Colors.white.withValues(alpha: 0.08),
-                                      Colors.black.withValues(alpha: 0.05),
-                                    ]
-                                  : [
-                                      Colors.white.withValues(alpha: 0.72),
-                                      Colors.black.withValues(alpha: 0.03),
-                                    ],
-                            ),
-                            shape: RoundedSuperellipseBorder(
-                              borderRadius: BorderRadius.circular(
-                                widget.radius,
-                              ),
-                              side: BorderSide(
-                                color: outerTheme.brightness == Brightness.dark
-                                    ? Colors.white.withValues(alpha: 0.14)
-                                    : Colors.black.withValues(alpha: 0.10),
-                                width: GlassMetrics.groupBorderWidth,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
                 cleanChild,
                 Positioned.fill(
                   child: IgnorePointer(
@@ -400,7 +355,7 @@ class _NativeGlassButtonFeedbackState extends State<NativeGlassButtonFeedback> {
                       child: AnimatedContainer(
                         duration: duration,
                         decoration: ShapeDecoration(
-                          color: colors.onSurface.withValues(alpha: alpha),
+                          color: layer,
                           shape: RoundedSuperellipseBorder(
                             borderRadius: BorderRadius.circular(widget.radius),
                             side: side,
@@ -419,7 +374,7 @@ class _NativeGlassButtonFeedbackState extends State<NativeGlassButtonFeedback> {
   }
 }
 
-class NativeGlassField extends StatefulWidget {
+class NativeGlassField extends StatelessWidget {
   const NativeGlassField({
     super.key,
     this.label,
@@ -436,71 +391,24 @@ class NativeGlassField extends StatefulWidget {
   final Widget child;
 
   @override
-  State<NativeGlassField> createState() => _NativeGlassFieldState();
-}
-
-class _NativeGlassFieldState extends State<NativeGlassField> {
-  bool _focused = false;
-
-  @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final hasError = widget.errorText != null && widget.errorText!.isNotEmpty;
-    final borderColor = hasError
-        ? colors.error
-        : (_focused
-              ? NativeGlassTheme.accentOf(context)
-              : colors.outlineVariant);
-    final borderWidth = _focused
-        ? GlassMetrics.focusRingWidth
-        : (hasError ? 1.5 : 1.0);
+    final hasError = errorText != null && errorText!.isNotEmpty;
     return Padding(
-      padding: const EdgeInsets.only(bottom: GlassMetrics.space12),
+      padding: const EdgeInsets.only(bottom: GlassMetrics.space16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (widget.label != null) ...[
-            GlassText.fieldLabel(widget.label!),
+          if (label != null) ...[
+            GlassText.fieldLabel(label!),
             const SizedBox(height: GlassMetrics.labelGap),
           ],
           Semantics(
-            label: widget.semanticLabel ?? widget.label,
-            child: Focus(
-              canRequestFocus: false,
-              onFocusChange: (focused) => setState(() => _focused = focused),
-              child: NativeGlassSurface(
-                material: true,
-                child: DecoratedBox(
-                  decoration: ShapeDecoration(
-                    shape: RoundedSuperellipseBorder(
-                      borderRadius: BorderRadius.circular(
-                        GlassMetrics.controlRadius,
-                      ),
-                      side: BorderSide(color: borderColor, width: borderWidth),
-                    ),
-                  ),
-                  child: InputDecorationTheme(
-                    data: const InputDecorationThemeData(
-                      isDense: true,
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      disabledBorder: InputBorder.none,
-                      errorBorder: InputBorder.none,
-                      focusedErrorBorder: InputBorder.none,
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 7,
-                      ),
-                    ),
-                    child: widget.child,
-                  ),
-                ),
-              ),
-            ),
+            label: semanticLabel ?? label,
+            child: NativeGlassInputBox(hasError: hasError, child: child),
           ),
           if (hasError) ...[
-            const SizedBox(height: GlassMetrics.space4),
+            const SizedBox(height: GlassMetrics.labelGap),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -515,7 +423,7 @@ class _NativeGlassFieldState extends State<NativeGlassField> {
                 const SizedBox(width: GlassMetrics.space4),
                 Expanded(
                   child: Text(
-                    widget.errorText!,
+                    errorText!,
                     style: Theme.of(context).textTheme.bodySmall
                         ?.copyWith(color: colors.error),
                   ),
@@ -523,11 +431,76 @@ class _NativeGlassFieldState extends State<NativeGlassField> {
               ],
             ),
           ],
-          if (widget.helper != null) ...[
+          if (helper != null) ...[
             const SizedBox(height: GlassMetrics.labelGap),
-            Text(widget.helper!, style: Theme.of(context).textTheme.bodySmall),
+            Text(helper!, style: Theme.of(context).textTheme.bodySmall),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class NativeGlassInputBox extends StatefulWidget {
+  const NativeGlassInputBox({
+    super.key,
+    this.hasError = false,
+    required this.child,
+  });
+
+  final bool hasError;
+  final Widget child;
+
+  @override
+  State<NativeGlassInputBox> createState() => _NativeGlassInputBoxState();
+}
+
+class _NativeGlassInputBoxState extends State<NativeGlassInputBox> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final borderColor = widget.hasError
+        ? colors.error
+        : (_focused
+              ? NativeGlassTheme.accentOf(context)
+              : colors.outlineVariant);
+    final borderWidth = _focused
+        ? GlassMetrics.focusRingWidth
+        : (widget.hasError ? 1.5 : 1.0);
+    return Focus(
+      canRequestFocus: false,
+      onFocusChange: (focused) => setState(() => _focused = focused),
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: AppColors.face(theme.brightness == Brightness.dark),
+          shape: RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.circular(GlassMetrics.controlRadius),
+            side: BorderSide(color: borderColor, width: borderWidth),
+          ),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InputDecorationTheme(
+            data: InputDecorationThemeData(
+              isDense: true,
+              hintStyle: theme.inputDecorationTheme.hintStyle,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              disabledBorder: InputBorder.none,
+              errorBorder: InputBorder.none,
+              focusedErrorBorder: InputBorder.none,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 7,
+              ),
+            ),
+            child: widget.child,
+          ),
+        ),
       ),
     );
   }
@@ -660,6 +633,7 @@ class _NativeGlassMenuButtonState<T> extends State<NativeGlassMenuButton<T>> {
             for (final option in items.entries)
               NativeGlassMenuItem(
                 label: option.value,
+                checked: option.key == value,
                 focusNode: option.key == value ? _selectedFocus : null,
                 onPressed: onChanged == null
                     ? null
@@ -711,15 +685,17 @@ class _NativeGlassMenuButtonState<T> extends State<NativeGlassMenuButton<T>> {
   }
 
   Widget _quietTrigger(BuildContext context, MenuController controller) {
-    final style =
-        widget.quietTextStyle ?? Theme.of(context).textTheme.bodySmall!;
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodyMedium!
+        .copyWith(color: theme.colorScheme.onSurfaceVariant)
+        .merge(widget.quietTextStyle);
     final onChanged = widget.onChanged;
     return ConstrainedBox(
       constraints: const BoxConstraints(
         maxWidth: GlassMetrics.dropdownMaxWidth,
       ),
       child: NativeGlassButtonFeedback(
-        radius: GlassMetrics.menuItemRadius,
+        radius: GlassMetrics.smallRadius,
         enabled: onChanged != null,
         child: TextButton(
           focusNode: _buttonFocus,
@@ -733,7 +709,7 @@ class _NativeGlassMenuButtonState<T> extends State<NativeGlassMenuButton<T>> {
             foregroundColor: style.color,
             textStyle: style,
             shape: RoundedSuperellipseBorder(
-              borderRadius: BorderRadius.circular(GlassMetrics.menuItemRadius),
+              borderRadius: BorderRadius.circular(GlassMetrics.smallRadius),
             ),
           ),
           child: Row(
@@ -750,7 +726,10 @@ class _NativeGlassMenuButtonState<T> extends State<NativeGlassMenuButton<T>> {
                 ),
               ),
               const SizedBox(width: GlassMetrics.space4),
-              const LineIcon(LucideIcons.chevronDown, size: 12),
+              Opacity(
+                opacity: 0.55,
+                child: const LineIcon(LucideIcons.chevronDown, size: 12),
+              ),
             ],
           ),
         ),
@@ -807,6 +786,17 @@ class NativeGlassMenuPanel extends StatelessWidget {
   );
 }
 
+class NativeGlassMenuDivider extends StatelessWidget {
+  const NativeGlassMenuDivider({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Divider(
+    height: GlassMetrics.space8,
+    indent: GlassMetrics.space8,
+    endIndent: GlassMetrics.space8,
+  );
+}
+
 class NativeGlassMenuItem extends StatelessWidget {
   const NativeGlassMenuItem({
     super.key,
@@ -814,44 +804,95 @@ class NativeGlassMenuItem extends StatelessWidget {
     required this.onPressed,
     this.checked,
     this.focusNode,
+    this.destructive = false,
   });
   final String label;
   final VoidCallback? onPressed;
   final bool? checked;
   final FocusNode? focusNode;
+  final bool destructive;
+
+  static ButtonStyle style(
+    BuildContext context, {
+    required EdgeInsetsGeometry padding,
+    double height = GlassMetrics.hitSize,
+    Color? foreground,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    final fill = NativeGlassTheme.accentFillOf(context);
+    final onAccent = NativeGlassTheme.onAccentOf(context);
+    final shape = RoundedSuperellipseBorder(
+      borderRadius: BorderRadius.circular(GlassMetrics.menuItemRadius),
+    );
+    final resolvedForeground = WidgetStateProperty.resolveWith<Color>((states) {
+      if (states.contains(WidgetState.disabled)) {
+        return colors.onSurface.withValues(alpha: 0.38);
+      }
+      if (states.contains(WidgetState.focused)) return onAccent;
+      return foreground ?? colors.onSurface;
+    });
+    return ButtonStyle(
+      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+      textStyle: WidgetStatePropertyAll(Theme.of(context).textTheme.bodyMedium),
+      foregroundColor: resolvedForeground,
+      iconColor: resolvedForeground,
+      minimumSize: WidgetStatePropertyAll(Size(0, height)),
+      padding: WidgetStatePropertyAll(padding),
+      shape: WidgetStatePropertyAll(shape),
+      backgroundBuilder: (context, states, child) => Stack(
+        fit: StackFit.passthrough,
+        children: [
+          if (states.contains(WidgetState.focused))
+            Positioned.fill(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical:
+                      (GlassMetrics.hitSize - GlassMetrics.menuItemHeight) / 2,
+                ),
+                child: DecoratedBox(
+                  key: const ValueKey('native-glass-menu-highlight'),
+                  decoration: ShapeDecoration(color: fill, shape: shape),
+                ),
+              ),
+            ),
+          ?child,
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => NativeGlassButtonFeedback(
     radius: GlassMetrics.menuItemRadius,
     enabled: onPressed != null,
-    inset: const EdgeInsets.symmetric(vertical: 2),
-    pressScale: 0.98,
+    hoverFeedback: false,
+    pressScale: InteractionMetrics.rowPressedScale,
     child: MenuItemButton(
       focusNode: focusNode,
       onPressed: onPressed,
-      leadingIcon: checked == null
-          ? null
-          : SizedBox.square(
-              dimension: GlassMetrics.icon,
+      style: style(
+        context,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        foreground: destructive ? Theme.of(context).colorScheme.error : null,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (checked != null) ...[
+            SizedBox.square(
+              dimension: GlassMetrics.menuCheck,
               child: checked!
-                  ? const LineIcon(LucideIcons.check, size: GlassMetrics.icon)
+                  ? const LineIcon(
+                      LucideIcons.check,
+                      size: GlassMetrics.menuCheck,
+                    )
                   : null,
             ),
-      style: ButtonStyle(
-        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-        minimumSize: const WidgetStatePropertyAll(
-          Size(0, GlassMetrics.hitSize),
-        ),
-        padding: const WidgetStatePropertyAll(
-          EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        ),
-        shape: WidgetStatePropertyAll(
-          RoundedSuperellipseBorder(
-            borderRadius: BorderRadius.circular(GlassMetrics.menuItemRadius),
-          ),
-        ),
+            const SizedBox(width: GlassMetrics.space8),
+          ],
+          Flexible(child: Text(label)),
+        ],
       ),
-      child: Text(label),
     ),
   );
 }
@@ -925,7 +966,7 @@ class NativeGlassKeycaps extends StatelessWidget {
                     child: Text(
                       tokens[i],
                       style: TextStyle(
-                        fontSize: GlassMetrics.statusFont,
+                        fontSize: GlassMetrics.microFont,
                         height: 1,
                         fontWeight: FontWeight.w600,
                         color: colors.onSurface,
@@ -994,72 +1035,128 @@ class NativeGlassSettingRow extends StatelessWidget {
               ? GlassMetrics.rowHeight
               : GlassMetrics.captionRowHeight,
         ),
-        child: constraints.maxWidth < 416
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (leading == null)
-                    label
-                  else
-                    Row(
-                      children: [
-                        leading!,
-                        const SizedBox(width: GlassMetrics.rowIconGap),
-                        Expanded(child: label),
-                      ],
-                    ),
-                  const SizedBox(height: 8),
-                  child,
-                ],
-              )
-            : Row(
-                children: [
-                  Expanded(child: titleWithIcon),
-                  const SizedBox(width: 16),
-                  child,
-                ],
-              ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            vertical: caption == null ? 0 : GlassMetrics.space8,
+          ),
+          child: constraints.maxWidth < 416
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (leading == null)
+                      label
+                    else
+                      Row(
+                        children: [
+                          leading!,
+                          const SizedBox(width: GlassMetrics.rowIconGap),
+                          Expanded(child: label),
+                        ],
+                      ),
+                    const SizedBox(height: 8),
+                    child,
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(child: titleWithIcon),
+                    const SizedBox(width: 16),
+                    child,
+                  ],
+                ),
+        ),
       );
     },
   );
 }
 
-class NativeGlassStatus extends StatelessWidget {
-  const NativeGlassStatus({super.key, required this.granted, this.label});
+enum NativeGlassStatusTone { done, pending, failed, absent, checking }
 
-  final bool granted;
-  final String? label;
+class NativeGlassStatus extends StatelessWidget {
+  const NativeGlassStatus({super.key, required this.tone, required this.label});
+
+  const NativeGlassStatus.permission({super.key, required bool granted})
+    : tone = granted
+          ? NativeGlassStatusTone.done
+          : NativeGlassStatusTone.pending,
+      label = granted ? '已开启' : '未开启';
+
+  final NativeGlassStatusTone tone;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
-    final text = label ?? (granted ? '已开启' : '未开启');
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final color = granted
-        ? Theme.of(context).colorScheme.onSurfaceVariant
-        : AppColors.warning(dark);
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final (icon, color) = switch (tone) {
+      NativeGlassStatusTone.done => (
+        LucideIcons.check,
+        AppColors.success(dark),
+      ),
+      NativeGlassStatusTone.pending => (
+        LucideIcons.triangleAlert,
+        AppColors.warning(dark),
+      ),
+      NativeGlassStatusTone.failed => (
+        LucideIcons.circleAlert,
+        theme.colorScheme.error,
+      ),
+      NativeGlassStatusTone.absent => (
+        LucideIcons.circleMinus,
+        AppColors.onSurfaceTertiary(dark),
+      ),
+      NativeGlassStatusTone.checking => (
+        null,
+        theme.colorScheme.onSurfaceVariant,
+      ),
+    };
     return Semantics(
       container: true,
-      label: text,
+      label: label,
       child: ExcludeSemantics(
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            LineIcon(
-              granted ? LucideIcons.check : LucideIcons.triangleAlert,
-              size: GlassMetrics.statusIcon,
-              color: color,
-            ),
-            const SizedBox(width: GlassMetrics.space4),
-            Text(
-              text,
-              style: Theme.of(context).textTheme.bodySmall!
-                  .copyWith(color: color),
+            if (icon == null)
+              const SizedBox.square(
+                dimension: GlassMetrics.statusIcon,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            else
+              LineIcon(icon, size: GlassMetrics.statusIcon, color: color),
+            const SizedBox(width: GlassMetrics.statusGap),
+            Flexible(
+              child: Text(
+                label,
+                style: theme.textTheme.bodySmall!.copyWith(color: color),
+              ),
             ),
           ],
         ),
       ),
     );
   }
+}
+
+class NativeGlassIconLabel extends StatelessWidget {
+  const NativeGlassIconLabel({
+    super.key,
+    required this.icon,
+    required this.label,
+  });
+
+  final IconData icon;
+  final Widget label;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      LineIcon(icon, size: GlassMetrics.icon),
+      const SizedBox(width: GlassMetrics.iconGap),
+      Flexible(child: label),
+    ],
+  );
 }
 
 class NativeGlassGroup extends StatelessWidget {
@@ -1076,10 +1173,10 @@ class NativeGlassGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final line = (dark ? Colors.white : Colors.black).withValues(alpha: 0.10);
+    final line = AppColors.hairline(dark);
     final card = DecoratedBox(
       decoration: ShapeDecoration(
-        color: AppColors.card(dark),
+        color: AppColors.face(dark),
         shape: RoundedSuperellipseBorder(
           borderRadius: BorderRadius.circular(GlassMetrics.groupRadius),
           side: BorderSide(color: line, width: GlassMetrics.groupBorderWidth),
@@ -1138,13 +1235,11 @@ class NativeGlassSegments<T> extends StatefulWidget {
     required this.options,
     required this.onChanged,
     this.icons = const {},
-    this.navigation = false,
   });
   final T value;
   final Map<T, String> options;
   final Map<T, IconData> icons;
   final ValueChanged<T> onChanged;
-  final bool navigation;
 
   @override
   State<NativeGlassSegments<T>> createState() => _NativeGlassSegmentsState<T>();
@@ -1180,7 +1275,7 @@ class _NativeGlassSegmentsState<T> extends State<NativeGlassSegments<T>> {
       _scheduleMeasure();
       return;
     }
-    if (widget.navigation != oldWidget.navigation ||
+    if (widget.value != oldWidget.value ||
         !_sameOptions(oldWidget.options, widget.options) ||
         !_sameIcons(oldWidget.icons, widget.icons)) {
       _scheduleMeasure();
@@ -1262,15 +1357,12 @@ class _NativeGlassSegmentsState<T> extends State<NativeGlassSegments<T>> {
 
   @override
   Widget build(BuildContext context) {
-    final width = widget.navigation
-        ? GlassMetrics.navigationWidth
-        : GlassMetrics.appearanceSegmentWidth;
-    final height = widget.navigation
-        ? GlassMetrics.hitSize
-        : GlassMetrics.buttonHeight;
-    final radius = widget.navigation
-        ? GlassMetrics.primaryRadius
-        : GlassMetrics.controlRadius;
+    const inset = GlassMetrics.segmentTrackPadding;
+    const height = GlassMetrics.segmentHeight;
+    const radius = GlassMetrics.smallRadius;
+    final width =
+        GlassMetrics.appearanceSegmentWidth - inset * 2 / widget.options.length;
+    final brightness = Theme.of(context).brightness;
     final colors = Theme.of(context).colorScheme;
     final reduced = AppMotion.reduced(context);
     final keys = widget.options.keys.toList();
@@ -1282,60 +1374,49 @@ class _NativeGlassSegmentsState<T> extends State<NativeGlassSegments<T>> {
               ? rects[selectedIndex]
               : (left: width * selectedIndex, width: width));
 
-    Widget indicator(double left, double segmentWidth) {
-      final accentFill = NativeGlassTheme.accentFillOf(context);
-      return Positioned(
-        left: left,
-        top: 0,
-        width: segmentWidth,
-        height: height,
-        child: IgnorePointer(
-          child: DecoratedBox(
-            key: const ValueKey('native-glass-segments-indicator'),
-            decoration: ShapeDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color.lerp(accentFill, Colors.white, 0.10)!,
-                  accentFill,
-                ],
-              ),
-              shape: RoundedSuperellipseBorder(
-                borderRadius: BorderRadius.circular(radius),
-                side: BorderSide(
-                  color: Colors.white.withValues(alpha: 0.24),
-                  width: GlassMetrics.groupBorderWidth,
-                ),
-              ),
-              shadows: [
-                BoxShadow(
-                  color: accentFill.withValues(alpha: 0.30),
-                  blurRadius: 6,
-                  offset: const Offset(0, 1),
-                ),
-              ],
-            ),
+    Widget indicator(double left, double segmentWidth) => Positioned(
+      left: left,
+      top: 0,
+      width: segmentWidth,
+      height: height,
+      child: IgnorePointer(
+        child: DecoratedBox(
+          key: const ValueKey('native-glass-segments-indicator'),
+          decoration: NativeGlassTheme.faceDecoration(
+            brightness,
+            radius: radius,
+            color: AppColors.segment(brightness == Brightness.dark),
+            shadowAlpha: 0.10,
+            darkShadow: true,
           ),
         ),
-      );
-    }
-
-    final onAccent = NativeGlassTheme.onAccentOf(context);
+      ),
+    );
 
     return GestureDetector(
       excludeFromSemantics: true,
       behavior: HitTestBehavior.opaque,
       onTapUp: (event) =>
-          widget.onChanged(_hitOption(event.localPosition.dx, width)),
+          widget.onChanged(
+            _hitOption(event.localPosition.dx - inset, width),
+          ),
       child: SizedBox(
         height: GlassMetrics.hitSize,
         child: Center(
           widthFactor: 1,
-          child: ClipRSuperellipse(
-            borderRadius: BorderRadius.circular(radius),
-            child: ColoredBox(
-              color: colors.onSurface.withValues(alpha: 0.10),
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: colors.onSurface.withValues(
+                alpha: GlassMetrics.segmentTrackOpacity(
+                  brightness == Brightness.dark,
+                ),
+              ),
+              shape: RoundedSuperellipseBorder(
+                borderRadius: BorderRadius.circular(GlassMetrics.controlRadius),
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(inset),
               child: SizedBox(
                 height: height,
                 child: Stack(
@@ -1384,8 +1465,17 @@ class _NativeGlassSegmentsState<T> extends State<NativeGlassSegments<T>> {
                                       horizontal: 10,
                                     ),
                                     foregroundColor: widget.value == option.key
-                                        ? onAccent
-                                        : colors.onSurface,
+                                        ? colors.onSurface
+                                        : colors.onSurfaceVariant,
+                                    textStyle: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium!
+                                        .copyWith(
+                                          fontWeight:
+                                              widget.value == option.key
+                                              ? FontWeight.w600
+                                              : null,
+                                        ),
                                     backgroundColor: Colors.transparent,
                                     shape: RoundedSuperellipseBorder(
                                       borderRadius: BorderRadius.circular(
@@ -1415,24 +1505,6 @@ class _NativeGlassSegmentsState<T> extends State<NativeGlassSegments<T>> {
                           ),
                       ],
                     ),
-                    for (var index = 1; index < keys.length; index++)
-                      if (keys[index - 1] != widget.value &&
-                          keys[index] != widget.value)
-                        Positioned(
-                          left:
-                              (rects != null && index < rects.length
-                                  ? rects[index].left
-                                  : width * index) -
-                              0.5,
-                          top: 7,
-                          bottom: 7,
-                          width: 1,
-                          child: IgnorePointer(
-                            child: ColoredBox(
-                              color: colors.onSurface.withValues(alpha: 0.35),
-                            ),
-                          ),
-                        ),
                   ],
                 ),
               ),
@@ -1502,7 +1574,7 @@ class NativeGlassSidebar<T> extends StatelessWidget {
             _row(
               context,
               height: GlassMetrics.sidebarItemHeight,
-              indent: GlassMetrics.sidebarItemIndent,
+              indent: GlassMetrics.sidebarItemIndent - GlassMetrics.space8,
               label: child.value,
               target: child.key,
             ),
@@ -1512,8 +1584,8 @@ class NativeGlassSidebar<T> extends StatelessWidget {
     Widget indicator(double top, double height) {
       final accentFill = NativeGlassTheme.accentFillOf(context);
       return Positioned(
-        left: GlassMetrics.sidebarSelectionInset,
-        right: GlassMetrics.sidebarSelectionInset,
+        left: GlassMetrics.sidebarPadding,
+        right: GlassMetrics.sidebarPadding,
         top: top,
         height: height,
         child: IgnorePointer(
@@ -1551,9 +1623,19 @@ class NativeGlassSidebar<T> extends StatelessWidget {
     return NativeGlassSurface(
       material: true,
       radius: 0,
-      child: SizedBox(
+      child: Container(
         width: GlassMetrics.sidebarWidth,
         height: double.infinity,
+        foregroundDecoration: BoxDecoration(
+          border: Border(
+            right: BorderSide(
+              color: AppColors.hairline(
+                Theme.of(context).brightness == Brightness.dark,
+              ),
+              width: GlassMetrics.groupBorderWidth,
+            ),
+          ),
+        ),
         child: ListView(
           padding: EdgeInsets.only(
             top: topPadding,
@@ -1599,27 +1681,12 @@ class NativeGlassSidebar<T> extends StatelessWidget {
     final content = Row(
       children: [
         if (icon != null) ...[
-          DecoratedBox(
-            decoration: ShapeDecoration(
-              color: selected
-                  ? onAccent.withValues(alpha: 0.22)
-                  : NativeGlassTheme.accentFillOf(context),
-              shape: RoundedSuperellipseBorder(
-                borderRadius: BorderRadius.circular(
-                  GlassMetrics.sidebarIconRadius,
-                ),
-              ),
-            ),
-            child: SizedBox.square(
-              dimension: GlassMetrics.sidebarIconBox,
-              child: LineIcon(
-                icon,
-                size: GlassMetrics.sidebarIconSize,
-                color: onAccent,
-              ),
-            ),
+          LineIcon(
+            icon,
+            size: GlassMetrics.icon,
+            color: selected ? onAccent : colors.onSurface,
           ),
-          const SizedBox(width: GlassMetrics.iconGap),
+          const SizedBox(width: GlassMetrics.space8),
         ],
         Expanded(
           child: Text(
@@ -1635,7 +1702,7 @@ class NativeGlassSidebar<T> extends StatelessWidget {
       row = SizedBox(
         height: height,
         child: Padding(
-          padding: EdgeInsets.only(left: indent + GlassMetrics.iconGap),
+          padding: EdgeInsets.only(left: indent + GlassMetrics.space8),
           child: content,
         ),
       );
@@ -1646,16 +1713,20 @@ class NativeGlassSidebar<T> extends StatelessWidget {
           radius: GlassMetrics.controlRadius,
           enabled: true,
           hoverFeedback: true,
-          pressScale: 0.98,
+          pressScale: InteractionMetrics.rowPressedScale,
           child: TextButton(
             onPressed: () => onChanged(target),
             style: TextButton.styleFrom(
               overlayColor: Colors.transparent,
               minimumSize: Size.fromHeight(height),
               fixedSize: Size.fromHeight(height),
-              padding: EdgeInsets.only(left: indent + GlassMetrics.iconGap),
+              padding: EdgeInsets.only(left: indent + GlassMetrics.space8),
               alignment: Alignment.centerLeft,
-              foregroundColor: selected ? onAccent : colors.onSurface,
+              foregroundColor: selected
+                  ? onAccent
+                  : bold
+                  ? colors.onSurface
+                  : colors.onSurfaceVariant,
               backgroundColor: Colors.transparent,
               shape: RoundedSuperellipseBorder(
                 borderRadius: BorderRadius.circular(GlassMetrics.controlRadius),
@@ -1668,7 +1739,7 @@ class NativeGlassSidebar<T> extends StatelessWidget {
     }
     return Padding(
       padding: const EdgeInsets.symmetric(
-        horizontal: GlassMetrics.sidebarSelectionInset,
+        horizontal: GlassMetrics.sidebarPadding,
       ),
       child: row,
     );
@@ -1760,10 +1831,12 @@ class _NativeGlassSwitchState extends State<NativeGlassSwitch> {
                 child: Center(
                   child: Opacity(
                     opacity: enabled ? 1 : 0.38,
-                    child: NativeGlassSurface(
-                      material: true,
-                      radius: GlassMetrics.switchHeight / 2,
-                      busy: widget.busy,
+                    child: BusyRing(
+                      active: widget.busy,
+                      color: accent,
+                      radius:
+                          GlassMetrics.switchHeight / 2 +
+                          MotionMetrics.busyRingOutset,
                       child: AnimatedContainer(
                         duration: duration,
                         width: GlassMetrics.switchWidth,
@@ -1885,21 +1958,27 @@ class NativeGlassDialog extends StatelessWidget {
       builder: (dialogContext) => NativeGlassDialog(
         maxWidth: 420,
         title: Text(title),
-        content: Text(message),
+        content: GlassText.body(message, color: colors.onSurfaceVariant),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(cancelLabel),
+          NativeGlassSurface(
+            material: true,
+            child: TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(cancelLabel),
+            ),
           ),
-          FilledButton(
-            style: destructive
-                ? FilledButton.styleFrom(
-                    backgroundColor: colors.error,
-                    foregroundColor: colors.onError,
-                  )
-                : null,
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(confirmLabel),
+          NativeGlassSurface(
+            material: true,
+            child: FilledButton(
+              style: destructive
+                  ? FilledButton.styleFrom(
+                      backgroundColor: colors.error,
+                      foregroundColor: colors.onError,
+                    )
+                  : null,
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(confirmLabel),
+            ),
           ),
         ],
       ),
@@ -1916,16 +1995,19 @@ class NativeGlassDialog extends StatelessWidget {
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
         child: Padding(
-          padding: const EdgeInsets.all(GlassMetrics.space24),
+          padding: const EdgeInsets.symmetric(
+            horizontal: GlassMetrics.dialogPaddingX,
+            vertical: GlassMetrics.dialogPaddingY,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               DefaultTextStyle(
-                style: Theme.of(context).textTheme.headlineSmall!,
+                style: GlassTextStyles.dialogTitle(context),
                 child: title,
               ),
-              const SizedBox(height: GlassMetrics.space20),
+              const SizedBox(height: GlassMetrics.space16),
               Flexible(
                 child: ScrollConfiguration(
                   behavior: ScrollConfiguration.of(context)
@@ -1933,7 +2015,7 @@ class NativeGlassDialog extends StatelessWidget {
                   child: content,
                 ),
               ),
-              const SizedBox(height: GlassMetrics.space20),
+              const SizedBox(height: GlassMetrics.space16),
               OverflowBar(
                 alignment: MainAxisAlignment.end,
                 spacing: GlassMetrics.space8,
@@ -1948,63 +2030,92 @@ class NativeGlassDialog extends StatelessWidget {
   );
 }
 
+enum NativeGlassBannerTone { error, warning, info }
+
 class NativeGlassBanner extends StatelessWidget {
   const NativeGlassBanner({
     super.key,
     required this.message,
-    this.isError = true,
-    this.action,
+    this.tone = NativeGlassBannerTone.error,
+    this.actionLabel,
+    this.onAction,
   });
 
   final String message;
-  final bool isError;
-  final Widget? action;
+  final NativeGlassBannerTone tone;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final accent = NativeGlassTheme.accentOf(context);
-    final foreground = isError
-        ? AppColors.error(dark)
-        : (dark ? const Color(0xFFCCCCCC) : AppColors.ink);
-    final tint = isError ? foreground : accent;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final text = theme.textTheme.bodyMedium!;
+    final (icon, foreground) = switch (tone) {
+      NativeGlassBannerTone.error => (LucideIcons.circleAlert, colors.error),
+      NativeGlassBannerTone.warning => (
+        LucideIcons.triangleAlert,
+        AppColors.warning(theme.brightness == Brightness.dark),
+      ),
+      NativeGlassBannerTone.info => (
+        LucideIcons.info,
+        colors.onSurfaceVariant,
+      ),
+    };
     return Semantics(
-      liveRegion: isError,
+      liveRegion: tone != NativeGlassBannerTone.info,
       container: true,
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: GlassMetrics.space12,
-          vertical: GlassMetrics.space8,
-        ),
-        decoration: BoxDecoration(
-          color: tint.withValues(alpha: dark ? 0.16 : 0.10),
-          borderRadius: BorderRadius.circular(GlassMetrics.controlRadius),
-          border: Border.all(
-            color: tint.withValues(alpha: dark ? 0.40 : 0.28),
-            width: 1,
-          ),
-        ),
-        child: Row(
-          children: [
-            LineIcon(
-              isError ? LucideIcons.circleAlert : LucideIcons.info,
-              size: GlassMetrics.icon,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            height: GlassMetrics.hitSize,
+            child: LineIcon(
+              icon,
+              size: GlassMetrics.inlineIcon,
               color: foreground,
             ),
+          ),
+          const SizedBox(width: GlassMetrics.space8),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                vertical: (GlassMetrics.hitSize - GlassMetrics.bodyLine) / 2,
+              ),
+              child: Text(message, style: text.copyWith(color: foreground)),
+            ),
+          ),
+          if (actionLabel != null) ...[
             const SizedBox(width: GlassMetrics.space8),
-            Expanded(
-              child: Text(
-                message,
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: foreground),
+            SizedBox(
+              height: GlassMetrics.hitSize,
+              child: Center(
+                child: NativeGlassButtonFeedback(
+                  radius: GlassMetrics.smallRadius,
+                  enabled: onAction != null,
+                  child: TextButton(
+                    onPressed: onAction,
+                    style: TextButton.styleFrom(
+                      foregroundColor: colors.primary,
+                      minimumSize: Size.zero,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: GlassMetrics.space8,
+                        vertical: GlassMetrics.space4,
+                      ),
+                      textStyle: text.copyWith(fontWeight: FontWeight.w600),
+                      shape: RoundedSuperellipseBorder(
+                        borderRadius: BorderRadius.circular(
+                          GlassMetrics.smallRadius,
+                        ),
+                      ),
+                    ),
+                    child: Text(actionLabel!),
+                  ),
+                ),
               ),
             ),
-            if (action != null) ...[
-              const SizedBox(width: GlassMetrics.space8),
-              action!,
-            ],
           ],
-        ),
+        ],
       ),
     );
   }
@@ -2137,24 +2248,41 @@ abstract final class NativeGlassTheme {
       Theme.of(context).extension<GlassAccent>()?.onAccent ??
       accentColorsFor(accentOf(context)).foreground;
 
+  static ShapeDecoration faceDecoration(
+    Brightness brightness, {
+    required double radius,
+    Color? color,
+    double shadowAlpha = 0.06,
+    bool darkShadow = false,
+  }) {
+    final dark = brightness == Brightness.dark;
+    return ShapeDecoration(
+      color: color ?? AppColors.face(dark),
+      shape: RoundedSuperellipseBorder(
+        borderRadius: BorderRadius.circular(radius),
+        side: BorderSide(
+          color: AppColors.edge(dark),
+          width: GlassMetrics.groupBorderWidth,
+        ),
+      ),
+      shadows: [
+        if (!dark || darkShadow)
+          BoxShadow(
+            color: Colors.black.withValues(alpha: shadowAlpha),
+            blurRadius: 2,
+            offset: const Offset(0, 1),
+          ),
+      ],
+    );
+  }
+
   static ButtonStyle _withButtonStates(
     ButtonStyle base, {
-    required Color overlayBase,
-    required double hoverAlpha,
-    required double pressedAlpha,
+    required ColorScheme colors,
     required BorderSide focusedSide,
     BorderSide restingSide = BorderSide.none,
   }) => base.copyWith(
-    overlayColor: WidgetStateProperty.resolveWith((states) {
-      if (states.contains(WidgetState.disabled)) return Colors.transparent;
-      if (states.contains(WidgetState.pressed)) {
-        return overlayBase.withValues(alpha: pressedAlpha);
-      }
-      if (states.contains(WidgetState.hovered)) {
-        return overlayBase.withValues(alpha: hoverAlpha);
-      }
-      return Colors.transparent;
-    }),
+    overlayColor: InteractionMetrics.overlay(colors),
     side: WidgetStateProperty.resolveWith(
       (states) =>
           states.contains(WidgetState.focused) ? focusedSide : restingSide,
@@ -2176,21 +2304,17 @@ abstract final class NativeGlassTheme {
           seedColor: accent,
           brightness: brightness,
         ).copyWith(
-          surface: dark ? const Color(0xFF171717) : const Color(0xFFF7F7F7),
+          surface: AppColors.surface(dark),
           onSurface: dark ? Colors.white : Colors.black,
-          onSurfaceVariant: dark
-              ? const Color(0xFFCCCCCC)
-              : const Color(0xFF454545),
+          onSurfaceVariant: AppColors.onSurfaceVariant(dark),
           outline: dark ? const Color(0xFF929292) : const Color(0xFF696969),
-          outlineVariant: dark
-              ? const Color(0xFF76767A)
-              : const Color(0xFF848489),
+          outlineVariant: AppColors.outlineVariant(dark),
           primary: dark
               ? Color.lerp(accent, Colors.white, 0.35)
               : Color.lerp(accent, Colors.black, 0.25),
           onPrimary: dark ? Colors.black : Colors.white,
-          error: dark ? const Color(0xFFFF453A) : const Color(0xFFD70015),
-          onError: Colors.white,
+          error: AppColors.error(dark),
+          onError: AppColors.onError(dark),
         );
     final controlShape = RoundedSuperellipseBorder(
       borderRadius: BorderRadius.circular(GlassMetrics.controlRadius),
@@ -2198,8 +2322,14 @@ abstract final class NativeGlassTheme {
     final fonts = GlassFonts.of(appearance.fontSet);
     final text = fonts.ui.copyWith(
       fontSize: GlassMetrics.bodyFont,
+      letterSpacing: 0,
       height: GlassMetrics.bodyLine / GlassMetrics.bodyFont,
       color: colors.onSurface,
+    );
+    final caption = text.copyWith(
+      fontSize: GlassMetrics.captionFont,
+      height: GlassMetrics.captionLine / GlassMetrics.captionFont,
+      color: AppColors.onSurfaceTertiary(dark),
     );
     final title = text.copyWith(
       fontFamily: fonts.title.fontFamily,
@@ -2210,7 +2340,8 @@ abstract final class NativeGlassTheme {
       fontFamily: fonts.ui.fontFamily,
       fontFamilyFallback: fonts.ui.fontFamilyFallback,
     );
-    final content = dark ? const Color(0xF2232323) : const Color(0xF2FFFFFF);
+    final face = AppColors.face(dark);
+    final solid = AppColors.solid(dark);
     final focusSide = BorderSide(
       color: accent,
       width: GlassMetrics.focusRingWidth,
@@ -2227,19 +2358,20 @@ abstract final class NativeGlassTheme {
           height: GlassMetrics.captionLine / GlassMetrics.captionFont,
           fontWeight: FontWeight.w500,
         ),
+        titleLarge: title.copyWith(
+          fontSize: GlassMetrics.dialogTitleFont,
+          height: GlassMetrics.dialogTitleLine / GlassMetrics.dialogTitleFont,
+          fontWeight: FontWeight.w600,
+        ),
         titleMedium: title.copyWith(
           fontSize: 15,
           height: 22 / 15,
           fontWeight: FontWeight.w600,
         ),
-        bodySmall: text.copyWith(
-          fontSize: GlassMetrics.captionFont,
-          height: GlassMetrics.captionLine / GlassMetrics.captionFont,
-          color: colors.onSurfaceVariant,
-        ),
+        bodySmall: caption,
         labelSmall: text.copyWith(
-          fontSize: GlassMetrics.statusFont,
-          height: 16 / GlassMetrics.statusFont,
+          fontSize: GlassMetrics.microFont,
+          height: 16 / GlassMetrics.microFont,
           fontWeight: FontWeight.w600,
         ),
         titleSmall: title.copyWith(
@@ -2260,9 +2392,10 @@ abstract final class NativeGlassTheme {
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       visualDensity: VisualDensity.standard,
       splashFactory: NoSplash.splashFactory,
-      listTileTheme: const ListTileThemeData(
+      listTileTheme: ListTileThemeData(
         minLeadingWidth: GlassMetrics.rowIconSize,
         horizontalTitleGap: GlassMetrics.rowIconGap,
+        subtitleTextStyle: caption,
       ),
       colorScheme: colors,
       extensions: [
@@ -2278,7 +2411,7 @@ abstract final class NativeGlassTheme {
         elevation: 0,
       ),
       cardTheme: CardThemeData(
-        color: content,
+        color: face,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedSuperellipseBorder(
@@ -2286,11 +2419,15 @@ abstract final class NativeGlassTheme {
         ),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: content,
+        backgroundColor: solid,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedSuperellipseBorder(
           borderRadius: BorderRadius.circular(GlassMetrics.panelRadius),
+          side: BorderSide(
+            color: AppColors.edge(dark),
+            width: GlassMetrics.groupBorderWidth,
+          ),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -2304,7 +2441,7 @@ abstract final class NativeGlassTheme {
               GlassMetrics.primaryHeight,
             ),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-            textStyle: text.copyWith(fontWeight: FontWeight.w500),
+            textStyle: text.copyWith(fontWeight: FontWeight.w600),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             animationDuration: GlassMetrics.transition,
             foregroundColor: accentPair.foreground,
@@ -2314,9 +2451,7 @@ abstract final class NativeGlassTheme {
             shadowColor: Colors.transparent,
             elevation: 0,
           ),
-          overlayBase: accentPair.foreground,
-          hoverAlpha: 0.08,
-          pressedAlpha: 0.16,
+          colors: colors,
           focusedSide: BorderSide(
             color: colors.onSurface,
             width: GlassMetrics.focusRingWidth,
@@ -2338,11 +2473,8 @@ abstract final class NativeGlassTheme {
             foregroundColor: colors.onSurface,
             backgroundColor: Colors.transparent,
           ),
-          overlayBase: colors.onSurface,
-          hoverAlpha: GlassMetrics.hoverOpacity,
-          pressedAlpha: GlassMetrics.pressedOpacity,
+          colors: colors,
           focusedSide: focusSide,
-          restingSide: BorderSide(color: colors.outlineVariant),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
@@ -2359,9 +2491,7 @@ abstract final class NativeGlassTheme {
             animationDuration: GlassMetrics.transition,
             shape: controlShape,
           ),
-          overlayBase: colors.onSurface,
-          hoverAlpha: GlassMetrics.hoverOpacity,
-          pressedAlpha: GlassMetrics.pressedOpacity,
+          colors: colors,
           focusedSide: focusSide,
         ),
       ),
@@ -2378,9 +2508,7 @@ abstract final class NativeGlassTheme {
             foregroundColor: colors.onSurface,
             backgroundColor: Colors.transparent,
           ),
-          overlayBase: colors.onSurface,
-          hoverAlpha: GlassMetrics.hoverOpacity,
-          pressedAlpha: GlassMetrics.pressedOpacity,
+          colors: colors,
           focusedSide: focusSide,
         ),
       ),
@@ -2396,11 +2524,11 @@ abstract final class NativeGlassTheme {
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(
-        color: content,
+        color: solid,
         surfaceTintColor: Colors.transparent,
       ),
       menuTheme: MenuThemeData(
-        style: MenuStyle(backgroundColor: WidgetStatePropertyAll(content)),
+        style: MenuStyle(backgroundColor: WidgetStatePropertyAll(solid)),
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStatePropertyAll(colors.onSurface),
@@ -2413,7 +2541,7 @@ abstract final class NativeGlassTheme {
       sliderTheme: SliderThemeData(
         activeTrackColor: accent,
         inactiveTrackColor: colors.onSurface.withValues(
-          alpha: dark ? 0.24 : 0.18,
+          alpha: GlassMetrics.sliderInactiveOpacity,
         ),
         thumbColor: Colors.white,
         overlayColor: accent.withValues(alpha: 0.24),
@@ -2458,6 +2586,7 @@ abstract final class NativeGlassTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: Colors.transparent,
+        hintStyle: text.copyWith(color: AppColors.onSurfaceTertiary(dark)),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(GlassMetrics.controlRadius),
           borderSide: BorderSide(color: colors.outlineVariant),
@@ -2468,16 +2597,16 @@ abstract final class NativeGlassTheme {
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(GlassMetrics.controlRadius),
-          borderSide: BorderSide(color: colors.error),
+          borderSide: BorderSide(color: colors.error, width: 1.5),
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(GlassMetrics.controlRadius),
         ),
       ),
       dividerTheme: DividerThemeData(
-        color: colors.outlineVariant,
-        thickness: 1,
-        space: 1,
+        color: AppColors.hairline(dark),
+        thickness: GlassMetrics.groupDividerThickness,
+        space: GlassMetrics.groupDividerThickness,
       ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(

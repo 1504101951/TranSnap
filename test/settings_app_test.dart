@@ -1213,7 +1213,7 @@ void main() {
     await openSettingsPage(tester, '权限与启动');
     expect(
       tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, '授权'))
+          .widget<TextButton>(find.widgetWithText(TextButton, '授权'))
           .onPressed,
       isNotNull,
     );
@@ -1258,10 +1258,10 @@ void main() {
     await tester.pumpAndSettle();
 
     await openSettingsPage(tester, '服务列表');
-    expect(find.text('暂无自定义翻译服务；默认使用谷歌翻译或 Apple 系统翻译。'), findsOneWidget);
+    expect(find.text('默认使用谷歌翻译或 Apple 系统翻译'), findsOneWidget);
 
     await openSettingsPage(tester, '排除应用');
-    expect(find.text('暂无排除应用；添加后在这些应用中不会自动触发选区翻译。'), findsOneWidget);
+    expect(find.text('添加后，在这些应用中不会自动触发选区翻译'), findsOneWidget);
 
     await openSettingsPage(tester, '保存与导出');
     final width = find.byKey(const Key('gif-maximum-width'));

@@ -102,7 +102,7 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
         pendingStartup?.cancel()
         pendingStartup = nil
         channel?.setMethodCallHandler(nil)
-        engine?.shutDownEngine()
+        WindowEngine.shutDown(engine)
         engine = nil
         channel = nil
         window = nil
@@ -111,6 +111,6 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
     deinit {
         pendingStartup?.cancel()
         channel?.setMethodCallHandler(nil)
-        engine?.shutDownEngine()
+        WindowEngine.shutDown(engine)
     }
 }

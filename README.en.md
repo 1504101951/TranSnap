@@ -8,6 +8,72 @@
 
 ![TranSnap Demo](docs/media/transnap-intro.gif)
 
+## See It in Action
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**Selection translation**
+
+![Selection translation](docs/media/feature-selection-translation.gif)
+
+Select text and press the global shortcut. The card appears next to the selection without taking focus; `Esc` closes it.
+
+</td>
+<td width="50%" valign="top">
+
+**Input translation**
+
+![Input translation](docs/media/feature-input-translation.gif)
+
+Select text in an input and press the input shortcut. The translation replaces it in place, with no card.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+**Capture & annotate**
+
+![Capture & annotate](docs/media/feature-screenshot-annotation.gif)
+
+Drag a region, pick tools with number keys, and press `Tab` twice for the full toolbar: boxes, arrows, and step badges.
+
+</td>
+<td width="50%" valign="top">
+
+**Translate text in a capture**
+
+![Translate text in a capture](docs/media/feature-text-translation.gif)
+
+On-device OCR reads the region and covers each paragraph with its translation.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+**Live region translation**
+
+![Live region translation](docs/media/feature-live-translation.gif)
+
+Keeps reading a screen region and refreshes the translation when its content scrolls or changes.
+
+</td>
+<td width="50%" valign="top">
+
+**Record, trim & export**
+
+![Record, trim & export](docs/media/feature-recording.gif)
+
+Record a region with click effects, trim it in the result window, then save MP4 or export GIF, APNG, or WebM.
+
+</td>
+</tr>
+</table>
+
+
 ---
 
 ## Key Features
@@ -15,8 +81,8 @@
 ### 1. Global Selection Translation & Writing Tools
 - **Zero-Focus Disruption**: Trigger translation from any app via mouse selection or global hotkeys—results appear in a non-activating floating card near your selection.
 - **Four Processing Modes**: Switch seamlessly between **Translate**, **Polish**, **Correct**, and **Explain**, or retry with an alternate translation service per card.
-- **Adaptive Card Layouts**: Compact stacked layout for single blocks, side-by-side comparison (`720×420`), or dedicated dictionary view for single words, complete with offline TTS and **Vocabulary** bookmarking.
-- **Inline Input Translation**: Translate editable text selections directly via a compact popover and replace source text in place.
+- **Adaptive Card Layouts**: Side-by-side comparison with paragraph alignment (`720×420`) for sentences and a dedicated dictionary view for single words, complete with offline TTS and **Vocabulary** bookmarking.
+- **Inline Input Translation**: Trigger the shortcut in an editable field and the finished translation replaces the source in place; on failure the text stays unchanged and the reason appears near the selection.
 - **Flexible Providers**: Works out of the box with Apple on-device system translation and zero-config web translation, plus configurable OpenAI-compatible endpoints, cloud translation APIs, and custom glossaries.
 
 ### 2. Screen Capture, Editing & Live Translation
@@ -27,13 +93,59 @@
 - **Live Region Translation**: Continuously OCR and render real-time translated overlays above an active region or window, skipping recognition while the picture stays the same.
 
 ### 3. Local MCP Server
-- Bundles a verified stdio MCP helper at `/Applications/TranSnap.app/Contents/MacOS/transnap-mcp` with one-click setup for **Claude Code**, **Claude Desktop**, **Codex**, and **Grok** inside **Settings → MCP**.
-- Exposes screen/window inspection, controlled capture, Vision document OCR, and opt-in UI automation tools.
+
+TranSnap ships an MCP server so that Claude Code, Claude Desktop, Codex, Grok, and other clients can see the screen, read the UI, and act on it. It runs as a local stdio helper (`TranSnap.app/Contents/MacOS/transnap-mcp`), and only helpers signed with the app's identity can connect.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**Act on UI elements**
+
+![Act on UI elements](docs/media/feature-mcp-control.gif)
+
+The model finds an element, then types and presses shortcuts. You approve each app the first time it is controlled in a session.
+
+</td>
+<td width="50%" valign="top">
+
+**Act on pixel coordinates**
+
+![Act on pixel coordinates](docs/media/feature-mcp-pixel.gif)
+
+Where no UI elements are exposed, such as a canvas, the model clicks and drags by screenshot coordinates. The drawing board is a sample app made for this recording.
+
+</td>
+</tr>
+</table>
+
+| Category | Tool | Purpose |
+| --- | --- | --- |
+| See | `list_displays` | List displays and capture sizes |
+| See | `list_windows` | List visible app windows |
+| See | `capture_screen` | Capture a display as an image or as OCR text with positions |
+| See | `capture_rect` | Capture part of a display at native resolution |
+| See | `capture_window` | Capture one window, even when covered |
+| Read | `snapshot` | List an app's UI elements with refs and positions |
+| Read | `find` | Find UI elements by role or text |
+| Act | `click` | Click an element or point, including right and double clicks |
+| Act | `type_text` | Type into an element, a point, or the current focus |
+| Act | `press_key` | Send a key or key combination |
+| Act | `scroll` | Scroll at an element or point |
+| Act | `drag` | Drag between two points |
+
+Safety:
+- **允许操控电脑** (allow computer control) is off by default; while off, every tool returns an error.
+- The first time an app is controlled in a session, an approval panel appears; no answer within 30 seconds counts as a refusal.
+- Captures, window lists, and UI queries filter excluded apps and sensitive system apps; TranSnap's own windows cannot be controlled.
+- Password fields are never typed into; quit, log-out, and force-quit shortcuts are refused.
+- Actions run in the background when possible and wait while you are using the computer. `Esc` or **停止操控** (stop control) in the menu bar ends control at once.
+- A session lasts at most 30 minutes and ends after 5 idle minutes.
 
 Setup:
 1. In **Settings → MCP**, turn on **允许操控电脑** (allow computer control) to enable controlled screen capture, UI inspection, and UI automation (excluded and sensitive apps are filtered automatically).
 2. Click **复制客户端配置** (copy client config), or click **安装** (install) for your client on the **接入平台** (platforms) card. CLI clients register the `transnap` server through their official CLI; Claude Desktop backs up and updates `mcpServers.transnap` in `claude_desktop_config.json`.
-3. If the page shows **路径已变化** (path changed) after you move the app, click **重新安装** (reinstall) to refresh the config. The first time the model controls a protected app, macOS shows a one-time authorization card.
+3. If the page shows **路径已变化** (path changed) after you move the app, click **重新安装** (reinstall) to refresh the config.
 
 ---
 
@@ -49,9 +161,9 @@ open /Applications/TranSnap.app
 ### Default Shortcuts
 | Action | Shortcut |
 | --- | --- |
-| Translate selection | `⌘ + ⇧ + T` |
-| Replace input / Translate selection | `⌘ + ⇧ + R` |
-| Region capture & recording | `⌘ + ⇧ + S` |
+| Translate selection | `⌃ + ⌥ + T` |
+| Replace input / Translate selection | `⌃ + ⌥ + R` |
+| Region capture & recording | `⌃ + ⌥ + S` |
 
 ---
 

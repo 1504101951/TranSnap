@@ -134,35 +134,40 @@ class _PermissionWizardAppState extends State<PermissionWizardApp>
                         const SizedBox(height: GlassMetrics.space8),
                         const Text('授权后 TranSnap 会出现在系统列表中。都完成后即可进入应用。'),
                         const SizedBox(height: GlassMetrics.space20),
-                        _PermissionRow(
-                          title: '辅助功能',
-                          granted: _accessibility,
-                          buttonLabel: '授权辅助功能',
-                          busy: _busyMethod == MethodNames.openAccessibility,
-                          onPressed: _busy
-                              ? null
-                              : () => _request(
-                                  _accessibility,
-                                  MethodNames.openAccessibility,
-                                ),
-                        ),
-                        const SizedBox(height: GlassMetrics.space12),
-                        _PermissionRow(
-                          title: '屏幕录制',
-                          granted: _screenAccess,
-                          buttonLabel: '申请录屏权限',
-                          busy: _busyMethod == MethodNames.requestScreenAccess,
-                          onPressed: _busy
-                              ? null
-                              : () => _request(
-                                  _screenAccess,
+                        NativeGlassGroup(
+                          dividerIndent: 0,
+                          children: [
+                            _PermissionRow(
+                              title: '辅助功能',
+                              granted: _accessibility,
+                              buttonLabel: '授权辅助功能',
+                              busy:
+                                  _busyMethod == MethodNames.openAccessibility,
+                              onPressed: _busy
+                                  ? null
+                                  : () => _request(
+                                      _accessibility,
+                                      MethodNames.openAccessibility,
+                                    ),
+                            ),
+                            _PermissionRow(
+                              title: '屏幕录制',
+                              granted: _screenAccess,
+                              buttonLabel: '申请录屏权限',
+                              busy:
+                                  _busyMethod ==
                                   MethodNames.requestScreenAccess,
-                                ),
+                              onPressed: _busy
+                                  ? null
+                                  : () => _request(
+                                      _screenAccess,
+                                      MethodNames.requestScreenAccess,
+                                    ),
+                            ),
+                          ],
                         ),
-                        if (_message != null) ...[
-                          const SizedBox(height: GlassMetrics.space12),
-                          NativeGlassBanner(message: _message!, isError: true),
-                        ],
+                        if (_message != null)
+                          NativeGlassBanner(message: _message!),
                       ],
                     ),
                   ),
@@ -213,27 +218,32 @@ class _PermissionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              GlassText.body(title),
-              const SizedBox(height: GlassMetrics.space4),
-              NativeGlassStatus(granted: granted),
-            ],
+    return ConstrainedBox(
+      constraints: const BoxConstraints(
+        minHeight: GlassMetrics.captionRowHeight,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                GlassText.body(title),
+                NativeGlassStatus.permission(granted: granted),
+              ],
+            ),
           ),
-        ),
-        NativeGlassSurface(
-          material: true,
-          busy: busy,
-          child: OutlinedButton(
-            onPressed: granted ? null : onPressed,
-            child: Text(granted ? '已完成' : buttonLabel),
+          NativeGlassSurface(
+            material: true,
+            busy: busy,
+            child: OutlinedButton(
+              onPressed: granted ? null : onPressed,
+              child: Text(granted ? '已完成' : buttonLabel),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

@@ -1,4 +1,4 @@
-import 'dart:ui';
+import 'package:flutter/animation.dart';
 
 abstract final class MotionMetrics {
   static const bouncyDuration = Duration(milliseconds: 420);
@@ -7,6 +7,13 @@ abstract final class MotionMetrics {
 
   static const presenceDuration = Duration(milliseconds: 300);
   static const presenceExtraBounce = 0.07;
+
+  static const overlayExpandContent = Duration(milliseconds: 190);
+  static const overlayCollapseContent = Duration(milliseconds: 210);
+  static const overlayLabelOut = Interval(0, 60 / 190);
+  static const overlayCardIn = Interval(70 / 190, 1);
+  static const overlayCardOut = Interval(130 / 210, 1);
+  static const overlayLabelIn = Interval(0, 80 / 210);
 
   static const iconSwitchDuration = Duration(milliseconds: 160);
   static const iconSwitchFromScale = 0.6;

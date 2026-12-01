@@ -2,12 +2,65 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:transnap/src/common/constants/app_colors.dart';
 import 'package:transnap/src/common/constants/glass_metrics.dart';
+import 'package:transnap/src/common/widgets/line_icon.dart';
 import 'package:transnap/src/common/widgets/native_glass.dart';
 import 'package:transnap/src/common/widgets/toolbar_feedback.dart';
 import 'support/line_icons.dart';
 
 void main() {
+  testWidgets('反馈气泡：成功为 success 对勾、失败为 error 图标与文字、进行中无图标，图标 14、间距 6（#67）', (
+    tester,
+  ) async {
+    Future<void> pump(ToolbarFeedbackTone tone) => tester.pumpWidget(
+      MaterialApp(
+        theme: NativeGlassTheme.data(Brightness.light),
+        home: Scaffold(
+          body: Stack(
+            children: [
+              ToolbarFeedback(
+                toolbar: const Rect.fromLTWH(80, 140, 240, 48),
+                message: '反馈',
+                tone: tone,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    Color? textColor() => tester.widget<Text>(find.text('反馈')).style?.color;
+
+    await pump(ToolbarFeedbackTone.neutral);
+    expect(find.byType(LineIcon), findsNothing);
+    expect(textColor(), isNull);
+
+    for (final (tone, icon, color, text) in [
+      (
+        ToolbarFeedbackTone.success,
+        LucideIcons.check,
+        AppColors.success(false),
+        null,
+      ),
+      (
+        ToolbarFeedbackTone.error,
+        LucideIcons.circleAlert,
+        AppColors.error(false),
+        AppColors.error(false),
+      ),
+    ]) {
+      await pump(tone);
+      expect(tester.widget<LineIcon>(findLineIcon(icon)).color, color);
+      expect(tester.getSize(findLineIcon(icon)), const Size.square(14));
+      expect(
+        tester.getTopLeft(find.text('反馈')).dx -
+            tester.getTopRight(findLineIcon(icon)).dx,
+        6,
+      );
+      expect(textColor(), text);
+    }
+  });
+
   testWidgets('报错气泡显示语义图标与关闭钮，悬停回调准确触发（U-15、#144）', (tester) async {
     var hovered = false;
     var dismissed = 0;
@@ -23,7 +76,7 @@ void main() {
                 ToolbarFeedback(
                   toolbar: const Rect.fromLTWH(80, 140, 240, 48),
                   message: '保存失败：磁盘空间不足',
-                  isError: true,
+                  tone: ToolbarFeedbackTone.error,
                   onHoverChanged: (value) => hovered = value,
                   onDismiss: () => dismissed += 1,
                 ),

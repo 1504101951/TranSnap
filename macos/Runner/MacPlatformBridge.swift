@@ -248,7 +248,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             settings[AppConstants.launchAtLoginKey] = [.enabled, .requiresApproval].contains(SMAppService.mainApp.status)
             settings[AppConstants.screenshotSaveDirectoryKey] =
                 ScreenshotStorage.rootDirectory(
-                    UserDefaults.standard.string(forKey: AppConstants.screenshotSaveDirectoryKey)
+                    AppPreferences.store.string(forKey: AppConstants.screenshotSaveDirectoryKey)
                     ?? (settings[AppConstants.screenshotSaveDirectoryKey] as? String)).path
             result(settings)
         case AppConstants.openSettingsMethod:
@@ -490,10 +490,10 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             result([
                 "accessibility": AccessibilitySelection.isTrusted(prompt: false),
                 "screenAccess": ScreenCaptureService.isAuthorized(),
-                "finishedOrSkipped": UserDefaults.standard.bool(forKey: AppConstants.permissionWizardFinishedKey),
+                "finishedOrSkipped": AppPreferences.store.bool(forKey: AppConstants.permissionWizardFinishedKey),
             ])
         case AppConstants.finishPermissionWizardMethod:
-            UserDefaults.standard.set(true, forKey: AppConstants.permissionWizardFinishedKey)
+            AppPreferences.store.set(true, forKey: AppConstants.permissionWizardFinishedKey)
             result(nil)
         case AppConstants.closePermissionWizardMethod:
             closePermissionWizard?()
@@ -634,11 +634,11 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             }
             try selectionMonitor.configure(automatic: automatic, excludedApps: Set(excluded.keys), shortcuts: shortcuts)
             if let directory = settings[AppConstants.screenshotSaveDirectoryKey] as? String, !directory.isEmpty {
-                UserDefaults.standard.set(directory, forKey: AppConstants.screenshotSaveDirectoryKey)
+                AppPreferences.store.set(directory, forKey: AppConstants.screenshotSaveDirectoryKey)
             } else {
-                UserDefaults.standard.removeObject(forKey: AppConstants.screenshotSaveDirectoryKey)
+                AppPreferences.store.removeObject(forKey: AppConstants.screenshotSaveDirectoryKey)
             }
-            UserDefaults.standard.set(settings, forKey: AppConstants.preferencesKey)
+            AppPreferences.store.set(settings, forKey: AppConstants.preferencesKey)
             NativeGlassFactory.preview = [:]
             NotificationCenter.default.post(name: AppConstants.appearanceChangedNotification, object: nil)
             screenshot.toolbarPreferencesChanged()

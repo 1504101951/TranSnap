@@ -7,7 +7,7 @@
 1. [docs/](docs/index.md)：项目规格、架构、平台说明和维护规则。
 2. [lib/](lib/index.md)：Flutter应用入口与Dart业务模块。
 3. [macos/](macos/index.md)：macOS原生代码、Xcode工程、构建配置与测试。
-4. [scripts/](scripts/index.md)：macOS固定签名打包与安装脚本。
+4. [scripts/](scripts/index.md)：macOS固定签名打包与安装脚本、资源生成脚本与 Windows 启动冒烟脚本。
 5. [shaders/](shaders/index.md)：Flutter Impeller GPU 片段着色器资源。
 6. [test/](test/index.md)：Dart业务逻辑和Flutter界面行为回归测试。
 7. [.gitignore](.gitignore)：定义构建产物、缓存及本机配置的Git忽略范围。

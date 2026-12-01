@@ -11,6 +11,18 @@ import XCTest
 @testable import TranSnap
 
 final class CaptureMediaTests: XCTestCase {
+    @MainActor
+    func testLiveOverlayHidesSourceTextInLightAndDarkAppearance() throws {
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            let view = LiveFitTextView(frame: NSRect(x: 0, y: 0, width: 80, height: 40))
+            view.appearance = NSAppearance(named: name)
+            let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            let center = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2))
+            XCTAssertEqual(center.alphaComponent, 1, name.rawValue)
+        }
+    }
+
     func testLiveScreenBlocksMapSlicePixelsToScreenPointsInReadingOrder() {
         let bounds = NSRect(x: 100, y: 200, width: 400, height: 300)
         let pixelSize = CGSize(width: 800, height: 600)
@@ -220,7 +232,7 @@ final class CaptureMediaTests: XCTestCase {
         let flutter = FlutterViewController(engine: engine, nibName: nil, bundle: nil)
         let panel = CaptureWindowController.makeWindow(compact: true)
         let result = CaptureWindowController.makeWindow(compact: false)
-        defer { panel.close(); result.close(); engine.shutDownEngine() }
+        defer { panel.close(); result.close(); WindowEngine.shutDown(engine) }
         NativeGlassFactory.installContent(flutter, in: panel)
         panel.setContentSize(AppConstants.captureControlSize)
         panel.contentView?.layoutSubtreeIfNeeded()
@@ -240,7 +252,8 @@ final class CaptureMediaTests: XCTestCase {
     }
 
     @MainActor
-    func testCaptureAndResultWindowsUseSeparateActivationAndLevels() {
+    func testCaptureAndResultWindowsUseSeparateActivationAndLevels() throws {
+        try WindowTests.require()
         let controls = CaptureWindowController.makeWindow(compact: true)
         let result = CaptureWindowController.makeWindow(compact: false)
         defer { controls.close(); result.close() }
@@ -264,6 +277,7 @@ final class CaptureMediaTests: XCTestCase {
 
     @MainActor
     func testCaptureFirstClickChangesControlWithoutStealingFocus() throws {
+        try WindowTests.require()
         let panel = CaptureWindowController.makeWindow(compact: true)
         let control = CaptureButtonEventFixture(frame: NSRect(origin: .zero, size: AppConstants.captureControlSize))
         control.addSubview(NativeGlassView(frame: control.bounds))
@@ -306,6 +320,7 @@ final class CaptureMediaTests: XCTestCase {
 
     @MainActor
     func testVideoResultSystemCloseImmediatelyEndsSession() async throws {
+        try WindowTests.require()
         let controller = CaptureWindowController(screenshot: ScreenshotWindowController())
         let result = CaptureWindowController.makeWindow(compact: false)
         result.delegate = controller

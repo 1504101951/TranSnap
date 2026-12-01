@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../common/widgets/line_icon.dart';
 import '../common/constants/glass_metrics.dart';
+import '../common/constants/interaction_metrics.dart';
 import '../common/constants/preference_keys.dart';
 import '../common/constants/drawing_metrics.dart';
 import '../common/constants/appearance_modes.dart';
@@ -27,6 +28,9 @@ import 'package:motor/motor.dart';
 import '../common/widgets/app_motion.dart';
 import '../common/widgets/window_drag_area.dart';
 import '../common/widgets/focus_visibility.dart';
+import '../common/widgets/glass_empty_state.dart';
+import '../common/widgets/app_tooltip.dart';
+import '../common/widgets/glass_icon_button.dart';
 import '../common/widgets/native_glass.dart';
 
 import 'app_settings.dart';
@@ -177,6 +181,21 @@ class _SettingsPageState extends State<_SettingsPage>
     }
     throw StateError('侧边栏缺少子页 $page');
   }
+
+  Widget? _pageAction(SettingsPage page) => switch (page) {
+    SettingsPage.services => _addButton('添加服务', _editService),
+    SettingsPage.exclusions => _addButton('添加应用', _addExclusion),
+    SettingsPage.stickers => _addButton('添加图片', _addSticker),
+    _ => null,
+  };
+
+  Widget _addButton(String label, VoidCallback onPressed) => NativeGlassSurface(
+    material: true,
+    child: TextButton(
+      onPressed: onPressed,
+      child: NativeGlassIconLabel(icon: LucideIcons.plus, label: Text(label)),
+    ),
+  );
 
   void _openPage(SettingsPage page) {
     setState(() {
@@ -470,7 +489,7 @@ class _SettingsPageState extends State<_SettingsPage>
   }) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      NativeGlassStatus(granted: granted),
+      NativeGlassStatus.permission(granted: granted),
       if (!granted) ...[
         const SizedBox(width: GlassMetrics.space12),
         _grantButton(label: '授权', onPressed: onGrant),
@@ -481,16 +500,9 @@ class _SettingsPageState extends State<_SettingsPage>
   Widget _grantButton({
     required String label,
     required VoidCallback onPressed,
-  }) => FilledButton(
-    onPressed: onPressed,
-    style: FilledButton.styleFrom(
-      minimumSize: const Size(0, GlassMetrics.buttonHeight),
-      padding: const EdgeInsets.symmetric(horizontal: GlassMetrics.space12),
-      shape: RoundedSuperellipseBorder(
-        borderRadius: BorderRadius.circular(GlassMetrics.controlRadius),
-      ),
-    ),
-    child: Text(label),
+  }) => NativeGlassSurface(
+    material: true,
+    child: TextButton(onPressed: onPressed, child: Text(label)),
   );
 
   String? _foregroundWarning(BuildContext context, AppSettings settings) {
@@ -659,7 +671,8 @@ class _SettingsPageState extends State<_SettingsPage>
     final confirmed = await NativeGlassDialog.confirm(
       context: context,
       title: '删除翻译服务',
-      message: '确定删除“${service.displayName}”吗？关联的${ServiceConfig.credentialStore}凭据将一并清除，且无法撤销。',
+      message:
+          '确定删除“${service.displayName}”吗？关联的${ServiceConfig.credentialStore}凭据将一并清除，且无法撤销。',
       confirmLabel: '删除',
       destructive: true,
     );
@@ -803,7 +816,7 @@ class _SettingsPageState extends State<_SettingsPage>
             NativeGlassSurface(
               material: true,
               busy: isThisRecording,
-              child: OutlinedButton.icon(
+              child: OutlinedButton(
                 key: ValueKey(title),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(
@@ -814,17 +827,21 @@ class _SettingsPageState extends State<_SettingsPage>
                 onPressed: _recordingTarget != null
                     ? null
                     : () => _recordShortcut(title, apply),
-                icon: const LineIcon(LucideIcons.keyboard),
-                label: isThisRecording
-                    ? const Text('请按下组合键，Esc 取消…')
-                    : shortcut == null
-                    ? Text(
-                        '未设置',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      )
-                    : NativeGlassKeycaps(tokens: shortcutTokens(shortcut)),
+                child: NativeGlassIconLabel(
+                  icon: LucideIcons.keyboard,
+                  label: isThisRecording
+                      ? const Text('请按下组合键，Esc 取消…')
+                      : shortcut == null
+                      ? Text(
+                          '未设置',
+                          style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                          ),
+                        )
+                      : NativeGlassKeycaps(tokens: shortcutTokens(shortcut)),
+                ),
               ),
             ),
             if (!_has(PlatformCapability.defaultShortcuts)) ...[
@@ -876,19 +893,10 @@ class _SettingsPageState extends State<_SettingsPage>
               ? const CircularProgressIndicator()
               : ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 360),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      NativeGlassBanner(message: _message!, isError: true),
-                      const SizedBox(height: GlassMetrics.space12),
-                      NativeGlassSurface(
-                        material: true,
-                        child: FilledButton(
-                          onPressed: _load,
-                          child: const Text('重新加载'),
-                        ),
-                      ),
-                    ],
+                  child: NativeGlassBanner(
+                    message: _message!,
+                    actionLabel: '重新加载',
+                    onAction: _load,
                   ),
                 ),
         ),
@@ -920,7 +928,15 @@ class _SettingsPageState extends State<_SettingsPage>
                     GlassMetrics.pagePadding,
                     GlassMetrics.space16,
                   ),
-                  child: GlassText.pageTitle(_pageTitle(_page)),
+                  child: SizedBox(
+                    height: GlassMetrics.buttonHeight,
+                    child: Row(
+                      children: [
+                        Expanded(child: GlassText.pageTitle(_pageTitle(_page))),
+                        ?_pageAction(_page),
+                      ],
+                    ),
+                  ),
                 ),
                 Expanded(
                   child: ListView(
@@ -1148,7 +1164,7 @@ class _SettingsPageState extends State<_SettingsPage>
                                     leading: const NativeGlassRowIcon(
                                       icon: LucideIcons.droplet,
                                     ),
-                                    caption: '系统开启“减少透明度”时此项不生效',
+                                    caption: '数值越大越透明，最高 80%；系统开启“减少透明度”时不生效',
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
@@ -1215,8 +1231,8 @@ class _SettingsPageState extends State<_SettingsPage>
                                             MethodNames.downloadFontSet,
                                             set.name,
                                           ),
-                                          onCancel: () => _channel
-                                              .invokeMethod<void>(
+                                          onCancel: () =>
+                                              _channel.invokeMethod<void>(
                                                 MethodNames.cancelFontDownload,
                                               ),
                                           onUninstall: (set) => _fontRequest(
@@ -1351,36 +1367,16 @@ class _SettingsPageState extends State<_SettingsPage>
                               NativeGlassGroup(
                                 dividerIndent: 0,
                                 children: [
-                                  NativeGlassCardHeader(
-                                    title: '翻译服务',
-                                    trailing: NativeGlassSurface(
-                                      material: true,
-                                      child: TextButton.icon(
-                                        onPressed: () => _editService(),
-                                        icon: const LineIcon(
-                                          LucideIcons.plus,
-                                          size: 18,
-                                        ),
-                                        label: const Text('添加服务'),
-                                      ),
-                                    ),
-                                  ),
                                   if (settings.services.isEmpty)
-                                    Padding(
-                                      padding: const EdgeInsets.only(
-                                        top: GlassMetrics.space8,
-                                      ),
-                                      child: Text(
-                                        _has(
-                                              PlatformCapability
-                                                  .appleTranslation,
-                                            )
-                                            ? '暂无自定义翻译服务；默认使用${ServiceConfig.builtinName}或 ${ServiceConfig.systemName}。'
-                                            : '暂无自定义翻译服务；默认使用${ServiceConfig.builtinName}。',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall,
-                                      ),
+                                    GlassEmptyState(
+                                      icon: LucideIcons.server,
+                                      title: '还没有自定义翻译服务',
+                                      prefix:
+                                          _has(
+                                            PlatformCapability.appleTranslation,
+                                          )
+                                          ? '默认使用${ServiceConfig.builtinName}或 ${ServiceConfig.systemName}'
+                                          : '默认使用${ServiceConfig.builtinName}',
                                     ),
                                   for (final service in settings.services)
                                     ListTile(
@@ -1389,36 +1385,24 @@ class _SettingsPageState extends State<_SettingsPage>
                                       subtitle: Text(
                                         '${ServiceConfig.kinds[service.kind]}${service.isModel ? ' · ${service.model}' : ''}',
                                       ),
-                                      trailing: Row(
-                                        mainAxisSize: MainAxisSize.min,
+                                      trailing: GlassIconActions(
                                         children: [
-                                          NativeGlassSurface(
-                                            material: true,
-                                            child: IconButton(
-                                              tooltip:
-                                                  '编辑 ${service.displayName}',
-                                              icon: const LineIcon(
-                                                LucideIcons.pencil,
-                                              ),
-                                              onPressed: () =>
-                                                  _editService(service),
+                                          GlassIconButton(
+                                            tooltip:
+                                                '编辑 ${service.displayName}',
+                                            icon: const LineIcon(
+                                              LucideIcons.pencil,
                                             ),
+                                            onPressed: () =>
+                                                _editService(service),
                                           ),
-                                          const SizedBox(
-                                            width: GlassMetrics.actionGap,
-                                          ),
-                                          NativeGlassSurface(
-                                            material: true,
-                                            child: IconButton(
-                                              tooltip:
-                                                  '删除 ${service.displayName}',
-                                              onPressed: () =>
-                                                  _confirmDeleteService(
-                                                    service,
-                                                  ),
-                                              icon: const LineIcon(
-                                                LucideIcons.trash2,
-                                              ),
+                                          GlassIconButton(
+                                            tooltip:
+                                                '删除 ${service.displayName}',
+                                            onPressed: () =>
+                                                _confirmDeleteService(service),
+                                            icon: const LineIcon(
+                                              LucideIcons.trash2,
                                             ),
                                           ),
                                         ],
@@ -1467,50 +1451,30 @@ class _SettingsPageState extends State<_SettingsPage>
                               NativeGlassGroup(
                                 dividerIndent: 0,
                                 children: [
-                                  NativeGlassCardHeader(
-                                    title: '排除应用',
-                                    trailing: NativeGlassSurface(
-                                      material: true,
-                                      child: TextButton.icon(
-                                        onPressed: _addExclusion,
-                                        icon: const LineIcon(
-                                          LucideIcons.plus,
-                                          size: 18,
-                                        ),
-                                        label: const Text('添加应用'),
-                                      ),
-                                    ),
-                                  ),
                                   if (settings.excludedApps.isEmpty)
-                                    Padding(
-                                      padding: const EdgeInsets.only(
-                                        top: GlassMetrics.space8,
-                                      ),
-                                      child: Text(
-                                        '暂无排除应用；添加后在这些应用中不会自动触发选区翻译。',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall,
-                                      ),
+                                    const GlassEmptyState(
+                                      icon: LucideIcons.appWindow,
+                                      title: '还没有排除应用',
+                                      prefix: '添加后，在这些应用中不会自动触发选区翻译',
                                     ),
                                   for (final app
                                       in settings.excludedApps.entries)
                                     ListTile(
                                       contentPadding: EdgeInsets.zero,
                                       title: Text(app.value),
-                                      trailing: NativeGlassSurface(
-                                        material: true,
-                                        child: IconButton(
-                                          tooltip: '移除排除项',
-                                          icon: const LineIcon(
-                                            LucideIcons.circleMinus,
-                                          ),
-                                          onPressed: () => _edit(
-                                            () => settings.excludedApps.remove(
-                                              app.key,
+                                      trailing: GlassIconActions(
+                                        children: [
+                                          GlassIconButton(
+                                            tooltip: '移除排除项',
+                                            icon: const LineIcon(
+                                              LucideIcons.circleMinus,
+                                            ),
+                                            onPressed: () => _edit(
+                                              () => settings.excludedApps
+                                                  .remove(app.key),
                                             ),
                                           ),
-                                        ),
+                                        ],
                                       ),
                                     ),
                                 ],
@@ -1715,56 +1679,40 @@ class _SettingsPageState extends State<_SettingsPage>
                               NativeGlassGroup(
                                 dividerIndent: 0,
                                 children: [
-                                  Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      const NativeGlassCardHeader(title: '贴纸'),
-                                      const SizedBox(height: 8),
-                                      if (settings.stickers.isEmpty)
-                                        Text(
-                                          '还没有贴纸',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .bodySmall,
-                                        )
-                                      else
-                                        Wrap(
-                                          spacing: StickerMetrics.thumbnailGap,
-                                          runSpacing:
-                                              StickerMetrics.thumbnailGap,
-                                          children: [
-                                            for (final sticker
-                                                in settings.stickers)
-                                              _StickerThumbnail(
-                                                key: ValueKey(
-                                                  'sticker-${sticker.id}',
-                                                ),
-                                                path: _stickerDirectory == null
-                                                    ? null
-                                                    : '$_stickerDirectory/${sticker.id}.png',
-                                                onDelete: () =>
-                                                    _confirmRemoveSticker(
-                                                      sticker,
-                                                    ),
+                                  if (settings.stickers.isEmpty)
+                                    const GlassEmptyState(
+                                      icon: LucideIcons.sticker,
+                                      title: '还没有贴纸',
+                                      prefix: '添加后可在截图工具栏的「贴纸」中使用',
+                                    )
+                                  else
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical:
+                                            GlassMetrics.panelPadding -
+                                            GlassMetrics.groupPaddingY,
+                                      ),
+                                      child: Wrap(
+                                        spacing: StickerMetrics.thumbnailGap,
+                                        runSpacing: StickerMetrics.thumbnailGap,
+                                        children: [
+                                          for (final sticker
+                                              in settings.stickers)
+                                            _StickerThumbnail(
+                                              key: ValueKey(
+                                                'sticker-${sticker.id}',
                                               ),
-                                          ],
-                                        ),
-                                      const SizedBox(
-                                        height: GlassMetrics.space8,
+                                              path: _stickerDirectory == null
+                                                  ? null
+                                                  : '$_stickerDirectory/${sticker.id}.png',
+                                              onDelete: () =>
+                                                  _confirmRemoveSticker(
+                                                    sticker,
+                                                  ),
+                                            ),
+                                        ],
                                       ),
-                                      Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: NativeGlassSurface(
-                                          material: true,
-                                          child: TextButton(
-                                            onPressed: _addSticker,
-                                            child: const Text('添加图片'),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                                    ),
                                 ],
                               ),
                             ] else if (_page == SettingsPage.toolbar) ...[
@@ -1801,27 +1749,22 @@ class _SettingsPageState extends State<_SettingsPage>
                                     (_conflicted
                                         ? '设置已在其他位置更新，请重新加载。'
                                         : '自动保存失败，请重试。'),
-                                isError: _failed || _conflicted,
-                                action: _conflicted
-                                    ? NativeGlassSurface(
-                                        material: true,
-                                        child: TextButton(
-                                          onPressed: () {
-                                            _dirty = false;
-                                            _load();
-                                          },
-                                          child: const Text('重新加载设置'),
-                                        ),
-                                      )
+                                tone: _conflicted
+                                    ? NativeGlassBannerTone.warning
+                                    : _failed
+                                    ? NativeGlassBannerTone.error
+                                    : NativeGlassBannerTone.info,
+                                actionLabel: _conflicted
+                                    ? '重新加载设置'
                                     : (_failed && _dirty)
-                                    ? NativeGlassSurface(
-                                        material: true,
-                                        child: TextButton(
-                                          onPressed: _save,
-                                          child: const Text('重试自动保存'),
-                                        ),
-                                      )
+                                    ? '重试自动保存'
                                     : null,
+                                onAction: _conflicted
+                                    ? () {
+                                        _dirty = false;
+                                        _load();
+                                      }
+                                    : _save,
                               ),
                             ],
                           ],
@@ -2018,9 +1961,9 @@ class _AccentColorSwatchState extends State<_AccentColorSwatch> {
     final scale = reduced
         ? 1.0
         : _pressed
-        ? 0.92
+        ? InteractionMetrics.pressedScale
         : _hovered
-        ? 1.08
+        ? InteractionMetrics.swatchHoverScale
         : 1.0;
 
     final sweep = widget.sweep;
@@ -2045,7 +1988,7 @@ class _AccentColorSwatchState extends State<_AccentColorSwatch> {
       selected: widget.selected,
       button: true,
       onTap: widget.onSelected,
-      child: Tooltip(
+      child: AppTooltip(
         message: widget.label,
         child: FocusableActionDetector(
           mouseCursor: SystemMouseCursors.click,
@@ -2183,7 +2126,7 @@ class _StickerThumbnailState extends State<_StickerThumbnail> {
             ? ShapeDecoration(
                 shape: RoundedSuperellipseBorder(
                   borderRadius: BorderRadius.circular(
-                    StickerMetrics.cellRadius,
+                    GlassMetrics.readingFaceRadius,
                   ),
                   side: BorderSide(
                     color: NativeGlassTheme.accentOf(context),
@@ -2196,7 +2139,9 @@ class _StickerThumbnailState extends State<_StickerThumbnail> {
           children: [
             Positioned.fill(
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(StickerMetrics.cellRadius),
+                borderRadius: BorderRadius.circular(
+                  GlassMetrics.readingFaceRadius,
+                ),
                 child: widget.path == null
                     ? const SizedBox()
                     : Image.file(
@@ -2224,7 +2169,7 @@ class _StickerThumbnailState extends State<_StickerThumbnail> {
                 child: Semantics(
                   label: '删除贴纸',
                   button: true,
-                  child: Tooltip(
+                  child: AppTooltip(
                     message: '删除贴纸',
                     child: InkWell(
                       onTap: widget.onDelete,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../common/widgets/line_icon.dart';
+import '../common/constants/app_colors.dart';
 import '../common/constants/glass_metrics.dart';
 import '../common/constants/screenshot_enums.dart';
 import '../common/widgets/app_motion.dart';
@@ -52,6 +53,7 @@ class _RecognizedTextPanelState extends State<RecognizedTextPanel> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return BouncyPresence(
       fromScale: 0.94,
       child: OpticalPrismOverlay(
@@ -100,7 +102,7 @@ class _RecognizedTextPanelState extends State<RecognizedTextPanel> {
                           },
                           icon: CopyConfirmIcon(
                             trigger: _copyAllTrigger,
-                            size: GlassMetrics.icon,
+                            size: GlassMetrics.iconButtonIcon,
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -108,28 +110,31 @@ class _RecognizedTextPanelState extends State<RecognizedTextPanel> {
                       GlassIconButton(
                         tooltip: '关闭',
                         onPressed: widget.onClose,
-                        icon: const LineIcon(
-                          LucideIcons.x,
-                          size: GlassMetrics.icon,
-                        ),
+                        icon: const LineIcon(LucideIcons.x),
                       ),
                     ],
                   ),
                 ),
-                const Divider(
-                  height: GlassMetrics.groupDividerThickness,
-                  thickness: GlassMetrics.groupDividerThickness,
-                ),
                 Expanded(
                   child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: colors.surface.withValues(alpha: 0.92),
-                      borderRadius: BorderRadius.circular(8),
+                    decoration: ShapeDecoration(
+                      color: AppColors.face(dark),
+                      shape: RoundedSuperellipseBorder(
+                        borderRadius: BorderRadius.circular(
+                          GlassMetrics.readingFaceRadius,
+                        ),
+                        side: BorderSide(
+                          color: AppColors.hairline(dark),
+                          width: GlassMetrics.groupBorderWidth,
+                        ),
+                      ),
                     ),
                     child: SizedBox.expand(
                       child: SingleChildScrollView(
                         primary: false,
-                        padding: const EdgeInsets.all(8),
+                        padding: const EdgeInsets.all(
+                          GlassMetrics.cardPanePaddingX,
+                        ),
                         child: SelectionArea(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -223,7 +228,7 @@ class _CodeRow extends StatelessWidget {
             onPressed: onCopy,
             icon: CopyConfirmIcon(
               trigger: copyTrigger,
-              size: GlassMetrics.icon,
+              size: GlassMetrics.iconButtonIcon,
             ),
           ),
           if (onOpen != null) ...[
@@ -231,10 +236,7 @@ class _CodeRow extends StatelessWidget {
             GlassIconButton(
               tooltip: '打开链接',
               onPressed: onOpen,
-              icon: const LineIcon(
-                LucideIcons.externalLink,
-                size: GlassMetrics.icon,
-              ),
+              icon: const LineIcon(LucideIcons.externalLink),
             ),
           ],
         ],

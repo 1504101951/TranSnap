@@ -26,6 +26,7 @@ enum AppConstants {
     static let windowStartupChannel = "transnap/window_startup"
     static let windowReadyMethod = "windowReady"
     static let windowStartupTimeout: TimeInterval = 5
+    static let engineReleaseDelay: TimeInterval = 1
 
     static let captureChannel = "transnap/capture"
     static let captureEntrypoint = "captureMain"
@@ -48,6 +49,8 @@ enum AppConstants {
     static let scrollHintMinCenteredWidth: CGFloat = 88
     static let scrollHintPadding = NSSize(width: 12, height: 5)
     static let scrollHintRadius: CGFloat = 8
+    static let scrollHintIconSize: CGFloat = 14
+    static let scrollHintIconSpacing: CGFloat = 6
     static let scrollHintDurationMs = 1000
     static let scrollErrorHintDurationMs = 2000
     static let scrollPreviewWidth: CGFloat = 160
@@ -262,6 +265,8 @@ enum AppConstants {
     static let permissionWizardStatusMethod = "permissionWizardStatus"
     static let pinScreenshotMethod = "pinScreenshot"
     static let preferencesKey = "preferences"
+    static let testHostEnvironmentKey = "XCTestConfigurationFilePath"
+    static let testPreferencesSuite = "com.coolyang.transnap.tests"
     static let readCredentialsMethod = "readCredentials"
     static let readSelectionForTranslationMethod = "readSelectionForTranslation"
     static let recognizeBlocksMethod = "recognizeBlocks"
@@ -278,7 +283,10 @@ enum AppConstants {
     static let inputFailureDurationMs = 2000
     static let inputFailureGap: CGFloat = 8
     static let inputFailureIconSize: CGFloat = 14
-    static let inputFailureIconSpacing: CGFloat = 6
+    static let inputFailureIconSpacing: CGFloat = 8
+    static let inputFailurePadding = NSSize(width: 14, height: 10)
+    static let inputFailureMaxWidth: CGFloat = 340
+    static let inputFailureRadius: CGFloat = 12
     static let axSelectedTextMarkerRangeAttribute = "AXSelectedTextMarkerRange"
     static let axBoundsForTextMarkerRangeAttribute = "AXBoundsForTextMarkerRange"
     static let inputProgressDelayMs = 300
@@ -367,8 +375,12 @@ enum AppConstants {
     static let historyWindowAutosaveName: NSWindow.FrameAutosaveName = "TranSnapHistoryWindow"
     static let permissionWizardMinSize = NSSize(width: 440, height: 340)
     static let historyWindowMinSize = NSSize(width: 480, height: 480)
-    static let overlayTriggerCornerRadius: CGFloat = 10
-    static let overlayCardCornerRadius: CGFloat = 16
+    static let surfaceLight = (red: 246.0 / 255.0, green: 247.0 / 255.0, blue: 248.0 / 255.0)
+    static let surfaceDark = (red: 28.0 / 255.0, green: 29.0 / 255.0, blue: 32.0 / 255.0)
+    static let errorLight = NSColor(srgbRed: 200.0 / 255.0, green: 16.0 / 255.0, blue: 46.0 / 255.0, alpha: 1)
+    static let errorDark = NSColor(srgbRed: 1, green: 119.0 / 255.0, blue: 112.0 / 255.0, alpha: 1)
+    static let overlayTriggerCornerRadius: CGFloat = 8
+    static let overlayCardCornerRadius: CGFloat = 18
     static let overlayTriggerMaxHeight: CGFloat = 44
     static let pinCloseButtonSize: CGFloat = 24
     static let pinCloseButtonInset: CGFloat = 6
@@ -449,15 +461,18 @@ enum AppConstants {
     static let mcpInterruptedMessage = "Interrupted by the user's input; observe again before retrying."
     static let mcpNoWindowAtPointMessage = "No app window at that point."
     static let mcpScreenshotUnavailableMessage = "Screenshot unavailable: grant Screen Recording permission."
-    static let overlayResizeAnimationDuration: TimeInterval = 0.24
+    static let overlayExpandPeriod: TimeInterval = 0.3
+    static let overlayExpandDamping = 0.78
+    static let overlayExpandDuration: TimeInterval = 0.45
+    static let overlayCollapseDuration: TimeInterval = 0.22
     static let overlayFadeInDuration: TimeInterval = 0.16
     static let charRevealDuration: TimeInterval = 0.18
     static let charRevealStagger: TimeInterval = 0.012
     static let charRevealMaxSpread: TimeInterval = 0.60
     static let charRevealBlur: CGFloat = 3
     static let liveOverlayMinFontSize: CGFloat = 10
-    static let liveOverlayPadding = NSSize(width: 4, height: 2)
-    static let liveOverlayCornerRadius: CGFloat = 4
+    static let liveOverlayPadding = NSSize(width: 6, height: 6)
+    static let liveOverlayCornerRadius: CGFloat = 6
     static let controlSessionLimit: TimeInterval = 30 * 60
     static let controlIdleLimit: TimeInterval = 5 * 60
     static let controlUserIdleInterval: TimeInterval = 1

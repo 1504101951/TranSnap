@@ -93,6 +93,6 @@ void main() {
     await tester.pumpAndSettle();
 
     await openSettingsPage(tester, '服务列表');
-    expect(find.text('暂无自定义翻译服务；默认使用谷歌翻译。'), findsOneWidget);
+    expect(find.text('默认使用谷歌翻译'), findsOneWidget);
   });
 }

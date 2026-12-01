@@ -202,7 +202,19 @@ class _McpSettingsPageState extends State<McpSettingsPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(platform.name),
-                    Text(state.label(platform), style: caption),
+                    NativeGlassStatus(
+                      tone: switch (state) {
+                        McpInstallState.installed => NativeGlassStatusTone.done,
+                        McpInstallState.pathChanged =>
+                          NativeGlassStatusTone.pending,
+                        McpInstallState.checking =>
+                          NativeGlassStatusTone.checking,
+                        McpInstallState.missing ||
+                        McpInstallState.notInstalled =>
+                          NativeGlassStatusTone.absent,
+                      },
+                      label: state.label(platform),
+                    ),
                     if (_restartHints.contains(platform.id) &&
                         platform is ConfigFileMcpPlatform)
                       Text(platform.restartHint, style: caption),
@@ -235,7 +247,7 @@ class _McpSettingsPageState extends State<McpSettingsPage> {
               children: [
                 LineIcon(
                   LucideIcons.circleAlert,
-                  size: GlassMetrics.icon,
+                  size: GlassMetrics.statusIcon,
                   color: theme.colorScheme.error,
                 ),
                 const SizedBox(width: GlassMetrics.space4),
@@ -324,14 +336,8 @@ class _McpSettingsPageState extends State<McpSettingsPage> {
                 ),
                 child: NativeGlassBanner(
                   message: _loadError!,
-                  isError: true,
-                  action: NativeGlassSurface(
-                    material: true,
-                    child: TextButton(
-                      onPressed: _loadHelper,
-                      child: const Text('重试加载'),
-                    ),
-                  ),
+                  actionLabel: '重试加载',
+                  onAction: _loadHelper,
                 ),
               )
             else if (_service == null && _loadingHelper)
@@ -339,19 +345,9 @@ class _McpSettingsPageState extends State<McpSettingsPage> {
                 padding: const EdgeInsets.symmetric(
                   vertical: GlassMetrics.space12,
                 ),
-                child: Row(
-                  children: [
-                    const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                    const SizedBox(width: GlassMetrics.space8),
-                    Text(
-                      '正在检测接入平台…',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
+                child: const NativeGlassStatus(
+                  tone: NativeGlassStatusTone.checking,
+                  label: '正在检测接入平台…',
                 ),
               )
             else

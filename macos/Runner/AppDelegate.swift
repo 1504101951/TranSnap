@@ -65,11 +65,11 @@ class AppDelegate: FlutterAppDelegate {
         bridge.onReady = { [weak self, weak bridge] in
             bridge?.screenshot.prewarm()
             ScreenCaptureService.prewarmTextRecognition()
-            guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+            guard !AppPreferences.isTestHost else { return }
             let access = AccessibilitySelection.isTrusted(prompt: false)
             let screen = ScreenCaptureService.isAuthorized()
             if access && screen {
-                UserDefaults.standard.set(true, forKey: AppConstants.permissionWizardFinishedKey)
+                AppPreferences.store.set(true, forKey: AppConstants.permissionWizardFinishedKey)
                 if self?.launchedAtLogin == false { self?.settingsWindow.show() }
                 return
             }

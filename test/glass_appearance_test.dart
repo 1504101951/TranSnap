@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:transnap/src/common/constants/appearance_modes.dart';
+import 'package:transnap/src/common/constants/app_colors.dart';
 import 'package:transnap/src/common/constants/channel_names.dart';
 import 'package:transnap/src/common/constants/method_names.dart';
 import 'package:transnap/src/common/constants/preference_keys.dart';
@@ -192,9 +193,58 @@ void main() {
     expect(fills(), contains(Colors.black.withValues(alpha: 0.08)));
     await pump(GlassMaterials.opaque, Brightness.dark);
     expect(find.byType(AppKitView), findsNothing);
-    expect(fills(), contains(const Color(0xFF171717)));
+    expect(fills(), contains(const Color(0xFF1C1D20)));
     await pump(GlassMaterials.native, Brightness.light);
     expect(find.byType(AppKitView), findsOneWidget);
+  });
+
+  testWidgets('侧边栏右缘分隔线取 hairline，窗口透明度两端一致', (tester) async {
+    addTearDown(() => GlassAppearance.current.value = const GlassAppearance());
+    for (final brightness in Brightness.values) {
+      for (final opacity in [0.2, 1.0]) {
+        GlassAppearance.current.value = GlassAppearance(
+          opacity: opacity,
+          material: GlassMaterials.acrylic,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: NativeGlassTheme.data(brightness),
+            home: Align(
+              alignment: Alignment.topLeft,
+              child: NativeGlassSidebar<int>(
+                value: 1,
+                sections: const [
+                  (title: '分组', icon: Icons.add, value: null, children: {1: '子页'}),
+                ],
+                onChanged: (_) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: find.byType(NativeGlassSidebar<int>),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Container &&
+                  widget.foregroundDecoration ==
+                      BoxDecoration(
+                        border: Border(
+                          right: BorderSide(
+                            color: AppColors.hairline(
+                              brightness == Brightness.dark,
+                            ),
+                            width: 0.5,
+                          ),
+                        ),
+                      ),
+            ),
+          ),
+          findsOneWidget,
+        );
+      }
+    }
   });
 
   testWidgets('应用根组件按材质绘制窗口底色：不透明用阅读底色，亚克力叠加 16% 色调乘以透明度，原生不绘制', (
@@ -227,7 +277,7 @@ void main() {
       return boxes.isEmpty ? null : boxes.last.color;
     }
 
-    expect(await rootFill(GlassMaterials.opaque), const Color(0xFFF7F7F7));
+    expect(await rootFill(GlassMaterials.opaque), const Color(0xFFF6F7F8));
     expect(
       await rootFill(GlassMaterials.acrylic),
       Colors.white.withValues(alpha: 0.08),

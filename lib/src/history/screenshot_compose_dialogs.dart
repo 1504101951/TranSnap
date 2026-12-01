@@ -85,7 +85,6 @@ class _SplitDialogState extends State<SplitDialog> {
           if (!canSplit)
             const NativeGlassBanner(
               message: '截图高度不足 2 像素，无法拆分。',
-              isError: true,
             )
           else ...[
             NativeGlassDropdown<int>(

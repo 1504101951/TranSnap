@@ -117,26 +117,20 @@ final class MCPControl {
                     reference: reference.rawValue, display: index, width: size.0, height: size.1
                 )))
             }
-            guard let app = Self.application(at: point, excluding: Set(indicatorWindowIDs)) else { return .failure(MCPFailure(AppConstants.mcpNoWindowAtPointMessage)) }
+            guard let app = Self.application(at: point) else { return .failure(MCPFailure(AppConstants.mcpNoWindowAtPointMessage)) }
             return MCPAccessibility.allowed(app).map { Target(app: app, appName: $0, element: nil, point: point, displayIndex: index) }
         }
     }
 
-    private static func application(at point: CGPoint, excluding windowIDs: Set<CGWindowID>) -> NSRunningApplication? {
+    static func application(at point: CGPoint) -> NSRunningApplication? {
+        guard let primary = NSScreen.screens.first else { return nil }
+        let number = NSWindow.windowNumber(
+            at: NSPoint(x: point.x, y: primary.frame.maxY - point.y), belowWindowWithWindowNumber: 0
+        )
         let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        for window in windows {
-            if let number = window[kCGWindowNumber as String] as? CGWindowID, windowIDs.contains(number) {
-                continue
-            }
-            if let alpha = window[kCGWindowAlpha as String] as? Double, alpha <= 0 {
-                continue
-            }
-            guard let bounds = (window[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }),
-                  bounds.width > 0, bounds.height > 0, bounds.contains(point),
-                  let pid = window[kCGWindowOwnerPID as String] as? pid_t else { continue }
-            return NSRunningApplication(processIdentifier: pid)
-        }
-        return nil
+        guard let hit = windows.first(where: { $0[kCGWindowNumber as String] as? Int == number }),
+              let pid = hit[kCGWindowOwnerPID as String] as? pid_t else { return nil }
+        return NSRunningApplication(processIdentifier: pid)
     }
 
     private func admit(_ target: Target) async -> MCPFailure? {
@@ -243,7 +237,7 @@ final class MCPControl {
               let end = MCPToolRunner.globalPoint(x: toX, y: toY, reference: reference, display: displays[index]) else {
             return .failure(MCPFailure(AppConstants.mcpDragTargetMessage))
         }
-        guard let endApp = Self.application(at: end, excluding: Set(indicatorWindowIDs)) else {
+        guard let endApp = Self.application(at: end) else {
             return .failure(MCPFailure(AppConstants.mcpNoWindowAtPointMessage))
         }
         let endAppName: String
@@ -496,7 +490,7 @@ struct MCPKeyCombo: Equatable {
     func events() -> [CGEvent] {
         [true, false].compactMap { down in
             guard let event = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: down) else { return nil }
-            event.flags = flags
+            event.flags = down ? flags : []
             SyntheticEvent.mark(event)
             return event
         }

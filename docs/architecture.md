@@ -1,10 +1,11 @@
 # TranSnap 系统架构
 
-**TranSnap** 采用 **Flutter/Dart + macOS 原生 Swift** 双层架构：
+**TranSnap** 采用 **Flutter/Dart + 平台原生宿主** 双层架构，macOS 宿主为 Swift，Windows 宿主为 C++/WinRT：
 - **Dart 层**：承载多窗口 UI、翻译编排、历史/生词本、截图标注与编辑文档状态，以及设置事务与校验。
 - **Swift 原生层**：负责 macOS 系统权限、全局事件监控、非激活悬浮面板、ScreenCaptureKit 采集与编码、Vision OCR / 条码识别、系统离线翻译 / 语音朗读，以及液态玻璃材料桥接。
+- **Windows 原生层**：负责托盘、设置与历史窗口、低级钩子与 UI Automation 选区读取、非激活浮层、全局快捷键、输入替换、凭据管理器与朗读；启动时上报能力清单，Dart 按清单隐藏未提供的入口。模块清单见 [windows/runner](../windows/runner/index.md)。
 
-> 协议约束：跨模块通道名、方法名、偏好键、错误码与枚举在 Dart 端集中定义于 `lib/src/common/constants/`，在 Swift 端统一定义于 `macos/Runner/Common/Constants.swift`，两端字面量保持严格一致。
+> 协议约束：跨模块通道名、方法名、偏好键、错误码与枚举在 Dart 端集中定义于 `lib/src/common/constants/`，在 Swift 端统一定义于 `macos/Runner/Common/Constants.swift`，在 Windows 端统一定义于 `windows/runner/protocol.h`，各端字面量保持严格一致。
 
 ---
 
@@ -59,10 +60,10 @@
 ## 三、选区翻译与结果浮层架构
 
 1. **会话生命周期（`SelectionSession`）**：每次划词或快捷键触发创建冻结会话身份（锁定来源服务与语言方向），按分段并发或流式更新 `TranslationProgress`（保存已完成分段与双尾上下文，支持失败片单独 `retry`）。
-2. **智能上下文与防误触**：`SelectionMonitor` 过滤非文本焦点及排除应用；仅在确实产生有效选区且内容变化时展示触发按钮（`84×32` 命中窗）或直接展开译文。
+2. **智能上下文与防误触**：`SelectionMonitor` 过滤非文本焦点及排除应用；仅在确实产生有效选区且内容变化时展示触发按钮（`72×32` 命中窗）或直接展开译文。
 3. **译文浮层（`TranslationOverlay`）**：
-   - 使用 `TranslationOverlay.layoutFor` 统一 Dart 布局与原生窗口尺寸契约：结果卡片固定 `720×420`（原文与译文左右对照，查到词典时左 2/5 原文/译文、右 3/5 词典）；双击卡片左上角抓手按钮可收起回 `84×30` 触发小按钮。
-   - 各栏栏头高 `32pt` 放置该栏复制、朗读及词典栏「加入生词本」控件，默认 `65%` 不透明度、悬停该栏 `100%`。
+   - 使用 `TranslationOverlay.layoutFor` 统一 Dart 布局与原生窗口尺寸契约：结果卡片固定 `720×420`（原文与译文左右等宽，查到词典时左栏宽 `264pt` 为原文与译文、其余为词典；译文与词典放在阅读面，原文已是目标语言时只有一块阅读面）；双击卡片左上角抓手按钮可收起回 `72×28` 触发小按钮，两者是同一块外壳：窗口由 `OverlayPanelController`（Windows 为 `OverlayWindow`）逐帧变形，`TranslationOverlay` 按窗口高度过渡圆角并让卡片内容固定排版、随外壳裁切。
+   - 复制、朗读固定在各栏底部左侧；查到词典时「复制原文」「朗读原文」与原文同行，「加入生词本」「复制词典」在词典栏名行右侧。失败与选区过长在译文处显示一条行内提示，可重试时行尾为「重试」。
 
 ---
 

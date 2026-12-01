@@ -6,6 +6,7 @@ import 'package:transnap/src/common/constants/font_sets.dart';
 import 'package:transnap/src/common/constants/glass_metrics.dart';
 import 'package:transnap/src/common/constants/method_names.dart';
 import 'package:transnap/src/common/constants/platform_capabilities.dart';
+import 'package:transnap/src/common/widgets/glass_empty_state.dart';
 import 'package:transnap/src/common/widgets/native_glass.dart';
 import 'package:transnap/src/settings/settings_app.dart';
 
@@ -33,14 +34,13 @@ void main() {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   GlassText.pageTitle('页标题'),
+                  GlassText.dialogTitle('弹窗标题'),
                   GlassText.cardHeader('卡片首行'),
                   GlassText.sectionTitle('区块标题'),
                   GlassText.body('设置行正文'),
                   GlassText.fieldLabel('表单标签'),
                   GlassText.caption('说明文案'),
-                  GlassText.label('操作标签'),
                   GlassText.eyebrow('外置眉标'),
-                  GlassText.status('状态标签'),
                 ],
               ),
             );
@@ -49,10 +49,19 @@ void main() {
       ),
     );
 
+    for (final text in tester.widgetList<RichText>(find.byType(RichText))) {
+      expect(text.text.style!.letterSpacing, 0);
+    }
+
     final pageTitle = tester.widget<Text>(find.text('页标题')).style!;
     expect(pageTitle.fontSize, GlassMetrics.pageTitleFont);
     expect(pageTitle.fontWeight, FontWeight.w600);
     expect(pageTitle.fontFamilyFallback, ['TranSnap SmileySans-Oblique']);
+
+    final dialogTitle = tester.widget<Text>(find.text('弹窗标题')).style!;
+    expect(dialogTitle.fontSize, 17);
+    expect(dialogTitle.height, 24 / 17);
+    expect(dialogTitle.fontWeight, FontWeight.w600);
 
     final cardHeader = tester.widget<Text>(find.text('卡片首行')).style!;
     expect(cardHeader.fontSize, 15);
@@ -78,17 +87,9 @@ void main() {
     expect(caption.fontSize, GlassMetrics.captionFont);
     expect(caption.fontFamily, 'TranSnap SpaceGrotesk');
 
-    final label = tester.widget<Text>(find.text('操作标签')).style!;
-    expect(label.fontSize, GlassMetrics.captionFont);
-    expect(label.fontWeight, FontWeight.w500);
-
     final eyebrow = tester.widget<Text>(find.text('外置眉标')).style!;
-    expect(eyebrow.fontSize, GlassMetrics.groupHeaderFont);
+    expect(eyebrow.fontSize, GlassMetrics.microFont);
     expect(eyebrow.fontWeight, FontWeight.w600);
-
-    final status = tester.widget<Text>(find.text('状态标签')).style!;
-    expect(status.fontSize, GlassMetrics.statusFont);
-    expect(status.fontWeight, FontWeight.w600);
   });
 
   testWidgets('NativeGlassCardHeader 归位 titleSmall 且展示右侧操作', (tester) async {
@@ -113,7 +114,7 @@ void main() {
     expect(find.text('添加服务'), findsOneWidget);
   });
 
-  testWidgets('设置页快捷键行与开关行字重一致，卡片首行使用 NativeGlassCardHeader', (tester) async {
+  testWidgets('设置页快捷键行与开关行字重一致，列表子页不重复标题、添加按钮与标题同行、空状态在卡片内居中', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -167,31 +168,24 @@ void main() {
       findsOneWidget,
     );
 
-    await openSettingsPage(tester, '服务列表');
-    expect(
-      find.ancestor(
-        of: find.text('翻译服务'),
-        matching: find.byType(NativeGlassCardHeader),
-      ),
-      findsOneWidget,
-    );
-
-    await openSettingsPage(tester, '排除应用');
-    expect(
-      find.ancestor(
-        of: find.text('排除应用'),
-        matching: find.byType(NativeGlassCardHeader),
-      ),
-      findsOneWidget,
-    );
-
-    await openSettingsPage(tester, '贴纸');
-    expect(
-      find.ancestor(
-        of: find.text('贴纸'),
-        matching: find.byType(NativeGlassCardHeader),
-      ),
-      findsOneWidget,
-    );
+    for (final (page, action) in [
+      ('服务列表', '添加服务'),
+      ('排除应用', '添加应用'),
+      ('贴纸', '添加图片'),
+    ]) {
+      await openSettingsPage(tester, page);
+      expect(find.byType(NativeGlassCardHeader), findsNothing);
+      final title = find.descendant(
+        of: find.byWidgetPredicate((widget) => widget is GlassText),
+        matching: find.text(page),
+      );
+      expect(
+        tester.getCenter(find.text(action)).dy,
+        moreOrLessEquals(tester.getCenter(title).dy, epsilon: 1),
+      );
+      final empty = tester.getRect(find.byType(GlassEmptyState));
+      final card = tester.getRect(find.byType(NativeGlassGroup));
+      expect(empty.center.dx, moreOrLessEquals(card.center.dx, epsilon: 0.5));
+    }
   });
 }

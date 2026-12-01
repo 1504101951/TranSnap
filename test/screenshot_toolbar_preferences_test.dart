@@ -387,6 +387,23 @@ void main() {
       );
     });
 
+    testWidgets('没有选中工具时空格位只画虚线，不显示选中描边（#67）', (tester) async {
+      await pumpEditor(tester, ScreenshotToolbarPreferences());
+      final box = tester.widget<Container>(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('toolbar-slot-0-5')),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      final shape =
+          (box.decoration! as ShapeDecoration).shape
+              as RoundedSuperellipseBorder;
+      expect(shape.side, BorderSide.none);
+      expect(shape.borderRadius, BorderRadius.circular(9));
+    });
+
     testWidgets('拖动组头手柄调整组顺序，组合与格位随组移动、快捷键不变；方向键上下移动组', (tester) async {
       final saved = await pumpEditor(tester, ScreenshotToolbarPreferences());
       await drag(

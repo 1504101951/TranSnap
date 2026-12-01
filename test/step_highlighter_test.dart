@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -48,7 +49,7 @@ void main() {
     expect(stepNumbers(doc.annotations), {first: 1, second: 2, third: 3});
   });
 
-  test('编号为实心圆，数字按圆亮度取白或黑，三位数缩小后宽度不超过直径 80%', () async {
+  test('编号为空心圆，数字与圆环同色，三位数缩小后宽度不超过直径 70%', () async {
     final doc = EditDocument()
       ..loadCapture(await decodePng(await _png(96, 64)));
     final blue = Rect.fromCircle(center: const Offset(20, 32), radius: 14);
@@ -70,11 +71,15 @@ void main() {
       ),
     );
     var pixels = await _rgba(await doc.renderPng(), 96);
-    expect(pixels(8, 32), [0, 0, 255]);
-    expect(pixels(64, 32), [255, 204, 0]);
-    expect(_inside(blue, pixels).any((p) => _light(p.rgb)), isTrue);
-    expect(_inside(yellow, pixels).any((p) => _dark(p.rgb)), isTrue);
-    expect(_inside(yellow, pixels).any((p) => _light(p.rgb)), isFalse);
+    for (final (mark, color) in [
+      (blue, [0, 0, 255]),
+      (yellow, [255, 204, 0]),
+    ]) {
+      final left = mark.left.toInt();
+      expect(pixels(left + 1, 32), color);
+      expect(pixels(left + 4, 32), [255, 255, 255]);
+      expect(_inside(mark, pixels).any((p) => listEquals(p.rgb, color)), isTrue);
+    }
 
     for (var i = 2; i < 99; i++) {
       doc.addAnnotation(
@@ -98,14 +103,41 @@ void main() {
     pixels = await _rgba(await doc.renderPng(), 96);
     final digits = [
       for (final (:x, :rgb) in _inside(yellow, pixels))
-        if (_light(rgb)) x,
+        if (!_light(rgb)) x,
     ];
     expect(digits, isNotEmpty);
     final width =
         digits.reduce((a, b) => a > b ? a : b) -
         digits.reduce((a, b) => a < b ? a : b) +
         1;
-    expect(width, lessThanOrEqualTo(23));
+    expect(width, lessThanOrEqualTo(21));
+  });
+
+  test('箭头在落点处收成尖，线身不超出三角，长度不足三角时只画三角', () async {
+    final doc = EditDocument()
+      ..loadCapture(await decodePng(await _png(120, 80)));
+    void arrow(Offset start, Offset end) => doc.addAnnotation(
+      EditAnnotation(
+        id: '',
+        kind: AnnotationKind.arrow,
+        bounds: Rect.fromPoints(start, end),
+        strokeWidth: 10,
+        start: start,
+        end: end,
+      ),
+    );
+    arrow(const Offset(110, 24), const Offset(30, 24));
+    arrow(const Offset(40, 60), const Offset(30, 60));
+    final pixels = await _rgba(await doc.renderPng(), 120);
+    int thickness(int x, int from, int to) => [
+      for (var y = from; y < to; y++)
+        if (!_light(pixels(x, y))) y,
+    ].length;
+    expect(thickness(28, 0, 48), 0);
+    expect(thickness(32, 0, 48), lessThanOrEqualTo(4));
+    expect(thickness(90, 0, 48), 10);
+    expect(thickness(28, 48, 80), 0);
+    expect(thickness(32, 48, 80), lessThanOrEqualTo(4));
   });
 
   test('荧光笔以 40% 不透明度叠加：同一笔重叠不加深，不同笔叠加加深，黑字仍为深色', () async {
@@ -194,19 +226,19 @@ void main() {
     expect(channel.copies, isEmpty);
 
     var pixels = await _copyPixels(tester, channel);
-    for (final x in [90, 150, 210]) {
+    for (final x in [87, 147, 207]) {
       expect(pixels(x, 100), [255, 59, 48], reason: '标记 x=$x');
     }
-    expect(pixels(330, 200), [255, 59, 48]);
-    expect(pixels(290, 200), [255, 255, 255]);
+    expect(pixels(327, 200), [255, 59, 48]);
+    expect(pixels(287, 200), [255, 255, 255]);
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
     await tester.pump();
     pixels = await _copyPixels(tester, channel);
-    expect(pixels(330, 200), [255, 255, 255]);
-    expect(pixels(210, 100), [255, 59, 48]);
+    expect(pixels(327, 200), [255, 255, 255]);
+    expect(pixels(207, 100), [255, 59, 48]);
     await tester.pump(const Duration(seconds: 2));
   });
 
@@ -327,7 +359,7 @@ Iterable<({int x, List<int> rgb})> _inside(
   for (var x = circle.left.toInt(); x < circle.right; x++) {
     for (var y = circle.top.toInt(); y < circle.bottom; y++) {
       if ((Offset(x + 0.5, y + 0.5) - circle.center).distance <
-          circle.width / 2 - 2) {
+          circle.width / 2 - 3) {
         yield (x: x, rgb: pixels(x, y));
       }
     }
@@ -335,8 +367,6 @@ Iterable<({int x, List<int> rgb})> _inside(
 }
 
 bool _light(List<int> rgb) => rgb.every((value) => value > 200);
-
-bool _dark(List<int> rgb) => rgb.every((value) => value < 60);
 
 void _expectNear(List<int> actual, List<int> expected) {
   for (var i = 0; i < 3; i++) {

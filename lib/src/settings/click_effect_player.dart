@@ -8,6 +8,7 @@ import '../common/constants/glass_metrics.dart';
 import '../common/constants/screenshot_enums.dart';
 import '../common/widgets/app_motion.dart';
 import '../common/widgets/line_icon.dart';
+import '../common/widgets/glass_icon_button.dart';
 import '../common/widgets/native_glass.dart';
 import '../common/constants/app_colors.dart';
 
@@ -195,19 +196,11 @@ class _ClickEffectPlayerState extends State<ClickEffectPlayer>
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            IconButton(
+            GlassIconButton(
               key: const Key('click-demo-play'),
               tooltip: _playing ? '暂停' : '播放',
               onPressed: _togglePlaying,
-              constraints: const BoxConstraints.tightFor(
-                width: GlassMetrics.buttonHeight,
-                height: GlassMetrics.buttonHeight,
-              ),
-              padding: EdgeInsets.zero,
-              icon: LineIcon(
-                _playing ? LucideIcons.pause : LucideIcons.play,
-                size: 14,
-              ),
+              icon: LineIcon(_playing ? LucideIcons.pause : LucideIcons.play),
             ),
             for (final action in ClickDemoAction.values) ...[
               const SizedBox(width: GlassMetrics.space4),
@@ -483,7 +476,7 @@ class _ClickEffectPainter extends CustomPainter {
         Rect.fromLTWH(w * .26, h * .18, w * .48, h * .64),
         const Radius.circular(8),
       ),
-      Paint()..color = AppColors.card(dark).withValues(alpha: 0.9),
+      Paint()..color = AppColors.face(dark).withValues(alpha: 0.9),
     );
     final linePaint = Paint()..color = line;
     for (var i = 0; i < 4; i++) {

@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:transnap/src/common/constants/method_names.dart';
 import 'package:transnap/src/common/widgets/app_motion.dart';
 import 'package:transnap/src/common/widgets/native_glass.dart';
-import 'package:transnap/src/history/history_empty_state.dart';
+import 'package:transnap/src/common/widgets/glass_empty_state.dart';
 import 'package:transnap/src/history/history_list_card.dart';
 import 'package:transnap/src/history/vocabulary_page.dart';
 
@@ -116,7 +116,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '删除'));
     await tester.pumpAndSettle();
-    expect(find.byType(HistoryEmptyState), findsOneWidget);
+    expect(find.byType(GlassEmptyState), findsOneWidget);
     expect(find.text('还没有生词'), findsOneWidget);
     expect(find.text('查词后在译文卡片点「加入生词本」'), findsOneWidget);
     expect(
@@ -252,7 +252,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('A. noun'), findsOneWidget);
-    expect(find.text('① 梨子'), findsOneWidget);
+    expect(find.text('1'), findsOneWidget);
+    expect(find.text('梨子'), findsOneWidget);
     expect(find.text('sweet pear'), findsOneWidget);
 
     final mouse = await _startMouse(tester);

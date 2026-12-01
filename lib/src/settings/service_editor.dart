@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../common/widgets/glass_icon_button.dart';
 import '../common/widgets/native_glass.dart';
 
 import 'service_config.dart';
@@ -139,13 +140,9 @@ class _ServiceEditorState extends State<ServiceEditor> {
       minWidth: GlassMetrics.hitSize,
       minHeight: GlassMetrics.hitSize,
     ),
-    suffixIcon: IconButton(
+    suffixIcon: GlassIconButton(
       tooltip: tooltip,
-      padding: EdgeInsets.zero,
-      iconSize: GlassMetrics.icon,
-      icon: LineIcon(
-        obscure ? LucideIcons.eye : LucideIcons.eyeOff,
-      ),
+      icon: LineIcon(obscure ? LucideIcons.eye : LucideIcons.eyeOff),
       onPressed: _testing ? null : onToggle,
     ),
   );
@@ -221,7 +218,9 @@ class _ServiceEditorState extends State<ServiceEditor> {
                     key: const ValueKey('模型名称'),
                     controller: _model,
                     enabled: !_testing,
-                    decoration: const InputDecoration(hintText: '填写服务商提供的模型 ID'),
+                    decoration: const InputDecoration(
+                      hintText: '填写服务商提供的模型 ID',
+                    ),
                   ),
                 ),
               if (_kind == 'baidu')
@@ -290,7 +289,9 @@ class _ServiceEditorState extends State<ServiceEditor> {
                   padding: const EdgeInsets.only(top: GlassMetrics.space12),
                   child: NativeGlassBanner(
                     message: _message!,
-                    isError: _messageIsError,
+                    tone: _messageIsError
+                        ? NativeGlassBannerTone.error
+                        : NativeGlassBannerTone.info,
                   ),
                 ),
             ],

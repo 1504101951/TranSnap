@@ -1,11 +1,15 @@
 abstract final class GlassMetrics {
   static const controlRadius = 8.0;
   static const primaryRadius = 10.0;
-  static const panelRadius = 16.0;
+  static const panelRadius = 18.0;
   static const systemWindowRadius = 8.0;
   static const glassTint = 0.16;
-  static const menuRadius = 10.0;
-  static const menuItemRadius = 6.0;
+  static const surfaceOpacity = 0.78;
+  static const menuRadius = 12.0;
+  static const menuItemRadius = 8.0;
+  static const menuItemHeight = 30.0;
+  static const menuCheck = 14.0;
+  static const smallRadius = 6.0;
   static const buttonHeight = 28.0;
   static const buttonMinWidth = 64.0;
 
@@ -13,6 +17,9 @@ abstract final class GlassMetrics {
   static const primaryHeight = 32.0;
   static const primaryMinWidth = 72.0;
   static const hitSize = 32.0;
+  static const iconButton = 28.0;
+  static const iconButtonRadius = 7.0;
+  static const iconButtonIcon = 15.0;
   static const icon = 16.0;
   static const iconGap = 6.0;
   static const actionGap = 8.0;
@@ -24,16 +31,21 @@ abstract final class GlassMetrics {
   static const menuMinWidth = 160.0;
   static const menuMaxWidth = 320.0;
   static const appearanceSegmentWidth = 76.0;
-  static const navigationWidth = 72.0;
+  static const segmentTrackPadding = 2.0;
+  static const segmentHeight = 24.0;
   static const sidebarWidth = 200.0;
   static const sidebarPadding = 12.0;
   static const sidebarSectionHeight = 32.0;
   static const sidebarItemHeight = 28.0;
-  static const sidebarItemIndent = 28.0;
+  static const sidebarItemIndent = 32.0;
   static const titlebarHeight = 28.0;
   static const sidebarTopInset = titlebarHeight + 10;
   static const compactTitlebarHeight = 38.0;
   static const pageTitleFont = 20.0;
+  static const dialogTitleFont = 17.0;
+  static const dialogTitleLine = 24.0;
+  static const dialogPaddingX = 24.0;
+  static const dialogPaddingY = 22.0;
   static const switchWidth = 36.0;
   static const switchHeight = 20.0;
   static const switchThumb = 16.0;
@@ -57,13 +69,10 @@ abstract final class GlassMetrics {
   static const captionLine = 17.0;
 
   static const groupDividerThickness = 0.5;
-  static const statusFont = 11.0;
+  static const microFont = 11.0;
 
   static const statusIcon = 14.0;
-  static const sidebarIconBox = 22.0;
-  static const sidebarIconRadius = 6.0;
-  static const sidebarIconSize = 12.0;
-  static const sidebarSelectionInset = 6.0;
+  static const statusGap = 5.0;
   static const toolbarPadding = 8.0;
 
   static const resultCanvasPadding = 24.0;
@@ -76,26 +85,35 @@ abstract final class GlassMetrics {
 
   static const errorFeedbackDuration = Duration(milliseconds: 2000);
   static const transition = Duration(milliseconds: 120);
-  static const hoverOpacity = 0.06;
-  static const pressedOpacity = 0.12;
+  static double segmentTrackOpacity(bool dark) => dark ? 0.07 : 0.05;
 
+  static const inlineIcon = 15.0;
   static const space4 = 4.0;
   static const space8 = 8.0;
   static const space12 = 12.0;
   static const space16 = 16.0;
   static const space20 = 20.0;
   static const space24 = 24.0;
-  static const buttonPressedScale = 0.96;
   static const focusRingWidth = 2.0;
   static const minTouchTarget = 24.0;
   static const menuMaxHeight = 320.0;
+  static const fontMenuMaxHeight = 360.0;
   static const sliderOverlayRadius = 14.0;
+  static const sliderInactiveOpacity = 0.2;
   static const sliderThumbBorderWidth = 1.5;
 
-  static const groupHeaderFont = 11.0;
+  static const readingFaceRadius = 12.0;
+  static const cardInset = 8.0;
+  static const cardPanePaddingX = 14.0;
+  static const cardPaneTop = 10.0;
+  static const cardPaneBottom = 8.0;
+  static const cardPaneTitle = 24.0;
+  static const cardWordPaneWidth = 264.0;
+  static const skeletonHeight = 11.0;
+  static const skeletonGap = 12.0;
   static const groupHeaderIndent = 16.0;
   static const groupHeaderGap = 8.0;
-  static const groupRadius = 12.0;
+  static const groupRadius = 14.0;
   static const groupBorderWidth = 0.5;
   static const groupPaddingY = 4.0;
   static const rowIconSize = 16.0;

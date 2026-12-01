@@ -7,9 +7,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:motor/motor.dart';
+import 'package:transnap/src/common/constants/app_colors.dart';
 import 'package:transnap/src/common/constants/appearance_modes.dart';
 import 'package:transnap/src/common/constants/glass_metrics.dart';
+import 'package:transnap/src/common/constants/interaction_metrics.dart';
 import 'package:transnap/src/common/widgets/focus_visibility.dart';
+import 'package:transnap/src/common/widgets/glass_icon_button.dart';
 import 'package:transnap/src/common/widgets/native_glass.dart';
 
 void main() {
@@ -241,7 +244,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('NativeGlassStatus：已开启为次要色对勾，未开启为固定橙色警告，不随强调色变化（#142）', (
+  testWidgets('NativeGlassStatus：已开启为成功色，未开启为警告色，两者在内容面上对比度不低于 4.5（#67）', (
     tester,
   ) async {
     Future<void> pumpStatus({
@@ -252,7 +255,9 @@ void main() {
         MaterialApp(
           theme: NativeGlassTheme.data(brightness),
           home: Scaffold(
-            body: Center(child: NativeGlassStatus(granted: granted)),
+            body: Center(
+              child: NativeGlassStatus.permission(granted: granted),
+            ),
           ),
         ),
       );
@@ -271,27 +276,64 @@ void main() {
 
     await pumpStatus(brightness: Brightness.light, granted: true);
     expect(find.text('已开启'), findsOneWidget);
-    expect(
-      statusTextColor(),
-      Theme.of(tester.element(find.byType(NativeGlassStatus)))
-          .colorScheme
-          .onSurfaceVariant,
-    );
     expect(tester.getSemantics(find.byType(NativeGlassStatus)).label, '已开启');
 
-    for (final (brightness, orange, card) in [
-      (Brightness.light, const Color(0xFF8A4A00), const Color(0xFFFFFFFF)),
-      (Brightness.dark, const Color(0xFFFF9F0A), const Color(0xFF232326)),
+    for (final (brightness, granted, color) in [
+      (Brightness.light, true, const Color(0xFF1E7B3E)),
+      (Brightness.dark, true, const Color(0xFF5FD07F)),
+      (Brightness.light, false, const Color(0xFF8A5A00)),
+      (Brightness.dark, false, const Color(0xFFF0B44B)),
     ]) {
-      await pumpStatus(brightness: brightness, granted: false);
-      expect(find.text('未开启'), findsOneWidget);
-      expect(statusTextColor(), orange);
+      await pumpStatus(brightness: brightness, granted: granted);
+      expect(find.text(granted ? '已开启' : '未开启'), findsOneWidget);
+      expect(statusTextColor(), color);
       expect(
-        NativeGlassTheme.contrastRatio(orange, card),
+        NativeGlassTheme.contrastRatio(
+          color,
+          AppColors.face(brightness == Brightness.dark),
+        ),
         greaterThanOrEqualTo(4.5),
       );
     }
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('NativeGlassStatus：五种状态的文字色取各自语义色，在内容面上不低于 4.5，检测中显示 14pt 进度环（#67）', (
+    tester,
+  ) async {
+    for (final dark in [false, true]) {
+      for (final (tone, color) in [
+        (NativeGlassStatusTone.done, AppColors.success(dark)),
+        (NativeGlassStatusTone.pending, AppColors.warning(dark)),
+        (NativeGlassStatusTone.failed, AppColors.error(dark)),
+        (NativeGlassStatusTone.absent, AppColors.onSurfaceTertiary(dark)),
+        (NativeGlassStatusTone.checking, AppColors.onSurfaceVariant(dark)),
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: NativeGlassTheme.data(
+              dark ? Brightness.dark : Brightness.light,
+            ),
+            themeAnimationDuration: Duration.zero,
+            home: Scaffold(
+              body: Center(child: NativeGlassStatus(tone: tone, label: '状态')),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(tester.widget<Text>(find.text('状态')).style!.color, color);
+        expect(
+          NativeGlassTheme.contrastRatio(color, AppColors.face(dark)),
+          greaterThanOrEqualTo(4.5),
+        );
+        final ring = find.byType(CircularProgressIndicator);
+        if (tone == NativeGlassStatusTone.checking) {
+          expect(tester.getSize(ring), const Size.square(14));
+        } else {
+          expect(ring, findsNothing);
+        }
+      }
+    }
   });
 
   testWidgets('NativeGlassGroup 在相邻子项之间自动插入 0.5pt 分割线，单行无分割线（#142）', (
@@ -388,20 +430,42 @@ void main() {
 
     final lightTheme = NativeGlassTheme.data(Brightness.light);
     final darkTheme = NativeGlassTheme.data(Brightness.dark);
-    expect(
-      NativeGlassTheme.contrastRatio(
-        lightTheme.colorScheme.outlineVariant,
-        lightTheme.colorScheme.surface,
-      ),
-      greaterThanOrEqualTo(3.0),
-    );
-    expect(
-      NativeGlassTheme.contrastRatio(
-        darkTheme.colorScheme.outlineVariant,
-        const Color(0xFF232323),
-      ),
-      greaterThanOrEqualTo(3.0),
-    );
+    for (final (theme, dark) in [(lightTheme, false), (darkTheme, true)]) {
+      for (final background in [
+        AppColors.surface(dark),
+        AppColors.face(dark),
+        AppColors.solid(dark),
+      ]) {
+        expect(
+          NativeGlassTheme.contrastRatio(
+            theme.colorScheme.outlineVariant,
+            background,
+          ),
+          greaterThanOrEqualTo(3.0),
+          reason: 'dark=$dark background=$background',
+        );
+        for (final text in [
+          theme.colorScheme.onSurfaceVariant,
+          AppColors.onSurfaceTertiary(dark),
+          theme.colorScheme.error,
+          AppColors.success(dark),
+          AppColors.warning(dark),
+        ]) {
+          expect(
+            NativeGlassTheme.contrastRatio(text, background),
+            greaterThanOrEqualTo(4.5),
+            reason: 'dark=$dark text=$text background=$background',
+          );
+        }
+      }
+      expect(
+        NativeGlassTheme.contrastRatio(
+          theme.colorScheme.onError,
+          theme.colorScheme.error,
+        ),
+        greaterThanOrEqualTo(4.5),
+      );
+    }
   });
 
   testWidgets('滑块、开关、复选框与文本选区全部跟随系统强调色（#144）', (tester) async {
@@ -430,6 +494,7 @@ void main() {
     final theme = Theme.of(context);
     expect(theme.sliderTheme.activeTrackColor, amber);
     expect(theme.sliderTheme.overlayColor, amber.withValues(alpha: 0.24));
+    expect(theme.sliderTheme.inactiveTrackColor!.a, closeTo(0.2, 0.01));
     expect(
       theme.sliderTheme.overlayShape,
       isNot(SliderComponentShape.noOverlay),
@@ -474,9 +539,9 @@ void main() {
                   label: '矩形标注',
                   child: SizedBox.square(
                     dimension: 32,
-                    child: IconButton(
+                    child: TextButton(
                       onPressed: () {},
-                      icon: const Icon(LucideIcons.square),
+                      child: const Icon(LucideIcons.square),
                     ),
                   ),
                 ),
@@ -490,7 +555,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(NativeGlassButtonFeedback), findsOneWidget);
 
-      final target = tester.getCenter(find.byType(IconButton));
+      final target = tester.getCenter(find.byType(TextButton));
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: Offset.zero);
       await mouse.moveTo(target);
@@ -504,7 +569,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester.widget<AnimatedScale>(find.byType(AnimatedScale)).scale,
-        GlassMetrics.buttonPressedScale,
+        InteractionMetrics.pressedScale,
       );
       await mouse.up();
       await tester.pumpAndSettle();
@@ -524,7 +589,7 @@ void main() {
       await tester.pumpWidget(buildButton(reduced: true));
       await tester.pump();
       final press = await tester.startGesture(
-        tester.getCenter(find.byType(IconButton)),
+        tester.getCenter(find.byType(TextButton)),
       );
       await tester.pump();
       expect(
@@ -685,5 +750,138 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '全部清空'));
     await tester.pumpAndSettle();
     expect(confirmedResult, isTrue);
+  });
+
+  testWidgets('普通按钮为内容面底不创建原生玻璃视图，主要按钮不叠加底色，图标按钮静息无底（#67）', (tester) async {
+    for (final brightness in Brightness.values) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: NativeGlassTheme.data(brightness),
+          home: Scaffold(
+            body: Row(
+              children: [
+                NativeGlassSurface(
+                  key: const ValueKey('plain'),
+                  material: true,
+                  child: TextButton(onPressed: () {}, child: const Text('普通')),
+                ),
+                NativeGlassSurface(
+                  key: const ValueKey('primary'),
+                  material: true,
+                  child: FilledButton(
+                    onPressed: () {},
+                    child: const Text('主要'),
+                  ),
+                ),
+                GlassIconButton(
+                  key: const ValueKey('icon'),
+                  tooltip: '编辑',
+                  icon: const Icon(LucideIcons.pencil),
+                  onPressed: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(AppKitView), findsNothing);
+      List<Color?> fills(String key) => tester
+          .widgetList<DecoratedBox>(
+            find.descendant(
+              of: find.byKey(ValueKey(key)),
+              matching: find.byType(DecoratedBox),
+            ),
+          )
+          .map((box) => box.decoration)
+          .whereType<ShapeDecoration>()
+          .map((decoration) => decoration.color)
+          .where((color) => color!.a > 0)
+          .toList();
+      expect(fills('plain'), [AppColors.face(brightness == Brightness.dark)]);
+      expect(fills('primary'), isEmpty);
+      expect(fills('icon'), isEmpty);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('icon'))),
+        const Size(32, 32),
+      );
+      expect(
+        tester.getSize(
+          find.descendant(
+            of: find.byKey(const ValueKey('icon')),
+            matching: find.byType(IconButton),
+          ),
+        ),
+        const Size(28, 28),
+      );
+    }
+  });
+
+  testWidgets('打开菜单时当前项高亮为强调色实底，鼠标移到另一项后只高亮该项（#67）', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: NativeGlassTheme.data(Brightness.light),
+        home: Scaffold(
+          body: NativeGlassMenuButton<String>(
+            value: 'en',
+            items: const {'en': '英语', 'zh': '中文'},
+            onChanged: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(TextButton));
+    await tester.pumpAndSettle();
+    final highlight = find.byKey(const ValueKey('native-glass-menu-highlight'));
+    Finder item(String label) => find.widgetWithText(MenuItemButton, label);
+    void expectHighlighted(String label) {
+      final rect = tester.getRect(item(label));
+      expect(highlight, findsOneWidget);
+      expect(
+        tester.getRect(highlight),
+        Rect.fromLTRB(rect.left, rect.top + 1, rect.right, rect.bottom - 1),
+      );
+    }
+
+    expectHighlighted('英语');
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(item('中文')));
+    await tester.pumpAndSettle();
+    expectHighlighted('中文');
+    await mouse.removePointer();
+  });
+
+  testWidgets('行内提示显示操作并响应点击，没有操作时只显示文字（#67）', (tester) async {
+    var retries = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: NativeGlassTheme.data(Brightness.dark),
+        home: Scaffold(
+          body: Column(
+            children: [
+              NativeGlassBanner(
+                message: '服务连接超时',
+                actionLabel: '重试',
+                onAction: () => retries++,
+              ),
+              const NativeGlassBanner(message: '已导出', tone: NativeGlassBannerTone.info),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(tester.getSize(find.byType(NativeGlassBanner).first).height, 32);
+    expect(
+      tester.widget<Text>(find.text('服务连接超时')).style!.color,
+      AppColors.error(true),
+    );
+    expect(
+      tester.widget<Text>(find.text('已导出')).style!.color,
+      AppColors.onSurfaceVariant(true),
+    );
+    await tester.tap(find.text('重试'));
+    expect(retries, 1);
+    expect(find.byType(TextButton), findsOneWidget);
   });
 }

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../common/widgets/line_icon.dart';
+import '../common/constants/app_colors.dart';
 import '../common/constants/glass_metrics.dart';
 import '../common/constants/method_names.dart';
 import '../common/utils/date_text.dart';
@@ -10,7 +11,7 @@ import '../common/widgets/app_motion.dart';
 import '../common/widgets/glass_icon_button.dart';
 import '../common/widgets/native_glass.dart';
 import '../overlay/dictionary_definition.dart';
-import 'history_empty_state.dart';
+import '../common/widgets/glass_empty_state.dart';
 import 'history_list_card.dart';
 import 'vocabulary.dart';
 
@@ -174,9 +175,11 @@ class _VocabularyPageState extends State<VocabularyPage> {
               Text(
                 dateText(date),
                 style: TextStyle(
-                  fontSize: GlassMetrics.statusFont,
-                  height: 16 / GlassMetrics.statusFont,
-                  color: colors.onSurfaceVariant,
+                  fontSize: GlassMetrics.microFont,
+                  height: 16 / GlassMetrics.microFont,
+                  color: AppColors.onSurfaceTertiary(
+                    Theme.of(context).brightness == Brightness.dark,
+                  ),
                 ),
               ),
             ],
@@ -186,44 +189,32 @@ class _VocabularyPageState extends State<VocabularyPage> {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (entry.translation.trim().isNotEmpty)
-                      SelectableText(
-                        entry.translation,
-                        style: TextStyle(
-                          fontSize: GlassMetrics.captionFont,
-                          height:
-                              GlassMetrics.captionLine /
-                              GlassMetrics.captionFont,
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    if (entry.definition.trim().isNotEmpty) ...[
+                child: Container(
+                  constraints: const BoxConstraints(
+                    minHeight: GlassMetrics.hitSize,
+                  ),
+                  alignment: Alignment.topLeft,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
                       if (entry.translation.trim().isNotEmpty)
-                        const SizedBox(height: GlassMetrics.space4),
-                      DefaultTextStyle(
-                        style: TextStyle(
-                          fontSize: GlassMetrics.captionFont,
-                          height:
-                              GlassMetrics.captionLine /
-                              GlassMetrics.captionFont,
-                          color: colors.onSurfaceVariant,
+                        SelectableText(
+                          entry.translation,
+                          style: GlassTextStyles.caption(context),
                         ),
-                        child: DictionaryDefinitionView(
-                          definition: entry.definition,
-                        ),
-                      ),
+                      if (entry.definition.trim().isNotEmpty) ...[
+                        if (entry.translation.trim().isNotEmpty)
+                          const SizedBox(height: GlassMetrics.space4),
+                        DictionaryDefinitionView(definition: entry.definition),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
               const SizedBox(width: GlassMetrics.space8),
               HistoryHoverActions(
                 visible: showActions,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                child: GlassIconActions(
                   children: [
                     HistoryHoverIconButton(
                       tooltip: '复制生词',
@@ -231,7 +222,7 @@ class _VocabularyPageState extends State<VocabularyPage> {
                       onPressed: () => _copyEntry(entry),
                       icon: CopyConfirmIcon(
                         trigger: _copyTriggers[entry.word] ?? 0,
-                        size: GlassMetrics.icon,
+                        size: GlassMetrics.iconButtonIcon,
                       ),
                     ),
                     HistoryHoverIconButton(
@@ -239,10 +230,7 @@ class _VocabularyPageState extends State<VocabularyPage> {
                       semanticsLabel: '删除生词 ${entry.word}',
                       busy: deleting,
                       onPressed: deleting ? null : () => _delete(entry.word),
-                      icon: const LineIcon(
-                        LucideIcons.trash2,
-                        size: GlassMetrics.icon,
-                      ),
+                      icon: const LineIcon(LucideIcons.trash2),
                     ),
                   ],
                 ),
@@ -281,10 +269,7 @@ class _VocabularyPageState extends State<VocabularyPage> {
                 tooltip: '刷新生词本',
                 busy: _loading && entries != null,
                 onPressed: _loading ? null : _load,
-                icon: const LineIcon(
-                  LucideIcons.refreshCw,
-                  size: GlassMetrics.icon,
-                ),
+                icon: const LineIcon(LucideIcons.refreshCw),
               ),
               const SizedBox(width: GlassMetrics.actionGap),
               NativeGlassSurface(
@@ -308,7 +293,7 @@ class _VocabularyPageState extends State<VocabularyPage> {
               GlassMetrics.pagePadding,
               GlassMetrics.space8,
             ),
-            child: NativeGlassBanner(message: _errorMessage!, isError: true),
+            child: NativeGlassBanner(message: _errorMessage!),
           ),
         Expanded(
           child: entries == null && _loadError != null
@@ -317,22 +302,10 @@ class _VocabularyPageState extends State<VocabularyPage> {
                     constraints: const BoxConstraints(maxWidth: 360),
                     child: Padding(
                       padding: const EdgeInsets.all(GlassMetrics.pagePadding),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          NativeGlassBanner(
-                            message: _loadError!,
-                            isError: true,
-                          ),
-                          const SizedBox(height: GlassMetrics.space12),
-                          NativeGlassSurface(
-                            material: true,
-                            child: FilledButton(
-                              onPressed: _load,
-                              child: const Text('重试加载'),
-                            ),
-                          ),
-                        ],
+                      child: NativeGlassBanner(
+                        message: _loadError!,
+                        actionLabel: '重试加载',
+                        onAction: _load,
                       ),
                     ),
                   ),
@@ -340,7 +313,7 @@ class _VocabularyPageState extends State<VocabularyPage> {
               : entries == null
               ? const Center(child: CircularProgressIndicator())
               : entries.isEmpty
-              ? const HistoryEmptyState(
+              ? const GlassEmptyState(
                   icon: LucideIcons.bookmark,
                   title: '还没有生词',
                   prefix: '查词后在译文卡片点「加入生词本」',

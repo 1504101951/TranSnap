@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../common/widgets/line_icon.dart';
+import '../common/constants/app_colors.dart';
 import '../common/constants/drawing_metrics.dart';
 import '../common/constants/emoji_catalog.dart';
 import '../common/constants/glass_metrics.dart';
@@ -55,7 +56,9 @@ class _StickerPanelState extends State<StickerPanel> {
   );
 
   Widget _buildEmoji(BuildContext context) {
-    final secondary = Theme.of(context).colorScheme.onSurfaceVariant;
+    final tertiary = AppColors.onSurfaceTertiary(
+      Theme.of(context).brightness == Brightness.dark,
+    );
     return CustomScrollView(
       slivers: [
         for (final group in EmojiCatalog.groups) ...[
@@ -69,7 +72,7 @@ class _StickerPanelState extends State<StickerPanel> {
                 style: TextStyle(
                   fontSize: StickerMetrics.categoryFontSize,
                   fontWeight: FontWeight.w600,
-                  color: secondary,
+                  color: tertiary,
                 ),
               ),
             ),
@@ -134,11 +137,20 @@ class _StickerPanelState extends State<StickerPanel> {
   @override
   Widget build(BuildContext context) {
     final mine = _tab == _StickerTab.mine;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Material(
       type: MaterialType.transparency,
-      child: NativeGlassSurface(
-        material: true,
-        radius: GlassMetrics.menuRadius,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: AppColors.solid(dark),
+          shape: RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.circular(GlassMetrics.menuRadius),
+            side: BorderSide(
+              color: AppColors.edge(dark),
+              width: GlassMetrics.groupBorderWidth,
+            ),
+          ),
+        ),
         child: SizedBox(
           width: StickerMetrics.panelWidth,
           child: Padding(

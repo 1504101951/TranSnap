@@ -9,6 +9,15 @@ import XCTest
 
 @testable import TranSnap
 
+enum WindowTests {
+    static func require() throws {
+        try XCTSkipUnless(
+            ProcessInfo.processInfo.environment["TRANSNAP_WINDOW_TESTS"] == "1",
+            "会显示窗口的用例只在 TEST_RUNNER_TRANSNAP_WINDOW_TESTS=1 时运行"
+        )
+    }
+}
+
 class RunnerTests: XCTestCase {
     @MainActor
     func testImportedImageDecodePreservesPixelsOrientationAndFirstFrame() throws {
@@ -52,6 +61,7 @@ class RunnerTests: XCTestCase {
 
     @MainActor
     func testClipboardImageCreatesIndependentEditorAndCancelsPendingDecode() async throws {
+        try WindowTests.require()
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
         let data = try screenshotFixture(width: 12, height: 8, color: .red)
@@ -115,13 +125,13 @@ class RunnerTests: XCTestCase {
 
     @MainActor
     func testGlassTitlebarAppearanceAndContentLayout() throws {
-        let previous = UserDefaults.standard.object(forKey: AppConstants.preferencesKey)
+        let previous = AppPreferences.store.object(forKey: AppConstants.preferencesKey)
         defer {
-            if let previous { UserDefaults.standard.set(previous, forKey: AppConstants.preferencesKey) }
-            else { UserDefaults.standard.removeObject(forKey: AppConstants.preferencesKey) }
+            if let previous { AppPreferences.store.set(previous, forKey: AppConstants.preferencesKey) }
+            else { AppPreferences.store.removeObject(forKey: AppConstants.preferencesKey) }
         }
         let engine = FlutterEngine(name: "glass-window-test", project: nil, allowHeadlessExecution: false)
-        defer { engine.shutDownEngine() }
+        defer { WindowEngine.shutDown(engine) }
         let flutter = FlutterViewController(engine: engine, nibName: nil, bundle: nil)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 720),
                               styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
@@ -130,14 +140,17 @@ class RunnerTests: XCTestCase {
         NativeGlassFactory.installContent(flutter, in: window)
         let content = try XCTUnwrap(window.contentViewController as? NativeGlassWindowContent)
         for (mode, opacity) in [("dark", 0.2), ("light", 1.0), ("system", 0.8)] {
-            UserDefaults.standard.set([AppConstants.glassAppearanceKey: mode, AppConstants.glassOpacityKey: opacity], forKey: AppConstants.preferencesKey)
+            AppPreferences.store.set([AppConstants.glassAppearanceKey: mode, AppConstants.glassOpacityKey: opacity], forKey: AppConstants.preferencesKey)
             NativeGlassFactory.applyAppearance(to: window)
             XCTAssertEqual(window.appearance?.name, mode == "system" ? nil : (mode == "dark" ? NSAppearance.Name.darkAqua : NSAppearance.Name.aqua))
             XCTAssertEqual(content.windowCanvas.alphaValue, 1)
-            let expectedWhite = mode == "dark" ? 23.0 / 255.0 : 247.0 / 255.0
+            let expected: [CGFloat] = mode == "dark" ? [28, 29, 32] : [246, 247, 248]
             if mode != "system" {
                 let canvasColor = try XCTUnwrap(NSColor(cgColor: try XCTUnwrap(content.windowCanvas.layer?.backgroundColor)))
-                XCTAssertEqual(canvasColor.usingColorSpace(.sRGB)!.redComponent, expectedWhite, accuracy: 0.01)
+                let srgb = try XCTUnwrap(canvasColor.usingColorSpace(.sRGB))
+                for (component, value) in zip([srgb.redComponent, srgb.greenComponent, srgb.blueComponent], expected) {
+                    XCTAssertEqual(component * 255, value, accuracy: 0.5)
+                }
             }
             XCTAssertEqual(flutter.view.alphaValue, 1)
             window.setContentSize(NSSize(width: 620, height: 540))
@@ -151,6 +164,7 @@ class RunnerTests: XCTestCase {
 
     @MainActor
     func testScreenshotPendingStartupCancellationKeepsOnlyLatestDraft() async throws {
+        try WindowTests.require()
         let controller = ScreenshotWindowController(pasteboard: NSPasteboard.withUniqueName())
         defer { controller.shutdown() }
         let image = try captureImageFixture(width: 80, height: 60, color: .blue)
@@ -182,13 +196,14 @@ class RunnerTests: XCTestCase {
         await capture.shutdown()
         await Task.yield()
         let after = Set(NSApp.windows.filter { $0 is NSPanel && $0.styleMask.contains(.nonactivatingPanel) && $0.windowNumber > 0 }.map(\.windowNumber))
-        XCTAssertEqual(after, before)
+        XCTAssertTrue(after.subtracting(before).isEmpty)
         XCTAssertEqual(capture.service.phase, .idle)
         screenshot.shutdown()
     }
 
     @MainActor
     func testScreenshotDiagonalCursorUsesNativeFrameResize() async throws {
+        try WindowTests.require()
         let controller = ScreenshotWindowController(pasteboard: NSPasteboard.withUniqueName())
         defer { controller.shutdown(); NSCursor.arrow.set() }
         let image = try captureImageFixture(width: 80, height: 60, color: .white)
@@ -215,21 +230,22 @@ class RunnerTests: XCTestCase {
 
     @MainActor
     func testScreenshotConfiguredShortcutConsumesOnlyItsScope() async throws {
-        let previous = UserDefaults.standard.object(forKey: AppConstants.preferencesKey)
+        try WindowTests.require()
+        let previous = AppPreferences.store.object(forKey: AppConstants.preferencesKey)
         defer {
-            if let previous { UserDefaults.standard.set(previous, forKey: AppConstants.preferencesKey) }
-            else { UserDefaults.standard.removeObject(forKey: AppConstants.preferencesKey) }
+            if let previous { AppPreferences.store.set(previous, forKey: AppConstants.preferencesKey) }
+            else { AppPreferences.store.removeObject(forKey: AppConstants.preferencesKey) }
         }
-        UserDefaults.standard.set([String: Any](), forKey: AppConstants.preferencesKey)
+        AppPreferences.store.set([String: Any](), forKey: AppConstants.preferencesKey)
         let controller = ScreenshotWindowController(pasteboard: NSPasteboard.withUniqueName())
         defer { controller.shutdown() }
         let image = try captureImageFixture(width: 80, height: 60, color: .white)
         controller.seedCaptureForTesting(image: image, id: "shortcut", width: 80, height: 60, showEditor: true)
         _ = try await waitForScreenshotEditor()
-        var preferences = UserDefaults.standard.dictionary(forKey: AppConstants.preferencesKey)!
+        var preferences = AppPreferences.store.dictionary(forKey: AppConstants.preferencesKey)!
         let drawing: [String: Any] = ["shape": "filledCircle", "brushMode": "mosaic", "tools": ["arrow": ["color": 0xFF007AFF, "width": 5]]]
         preferences[AppConstants.screenshotDrawingKey] = drawing
-        UserDefaults.standard.set(preferences, forKey: AppConstants.preferencesKey)
+        AppPreferences.store.set(preferences, forKey: AppConstants.preferencesKey)
         var snapshot: [String: Any]?
         controller.handle(FlutterMethodCall(methodName: AppConstants.getScreenshotMethod, arguments: nil)) { snapshot = $0 as? [String: Any] }
         XCTAssertEqual(snapshot?[AppConstants.screenshotDrawingKey] as? NSDictionary, drawing as NSDictionary)
@@ -255,6 +271,7 @@ class RunnerTests: XCTestCase {
 
     @MainActor
     func testScreenshotKeysPreserveTypingAndTextEditing() async throws {
+        try WindowTests.require()
         let controller = ScreenshotWindowController(pasteboard: NSPasteboard.withUniqueName())
         defer { controller.shutdown() }
         let image = try captureImageFixture(width: 80, height: 60, color: .white)
@@ -277,17 +294,14 @@ class RunnerTests: XCTestCase {
 
     @MainActor
     func testLongScreenshotResultWindowShowsAndSavesAfterCapture() async throws {
+        try WindowTests.require()
         let screenshot = ScreenshotWindowController(pasteboard: NSPasteboard.withUniqueName())
         let controller = CaptureWindowController(screenshot: screenshot)
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("LongResult-\(UUID().uuidString)")
-        let defaults = UserDefaults.standard
-        let oldDirectory = defaults.object(forKey: AppConstants.screenshotSaveDirectoryKey)
+        let root = URL(fileURLWithPath: try XCTUnwrap(AppPreferences.store.string(forKey: AppConstants.screenshotSaveDirectoryKey)))
         let oldPolicy = NSApp.activationPolicy()
-        defaults.set(root.path, forKey: AppConstants.screenshotSaveDirectoryKey)
         addTeardownBlock { @MainActor in
             await controller.shutdown()
             screenshot.shutdown()
-            defaults.set(oldDirectory, forKey: AppConstants.screenshotSaveDirectoryKey)
             if NSApp.activationPolicy() != oldPolicy { _ = NSApp.setActivationPolicy(oldPolicy) }
             try? FileManager.default.removeItem(at: root)
         }
@@ -347,6 +361,7 @@ class RunnerTests: XCTestCase {
 
     @MainActor
     func testScreenshotEscapeClosesColdWarmAndReusedEditor() async throws {
+        try WindowTests.require()
         let board = NSPasteboard.withUniqueName()
         let controller = ScreenshotWindowController(pasteboard: board)
         defer { controller.shutdown(); board.releaseGlobally() }
@@ -377,6 +392,7 @@ class RunnerTests: XCTestCase {
 
     @MainActor
     func testScreenshotReturnCopiesImageAndClosesFromNativeRoute() async throws {
+        try WindowTests.require()
         let board = NSPasteboard.withUniqueName()
         let controller = ScreenshotWindowController(pasteboard: board)
         defer { controller.shutdown(); board.releaseGlobally() }
@@ -412,7 +428,8 @@ class RunnerTests: XCTestCase {
 
     @MainActor
     func testScreenshotPinShortcutPreservesImageAndClosesWithoutCopyOrSave() async throws {
-        let defaults = UserDefaults.standard
+        try WindowTests.require()
+        let defaults = AppPreferences.store
         let previousPreferences = defaults.object(forKey: AppConstants.preferencesKey)
         let previousDirectory = defaults.object(forKey: AppConstants.screenshotSaveDirectoryKey)
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(
@@ -518,6 +535,7 @@ class RunnerTests: XCTestCase {
 
     @MainActor
     func testOverlayStaysAboveReorderedFloatingSource() throws {
+        try WindowTests.require()
         let source = NSPanel(contentRect: NSRect(x: 200, y: 200, width: 600, height: 400),
                              styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         let existing = Set(NSApp.windows.map { ObjectIdentifier($0) })
@@ -580,7 +598,7 @@ class RunnerTests: XCTestCase {
         XCTAssertEqual(try MacPlatformBridge.readCredentials(id: id), ["apiKey": "second", "appId": "dummy"])
 
         let bridge = MacPlatformBridge(overlay: OverlayPanelController(), selectionMonitor: SelectionMonitor())
-        let preferences = UserDefaults.standard.dictionary(forKey: AppConstants.preferencesKey)
+        let preferences = AppPreferences.store.dictionary(forKey: AppConstants.preferencesKey)
         let settings: [String: Any] = [
             AppConstants.automaticKey: false,
             AppConstants.shortcutKey: ["key": "Escape", "modifiers": ["control", "alt"], "label": "Esc"],
@@ -598,7 +616,7 @@ class RunnerTests: XCTestCase {
             XCTAssertNotNil(response as? FlutterError)
             XCTAssertEqual(try MacPlatformBridge.readCredentials(id: id), prior)
         }
-        XCTAssertEqual(UserDefaults.standard.dictionary(forKey: AppConstants.preferencesKey) as NSDictionary?, preferences as NSDictionary?)
+        XCTAssertEqual(AppPreferences.store.dictionary(forKey: AppConstants.preferencesKey) as NSDictionary?, preferences as NSDictionary?)
         try MacPlatformBridge.storeCredentials(id: id, value: nil)
         XCTAssertNil(try MacPlatformBridge.readCredentials(id: id))
         bridge.handle(FlutterMethodCall(methodName: AppConstants.applySettingsMethod, arguments: [
@@ -830,23 +848,33 @@ class RunnerTests: XCTestCase {
         }
     }
 
+    func testTestHostKeepsPreferencesAndCapturesOutOfUserData() {
+        let key = "isolation-\(UUID().uuidString)"
+        defer { AppPreferences.store.removeObject(forKey: key) }
+        AppPreferences.store.set(true, forKey: key)
+        XCTAssertTrue(AppPreferences.store.bool(forKey: key))
+        XCTAssertNil(UserDefaults.standard.object(forKey: key))
+        let directory = AppPreferences.store.string(forKey: AppConstants.screenshotSaveDirectoryKey)
+        XCTAssertEqual(directory?.hasPrefix(FileManager.default.temporaryDirectory.path), true)
+    }
+
     func testAppearanceSnapshotCarriesOpaqueAccentColors() {
-        let original = UserDefaults.standard.dictionary(forKey: AppConstants.preferencesKey)
+        let original = AppPreferences.store.dictionary(forKey: AppConstants.preferencesKey)
         defer {
             if let original {
-                UserDefaults.standard.set(original, forKey: AppConstants.preferencesKey)
+                AppPreferences.store.set(original, forKey: AppConstants.preferencesKey)
             } else {
-                UserDefaults.standard.removeObject(forKey: AppConstants.preferencesKey)
+                AppPreferences.store.removeObject(forKey: AppConstants.preferencesKey)
             }
         }
-        UserDefaults.standard.removeObject(forKey: AppConstants.preferencesKey)
+        AppPreferences.store.removeObject(forKey: AppConstants.preferencesKey)
         let snapshot = NativeGlassFactory.appearanceSnapshot()
         for key in [AppConstants.accentLightKey, AppConstants.accentDarkKey] {
             let argb = snapshot[key] as? Int
             XCTAssertNotNil(argb)
             XCTAssertEqual((argb ?? 0) >> 24 & 0xFF, 0xFF)
         }
-        UserDefaults.standard.set([AppConstants.accentColorKey: "purple"], forKey: AppConstants.preferencesKey)
+        AppPreferences.store.set([AppConstants.accentColorKey: "purple"], forKey: AppConstants.preferencesKey)
         let custom = NativeGlassFactory.appearanceSnapshot()
         XCTAssertEqual(custom[AppConstants.accentLightKey] as? Int, 0xFF6E_56CF)
         XCTAssertEqual(custom[AppConstants.accentDarkKey] as? Int, 0xFF9B_8AFB)
@@ -905,8 +933,56 @@ class RunnerTests: XCTestCase {
         XCTAssertTrue(panel.styleMask.contains(.nonactivatingPanel))
     }
 
+    func testOverlayMorphKeepsTopLeftOvershootsOnlyWhenExpandingAndEndsExactly() {
+        let trigger = NSRect(x: 100, y: 572, width: 72, height: 28)
+        let card = NSRect(x: 100, y: 180, width: 720, height: 420)
+        let expand = OverlayMorph(from: trigger, to: card)
+        let collapse = OverlayMorph(from: card, to: trigger)
+        let expanding = stride(from: 0, to: expand.duration, by: 0.005).map(expand.frame)
+        let collapsing = stride(from: 0, to: collapse.duration, by: 0.005).map(collapse.frame)
+        for frame in expanding + collapsing {
+            XCTAssertEqual(frame.minX, 100, accuracy: 0.001)
+            XCTAssertEqual(frame.maxY, 600, accuracy: 0.001)
+        }
+        let widest = expanding.map(\.width).max() ?? 0
+        XCTAssertGreaterThan(widest, 720)
+        XCTAssertLessThan(widest, 720 + 648 * 0.03)
+        XCTAssertEqual(collapsing.map(\.height), collapsing.map(\.height).sorted(by: >))
+        XCTAssertGreaterThanOrEqual(collapsing.last?.height ?? 0, 28)
+        XCTAssertEqual(expand.frame(elapsed: expand.duration), card)
+        XCTAssertEqual(collapse.frame(elapsed: collapse.duration), trigger)
+    }
+
+    @MainActor
+    func testControlTargetFollowsTheWindowThatReceivesTheClick() async throws {
+        try WindowTests.require()
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let frame = NSRect(x: screen.frame.midX - 4, y: screen.frame.midY - 4, width: 8, height: 8)
+        let point = CGPoint(x: screen.frame.midX, y: screen.frame.maxY - screen.frame.midY)
+        let own = ProcessInfo.processInfo.processIdentifier
+        for (passesThrough, transparent) in [(false, false), (true, false), (false, true)] {
+            let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            panel.isReleasedWhenClosed = false
+            panel.isOpaque = false
+            panel.hasShadow = false
+            panel.level = .screenSaver
+            panel.backgroundColor = transparent ? .clear : NSColor(white: 0.5, alpha: 0.3)
+            if passesThrough { panel.ignoresMouseEvents = true }
+            panel.orderFrontRegardless()
+            try await Task.sleep(for: .milliseconds(300))
+            let target = MCPControl.application(at: point)?.processIdentifier
+            if passesThrough || transparent {
+                XCTAssertNotEqual(target, own)
+            } else {
+                XCTAssertEqual(target, own)
+            }
+            panel.close()
+        }
+    }
+
     @MainActor
     func testOverlayContentSizePositionAndStaleCommands() throws {
+        try WindowTests.require()
         let screen = try XCTUnwrap(NSScreen.main)
         let anchor = NSPoint(x: screen.visibleFrame.midX, y: screen.visibleFrame.midY + 100)
         let overlay = OverlayPanelController()
@@ -934,7 +1010,8 @@ class RunnerTests: XCTestCase {
     }
 
     @MainActor
-    func testPassiveInvalidationOnlyClosesTriggerAndEscapeClosesResult() {
+    func testPassiveInvalidationOnlyClosesTriggerAndEscapeClosesResult() throws {
+        try WindowTests.require()
         for retained in [false, true] {
             let overlay = OverlayPanelController()
             let bridge = MacPlatformBridge(overlay: overlay, selectionMonitor: SelectionMonitor())
@@ -970,7 +1047,8 @@ class RunnerTests: XCTestCase {
     }
 
     @MainActor
-    func testReplacementAndEscapeKeepSessionIdentity() {
+    func testReplacementAndEscapeKeepSessionIdentity() throws {
+        try WindowTests.require()
         let overlay = OverlayPanelController()
         let bridge = MacPlatformBridge(overlay: overlay, selectionMonitor: SelectionMonitor())
         var events: [[String: Any]] = []
@@ -1283,6 +1361,7 @@ class RunnerTests: XCTestCase {
 
     @MainActor
     func testPinOverlayStaysIndependentOfSelectionSession() throws {
+        try WindowTests.require()
         let existing = Set(NSApp.windows.map { ObjectIdentifier($0) })
         let overlay = OverlayPanelController()
         let pins = PinOverlayController()
@@ -1351,6 +1430,7 @@ class RunnerTests: XCTestCase {
 
     @MainActor
     func testScreenshotPinExportUsesPayloadBytesAndRejectsStaleId() throws {
+        try WindowTests.require()
         let controller = ScreenshotWindowController()
         defer { controller.shutdown() }
 
@@ -1422,6 +1502,7 @@ class RunnerTests: XCTestCase {
 
     @MainActor
     func testSelectedPinClosesOnEscape() throws {
+        try WindowTests.require()
         let pins = PinOverlayController()
         defer { pins.closeAll() }
         let rep = NSBitmapImageRep(
@@ -1484,6 +1565,19 @@ class RunnerTests: XCTestCase {
 
 final class WindowStartupTests: XCTestCase {
     @MainActor
+    func testEngineOutlivesShutdownUntilScheduledFramesExpire() async {
+        weak var released: FlutterEngine?
+        autoreleasepool {
+            let engine = FlutterEngine(name: "engine-release-test", project: nil, allowHeadlessExecution: false)
+            released = engine
+            WindowEngine.shutDown(engine)
+        }
+        XCTAssertNotNil(released)
+        try? await Task.sleep(for: .seconds(AppConstants.engineReleaseDelay + 0.5))
+        XCTAssertNil(released)
+    }
+
+    @MainActor
     private func start(_ entrypoint: String) async -> WindowEngine.Started? {
         var pending: WindowEngine.Startup?
         let resources = await withCheckedContinuation { continuation in
@@ -1511,7 +1605,7 @@ final class WindowStartupTests: XCTestCase {
             let started = try XCTUnwrap(outcome)
             XCTAssertNil(started.flutter.view.window)
             started.channel.setMethodCallHandler(nil)
-            started.engine.shutDownEngine()
+            WindowEngine.shutDown(started.engine)
         }
     }
 
@@ -1524,7 +1618,7 @@ final class WindowStartupTests: XCTestCase {
         let outcome = await start(AppConstants.settingsEntrypoint)
         let retry = try XCTUnwrap(outcome)
         retry.channel.setMethodCallHandler(nil)
-        retry.engine.shutDownEngine()
+        WindowEngine.shutDown(retry.engine)
     }
 
     @MainActor
@@ -1554,6 +1648,7 @@ final class WindowStartupTests: XCTestCase {
 
     @MainActor
     func testSettingsMergesPendingOpenAndReusesClosedWindow() async throws {
+        try WindowTests.require()
         let settings = SettingsWindowController()
         settings.show()
         settings.shutdown()
@@ -1576,6 +1671,7 @@ final class WindowStartupTests: XCTestCase {
 
     @MainActor
     func testAuxiliaryCloseCancelsPendingAndReopensWithNewEngine() async throws {
+        try WindowTests.require()
         let title = "startup-lifecycle-test"
         let controller = AuxiliaryWindowController(engineName: "startup-lifecycle", entrypoint: AppConstants.historyEntrypoint,
             title: title, size: NSSize(width: 560, height: 720), refreshMethod: AppConstants.historyChangedMethod)

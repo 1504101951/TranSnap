@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../common/widgets/line_icon.dart';
-import '../common/constants/glass_metrics.dart';
-import '../common/widgets/native_glass.dart';
+import '../constants/glass_metrics.dart';
+import 'line_icon.dart';
+import 'native_glass.dart';
 
-class HistoryEmptyState extends StatelessWidget {
-  const HistoryEmptyState({
+class GlassEmptyState extends StatelessWidget {
+  const GlassEmptyState({
     super.key,
     required this.icon,
     required this.title,
@@ -25,9 +25,8 @@ class HistoryEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final bodyStyle = GlassTextStyles.body(
-      context,
-    ).copyWith(color: colors.onSurfaceVariant);
+    final bodyStyle = GlassTextStyles.body(context)
+        .copyWith(color: colors.onSurfaceVariant);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(GlassMetrics.pagePadding),

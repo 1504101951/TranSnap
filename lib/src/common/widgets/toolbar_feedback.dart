@@ -4,16 +4,19 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'line_icon.dart';
+import '../constants/app_colors.dart';
 import '../constants/glass_metrics.dart';
 import 'app_tooltip.dart';
 import 'native_glass.dart';
+
+enum ToolbarFeedbackTone { neutral, success, error }
 
 class ToolbarFeedback extends StatelessWidget {
   const ToolbarFeedback({
     super.key,
     required this.toolbar,
     required this.message,
-    this.isError = false,
+    this.tone = ToolbarFeedbackTone.neutral,
     this.onHoverChanged,
     this.onDismiss,
     this.liveRegion = true,
@@ -21,14 +24,25 @@ class ToolbarFeedback extends StatelessWidget {
 
   final Rect toolbar;
   final String message;
-  final bool isError;
+  final ToolbarFeedbackTone tone;
   final ValueChanged<bool>? onHoverChanged;
   final VoidCallback? onDismiss;
   final bool liveRegion;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final (icon, color) = switch (tone) {
+      ToolbarFeedbackTone.neutral => (null, null),
+      ToolbarFeedbackTone.success => (
+        LucideIcons.check,
+        AppColors.success(theme.brightness == Brightness.dark),
+      ),
+      ToolbarFeedbackTone.error => (
+        LucideIcons.circleAlert,
+        theme.colorScheme.error,
+      ),
+    };
     final bubble = MouseRegion(
       onEnter: (_) => onHoverChanged?.call(true),
       onExit: (_) => onHoverChanged?.call(false),
@@ -47,24 +61,22 @@ class ToolbarFeedback extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              if (isError) ...[
-                LineIcon(
-                  LucideIcons.circleAlert,
-                  size: 14,
-                  color: colors.error,
-                ),
-                const SizedBox(width: GlassMetrics.space4),
+              if (icon != null) ...[
+                LineIcon(icon, size: GlassMetrics.statusIcon, color: color),
+                const SizedBox(width: GlassMetrics.iconGap),
               ],
               Flexible(
                 child: Text(
                   message,
-                  style: TextStyle(color: isError ? colors.error : null),
+                  style: TextStyle(
+                    color: tone == ToolbarFeedbackTone.error ? color : null,
+                  ),
                 ),
               ),
               if (onDismiss != null) ...[
                 const SizedBox(width: GlassMetrics.space4),
                 NativeGlassButtonFeedback(
-                  radius: GlassMetrics.menuItemRadius,
+                  radius: GlassMetrics.smallRadius,
                   enabled: true,
                   child: AppTooltip(
                     message: '关闭提示',

@@ -10,7 +10,7 @@ const web = SelectionContextKinds.web;
 const other = SelectionContextKinds.other;
 
 void main() {
-  test('不允许复制或上下文含非文本时从不复制；文本读不到、网页内容或行内列表符号时复制兜底', () {
+  test('不允许复制或非网页的上下文含非文本时从不复制；文本读不到、网页内容或行内列表符号时复制兜底', () {
     for (final context in [
       [other, other],
       [web],
@@ -98,6 +98,40 @@ void main() {
       ),
       isFalse,
     );
+  });
+
+  test('非文本祖先在最近网页区域之外不阻止复制，在网页区域之内仍阻止：Safari 网页区域外层有标签组', () {
+    for (final context in [
+      [other, web, other, other, other, nonText, other, other],
+      [web, nonText],
+      [other, web, nonText, web],
+    ]) {
+      for (final value in [null, 'Selected']) {
+        expect(
+          SelectionContext.shouldCopy(
+            context: context,
+            text: value,
+            allowCopy: true,
+          ),
+          isTrue,
+        );
+      }
+    }
+    for (final context in [
+      [nonText, web],
+      [other, nonText, other, web, nonText],
+    ]) {
+      for (final value in [null, 'Selected']) {
+        expect(
+          SelectionContext.shouldCopy(
+            context: context,
+            text: value,
+            allowCopy: true,
+          ),
+          isFalse,
+        );
+      }
+    }
   });
 
   test('复制结果与读到的文本去掉空白、不可见字符与列表符号后相同，或较短一方是不短于一半的有序子序列时视为同一选区', () {

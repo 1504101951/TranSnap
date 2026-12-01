@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../constants/app_colors.dart';
 import '../constants/font_sets.dart';
 import '../constants/glass_metrics.dart';
 
@@ -57,19 +58,21 @@ class GlassFonts extends ThemeExtension<GlassFonts> {
 
 enum GlassTextRole {
   pageTitle,
+  dialogTitle,
   cardHeader,
   sectionTitle,
   body,
   fieldLabel,
   caption,
-  label,
   eyebrow,
-  status,
 }
 
 abstract final class GlassTextStyles {
   static TextStyle pageTitle(BuildContext context) =>
       Theme.of(context).textTheme.headlineSmall!;
+
+  static TextStyle dialogTitle(BuildContext context) =>
+      Theme.of(context).textTheme.titleLarge!;
 
   static TextStyle cardHeader(BuildContext context) =>
       Theme.of(context).textTheme.titleSmall!;
@@ -86,17 +89,12 @@ abstract final class GlassTextStyles {
   static TextStyle caption(BuildContext context) =>
       Theme.of(context).textTheme.bodySmall!;
 
-  static TextStyle label(BuildContext context) =>
-      Theme.of(context).textTheme.labelLarge!;
-
   static TextStyle eyebrow(BuildContext context) =>
       Theme.of(context).textTheme.labelSmall!.copyWith(
-        letterSpacing: 0.2,
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
+        color: AppColors.onSurfaceTertiary(
+          Theme.of(context).brightness == Brightness.dark,
+        ),
       );
-
-  static TextStyle status(BuildContext context) =>
-      Theme.of(context).textTheme.labelSmall!;
 
   static TextStyle reading(
     BuildContext context, {
@@ -113,14 +111,13 @@ abstract final class GlassTextStyles {
 
   static TextStyle of(BuildContext context, GlassTextRole role) => switch (role) {
     GlassTextRole.pageTitle => pageTitle(context),
+    GlassTextRole.dialogTitle => dialogTitle(context),
     GlassTextRole.cardHeader => cardHeader(context),
     GlassTextRole.sectionTitle => sectionTitle(context),
     GlassTextRole.body => body(context),
     GlassTextRole.fieldLabel => fieldLabel(context),
     GlassTextRole.caption => caption(context),
-    GlassTextRole.label => label(context),
     GlassTextRole.eyebrow => eyebrow(context),
-    GlassTextRole.status => status(context),
   };
 }
 
@@ -147,6 +144,17 @@ class GlassText extends StatelessWidget {
     this.softWrap,
     this.style,
   }) : role = GlassTextRole.pageTitle;
+
+  const GlassText.dialogTitle(
+    this.data, {
+    super.key,
+    this.color,
+    this.textAlign,
+    this.maxLines,
+    this.overflow,
+    this.softWrap,
+    this.style,
+  }) : role = GlassTextRole.dialogTitle;
 
   const GlassText.cardHeader(
     this.data, {
@@ -203,17 +211,6 @@ class GlassText extends StatelessWidget {
     this.style,
   }) : role = GlassTextRole.caption;
 
-  const GlassText.label(
-    this.data, {
-    super.key,
-    this.color,
-    this.textAlign,
-    this.maxLines,
-    this.overflow,
-    this.softWrap,
-    this.style,
-  }) : role = GlassTextRole.label;
-
   const GlassText.eyebrow(
     this.data, {
     super.key,
@@ -224,17 +221,6 @@ class GlassText extends StatelessWidget {
     this.softWrap,
     this.style,
   }) : role = GlassTextRole.eyebrow;
-
-  const GlassText.status(
-    this.data, {
-    super.key,
-    this.color,
-    this.textAlign,
-    this.maxLines,
-    this.overflow,
-    this.softWrap,
-    this.style,
-  }) : role = GlassTextRole.status;
 
   final String data;
   final GlassTextRole role;

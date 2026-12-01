@@ -1,7 +1,39 @@
 import AppKit
 import FlutterMacOS
 
-final class OverlayPanelController {
+struct OverlayMorph {
+    let from: NSRect
+    let to: NSRect
+
+    var isExpanding: Bool { to.height > from.height }
+
+    var duration: TimeInterval {
+        isExpanding ? AppConstants.overlayExpandDuration : AppConstants.overlayCollapseDuration
+    }
+
+    func frame(elapsed: TimeInterval) -> NSRect {
+        guard elapsed < duration else { return to }
+        let progress = isExpanding ? Self.spring(elapsed) : Self.easeInOut(elapsed / duration)
+        let width = from.width + (to.width - from.width) * progress
+        let height = from.height + (to.height - from.height) * progress
+        let top = from.maxY + (to.maxY - from.maxY) * progress
+        return NSRect(x: from.minX + (to.minX - from.minX) * progress, y: top - height, width: width, height: height)
+    }
+
+    private static func spring(_ elapsed: TimeInterval) -> Double {
+        let damping = AppConstants.overlayExpandDamping
+        let natural = 2 * Double.pi / AppConstants.overlayExpandPeriod
+        let damped = natural * (1 - damping * damping).squareRoot()
+        let decay = exp(-damping * natural * elapsed)
+        return 1 - decay * (cos(damped * elapsed) + damping * natural / damped * sin(damped * elapsed))
+    }
+
+    private static func easeInOut(_ value: Double) -> Double {
+        value < 0.5 ? 4 * pow(value, 3) : 1 - pow(2 - 2 * value, 3) / 2
+    }
+}
+
+final class OverlayPanelController: NSObject {
     var isPanelVisible: Bool { panel.isVisible }
     var frame: NSRect { panel.frame }
     private let panel: TranslationPanel
@@ -12,8 +44,11 @@ final class OverlayPanelController {
     private var capturedSessionId: String?
     private var captureHidden = false
     private let tooltip = OverlayTooltipBubble()
+    private var morph: OverlayMorph?
+    private var morphStart: CFTimeInterval = 0
+    private var morphLink: CADisplayLink?
 
-    init() {
+    override init() {
         panel = TranslationPanel(
             contentRect: .zero,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -30,6 +65,7 @@ final class OverlayPanelController {
         panel.becomesKeyOnlyIfNeeded = false
         panel.acceptsMouseMovedEvents = true
         panel.contentViewController = host
+        super.init()
         mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] event in
             guard let self else { return event }
             self.dragStartEvent = event.type == .leftMouseDown && event.window === self.panel ? event : nil
@@ -58,6 +94,7 @@ final class OverlayPanelController {
     }
 
     func show(at point: NSPoint, size: NSSize, sessionId: String) {
+        stopMorph()
         tooltip.hide()
         currentSessionId = sessionId
         dragStartEvent = nil
@@ -91,6 +128,7 @@ final class OverlayPanelController {
 
     func hide(sessionId: String) {
         guard currentSessionId == sessionId else { return }
+        stopMorph()
         tooltip.hide()
         currentSessionId = nil
         dragStartEvent = nil
@@ -99,9 +137,9 @@ final class OverlayPanelController {
     }
 
     func resize(sessionId: String, size: NSSize) {
-        guard currentSessionId == sessionId, panel.frame.size != size else { return }
+        guard currentSessionId == sessionId, (morph?.to ?? panel.frame).size != size else { return }
+        stopMorph()
         tooltip.hide()
-        host.setCornerRadius(Self.cornerRadius(for: size))
         var frame = panel.frame
         frame.origin.y = frame.maxY - size.height
         frame.size = size
@@ -112,15 +150,41 @@ final class OverlayPanelController {
             frame.origin.x = min(max(frame.minX, visible.minX), maxX)
             frame.origin.y = min(max(frame.minY, visible.minY), maxY)
         }
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            panel.setFrame(frame, display: true)
-        } else {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = AppConstants.overlayResizeAnimationDuration
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                panel.animator().setFrame(frame, display: true)
-            }
+        let next = OverlayMorph(from: panel.frame, to: frame)
+        morph = next
+        host.setCornerRadius(min(Self.cornerRadius(for: next.from.size), Self.cornerRadius(for: next.to.size)))
+        guard panel.isVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            finishMorph()
+            return
         }
+        morphStart = CACurrentMediaTime()
+        let link = host.view.displayLink(target: self, selector: #selector(stepMorph(_:)))
+        link.add(to: .main, forMode: .common)
+        morphLink = link
+    }
+
+    @objc private func stepMorph(_ link: CADisplayLink) {
+        guard let morph else { return }
+        let elapsed = link.targetTimestamp - morphStart
+        guard elapsed < morph.duration else {
+            finishMorph()
+            return
+        }
+        panel.setFrame(morph.frame(elapsed: elapsed), display: true)
+    }
+
+    private func finishMorph() {
+        guard let target = morph?.to else { return }
+        stopMorph()
+        panel.setFrame(target, display: true)
+        host.setCornerRadius(Self.cornerRadius(for: target.size))
+        panel.invalidateShadow()
+    }
+
+    private func stopMorph() {
+        morphLink?.invalidate()
+        morphLink = nil
+        morph = nil
     }
 
     func setCaptureHidden(_ hidden: Bool) {
@@ -138,6 +202,7 @@ final class OverlayPanelController {
     func drag(sessionId: String) {
         guard currentSessionId == sessionId, let event = dragStartEvent,
               NSEvent.pressedMouseButtons & 1 != 0 else { return }
+        finishMorph()
         tooltip.hide()
         dragStartEvent = nil
         panel.performDrag(with: event)
@@ -317,16 +382,17 @@ final class InputStatusBubble {
 
     func showFailure(_ message: String, anchor: InputAnchor) {
         close()
-        let padding = AppConstants.scrollHintPadding
+        let padding = AppConstants.inputFailurePadding
         let iconSize = AppConstants.inputFailureIconSize
         let iconSpacing = AppConstants.inputFailureIconSpacing
-        let maxTextWidth = AppConstants.scrollHintMaxWidth - padding.width * 2 - iconSize - iconSpacing
-        let styled = NSMutableAttributedString(attributedString: CaptureShadeView.hintText(message, isError: true))
+        let maxTextWidth = AppConstants.inputFailureMaxWidth - padding.width * 2 - iconSize - iconSpacing
+        let styled = NSMutableAttributedString(attributedString: CaptureShadeView.hintText(message, isError: false))
         let paragraph = NSMutableParagraphStyle()
         paragraph.minimumLineHeight = 18
         paragraph.maximumLineHeight = 18
         paragraph.alignment = .left
-        styled.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: styled.length))
+        styled.addAttributes([.paragraphStyle: paragraph, .foregroundColor: NSColor.textColor],
+                             range: NSRange(location: 0, length: styled.length))
 
         let label = NSTextField(wrappingLabelWithString: message)
         label.attributedStringValue = styled
@@ -346,7 +412,7 @@ final class InputStatusBubble {
             height: iconSize
         ))
         icon.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: "错误")
-        icon.contentTintColor = .systemRed
+        icon.contentTintColor = NativeGlassFactory.errorColor
         icon.imageScaling = .scaleProportionallyDown
 
         label.frame = NSRect(
@@ -409,7 +475,7 @@ final class InputStatusBubble {
         panel.hidesOnDeactivate = false
         panel.ignoresMouseEvents = ignoresMouse
         NativeGlassFactory.applyAppearance(to: panel)
-        let radius = kind == .progress ? AppConstants.inputProgressRadius : AppConstants.scrollHintRadius
+        let radius = kind == .progress ? AppConstants.inputProgressRadius : AppConstants.inputFailureRadius
         let container = NativeGlassFactory.makeGlassContainer(content: content, size: size, cornerRadius: radius)
         panel.contentView = container
         panel.orderFrontRegardless()

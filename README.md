@@ -8,6 +8,72 @@
 
 ![TranSnap 功能演示](docs/media/transnap-intro.gif)
 
+## 功能介绍
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**划词翻译**
+
+![划词翻译](docs/media/feature-selection-translation.gif)
+
+选中文字按全局翻译快捷键，译文卡片在选区旁弹出，不抢来源窗口焦点，`Esc` 收起。
+
+</td>
+<td width="50%" valign="top">
+
+**输入翻译**
+
+![输入翻译](docs/media/feature-input-translation.gif)
+
+在输入框里选中文字按输入翻译快捷键，译文直接替换原文，不弹卡片。
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+**截图与标注**
+
+![截图与标注](docs/media/feature-screenshot-annotation.gif)
+
+框选区域后按数字键选工具，连按两次 `Tab` 展开完整工具栏，画框、箭头与编号。
+
+</td>
+<td width="50%" valign="top">
+
+**翻译截图文字**
+
+![翻译截图文字](docs/media/feature-text-translation.gif)
+
+本地识别选区文字，译文按段落盖在原文位置。
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+**实时区域翻译**
+
+![实时区域翻译](docs/media/feature-live-translation.gif)
+
+持续识别选区画面，内容滚动或变化后译文自动更新。
+
+</td>
+<td width="50%" valign="top">
+
+**录屏、裁剪与导出**
+
+![录屏、裁剪与导出](docs/media/feature-recording.gif)
+
+区域录制带点击特效，结束后在结果窗裁剪，另存为 MP4 或导出 GIF、APNG、WebM。
+
+</td>
+</tr>
+</table>
+
+
 ---
 
 ## 核心能力
@@ -15,8 +81,8 @@
 ### 1. 全局选区翻译与写作助手
 - **即时划词与快捷键唤起**：在任意应用中选中文本，或按下全局快捷键，不抢占来源窗口焦点，在选区附近弹出翻译卡片。
 - **四种文本模式**：支持**翻译**、**润色**、**纠错**与**解释**，可在卡片内一键切换模式或临时切换翻译服务。
-- **自适应卡片布局**：常规文本采用上下紧凑单栏卡片，支持**双语对照**（左译右原）与**单词词典**布局；内置系统离线语音朗读（TTS）与**生词本**收藏。
-- **输入直译与原地替换**：在可编辑输入框中选中文本后触发快捷键，可在输入位置旁展开轻气泡直译并一键替换原文。
+- **自适应卡片布局**：句段采用**双语对照**（左原右译、逐段对齐），单词采用**词典**布局；内置系统离线语音朗读（TTS）与**生词本**收藏。
+- **输入直译与原地替换**：在可编辑输入框中触发快捷键，译文完成后直接替换原文；失败时原文不变，并在选中文字附近说明原因。
 - **多引擎服务**：内置 Apple 原生离线翻译与网页端免配置翻译，同时支持配置 OpenAI 兼容接口及主流云翻译 API（按需配置凭据与术语表）。
 
 ### 2. 屏幕采集、标注与实时翻译
@@ -27,13 +93,59 @@
 - **实时区域翻译**：持续追踪屏幕选区或指定窗口内的画面文字，将翻译结果实时叠加于选区之上；画面不变时不重复识别。
 
 ### 3. 本地 MCP 服务
-- 内置签名合规的 stdio helper（`TranSnap.app/Contents/MacOS/transnap-mcp`），可在「设置 → MCP」一键生成配置或安装至 Claude Code、Claude 桌面、Codex、Grok。
-- 支持显示器/窗口枚举、受控截图、OCR 文档识别与可授权的界面元素读取及辅助操作。
+
+TranSnap 内置 MCP 服务，让 Claude Code、Claude 桌面、Codex、Grok 等客户端看到屏幕、读懂界面并代为操作。服务以本地 stdio helper（`TranSnap.app/Contents/MacOS/transnap-mcp`）运行，只接受本应用签名的 helper 连接。
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**按界面元素操作**
+
+![按界面元素操作](docs/media/feature-mcp-control.gif)
+
+模型先查找元素，再输入文字、按组合键；每次会话首次操作某个应用时由你授权。
+
+</td>
+<td width="50%" valign="top">
+
+**按像素坐标操作**
+
+![按像素坐标操作](docs/media/feature-mcp-pixel.gif)
+
+画布这类读不到界面元素的地方，模型按截图坐标点击与拖动。演示画板为录制用示例应用。
+
+</td>
+</tr>
+</table>
+
+| 类别 | 工具 | 作用 |
+| --- | --- | --- |
+| 看屏幕 | `list_displays` | 列出显示器与截图尺寸 |
+| 看屏幕 | `list_windows` | 列出可见应用窗口 |
+| 看屏幕 | `capture_screen` | 截取整个显示器，可返回图片或 OCR 文字与位置 |
+| 看屏幕 | `capture_rect` | 按原始分辨率截取显示器局部 |
+| 看屏幕 | `capture_window` | 截取单个窗口，被遮挡时同样可用 |
+| 读界面 | `snapshot` | 列出应用的界面元素、引用与位置 |
+| 读界面 | `find` | 按角色或文字查找界面元素 |
+| 操作 | `click` | 点击元素或坐标，支持右键与双击 |
+| 操作 | `type_text` | 向元素、坐标处或当前焦点输入文字 |
+| 操作 | `press_key` | 发送按键或组合键 |
+| 操作 | `scroll` | 在元素或坐标处滚动 |
+| 操作 | `drag` | 在两个坐标之间拖动 |
+
+安全规则：
+- 「允许操控电脑」默认关闭，关闭时全部工具返回错误。
+- 每次会话首次操作某个应用时弹出授权面板，30 秒无回应按拒绝处理。
+- 截图、窗口清单与界面查询自动过滤「排除应用」与系统敏感应用；TranSnap 自身窗口不可操作。
+- 不向密码框输入，拒绝退出、注销与强制退出类快捷键。
+- 操作优先在后台执行，你正在操作时等待；按 `Esc` 或点菜单栏「停止操控」立即终止。
+- 会话最长 30 分钟，连续 5 分钟无操作自动结束。
 
 接入步骤：
 1. 在「设置 → MCP」打开「允许操控电脑」（统一控制受控截屏、界面查询与操控；并自动过滤排除应用与系统敏感应用）。
 2. 点击「复制客户端配置」，或在「接入平台」卡片点击对应客户端的「安装」：命令行类客户端通过其官方 CLI 注册 `transnap` 服务；Claude 桌面会备份并更新 `claude_desktop_config.json` 中的 `mcpServers.transnap`。
-3. 移动 App 位置后页面提示「路径已变化」时，点击「重新安装」刷新配置。模型首次操控受保护应用时，系统会弹出一次授权确认卡片。
+3. 移动 App 位置后页面提示「路径已变化」时，点击「重新安装」刷新配置。
 
 ---
 
@@ -52,9 +164,9 @@ open /Applications/TranSnap.app
 ### 默认全局快捷键
 | 动作 | 默认快捷键 |
 | --- | --- |
-| 翻译当前选区 | `⌘ + ⇧ + T` |
-| 替换选中文本 / 翻译选区内容 | `⌘ + ⇧ + R` |
-| 区域截图与采集 | `⌘ + ⇧ + S` |
+| 翻译当前选区 | `⌃ + ⌥ + T` |
+| 替换选中文本 / 翻译选区内容 | `⌃ + ⌥ + R` |
+| 区域截图与采集 | `⌃ + ⌥ + S` |
 
 所有快捷键均可在「设置 → 翻译 → 快捷键」与工具栏设置中自定义。
 
@@ -84,13 +196,13 @@ xcodebuild build-for-testing -workspace macos/Runner.xcworkspace -scheme Runner 
 ./scripts/package-and-install-macos.sh
 ```
 
-> 请使用 `xcodebuild build-for-testing` 配合独立目标校验原生编译；日常开发避免运行会拉起全量 Runner UI 测试的 `xcodebuild test`。
+> 原生测试默认跳过会显示窗口的用例；需要运行时在 `xcodebuild` 命令前加 `TEST_RUNNER_TRANSNAP_WINDOW_TESTS=1`，期间会显示窗口并可能抢占键盘焦点。
 
 ---
 
 ## 文档导航
 
-- [系统架构说明](docs/architecture.md)：双端（Dart / Swift）职责划分、通道协议与多引擎窗口模型
+- [系统架构说明](docs/architecture.md)：Dart 与各平台原生层的职责划分、通道协议与多引擎窗口模型
 - [macOS 构建、权限与签名](docs/macos.md)：`package-and-install-macos.sh` 流程、权限排查与免弹窗钥匙串授权设置
 - [领域术语表](docs/glossary.md)：项目核心概念与规范命名
 - [目录索引](docs/index.md)：完整文档与子目录入口

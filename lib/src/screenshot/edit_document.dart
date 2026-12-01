@@ -542,14 +542,14 @@ class EditDocument extends ChangeNotifier {
     return image;
   }
 
-  static ui.Paragraph _stepLabel(String text, double fontSize, Color color) {
+  static ui.Paragraph _stepLabel(String text, double fontSize, Paint paint) {
     final builder =
         ui.ParagraphBuilder(
             ui.ParagraphStyle(fontSize: fontSize, fontWeight: FontWeight.w700),
           )
           ..pushStyle(
             ui.TextStyle(
-              color: color,
+              foreground: paint,
               fontSize: fontSize,
               fontWeight: FontWeight.w700,
             ),
@@ -649,13 +649,14 @@ class EditDocument extends ChangeNotifier {
           ..style = PaintingStyle.stroke
           ..strokeCap = StrokeCap.round
           ..isAntiAlias = false;
-        canvas.drawLine(start, end, paint);
         final direction = end - start;
         if (direction.distance < 1) return;
         final unit = direction / direction.distance;
         final tipSize = 8 + annotation.strokeWidth * 2;
-        final left = end - unit * tipSize + _perp(unit) * (tipSize * 0.45);
-        final right = end - unit * tipSize - _perp(unit) * (tipSize * 0.45);
+        final base = end - unit * tipSize;
+        final left = base + _perp(unit) * (tipSize * 0.45);
+        final right = base - _perp(unit) * (tipSize * 0.45);
+        if (direction.distance > tipSize) canvas.drawLine(start, base, paint);
         final tip = _fillPaint(annotation, arrowBounds)
           ..style = PaintingStyle.fill;
         final path = Path()
@@ -712,16 +713,16 @@ class EditDocument extends ChangeNotifier {
         canvas.drawPath(path, paint);
       case AnnotationKind.step:
         final diameter = annotation.bounds.width;
+        final stroke =
+            diameter * DrawingMetrics.stepStroke / DrawingMetrics.stepDiameter;
         canvas.drawCircle(
           annotation.bounds.center,
-          diameter / 2,
-          _fillPaint(annotation, annotation.bounds),
+          (diameter - stroke) / 2,
+          _fillPaint(annotation, annotation.bounds)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = stroke,
         );
-        final digits =
-            annotation.color.computeLuminance() >
-                DrawingMetrics.stepLightThreshold
-            ? const Color(0xFF000000)
-            : const Color(0xFFFFFFFF);
+        final digits = _fillPaint(annotation, annotation.bounds);
         final fontSize = diameter * DrawingMetrics.stepFontRatio;
         final maxWidth = diameter * DrawingMetrics.stepTextMaxRatio;
         var label = _stepLabel('${stepNumber!}', fontSize, digits);

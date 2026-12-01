@@ -16,9 +16,6 @@ abstract final class ResultWindowColors {
   static Color canvas(bool dark) =>
       dark ? const Color(0xFF1C1C1E) : const Color(0xFFE9E9EB);
 
-  static Color hairline(bool dark) =>
-      (dark ? Colors.white : Colors.black).withValues(alpha: 0.12);
-
   static Color mediaBorder(bool dark) =>
       dark ? const Color(0x1AFFFFFF) : const Color(0x2E000000);
 
@@ -112,7 +109,7 @@ class ResultWindowBar extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.panel(dark),
         border: Border(
-          top: BorderSide(color: ResultWindowColors.hairline(dark), width: 0.5),
+          top: BorderSide(color: AppColors.hairline(dark), width: 0.5),
         ),
       ),
       child: LayoutBuilder(
@@ -170,7 +167,7 @@ class ResultBarDivider extends StatelessWidget {
       child: SizedBox(
         width: GlassMetrics.resultDividerWidth,
         height: GlassMetrics.resultDividerHeight,
-        child: ColoredBox(color: ResultWindowColors.hairline(dark)),
+        child: ColoredBox(color: AppColors.hairline(dark)),
       ),
     );
   }
@@ -226,7 +223,6 @@ class ResultTextButton extends StatelessWidget {
       child: NativeGlassButtonFeedback(
         radius: GlassMetrics.controlRadius,
         enabled: enabled,
-        bezel: false,
         child: SizedBox(
           height: GlassMetrics.buttonHeight,
           child: TextButton(
@@ -241,13 +237,7 @@ class ResultTextButton extends StatelessWidget {
               ),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
-              overlayColor: WidgetStatePropertyAll(
-                primary
-                    ? onAccent.withValues(alpha: 0.10)
-                    : colors.onSurface.withValues(
-                        alpha: GlassMetrics.hoverOpacity,
-                      ),
-              ),
+              overlayColor: const WidgetStatePropertyAll(Colors.transparent),
               foregroundColor: WidgetStatePropertyAll(effectiveFg),
               shape: WidgetStatePropertyAll(
                 RoundedSuperellipseBorder(
@@ -349,7 +339,6 @@ class ResultIconButton extends StatelessWidget {
           child: NativeGlassButtonFeedback(
             radius: radius,
             enabled: enabled,
-            bezel: false,
             child: SizedBox.square(
               dimension: size,
               child: AppTooltip(
@@ -362,12 +351,8 @@ class ResultIconButton extends StatelessWidget {
                     backgroundColor: const WidgetStatePropertyAll(
                       Colors.transparent,
                     ),
-                    overlayColor: WidgetStatePropertyAll(
-                      selected
-                          ? onAccent.withValues(alpha: 0.10)
-                          : colors.onSurface.withValues(
-                              alpha: GlassMetrics.hoverOpacity,
-                            ),
+                    overlayColor: const WidgetStatePropertyAll(
+                      Colors.transparent,
                     ),
                     foregroundColor: WidgetStatePropertyAll(effectiveFg),
                     shape: WidgetStatePropertyAll(
@@ -404,7 +389,6 @@ class ResultUpwardTray extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final trayColor = AppColors.tray(dark);
-    final hairline = ResultWindowColors.hairline(dark);
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -413,7 +397,7 @@ class ResultUpwardTray extends StatelessWidget {
             color: trayColor,
             shape: RoundedSuperellipseBorder(
               borderRadius: BorderRadius.circular(9),
-              side: BorderSide(color: hairline, width: 0.5),
+              side: BorderSide(color: AppColors.trayEdge(dark), width: 0.5),
             ),
             shadows: const [
               BoxShadow(

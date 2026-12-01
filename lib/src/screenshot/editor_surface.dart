@@ -447,7 +447,7 @@ class _EditorSurfaceState extends State<EditorSurface> {
                         ).intersect(Offset.zero & fitted.size),
                         child: IgnorePointer(
                           child: ColoredBox(
-                            color: const Color(0xCCFFFFFF),
+                            color: Colors.white,
                             child: _FitText(overlay.text),
                           ),
                         ),

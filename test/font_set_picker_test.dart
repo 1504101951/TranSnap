@@ -115,6 +115,17 @@ void main() {
     );
   });
 
+  testWidgets('8 套组合的菜单高 360，不需要滚动即可看到最后一项', (tester) async {
+    await pumpPersonalization(tester);
+    await openMenu(tester);
+    final panel = tester.getRect(find.byType(NativeGlassMenuPanel));
+    expect(panel.height, 360);
+    final last = tester.getRect(
+      find.byKey(ValueKey('font-set-${FontSet.values.last.name}')),
+    );
+    expect(last.bottom, lessThanOrEqualTo(panel.bottom));
+  });
+
   testWidgets('字体触发器的可见表面高 28', (tester) async {
     await pumpPersonalization(tester);
     final label = find.descendant(
@@ -136,6 +147,8 @@ void main() {
     expect(saved[PreferenceKeys.fontSet], FontSet.geometric.name);
 
     await openMenu(tester);
+    await tester.ensureVisible(find.byKey(const ValueKey('font-set-legible')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('font-set-legible')));
     await tester.pumpAndSettle();
     expect(
@@ -162,6 +175,8 @@ void main() {
       ),
     );
     expect((box.decoration! as BoxDecoration).color, Colors.transparent);
+    await tester.ensureVisible(uninstallButton);
+    await tester.pumpAndSettle();
     await tester.tap(uninstallButton);
     await tester.pumpAndSettle();
     expect(

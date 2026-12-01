@@ -17,6 +17,7 @@ add_executable(${BINARY_NAME} WIN32
   "main.cpp"
   "main_thread.cpp"
   "message_window.cpp"
+  "overlay_morph.cpp"
   "overlay_window.cpp"
   "platform_bridge.cpp"
   "preferences_store.cpp"

@@ -13,7 +13,7 @@ import 'package:transnap/src/common/widgets/app_motion.dart';
 import 'package:transnap/src/common/widgets/native_glass.dart';
 import 'package:transnap/src/common/widgets/window_drag_area.dart';
 import 'package:transnap/src/history/history_app.dart';
-import 'package:transnap/src/history/history_empty_state.dart';
+import 'package:transnap/src/common/widgets/glass_empty_state.dart';
 import 'package:transnap/src/history/history_list_card.dart';
 import 'package:transnap/src/history/history_requests.dart';
 import 'package:transnap/src/history/translation_history.dart';
@@ -386,7 +386,7 @@ void main() {
     await tester.tap(find.text('确认'));
     await tester.pumpAndSettle();
     expect(store.page(), isEmpty);
-    expect(find.byType(HistoryEmptyState), findsOneWidget);
+    expect(find.byType(GlassEmptyState), findsOneWidget);
     expect(find.text('还没有翻译记录'), findsOneWidget);
   });
 

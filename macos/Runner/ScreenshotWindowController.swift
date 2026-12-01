@@ -326,7 +326,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
         window?.close()
         window = nil
         channel?.setMethodCallHandler(nil)
-        engine?.shutDownEngine()
+        WindowEngine.shutDown(engine)
         engine = nil
         channel = nil
         pins.closeAll()
@@ -352,7 +352,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
         var value: [String: Any] = [
             "canCaptureMedia": displaysFrozenScreen && image != nil,
 
-            "directory": UserDefaults.standard.string(forKey: AppConstants.screenshotSaveDirectoryKey) ?? "",
+            "directory": AppPreferences.store.string(forKey: AppConstants.screenshotSaveDirectoryKey) ?? "",
             "screenAccess": ScreenCaptureService.isAuthorized(),
             "capturedAt": capturedAt,
             "width": pixels.width,
@@ -630,7 +630,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
                 result(nil)
             case AppConstants.saveScreenshotMethod:
                 let name = args["name"] as? String ?? "screenshot.png"
-                let basePath = UserDefaults.standard.string(forKey: AppConstants.screenshotSaveDirectoryKey)
+                let basePath = AppPreferences.store.string(forKey: AppConstants.screenshotSaveDirectoryKey)
                 let copies = args["copy"] as? Bool == true
                 Task { @MainActor in
                     defer { PerformanceLog.record("export-save", since: exportStart) }

@@ -147,7 +147,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
   int _heldModifiers = 0;
 
   String? _busyId;
-  bool _failed = false;
+  ToolbarFeedbackTone _feedbackTone = ToolbarFeedbackTone.neutral;
   bool _feedbackHovered = false;
   bool _feedbackAutoDismiss = true;
   bool _textInputOpen = false;
@@ -157,16 +157,18 @@ class _ScreenshotAppState extends State<ScreenshotApp>
 
   void _setFeedback(
     String? value, {
-    bool isError = false,
+    ToolbarFeedbackTone tone = ToolbarFeedbackTone.neutral,
     bool autoDismiss = true,
   }) {
     _feedbackTimer?.cancel();
     _feedbackMessage = value;
-    _failed = value != null && isError;
+    _feedbackTone = value == null ? ToolbarFeedbackTone.neutral : tone;
     _feedbackAutoDismiss = value != null && autoDismiss;
     if (value == null) _feedbackHovered = false;
     _startFeedbackTimer();
   }
+
+  bool get _failed => _feedbackTone == ToolbarFeedbackTone.error;
 
   void _startFeedbackTimer() {
     _feedbackTimer?.cancel();
@@ -182,7 +184,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
       if (!mounted) return;
       setState(() {
         _feedbackMessage = null;
-        _failed = false;
+        _feedbackTone = ToolbarFeedbackTone.neutral;
         _feedbackHovered = false;
       });
     });
@@ -407,7 +409,6 @@ class _ScreenshotAppState extends State<ScreenshotApp>
           ];
           _setFeedback(
             status.isEmpty ? null : status,
-            isError: false,
             autoDismiss: map['failed'] != true,
           );
         });
@@ -545,7 +546,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
       final error = value['error'] as String?;
       _setFeedback(
         error,
-        isError: error != null,
+        tone: ToolbarFeedbackTone.error,
         autoDismiss: value['pixels'] != null,
       );
       _savedPath = null;
@@ -599,7 +600,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
         setState(
           () => _setFeedback(
             '无法载入这张图片（$width × $height 像素）。',
-            isError: true,
+            tone: ToolbarFeedbackTone.error,
             autoDismiss: false,
           ),
         );
@@ -900,7 +901,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
         );
       } on PlatformException catch (error) {
         if (mounted) {
-          setState(() => _setFeedback(error.message, isError: true));
+          setState(() => _setFeedback(error.message, tone: ToolbarFeedbackTone.error));
         }
       }
     });
@@ -917,7 +918,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
         setState(
           () => _setFeedback(
             error.message,
-            isError: true,
+            tone: ToolbarFeedbackTone.error,
             autoDismiss: _document.hasImage,
           ),
         );
@@ -936,7 +937,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
       );
     } on PlatformException catch (error) {
       if (mounted && _capture['id'] == id && _liveExpanded) {
-        setState(() => _setFeedback(error.message, isError: true));
+        setState(() => _setFeedback(error.message, tone: ToolbarFeedbackTone.error));
       }
     }
   }
@@ -958,7 +959,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
       );
     } on PlatformException catch (error) {
       if (mounted && _capture['id'] == id) {
-        setState(() => _setFeedback(error.message, isError: true));
+        setState(() => _setFeedback(error.message, tone: ToolbarFeedbackTone.error));
       }
     }
   }
@@ -1014,7 +1015,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
             .map(Map<Object?, Object?>.from)
             .toList();
         if (_recordingApplications.isEmpty) {
-          _setFeedback('没有可录制的应用。', isError: true);
+          _setFeedback('没有可录制的应用。', tone: ToolbarFeedbackTone.error);
         }
       });
     } on PlatformException catch (error) {
@@ -1022,7 +1023,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
           _capture['id'] == id &&
           _recordingTarget == target &&
           request == _applicationRequest) {
-        setState(() => _setFeedback(error.message, isError: true));
+        setState(() => _setFeedback(error.message, tone: ToolbarFeedbackTone.error));
       }
     } finally {
       if (mounted &&
@@ -1067,7 +1068,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
       setState(() => _setFeedback(null));
     } on PlatformException catch (error) {
       if (mounted && _capture['id'] == id) {
-        setState(() => _setFeedback(error.message, isError: true));
+        setState(() => _setFeedback(error.message, tone: ToolbarFeedbackTone.error));
       }
     } finally {
       if (mounted && _capture['id'] == id) setState(() => _busy = false);
@@ -1098,7 +1099,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
       });
     } on PlatformException catch (error) {
       if (mounted) {
-        setState(() => _setFeedback(error.message, isError: true));
+        setState(() => _setFeedback(error.message, tone: ToolbarFeedbackTone.error));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -1106,7 +1107,9 @@ class _ScreenshotAppState extends State<ScreenshotApp>
   }
 
   void _showCopyFeedback(String message) {
-    setState(() => _setFeedback(message));
+    setState(
+      () => _setFeedback(message, tone: ToolbarFeedbackTone.success),
+    );
   }
 
   Future<void> _confirmScreenshot() async {
@@ -1172,7 +1175,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
         if (!mounted || _capture['id'] != id) return;
         setState(() {
           _savedPath = saved;
-          _setFeedback('已保存截图');
+          _setFeedback('已保存截图', tone: ToolbarFeedbackTone.success);
         });
         if (action == 'save') return;
       }
@@ -1193,7 +1196,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
         );
         if (!mounted || _capture['id'] != id) return;
         if (pinId == null) {
-          setState(() => _setFeedback('贴图失败', isError: true));
+          setState(() => _setFeedback('贴图失败', tone: ToolbarFeedbackTone.error));
           return;
         }
         await widget.channel.invokeMethod<void>(MethodNames.closeScreenshot);
@@ -1214,7 +1217,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
       if (!mounted || _capture['id'] != id) return;
       setState(() {
         _savedPath = saved ?? _savedPath;
-        _setFeedback(error.message, isError: true);
+        _setFeedback(error.message, tone: ToolbarFeedbackTone.error);
       });
     } finally {
       if (mounted && _capture['id'] == id) setState(() => _busy = false);
@@ -1282,7 +1285,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
         setState(
           () => _setFeedback(
             error.message,
-            isError: true,
+            tone: ToolbarFeedbackTone.error,
             autoDismiss: _document.hasImage,
           ),
         );
@@ -1297,7 +1300,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
     final recognition = await _recognizeOcr();
     if (!mounted || _capture['id'] != id || recognition == null) return;
     if (recognition.text.trim().isEmpty && recognition.codes.isEmpty) {
-      setState(() => _setFeedback('画面中没有可识别的文字、二维码或条码', isError: true));
+      setState(() => _setFeedback('画面中没有可识别的文字、二维码或条码', tone: ToolbarFeedbackTone.error));
       return;
     }
     setState(() {
@@ -1315,7 +1318,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
       if (mounted && _capture['id'] == id) _showCopyFeedback(feedback);
     } on PlatformException catch (error) {
       if (mounted && _capture['id'] == id) {
-        setState(() => _setFeedback(error.message, isError: true));
+        setState(() => _setFeedback(error.message, tone: ToolbarFeedbackTone.error));
       }
     }
   }
@@ -1332,10 +1335,10 @@ class _ScreenshotAppState extends State<ScreenshotApp>
         await _close();
         return;
       }
-      setState(() => _setFeedback('无法打开链接', isError: true));
+      setState(() => _setFeedback('无法打开链接', tone: ToolbarFeedbackTone.error));
     } on PlatformException catch (error) {
       if (mounted && _capture['id'] == id) {
-        setState(() => _setFeedback(error.message, isError: true));
+        setState(() => _setFeedback(error.message, tone: ToolbarFeedbackTone.error));
       }
     }
   }
@@ -1362,7 +1365,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
       if (blocks!.isEmpty) {
         setState(() {
           _ocrOverlays = [];
-          _setFeedback('画面中没有可识别的文字', isError: true);
+          _setFeedback('画面中没有可识别的文字', tone: ToolbarFeedbackTone.error);
         });
         return;
       }
@@ -1376,7 +1379,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
       );
     } on PlatformException catch (error) {
       if (mounted && _capture['id'] == id) {
-        setState(() => _setFeedback(error.message, isError: true));
+        setState(() => _setFeedback(error.message, tone: ToolbarFeedbackTone.error));
       }
     } finally {
       if (mounted && _capture['id'] == id) setState(() => _busy = false);
@@ -1409,7 +1412,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
       );
     } on PlatformException catch (error) {
       if (mounted) {
-        setState(() => _setFeedback(error.message, isError: true));
+        setState(() => _setFeedback(error.message, tone: ToolbarFeedbackTone.error));
       }
       return null;
     } finally {
@@ -1892,7 +1895,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
         _document.stickerImages[id] = frame.image;
       } catch (_) {
         if (mounted && captureId == _capture['id']) {
-          setState(() => _setFeedback('无法加载贴纸', isError: true));
+          setState(() => _setFeedback('无法加载贴纸', tone: ToolbarFeedbackTone.error));
         }
         return;
       } finally {
@@ -2672,6 +2675,10 @@ class _ScreenshotAppState extends State<ScreenshotApp>
                   right: 16,
                   top: 16,
                   child: GlassIconButton(
+                    material: true,
+                    visual: GlassMetrics.hitSize,
+                    radius: GlassMetrics.controlRadius,
+                    iconSize: GlassMetrics.icon,
                     buttonKey: const Key(ScreenshotActions.close),
                     tooltip: '关闭',
                     onPressed: _busy ? null : _close,
@@ -2756,7 +2763,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
                           )
                         : toolbarRect,
                     message: _feedbackMessage!,
-                    isError: _failed,
+                    tone: _feedbackTone,
                     onHoverChanged: _failed ? _onFeedbackHoverChanged : null,
                     onDismiss: _failed ? _dismissFeedback : null,
                   ),
@@ -3142,7 +3149,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
           child: SizedBox(
             width: 1,
             height: 16,
-            child: ColoredBox(color: ResultWindowColors.hairline(dark)),
+            child: ColoredBox(color: AppColors.hairline(dark)),
           ),
         ),
       );
@@ -3305,6 +3312,10 @@ class _ScreenshotAppState extends State<ScreenshotApp>
                   ShapeFillIcon(circle: false, size: compact ? 14 : 16),
                 '${ScreenshotActions.shapePrefix}filledCircle' =>
                   ShapeFillIcon(circle: true, size: compact ? 14 : 16),
+                ScreenshotActions.step => ScreenshotActionIcon(
+                  id,
+                  size: compact ? 14 : 16,
+                ),
                 _ => LineIcon(
                   icons[id] ?? LucideIcons.circleDot,
                   size: compact ? 14 : 16,
@@ -3350,7 +3361,6 @@ class _ScreenshotAppState extends State<ScreenshotApp>
             NativeGlassButtonFeedback(
               radius: radius,
               enabled: actions[id] != null,
-              bezel: false,
               child: iconButton,
             ),
             if (raised && digit != null)
@@ -3396,9 +3406,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
       shape: RoundedSuperellipseBorder(
         borderRadius: BorderRadius.circular(radius),
         side: BorderSide(
-          color: dark
-              ? Colors.white.withValues(alpha: 0.12)
-              : Colors.black.withValues(alpha: 0.14),
+          color: AppColors.trayEdge(dark),
           width: 0.5,
         ),
       ),
@@ -3626,7 +3634,6 @@ class _ScreenshotAppState extends State<ScreenshotApp>
         child: NativeGlassButtonFeedback(
           radius: radius,
           enabled: !_busy && action != null,
-          bezel: false,
           child: SizedBox.square(
             dimension: ToolbarGrid.trayButton,
             child: MergeSemantics(
@@ -3803,7 +3810,7 @@ class _ScreenshotAppState extends State<ScreenshotApp>
                           clickEffectEnabled: _recordingClickEffectEnabled,
                         ),
                       ),
-                    const Divider(height: 9, thickness: 1),
+                    const NativeGlassMenuDivider(),
                     NativeGlassMenuItem(
                       label: '包含点击特效',
                       checked: _recordingClickEffectEnabled,

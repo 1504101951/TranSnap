@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../common/constants/glass_metrics.dart';
-import '../common/constants/motion_metrics.dart';
+import '../common/constants/interaction_metrics.dart';
 import '../common/widgets/app_motion.dart';
 import '../common/widgets/app_tooltip.dart';
-import '../common/widgets/native_glass.dart';
 import '../common/widgets/focus_visibility.dart';
 import '../common/constants/app_colors.dart';
 
@@ -16,10 +15,10 @@ class HistoryGroupCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final line = (dark ? Colors.white : Colors.black).withValues(alpha: 0.10);
+    final line = AppColors.hairline(dark);
     return DecoratedBox(
       decoration: ShapeDecoration(
-        color: AppColors.card(dark),
+        color: AppColors.face(dark),
         shape: RoundedSuperellipseBorder(
           borderRadius: BorderRadius.circular(GlassMetrics.groupRadius),
           side: BorderSide(color: line, width: GlassMetrics.groupBorderWidth),
@@ -80,13 +79,11 @@ class _HistoryHoverIconButtonState extends State<HistoryHoverIconButton> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final enabled = widget.onPressed != null && !widget.busy;
-    final fillAlpha = !enabled
-        ? 0.0
-        : _pressed
-        ? GlassMetrics.pressedOpacity
-        : (_hovered || _focused)
-        ? GlassMetrics.hoverOpacity
-        : 0.0;
+    final fill = InteractionMetrics.layer(
+      colors,
+      hovered: enabled && (_hovered || _focused),
+      pressed: enabled && _pressed,
+    );
 
     return Semantics(
       label: widget.semanticsLabel,
@@ -104,17 +101,15 @@ class _HistoryHoverIconButtonState extends State<HistoryHoverIconButton> {
               onFocusChange: (value) => setState(
                 () => _focused = value && FocusVisibility.fromKeyboard,
               ),
-              borderRadius: BorderRadius.circular(GlassMetrics.menuItemRadius),
+              borderRadius: BorderRadius.circular(GlassMetrics.iconButtonRadius),
               hoverColor: Colors.transparent,
               highlightColor: Colors.transparent,
               splashColor: Colors.transparent,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: fillAlpha > 0
-                      ? colors.onSurface.withValues(alpha: fillAlpha)
-                      : Colors.transparent,
+                  color: fill,
                   borderRadius: BorderRadius.circular(
-                    GlassMetrics.menuItemRadius,
+                    GlassMetrics.iconButtonRadius,
                   ),
                   border: _focused
                       ? Border.all(
@@ -124,11 +119,11 @@ class _HistoryHoverIconButtonState extends State<HistoryHoverIconButton> {
                       : null,
                 ),
                 child: SizedBox.square(
-                  dimension: 24,
+                  dimension: GlassMetrics.iconButton,
                   child: Center(
                     child: IconTheme(
                       data: IconThemeData(
-                        size: GlassMetrics.icon,
+                        size: GlassMetrics.iconButtonIcon,
                         color: enabled
                             ? colors.onSurfaceVariant
                             : colors.onSurfaceVariant.withValues(alpha: 0.38),
@@ -203,38 +198,6 @@ class HistoryHoverActions extends StatelessWidget {
       opacity: visible ? 1 : 0,
       duration: duration,
       child: IgnorePointer(ignoring: !visible, child: child),
-    );
-  }
-}
-
-class HistoryFieldBox extends StatelessWidget {
-  const HistoryFieldBox({super.key, required this.child, this.busy = false});
-
-  final Widget child;
-  final bool busy;
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return BusyRing(
-      active: busy,
-      color: NativeGlassTheme.accentOf(context),
-      radius: GlassMetrics.controlRadius + MotionMetrics.busyRingOutset,
-      child: DecoratedBox(
-        decoration: ShapeDecoration(
-          color: AppColors.card(dark),
-          shape: RoundedSuperellipseBorder(
-            borderRadius: BorderRadius.circular(GlassMetrics.controlRadius),
-            side: BorderSide(
-              color: (dark ? Colors.white : Colors.black).withValues(
-                alpha: 0.10,
-              ),
-              width: GlassMetrics.groupBorderWidth,
-            ),
-          ),
-        ),
-        child: Material(type: MaterialType.transparency, child: child),
-      ),
     );
   }
 }

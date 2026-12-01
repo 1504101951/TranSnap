@@ -62,4 +62,34 @@ void main() {
     const text = 'Member of NATO since 1949, allied with the U.S. on defense.';
     expect(parseDefinition(text), const [DefinitionLine(plain, text)]);
   });
+
+  test('义项拆出编号与拼音：圈码转为数字，拼音只取汉字之后带声调的连续词，不吞后面的英文', () {
+    List<(String, bool)> parts(String text) =>
+        parseSense(text).parts.map((part) => (part.text, part.pinyin)).toList();
+
+    expect(parseSense('① (setting) 环境 huánjìng').number, '1');
+    expect(parseSense('⑳ 书').number, '20');
+    expect(parseSense('书 shū').number, isNull);
+    expect(parts('① (setting) 环境 huánjìng'), [
+      ('(setting) 环境', false),
+      ('huánjìng', true),
+    ]);
+    expect(parts('② 背景，环境 bèijǐng, huánjìng'), [
+      ('背景，环境', false),
+      ('bèijǐng, huánjìng', true),
+    ]);
+    expect(parts('① 击…入袋 jī… rù dài ‹ball›'), [
+      ('击…入袋', false),
+      ('jī… rù dài', true),
+      ('‹ball›', false),
+    ]);
+    expect(parts('③ 电话簿 diànhuàbù informal'), [
+      ('电话簿', false),
+      ('diànhuàbù', true),
+      ('informal', false),
+    ]);
+    expect(parts('④ 我的书 wǒ de shū'), [('我的书', false), ('wǒ de shū', true)]);
+    expect(parts('⑤ at the café bar'), [('at the café bar', false)]);
+    expect(parts('①动 眼皮跳动。'), [('动 眼皮跳动。', false)]);
+  });
 }

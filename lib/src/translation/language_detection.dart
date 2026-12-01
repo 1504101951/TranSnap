@@ -18,6 +18,8 @@ abstract final class LanguageDetection {
   static const popularWeight = 3.0;
   static const englishWeight = 20.0;
   static const userWeight = 30.0;
+  static const fallbackLatin = 'en';
+  static const candidateLimit = 3;
 
   static const popular = {
     'en',
@@ -140,6 +142,8 @@ abstract final class LanguageDetection {
     final ranked = result.candidates;
     if (ranked.isEmpty) return null;
     final top = ranked.first;
+    final script = preferred.map(_chineseScript).nonNulls.firstOrNull;
+    if (script != null && _missedChinese(text, ranked)) return 'zh-$script';
     final bases = {for (final code in preferred) _base(code)};
     final chosen = (top.confidence ?? confidence) >= confidence
         ? top.code
@@ -148,12 +152,20 @@ abstract final class LanguageDetection {
                   .firstOrNull
                   ?.code ??
               _latinFallback(text, preferred) ??
-              (popular.contains(top.code) ? top.code : null);
+              ranked
+                  .take(candidateLimit)
+                  .where((candidate) => popular.contains(candidate.code))
+                  .firstOrNull
+                  ?.code;
     if (chosen == null || _base(chosen) != 'zh') return chosen;
-    final script = preferred.map(_chineseScript).nonNulls.firstOrNull;
     if (script == null) return chosen;
     return result.unchangedScripts.contains(script) ? 'zh-$script' : chosen;
   }
+
+  static bool _missedChinese(String text, List<LanguageCandidate> ranked) =>
+      !ranked.any((candidate) => _cjk.contains(_base(candidate.code))) &&
+      _hanzi.hasMatch(text) &&
+      _hanzi.allMatches(text).length >= _latinWord.allMatches(text).length;
 
   static String? _latinFallback(String text, List<String> preferred) {
     if (text.codeUnits.any((unit) => unit > 0x7F) ||
@@ -164,9 +176,13 @@ abstract final class LanguageDetection {
       for (final code in preferred)
         if (latinLanguages.contains(_base(code))) _base(code),
     };
+    if (latin.isEmpty) return fallbackLatin;
     return latin.length == 1 ? latin.single : null;
   }
 
+  static const _cjk = {'zh', 'ja', 'ko'};
+  static final _hanzi = RegExp('[㐀-鿿]');
+  static final _latinWord = RegExp(r"[A-Za-zÀ-ÖØ-öø-ɏ']+");
   static final _asciiLetter = RegExp('[A-Za-z]');
 
   static String _base(String code) =>

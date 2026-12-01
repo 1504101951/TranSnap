@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../common/constants/app_colors.dart';
 import '../common/widgets/native_glass.dart';
 
 enum DefinitionLineKind { headword, partOfSpeech, sense, example, plain }
@@ -89,6 +90,39 @@ List<DefinitionLine> parseDefinition(String definition) {
   return lines;
 }
 
+const _toned = 'āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜńňǹḿ';
+const _pinyinWord = "[a-zA-Zü'’-]*[$_toned][a-zA-Zü'’$_toned-]*";
+
+final _pinyin = RegExp(
+  '(?<=[㐀-鿿）…])\\s+($_pinyinWord…?(?:[,，]?\\s+(?:$_pinyinWord|de|le|zhe|zi)(?![a-z])…?)*)',
+);
+
+class DefinitionSense {
+  const DefinitionSense(this.number, this.parts);
+  final String? number;
+  final List<({String text, bool pinyin})> parts;
+}
+
+DefinitionSense parseSense(String text) {
+  final first = text.runes.first;
+  final numbered = first >= 0x2460 && first <= 0x2473;
+  final body = numbered
+      ? text.substring(String.fromCharCode(first).length).trim()
+      : text;
+  final parts = <({String text, bool pinyin})>[];
+  var end = 0;
+  for (final match in _pinyin.allMatches(body)) {
+    parts
+      ..add((text: body.substring(end, match.start), pinyin: false))
+      ..add((text: match[1]!, pinyin: true));
+    end = match.end;
+  }
+  if (end < body.length) {
+    parts.add((text: body.substring(end).trimLeft(), pinyin: false));
+  }
+  return DefinitionSense(numbered ? '${first - 0x2460 + 1}' : null, parts);
+}
+
 class DictionaryDefinitionView extends StatelessWidget {
   const DictionaryDefinitionView({super.key, required this.definition});
   final String definition;
@@ -98,6 +132,9 @@ class DictionaryDefinitionView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final tertiary = AppColors.onSurfaceTertiary(
+      Theme.of(context).brightness == Brightness.dark,
+    );
 
     TextStyle style(
       double size,
@@ -124,40 +161,80 @@ class DictionaryDefinitionView extends StatelessWidget {
               DefinitionLineKind.headword => Text.rich(
                 TextSpan(
                   text: line.text,
-                  style: style(16, 24, colors.onSurface, FontWeight.w600),
+                  style: style(17, 24, colors.onSurface, FontWeight.w600),
                   children: [
                     if (line.phonetic?.isNotEmpty ?? false) ...[
-                      const TextSpan(text: '  '),
+                      annotationGap,
                       TextSpan(
                         text: line.phonetic,
-                        style: style(12, 22, colors.onSurfaceVariant),
+                        style: style(12, 24, tertiary, FontWeight.w400),
                       ),
                     ],
                   ],
                 ),
               ),
               DefinitionLineKind.partOfSpeech => Padding(
-                padding: const EdgeInsets.only(top: 6, bottom: 2),
-                child: Text(line.text, style: style(12, 20, colors.primary)),
+                padding: const EdgeInsets.only(top: 10, bottom: 2),
+                child: Text(line.text, style: style(12, 20, tertiary)),
               ),
-              DefinitionLineKind.sense => Padding(
-                padding: const EdgeInsets.only(left: 12, top: 2, bottom: 2),
-                child: Text(line.text, style: style(13, 20, colors.onSurface)),
+              DefinitionLineKind.sense => _sense(
+                parseSense(line.text),
+                number: style(12, 23, tertiary, FontWeight.w600),
+                text: style(14, 23, colors.onSurface),
+                pinyin: style(12, 23, tertiary),
               ),
               DefinitionLineKind.example => Padding(
-                padding: const EdgeInsets.only(left: 24, top: 1, bottom: 1),
+                padding: const EdgeInsets.only(left: numberColumn),
                 child: Text(
                   line.text,
-                  style: style(12, 18, colors.onSurfaceVariant),
+                  style: style(13, 20, colors.onSurfaceVariant),
                 ),
               ),
               DefinitionLineKind.plain => Text(
                 line.text,
-                style: style(13, 20, colors.onSurface),
+                style: style(14, 23, colors.onSurface),
               ),
             },
         ],
       ),
     );
   }
+
+  static const numberColumn = 18.0;
+  static const annotationGap = TextSpan(
+    text: ' ',
+    style: TextStyle(fontSize: 0.01, letterSpacing: 6),
+  );
+
+  Widget _sense(
+    DefinitionSense sense, {
+    required TextStyle number,
+    required TextStyle text,
+    required TextStyle pinyin,
+  }) => Row(
+    crossAxisAlignment: CrossAxisAlignment.baseline,
+    textBaseline: TextBaseline.alphabetic,
+    children: [
+      SizedBox(
+        width: numberColumn,
+        child: sense.number == null ? null : Text(sense.number!, style: number),
+      ),
+      Expanded(
+        child: Text.rich(
+          TextSpan(
+            style: text,
+            children: [
+              for (final (index, part) in sense.parts.indexed) ...[
+                if (part.pinyin) annotationGap,
+                TextSpan(
+                  text: part.pinyin || index == 0 ? part.text : ' ${part.text}',
+                  style: part.pinyin ? pinyin : null,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
 }

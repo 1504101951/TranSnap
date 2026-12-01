@@ -103,6 +103,15 @@ final class NativeGlassFactory: NSObject, FlutterPlatformViewFactory {
         return alert
     }
 
+    static func surfaceColor(dark: Bool) -> NSColor {
+        let value = dark ? AppConstants.surfaceDark : AppConstants.surfaceLight
+        return NSColor(srgbRed: value.red, green: value.green, blue: value.blue, alpha: 1)
+    }
+
+    static let errorColor = NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? AppConstants.errorDark : AppConstants.errorLight
+    }
+
     static func makeGlassContainer(content: NSView, size: NSSize, cornerRadius: CGFloat) -> NativeGlassContainerView {
         NativeGlassContainerView(content: content, frame: NSRect(origin: .zero, size: size), cornerRadius: cornerRadius)
     }
@@ -218,8 +227,7 @@ final class NativeGlassWindowContent: NSViewController {
 final class NativeReadingCanvas: NSView {
     func updateReadingColor() {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let value = dark ? 23.0 / 255.0 : 247.0 / 255.0
-        layer?.backgroundColor = NSColor(srgbRed: value, green: value, blue: value, alpha: 1).cgColor
+        layer?.backgroundColor = NativeGlassFactory.surfaceColor(dark: dark).cgColor
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -317,8 +325,7 @@ final class NativeGlassContainerView: NSView {
         let reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
             || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
         if reduceTransparency {
-            let value = isDark ? 23.0 / 255.0 : 247.0 / 255.0
-            layer?.backgroundColor = NSColor(srgbRed: value, green: value, blue: value, alpha: 1).cgColor
+            layer?.backgroundColor = NativeGlassFactory.surfaceColor(dark: isDark).cgColor
         } else {
             layer?.backgroundColor = nil
         }

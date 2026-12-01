@@ -24,7 +24,7 @@ Dart业务逻辑和Flutter界面行为回归测试。
 20. [settings_spec_test.dart](settings_spec_test.dart)：验证设置界面是否符合数值、密度与交互规格，含侧边栏固定、权限卡片下方的离线翻译语言入口和新建服务四类且不含Apple。
 21. [settings_test.dart](settings_test.dart)：验证设置数据往返与配置校验，含模型服务 API Key 可留空、四种模式提示词的默认值和空值拒绝、思考开关缺省全关与往返，以及输入翻译语言的复制、隔离与往返，Apple系统翻译作为内置默认服务的校验，以及快捷键记录的往返、名称列表存储、未设置往返与组合校验。
 22. [translation_history_test.dart](translation_history_test.dart)：验证翻译历史组合查询、时间边界、游标分页、期限确认与清理事务、删除及记录开关。
-23. [translation_overlay_test.dart](translation_overlay_test.dart)：验证翻译按钮、双语结果与失败界面行为、各材质下浮层的尺寸与圆角，以及服务菜单在润色模式只列模型服务。
+23. [translation_overlay_test.dart](translation_overlay_test.dart)：验证翻译按钮、双语结果的逐段对齐与同步滚动、失败界面行为、各材质下浮层的尺寸与圆角、触发按钮与卡片变形的排版、淡换时序和滚动位置，以及服务菜单在润色模式只列模型服务。
 24. [translation_resume_test.dart](translation_resume_test.dart)：验证分片失败恢复、进度保留及取消边界。
 25. [unofficial_google_provider_test.dart](unofficial_google_provider_test.dart)：验证零配置Google翻译的解析、失败处理（含限流可重试）与单篇请求超时。
 
@@ -44,7 +44,7 @@ Dart业务逻辑和Flutter界面行为回归测试。
 39. [screenshot_history_test.dart](screenshot_history_test.dart)：用内存SQLite与临时目录验证截图历史的默认关闭、同截图覆盖、100条与30天清理、缺失文件及拼接拆分结果的入库顺序。
 40. [screenshot_history_page_test.dart](screenshot_history_page_test.dart)：验证截图历史分段的缺失文件只能删除、清空后的空状态、关闭记录提示，以及勾选决定拼接、拆分、比较可用性与结果反馈。
 41. [glossary_test.dart](glossary_test.dart)：验证术语的整词与子串匹配、目标语言筛选、保留原文输出及偏好往返与重复校验。
-42. [step_highlighter_test.dart](step_highlighter_test.dart)：验证步骤编号的顺序推导、撤销重做、数字颜色与缩小、连续单击放置，以及荧光笔的半透明叠加与默认样式。
+42. [step_highlighter_test.dart](step_highlighter_test.dart)：验证步骤编号的顺序推导、撤销重做、空心圆与同色数字及缩小、连续单击放置，箭头尖端不被线身盖住，以及荧光笔的半透明叠加与默认样式。
 43. [screenshot_measure_confirm_test.dart](screenshot_measure_confirm_test.dart)：验证截图编辑器取色复制源像素色值、标尺测量与不进入导出，以及确认截图动作。
 44. [dictionary_definition_test.dart](dictionary_definition_test.dart)：验证词典释义按词条与音标、词性、义项、例句及分节标题拆行，汉语词典与未识别格式保留原文。
 45. [box_transform_test.dart](box_transform_test.dart)：验证可拖动矩形的命中优先级、旋转后命中、移动限制、自由与比例拉伸、旋转吸附与旋转后拉伸保持对角。
@@ -66,8 +66,8 @@ Dart业务逻辑和Flutter界面行为回归测试。
 60. [shortcut_tokens_test.dart](shortcut_tokens_test.dart)：验证快捷键记录拆分为键帽序列的顺序与 Windows 修饰键名称，以及修饰键名称与位的互转和快捷键记录的解析往返。
 61. [font_sets_test.dart](font_sets_test.dart)：验证主题按界面、正文、标题角色使用所选字体组合，显式样式继承主题字体，日文、韩文、繁体中文正文回退系统字体，组合文件与缺失体积计算，偏好往返，以及外观快照中所选组合文件缺失时退回中性。
 62. [font_library_test.dart](font_library_test.dart)：经本机 HTTP 服务验证字体下载的进度、校验通过后移入并切换、校验不符与下载失败的清理、取消与并发限制、卸载时保留其他组合需要的文件，启动时校验不符切回中性与残留临时文件清理，以及发布状态附带所选组合三个角色的字体文件位置。
-63. [font_set_picker_test.dart](font_set_picker_test.dart)：验证字体下拉框列出 8 套组合、触发器可见表面高 28，并按自身字体显示名称、按下载状态显示内置/已下载/缺失体积与卸载按钮，选择、下载与卸载请求，下载进度行与取消，以及下载失败时显示原因。
-64. [language_detection_test.dart](language_detection_test.dart)：验证语言判定的置信度门槛与各级回退、中文简繁改写、无置信度候选的首位处理、识别权重，以及用户语言只取已保存的语言偏好。
+63. [font_set_picker_test.dart](font_set_picker_test.dart)：验证字体下拉框列出 8 套组合、菜单高 360 与触发器可见表面高 28，并按自身字体显示名称、按下载状态显示内置/已下载/缺失体积与卸载按钮，选择、下载与卸载请求，下载进度行与取消，以及下载失败时显示原因。
+64. [language_detection_test.dart](language_detection_test.dart)：验证语言判定的置信度门槛与各级回退、中英混排判为中文、中文简繁改写、无置信度候选的首位处理、识别权重，以及用户语言只取已保存的语言偏好。
 65. [selection_context_test.dart](selection_context_test.dart)：验证复制兜底的触发条件、复制结果与读到文本的匹配规则、采用复制结果的条件，以及原生请求的分发。
 66. [selection_gestures_test.dart](selection_gestures_test.dart)：验证按下到抬起位移的 4pt 拖选边界、双击与三击判定、抬起后清除按下位置，以及全选与 Shift 搭配导航键的键盘选区手势和原生请求分发。
 67. [paste_target_test.dart](paste_target_test.dart)：验证输入翻译直接粘贴的焦点条件、需要查找输入框的情形，以及候选为 0、1、多个时的粘贴判定。

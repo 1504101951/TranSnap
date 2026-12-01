@@ -15,6 +15,21 @@ namespace {
 
 constexpr double kCursorGap = 8;
 constexpr double kScreenInset = 8;
+constexpr UINT_PTR kMorphTimer = 0x4D52;
+
+OverlayWindow* g_morphing = nullptr;
+
+bool ReducesMotion() {
+  BOOL animates = TRUE;
+  ::SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animates, 0);
+  return !animates;
+}
+
+overlay_morph::Frame FrameOf(const RECT& rect) {
+  return {static_cast<double>(rect.left), static_cast<double>(rect.top),
+          static_cast<double>(rect.right - rect.left),
+          static_cast<double>(rect.bottom - rect.top)};
+}
 
 RECT Clamp(RECT frame, HMONITOR monitor, double scale) {
   MONITORINFO info{sizeof(info)};
@@ -81,6 +96,7 @@ OverlayWindow::OverlayWindow(HWND__* window) : window_(window) {
 }
 
 OverlayWindow::~OverlayWindow() {
+  StopMorph();
   if (tooltip_) {
     ::DestroyWindow(tooltip_);
   }
@@ -144,6 +160,7 @@ void OverlayWindow::PaintTooltip() {
 
 void OverlayWindow::Show(const std::string& session_id, double x, double y, double width,
                          double height) {
+  StopMorph();
   HideTooltip();
   session_ = session_id;
   windows_system::ScreenPoint point = windows_system::PhysicalPoint(x, y);
@@ -164,6 +181,7 @@ void OverlayWindow::Hide(const std::string& session_id) {
   if (session_ != session_id) {
     return;
   }
+  StopMorph();
   HideTooltip();
   session_.reset();
   ::ShowWindow(window_, SW_HIDE);
@@ -173,6 +191,7 @@ void OverlayWindow::Resize(const std::string& session_id, double width, double h
   if (session_ != session_id) {
     return;
   }
+  StopMorph();
   HideTooltip();
   RECT current{};
   ::GetWindowRect(window_, &current);
@@ -181,14 +200,56 @@ void OverlayWindow::Resize(const std::string& session_id, double width, double h
   RECT frame{current.left, current.top, current.left + Physical(width, scale),
              current.top + Physical(height, scale)};
   frame = Clamp(frame, monitor, scale);
-  ::SetWindowPos(window_, HWND_TOPMOST, frame.left, frame.top, frame.right - frame.left,
-                 frame.bottom - frame.top, SWP_NOACTIVATE);
+  morph_ = overlay_morph::Morph{FrameOf(current), FrameOf(frame)};
+  if (!::IsWindowVisible(window_) || ReducesMotion()) {
+    FinishMorph();
+    return;
+  }
+  morph_start_ = ::GetTickCount64();
+  g_morphing = this;
+  ::SetTimer(window_, kMorphTimer, USER_TIMER_MINIMUM, [](HWND, UINT, UINT_PTR, DWORD) {
+    if (g_morphing) {
+      g_morphing->StepMorph();
+    }
+  });
+}
+
+void OverlayWindow::StepMorph() {
+  double elapsed = static_cast<double>(::GetTickCount64() - morph_start_);
+  if (elapsed >= overlay_morph::Duration(*morph_)) {
+    FinishMorph();
+    return;
+  }
+  Place(overlay_morph::At(*morph_, elapsed));
+}
+
+void OverlayWindow::FinishMorph() {
+  if (!morph_) {
+    return;
+  }
+  overlay_morph::Frame target = morph_->to;
+  StopMorph();
+  Place(target);
+}
+
+void OverlayWindow::StopMorph() {
+  ::KillTimer(window_, kMorphTimer);
+  g_morphing = nullptr;
+  morph_.reset();
+}
+
+void OverlayWindow::Place(const overlay_morph::Frame& frame) {
+  ::SetWindowPos(window_, HWND_TOPMOST, static_cast<int>(std::lround(frame.left)),
+                 static_cast<int>(std::lround(frame.top)),
+                 static_cast<int>(std::lround(frame.width)),
+                 static_cast<int>(std::lround(frame.height)), SWP_NOACTIVATE);
 }
 
 void OverlayWindow::Drag(const std::string& session_id) {
   if (session_ != session_id || !(::GetAsyncKeyState(VK_LBUTTON) & 0x8000)) {
     return;
   }
+  FinishMorph();
   HideTooltip();
   ::ReleaseCapture();
   ::SendMessageW(window_, WM_NCLBUTTONDOWN, HTCAPTION, 0);

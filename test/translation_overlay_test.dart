@@ -1,3 +1,4 @@
+import 'package:transnap/src/common/constants/app_colors.dart';
 import 'package:transnap/src/common/constants/selection_gesture_types.dart';
 import 'package:transnap/src/common/constants/method_names.dart';
 import 'package:transnap/src/common/constants/text_mode.dart';
@@ -189,16 +190,16 @@ void main() {
     expect(find.text('密码框中的文字不会被读取。'), findsOneWidget);
   });
 
-  testWidgets('原生材质的触发窗口高 32、按钮圆角 10、卡片圆角 16；其他材质的触发窗口与按钮同尺寸，两者圆角均为 8', (
+  testWidgets('原生材质的触发窗口高 32、按钮圆角 8、卡片圆角 18；其他材质的触发窗口与按钮同尺寸，两者圆角均为 8', (
     tester,
   ) async {
     addTearDown(() => GlassAppearance.current.value = const GlassAppearance());
     addTearDown(tester.view.reset);
     tester.view.devicePixelRatio = 1;
     for (final (material, window, trigger, card) in [
-      (GlassMaterials.native, const Size(84, 32), 10.0, 16.0),
-      (GlassMaterials.acrylic, const Size(84, 30), 8.0, 8.0),
-      (GlassMaterials.opaque, const Size(84, 30), 8.0, 8.0),
+      (GlassMaterials.native, const Size(72, 32), 8.0, 18.0),
+      (GlassMaterials.acrylic, const Size(72, 28), 8.0, 8.0),
+      (GlassMaterials.opaque, const Size(72, 28), 8.0, 8.0),
     ]) {
       GlassAppearance.current.value = GlassAppearance(material: material);
       expect(TranslationOverlay.triggerWindowSize, window);
@@ -225,9 +226,16 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      BorderRadiusGeometry outline() => tester
-          .widget<ClipRSuperellipse>(find.byType(ClipRSuperellipse).first)
-          .borderRadius;
+      BorderRadiusGeometry outline() =>
+          ((tester
+                          .widget<DecoratedBox>(
+                            find.byKey(const ValueKey('overlay-shell')),
+                          )
+                          .decoration
+                      as ShapeDecoration)
+                  .shape
+              as RoundedSuperellipseBorder)
+              .borderRadius;
       expect(outline(), BorderRadius.circular(trigger));
 
       tester.view.physicalSize = const Size(720, 420);
@@ -282,7 +290,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(session.snapshot.phase, TranslationPhase.trigger);
 
-      await tester.tap(find.text('翻译'));
+      await tester.tapAt(const Offset(36, 0.5));
       tester.view.physicalSize = const Size(720, 420);
       await tester.pumpAndSettle();
       expect(session.snapshot.phase, TranslationPhase.completed);
@@ -459,8 +467,11 @@ void main() {
       final source = tester.getTopLeft(find.text(pair.$1));
       final translated = tester.getTopLeft(find.text(pair.$2));
       expect(source.dx, lessThan(translated.dx));
-      expect(source.dy, translated.dy);
     }
+    expect(
+      tester.getTopLeft(find.text('First.')).dy,
+      tester.getTopLeft(find.text('第一段。')).dy,
+    );
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
     addTearDown(mouse.removePointer);
@@ -525,6 +536,13 @@ void main() {
       lessThan(tester.getTopLeft(find.text('你好')).dx),
     );
     expect(TranslationOverlay.cardSize, const Size(720, 420));
+    expect(tester.widget<Text>(find.text('Hello')).style!.fontSize, 15);
+    expect(
+      tester.widget<Text>(find.text('你好')).textSpan!.style!.fontSize,
+      16,
+    );
+    expect(tester.getTopLeft(find.text('Hello')), const Offset(22, 78));
+    expect(tester.getTopLeft(find.text('你好')), const Offset(378, 78));
     BoxDecoration sourceDecoration(int index) =>
         tester
                 .widget<Container>(
@@ -594,7 +612,7 @@ void main() {
     expect(picks, [(null, 'ja')]);
   });
 
-  testWidgets('查到词典：左 2/5 上原文下译文 15pt 半粗，右 3/5 词典；操作与生词本按钮嵌在栏标题行（#134）', (
+  testWidgets('查到词典：左栏 264pt 上原文下译文 26pt 半粗，右侧阅读面为词典；复制朗读在左栏底部，生词本在词典栏名行（#134、#67）', (
     tester,
   ) async {
     final session = SelectionSession(
@@ -614,7 +632,8 @@ void main() {
     expect(source.dx, translated.dx);
     expect(source.dy, lessThan(translated.dy));
     final style = tester.widget<Text>(find.text('你好')).textSpan!.style!;
-    expect(style.fontSize, 15);
+    expect(style.fontSize, 26);
+    expect(style.height, 34 / 26);
     expect(style.fontWeight, FontWeight.w600);
     expect(
       find.ancestor(of: find.text('你好'), matching: find.byType(SelectionArea)),
@@ -622,8 +641,24 @@ void main() {
     );
     expect(find.byType(EditableText), findsNothing);
     final dictionaryX = tester.getTopLeft(find.text('词典')).dx;
-    expect(dictionaryX, greaterThan(288));
-    expect(source.dx, lessThan(288));
+    expect(source.dx, 8 + 14);
+    expect(dictionaryX, 8 + 264 + 8 + 14);
+    expect(find.text('原文'), findsNothing);
+    expect(find.text('译文'), findsNothing);
+    Rect visible(String tooltip) => tester.getRect(
+      find.ancestor(
+        of: find.byTooltip(tooltip),
+        matching: find.byType(NativeGlassButtonFeedback),
+      ),
+    );
+    expect(visible('复制原文').center.dy, lessThan(translated.dy));
+    expect(visible('复制译文').bottom, 420 - 8 - 8);
+    expect(
+      visible('复制译文').left + (28 - 15) / 2,
+      moreOrLessEquals(translated.dx, epsilon: 0.01),
+    );
+    expect(visible('复制词典').right, 720 - 8 - 14);
+    expect(visible('加入生词本').right + 4, visible('复制词典').left);
     expect(find.byKey(const ValueKey('card-vocabulary')), findsOneWidget);
     expect(find.byTooltip('加入生词本'), findsOneWidget);
     expect(
@@ -638,9 +673,11 @@ void main() {
           matching: find.byType(IconButton),
         ),
       ),
-      const Size(24, 24),
+      const Size(28, 28),
     );
     expect(find.text('A. noun'), findsOneWidget);
+    expect(find.text('1'), findsOneWidget);
+    expect(find.text('锅 guō'), findsOneWidget);
   });
 
   testWidgets('原文已是目标语言时只显示原文一栏，没有译文栏（#134）', (tester) async {
@@ -658,6 +695,10 @@ void main() {
     expect(find.byKey(const ValueKey('card-copy-source')), findsNothing);
     expect(find.byKey(const ValueKey('card-speak-source')), findsNothing);
     expect(find.text('今天天气很好'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text('今天天气很好')).style!.fontSize,
+      16,
+    );
   });
 
   testWidgets('卡片服务菜单：翻译模式列出全部服务，润色模式只列模型服务与当前服务（#100）', (tester) async {
@@ -748,7 +789,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('译文为空的失败卡片在正文展示 NativeGlassBanner 及单一重试入口（#144）', (tester) async {
+  testWidgets('失败卡片在译文处展示一条行内提示及单一重试入口，已有部分译文时保留在提示上方（#144、#67）', (tester) async {
     tester.view.physicalSize = const Size(720, 420);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -786,6 +827,42 @@ void main() {
     await tester.tap(find.text('重试'));
     await tester.pump();
     expect(retries, 1);
+
+    session.snapshot = session.snapshot.copyWith(
+      translatedText: '部分译文',
+      message: '服务连接超时',
+    );
+    session.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.text('翻译失败'), findsOneWidget);
+    expect(find.text('服务连接超时'), findsOneWidget);
+    expect(find.text('重试'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('部分译文')).dy,
+      lessThan(tester.getTopLeft(find.text('服务连接超时')).dy),
+    );
+
+    session.snapshot = const TranslationSnapshot(
+      phase: TranslationPhase.sizeLimited,
+      sourceText: 'Hello',
+      translatedText: '',
+      message: '选区超过 50,000 个字符，未发送翻译请求。',
+    );
+    session.notifyListeners();
+    await tester.pumpAndSettle();
+    final warning = AppColors.warning(false);
+    expect(
+      tester.widget<Text>(find.text('选区过长')).style!.color,
+      warning,
+    );
+    expect(
+      tester
+          .widget<Text>(find.text('选区超过 50,000 个字符，未发送翻译请求。'))
+          .style!
+          .color,
+      warning,
+    );
+    expect(find.text('重试'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -862,31 +939,30 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('长文本悬停译文段落时原文栏同步高亮并自动滚动，手动滚动原文后不再强制跟随', (tester) async {
+  Future<SelectionSession> pumpPairs(
+    WidgetTester tester,
+    List<TranslationPair> pairs, {
+    TranslationPhase phase = TranslationPhase.completed,
+  }) async {
     tester.view.physicalSize = const Size(720, 420);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final pairs = [
-      for (var i = 0; i < 12; i++)
-        TranslationPair(
-          'Source paragraph $i line 1\nSource paragraph $i line 2\nSource paragraph $i line 3',
-          '第 $i 段译文第一行\n第 $i 段译文第二行\n第 $i 段译文第三行',
-        ),
-    ];
     final session = SelectionSession(
       provider: _Provider(),
       detectLanguage: (_) async => 'en',
     );
     addTearDown(session.dispose);
     session.snapshot = TranslationSnapshot(
-      phase: TranslationPhase.completed,
-      sourceText: pairs.map((pair) => pair.source).join('\n\n'),
-      translatedText: pairs.map((pair) => pair.translation).join('\n\n'),
+      phase: phase,
+      sourceText: pairs.map((pair) => pair.source).join('\n'),
+      translatedText: pairs.map((pair) => pair.translation).join('\n'),
+      message: phase == TranslationPhase.failed ? '网络中断' : null,
       pairs: pairs,
     );
     await tester.pumpWidget(
       MaterialApp(
+        theme: NativeGlassTheme.data(Brightness.light),
         home: TranslationOverlay(
           session: session,
           onActivate: () {},
@@ -901,51 +977,163 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    return session;
+  }
 
-    final resultScroller = tester
-        .widgetList<SingleChildScrollView>(find.byType(SingleChildScrollView))
-        .last
-        .controller;
-    final sourceScroller = tester
-        .widgetList<SingleChildScrollView>(find.byType(SingleChildScrollView))
-        .first
-        .controller!;
-    expect(resultScroller, isNotNull);
-    expect(sourceScroller.offset, 0);
+  double top(WidgetTester tester, String side, int index) =>
+      tester.getRect(find.byKey(ValueKey('$side-paragraph-$index'))).top;
 
-    await tester.ensureVisible(find.byKey(const ValueKey('translated-paragraph-9')));
-    await tester.pumpAndSettle();
+  ScrollController controller(WidgetTester tester, String side) =>
+      Scrollable.of(
+        tester.element(find.byKey(ValueKey('$side-paragraph-0'))),
+      ).widget.controller!;
 
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer(location: Offset.zero);
-    addTearDown(mouse.removePointer);
-    await mouse.moveTo(
-      tester.getCenter(find.byKey(const ValueKey('translated-paragraph-9'))),
-    );
-    await tester.pumpAndSettle();
+  final uneven = [
+    for (var i = 0; i < 12; i++)
+      i.isEven
+          ? TranslationPair('source $i\nsecond\nthird', '第 $i 段')
+          : TranslationPair('source $i', '第 $i 段\n第二行\n第三行'),
+  ];
 
-    expect(sourceScroller.offset, greaterThan(100));
-    final sourceTopAfterFollow = tester
-        .getRect(find.byKey(const ValueKey('source-paragraph-9')))
-        .top;
-    expect(sourceTopAfterFollow, greaterThanOrEqualTo(44));
-    expect(sourceTopAfterFollow, lessThan(420));
+  testWidgets('多段对照时每段原文与译文顶部对齐，滚动后仍对齐（#134）', (tester) async {
+    await pumpPairs(tester, uneven);
+    for (var i = 0; i < uneven.length; i++) {
+      expect(
+        top(tester, 'source', i),
+        moreOrLessEquals(top(tester, 'translated', i), epsilon: 0.01),
+      );
+    }
 
-    await tester.drag(
-      find.byKey(const ValueKey('source-paragraph-9')),
-      const Offset(0, 120),
-    );
-    await tester.pumpAndSettle();
-    final manualOffset = sourceScroller.offset;
-
-    await mouse.moveTo(
-      tester.getCenter(find.byKey(const ValueKey('translated-paragraph-5'))),
-    );
-    await tester.pumpAndSettle();
-    expect(sourceScroller.offset, manualOffset);
+    for (final side in ['translated', 'source']) {
+      controller(tester, side).jumpTo(side == 'source' ? 60 : 180);
+      await tester.pumpAndSettle();
+      expect(
+        controller(tester, 'source').offset,
+        controller(tester, 'translated').offset,
+      );
+      expect(
+        top(tester, 'source', 5),
+        moreOrLessEquals(top(tester, 'translated', 5), epsilon: 0.01),
+      );
+    }
   });
 
-  testWidgets('词典释义词条采用 16pt 半粗标题并用纯文本间距替代 WidgetSpan（#144）', (tester) async {
+  testWidgets('译文栏末尾有失败提示时可滚到底，原文栏停在自己的末尾（#134）', (tester) async {
+    await pumpPairs(tester, uneven, phase: TranslationPhase.failed);
+    final result = controller(tester, 'translated');
+    final source = controller(tester, 'source');
+    expect(
+      result.position.maxScrollExtent,
+      greaterThan(source.position.maxScrollExtent),
+    );
+    result.jumpTo(result.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(result.offset, result.position.maxScrollExtent);
+    expect(source.offset, source.position.maxScrollExtent);
+  });
+
+  testWidgets('只有一组段落时两栏各自滚动（#134）', (tester) async {
+    final lines = [for (var i = 0; i < 40; i++) 'line $i'].join('\n');
+    await pumpPairs(tester, [TranslationPair(lines, lines)]);
+    controller(tester, 'translated').jumpTo(120);
+    await tester.pumpAndSettle();
+    expect(controller(tester, 'source').offset, 0);
+  });
+
+  testWidgets('变形途中卡片仍按 720×420 排版，外壳圆角随窗口高度在 8 与 18 之间（#67）', (tester) async {
+    await pumpPairs(tester, uneven);
+    final titleBar = find.byKey(const ValueKey('result-drag-area'));
+    final settled = tester.getSize(titleBar);
+
+    tester.view.physicalSize = const Size(396, 226);
+    await tester.pump();
+    expect(tester.getSize(titleBar), settled);
+    expect(tester.takeException(), isNull);
+    final shell = tester.widget<DecoratedBox>(
+      find.byKey(const ValueKey('overlay-shell')),
+    );
+    expect(
+      ((shell.decoration as ShapeDecoration).shape as RoundedSuperellipseBorder)
+          .borderRadius,
+      BorderRadius.circular(13),
+    );
+  });
+
+  testWidgets('收起时卡片内容 80ms 内淡出、按钮 130ms 后淡入，展开时按钮 60ms 内淡出、卡片 70ms 后淡入（#67）', (
+    tester,
+  ) async {
+    final session = await pumpPairs(tester, uneven);
+    tester.view.physicalSize = TranslationOverlay.triggerSize;
+    await tester.pump();
+    double opacity(Finder content) => tester
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: content,
+                matching: find.byType(Opacity, skipOffstage: false),
+              )
+              .first,
+        )
+        .opacity;
+    final card = find.byKey(
+      const ValueKey('result-drag-area'),
+      skipOffstage: false,
+    );
+    final label = find.byKey(const ValueKey('overlay-trigger'));
+
+    session.collapse();
+    await tester.pump();
+    expect(opacity(card), 1);
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(opacity(card), 0);
+    expect(label, findsNothing);
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(opacity(label), inExclusiveRange(0, 1));
+    await tester.pumpAndSettle();
+    expect(opacity(label), 1);
+
+    session.expand();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(label, findsNothing);
+    expect(opacity(card), 0);
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(opacity(card), inExclusiveRange(0, 1));
+    await tester.pumpAndSettle();
+    expect(opacity(card), 1);
+  });
+
+  testWidgets('收起再展开后卡片停在原来的滚动位置（#67）', (tester) async {
+    final session = await pumpPairs(tester, uneven);
+    controller(tester, 'translated').jumpTo(60);
+    await tester.pumpAndSettle();
+
+    session.collapse();
+    await tester.pumpAndSettle();
+    expect(find.text('第 0 段'), findsNothing);
+    session.expand();
+    await tester.pumpAndSettle();
+    expect(controller(tester, 'translated').offset, 60);
+  });
+
+  testWidgets('减少动态效果时收起与展开立即到位（#67）', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(
+      tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+    );
+    final session = await pumpPairs(tester, uneven);
+    session.collapse();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('overlay-trigger')), findsOneWidget);
+    expect(find.text('第 0 段'), findsNothing);
+    session.expand();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('overlay-trigger')), findsNothing);
+    expect(find.text('第 0 段'), findsOneWidget);
+  });
+
+  testWidgets('词典释义词条采用 17pt 半粗标题并用纯文本间距替代 WidgetSpan（#144）', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
@@ -968,16 +1156,16 @@ void main() {
         ? root
         : root.children!.first as TextSpan;
     expect(headword.text, 'pot');
-    expect(headword.style?.fontSize, 16);
+    expect(headword.style?.fontSize, 17);
     expect(headword.style?.fontWeight, FontWeight.w600);
-    expect(headword.style?.height, 24 / 16);
+    expect(headword.style?.height, 24 / 17);
     var hasWidgetSpan = false;
     root.visitChildren((span) {
       if (span is WidgetSpan) hasWidgetSpan = true;
       return true;
     });
     expect(hasWidgetSpan, isFalse);
-    expect(root.toPlainText(), 'pot  BrE pɒt');
+    expect(root.toPlainText(), 'pot BrE pɒt');
   });
 
   testWidgets('AppTooltipScope 接管浮层所有按钮提示：悬停 200ms 后携带窗口坐标触发上浮回调，移出或点击时收起', (

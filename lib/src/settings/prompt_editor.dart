@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../common/widgets/line_icon.dart';
 import '../common/constants/glass_metrics.dart';
 import '../common/constants/text_mode.dart';
 import '../common/widgets/native_glass.dart';
@@ -106,25 +105,21 @@ class _PromptEditorState extends State<PromptEditor> {
     final fallback = defaultPrompts[mode]!;
     final error = controller.text.trim().isEmpty ? '提示词不能为空。' : null;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final (icon, tint) = switch (mode) {
-      TextMode.translate => (LucideIcons.languages, SystemHues.blueDark),
-      TextMode.polish => (LucideIcons.wandSparkles, SystemHues.purple),
-      TextMode.correct => (LucideIcons.spellCheck, SystemHues.green),
-      TextMode.explain => (LucideIcons.lightbulb, SystemHues.orange),
+    final icon = switch (mode) {
+      TextMode.translate => LucideIcons.languages,
+      TextMode.polish => LucideIcons.wandSparkles,
+      TextMode.correct => LucideIcons.spellCheck,
+      TextMode.explain => LucideIcons.lightbulb,
     };
     return Padding(
       padding: const EdgeInsets.only(bottom: GlassMetrics.space12),
       child: DecoratedBox(
         decoration: ShapeDecoration(
-          color: dark
-              ? Colors.white.withValues(alpha: 0.04)
-              : Colors.black.withValues(alpha: 0.025),
+          color: AppColors.face(dark),
           shape: RoundedSuperellipseBorder(
-            borderRadius: BorderRadius.circular(GlassMetrics.space12),
+            borderRadius: BorderRadius.circular(GlassMetrics.groupRadius),
             side: BorderSide(
-              color: (dark ? Colors.white : Colors.black).withValues(
-                alpha: dark ? 0.10 : 0.07,
-              ),
+              color: AppColors.hairline(dark),
               width: GlassMetrics.groupBorderWidth,
             ),
           ),
@@ -136,33 +131,8 @@ class _PromptEditorState extends State<PromptEditor> {
             children: [
               Row(
                 children: [
-                  ExcludeSemantics(
-                    child: DecoratedBox(
-                      decoration: ShapeDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [tint, tint.withValues(alpha: 0.78)],
-                        ),
-                        shape: RoundedSuperellipseBorder(
-                          borderRadius: BorderRadius.circular(
-                            GlassMetrics.sidebarIconRadius,
-                          ),
-                        ),
-                      ),
-                      child: SizedBox.square(
-                        dimension: 24,
-                        child: Center(
-                          child: LineIcon(
-                            icon,
-                            size: 13,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: GlassMetrics.space8),
+                  NativeGlassRowIcon(icon: icon),
+                  const SizedBox(width: GlassMetrics.rowIconGap),
                   Expanded(child: GlassText.fieldLabel(label)),
                   const GlassText.body('思考'),
                   const SizedBox(width: 6),

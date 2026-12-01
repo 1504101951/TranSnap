@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../common/widgets/line_icon.dart';
 import '../common/constants/glass_metrics.dart';
 import '../common/constants/method_names.dart';
+import '../common/widgets/glass_icon_button.dart';
 import '../common/widgets/native_glass.dart';
 import '../translation/glossary.dart';
 import '../translation/glossary_file.dart';
@@ -194,7 +195,9 @@ class _GlossaryManagerState extends State<GlossaryManager> {
             padding: const EdgeInsets.only(bottom: GlassMetrics.space8),
             child: NativeGlassBanner(
               message: _message!,
-              isError: _messageIsError,
+              tone: _messageIsError
+                  ? NativeGlassBannerTone.error
+                  : NativeGlassBannerTone.info,
             ),
           ),
         if (_entries.isEmpty)
@@ -218,35 +221,19 @@ class _GlossaryManagerState extends State<GlossaryManager> {
                     subtitle: Text(
                       AppSettings.languages[entry.language] ?? entry.language,
                     ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
+                    trailing: GlassIconActions(
                       children: [
-                        NativeGlassSurface(
-                          material: true,
-                          child: IconButton(
-                            tooltip: '编辑 ${entry.term}',
-                            icon: const LineIcon(
-                              LucideIcons.pencil,
-                              size: GlassMetrics.icon,
-                            ),
-                            visualDensity: VisualDensity.standard,
-                            onPressed: _working ? null : () => _edit(index),
-                          ),
+                        GlassIconButton(
+                          tooltip: '编辑 ${entry.term}',
+                          icon: const LineIcon(LucideIcons.pencil),
+                          onPressed: _working ? null : () => _edit(index),
                         ),
-                        const SizedBox(width: GlassMetrics.actionGap),
-                        NativeGlassSurface(
-                          material: true,
-                          child: IconButton(
-                            tooltip: '删除 ${entry.term}',
-                            icon: const LineIcon(
-                              LucideIcons.trash2,
-                              size: GlassMetrics.icon,
-                            ),
-                            visualDensity: VisualDensity.standard,
-                            onPressed: _working
-                                ? null
-                                : () => _confirmDelete(index),
-                          ),
+                        GlassIconButton(
+                          tooltip: '删除 ${entry.term}',
+                          icon: const LineIcon(LucideIcons.trash2),
+                          onPressed: _working
+                              ? null
+                              : () => _confirmDelete(index),
                         ),
                       ],
                     ),
@@ -275,10 +262,12 @@ class _GlossaryManagerState extends State<GlossaryManager> {
       ),
       NativeGlassSurface(
         material: true,
-        child: TextButton.icon(
+        child: TextButton(
           onPressed: _working ? null : () => _edit(),
-          icon: const LineIcon(LucideIcons.plus, size: 18),
-          label: const Text('添加术语'),
+          child: const NativeGlassIconLabel(
+            icon: LucideIcons.plus,
+            label: Text('添加术语'),
+          ),
         ),
       ),
       NativeGlassSurface(
@@ -403,7 +392,7 @@ class _GlossaryImportPreviewState extends State<GlossaryImportPreview> {
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(top: GlassMetrics.space8),
-                child: NativeGlassBanner(message: _error!, isError: true),
+                child: NativeGlassBanner(message: _error!),
               ),
           ],
         ),

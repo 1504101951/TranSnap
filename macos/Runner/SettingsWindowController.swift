@@ -128,7 +128,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         window?.close()
         window = nil
         channel?.setMethodCallHandler(nil)
-        engine?.shutDownEngine()
+        WindowEngine.shutDown(engine)
         channel = nil
         engine = nil
     }

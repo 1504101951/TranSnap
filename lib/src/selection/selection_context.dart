@@ -55,7 +55,9 @@ abstract final class SelectionContext {
     required bool allowCopy,
   }) =>
       allowCopy &&
-      !context.contains(SelectionContextKinds.nonText) &&
+      !context
+          .takeWhile((kind) => kind != SelectionContextKinds.web)
+          .contains(SelectionContextKinds.nonText) &&
       (text == null ||
           !_hasContent(text) ||
           context.contains(SelectionContextKinds.web) ||

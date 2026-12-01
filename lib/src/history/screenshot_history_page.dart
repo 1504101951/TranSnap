@@ -11,7 +11,8 @@ import '../common/utils/date_text.dart';
 import '../common/widgets/app_motion.dart';
 import '../common/widgets/glass_icon_button.dart';
 import '../common/widgets/native_glass.dart';
-import 'history_empty_state.dart';
+import '../common/widgets/glass_empty_state.dart';
+import 'history_list_card.dart';
 import 'screenshot_compose_dialogs.dart';
 import 'screenshot_history.dart';
 
@@ -313,10 +314,7 @@ class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
                   tooltip: '刷新截图历史',
                   busy: _loading && records != null,
                   onPressed: _loading ? null : _load,
-                  icon: const LineIcon(
-                    LucideIcons.refreshCw,
-                    size: GlassMetrics.icon,
-                  ),
+                  icon: const LineIcon(LucideIcons.refreshCw),
                 ),
                 NativeGlassSurface(
                   material: true,
@@ -389,7 +387,7 @@ class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
               GlassMetrics.pagePadding,
               0,
             ),
-            child: NativeGlassBanner(message: _errorMessage!, isError: true),
+            child: NativeGlassBanner(message: _errorMessage!),
           ),
         Expanded(
           child: records == null && _loadError != null
@@ -398,22 +396,10 @@ class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
                     constraints: const BoxConstraints(maxWidth: 360),
                     child: Padding(
                       padding: const EdgeInsets.all(GlassMetrics.pagePadding),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          NativeGlassBanner(
-                            message: _loadError!,
-                            isError: true,
-                          ),
-                          const SizedBox(height: GlassMetrics.space12),
-                          NativeGlassSurface(
-                            material: true,
-                            child: FilledButton(
-                              onPressed: _load,
-                              child: const Text('重试加载'),
-                            ),
-                          ),
-                        ],
+                      child: NativeGlassBanner(
+                        message: _loadError!,
+                        actionLabel: '重试加载',
+                        onAction: _load,
                       ),
                     ),
                   ),
@@ -421,7 +407,7 @@ class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
               : records == null
               ? const Center(child: CircularProgressIndicator())
               : records.isEmpty
-              ? HistoryEmptyState(
+              ? GlassEmptyState(
                   icon: LucideIcons.scan,
                   title: '还没有截图记录',
                   prefix: '按',
@@ -466,115 +452,126 @@ class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
       ),
     );
 
-    return Card(
+    return Padding(
       key: ValueKey('screenshot-history-${record.id}'),
-      margin: const EdgeInsets.only(bottom: GlassMetrics.groupGap),
-      elevation: 0,
-      child: Padding(
-        padding: const EdgeInsets.all(GlassMetrics.panelPadding),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Checkbox(
-              value: _selected.contains(record.id),
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              visualDensity: VisualDensity.compact,
-              semanticLabel: '选择 $timestamp 截图',
-              onChanged: record.exists && _busyAction == null
-                  ? (checked) => setState(
-                      () => checked == true
-                          ? _selected.add(record.id)
-                          : _selected.remove(record.id),
-                    )
-                  : null,
+      padding: const EdgeInsets.only(bottom: GlassMetrics.groupGap),
+      child: HistoryGroupCard(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              vertical: GlassMetrics.panelPadding,
             ),
-            const SizedBox(width: GlassMetrics.actionGap),
-            SizedBox(
-              width: ScreenshotHistoryPage.thumbnailWidth,
-              height: height,
-              child: record.exists
-                  ? Image.file(
-                      File(record.path),
-                      fit: BoxFit.contain,
-                      cacheWidth: (ScreenshotHistoryPage.thumbnailWidth * 2)
-                          .round(),
-                      errorBuilder: (context, error, stackTrace) => ColoredBox(
-                        color: theme.colorScheme.surfaceContainerHighest,
-                        child: Center(
-                          child: Text(
-                            '截图文件不可用',
-                            style: theme.textTheme.bodySmall,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Checkbox(
+                  value: _selected.contains(record.id),
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                  semanticLabel: '选择 $timestamp 截图',
+                  onChanged: record.exists && _busyAction == null
+                      ? (checked) => setState(
+                          () => checked == true
+                              ? _selected.add(record.id)
+                              : _selected.remove(record.id),
+                        )
+                      : null,
+                ),
+                const SizedBox(width: GlassMetrics.actionGap),
+                SizedBox(
+                  width: ScreenshotHistoryPage.thumbnailWidth,
+                  height: height,
+                  child: ClipRSuperellipse(
+                    borderRadius: BorderRadius.circular(
+                      GlassMetrics.readingFaceRadius,
+                    ),
+                    child: record.exists
+                        ? Image.file(
+                            File(record.path),
+                            fit: BoxFit.contain,
+                            cacheWidth:
+                                (ScreenshotHistoryPage.thumbnailWidth * 2)
+                                    .round(),
+                            errorBuilder: (context, error, stackTrace) =>
+                                ColoredBox(
+                                  color:
+                                      theme.colorScheme.surfaceContainerHighest,
+                                  child: Center(
+                                    child: Text(
+                                      '截图文件不可用',
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                  ),
+                                ),
+                          )
+                        : Center(
+                            child: Text(
+                              '图片文件已缺失',
+                              style: theme.textTheme.bodySmall,
+                            ),
                           ),
-                        ),
-                      ),
-                    )
-                  : const Center(child: Text('图片文件已缺失')),
-            ),
-            const SizedBox(width: GlassMetrics.space12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(timestamp, style: theme.textTheme.bodySmall),
-                  const SizedBox(height: GlassMetrics.space4),
-                  Text(
-                    '${record.width} × ${record.height}',
-                    style: theme.textTheme.bodySmall,
                   ),
-                  const SizedBox(height: GlassMetrics.space8),
-                  Wrap(
-                    spacing: GlassMetrics.actionGap,
-                    runSpacing: GlassMetrics.actionGap,
+                ),
+                const SizedBox(width: GlassMetrics.space12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (record.exists) ...[
-                        action(
-                          '打开',
-                          const LineIcon(
-                            LucideIcons.externalLink,
-                            size: GlassMetrics.icon,
+                      Text(timestamp, style: theme.textTheme.bodySmall),
+                      const SizedBox(height: GlassMetrics.space4),
+                      Text(
+                        '${record.width} × ${record.height}',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: GlassMetrics.space8),
+                      Wrap(
+                        spacing: GlassMetrics.actionGap,
+                        runSpacing: GlassMetrics.actionGap,
+                        children: [
+                          if (record.exists) ...[
+                            action(
+                              '打开',
+                              const LineIcon(LucideIcons.externalLink),
+                              _busyAction == null
+                                  ? () => _run(MethodNames.openFile, path)
+                                  : null,
+                            ),
+                            action(
+                              '复制图片',
+                              CopyConfirmIcon(
+                                trigger: _copyTriggers[record.id] ?? 0,
+                                size: GlassMetrics.iconButtonIcon,
+                              ),
+                              _busyAction == null
+                                  ? () => _copyImage(record)
+                                  : null,
+                            ),
+                            action(
+                              '在 Finder 中显示',
+                              const LineIcon(LucideIcons.folderOpen),
+                              _busyAction == null
+                                  ? () => _run(MethodNames.revealFile, path)
+                                  : null,
+                            ),
+                          ],
+                          action(
+                            '删除截图',
+                            const LineIcon(LucideIcons.trash2),
+                            _busyAction == null
+                                ? () => _deleteRecord(record)
+                                : null,
+                            busy: deleting,
+                            semanticsLabel: '删除 $timestamp 截图',
                           ),
-                          _busyAction == null
-                              ? () => _run(MethodNames.openFile, path)
-                              : null,
-                        ),
-                        action(
-                          '复制图片',
-                          CopyConfirmIcon(
-                            trigger: _copyTriggers[record.id] ?? 0,
-                            size: GlassMetrics.icon,
-                          ),
-                          _busyAction == null ? () => _copyImage(record) : null,
-                        ),
-                        action(
-                          '在 Finder 中显示',
-                          const LineIcon(
-                            LucideIcons.folderOpen,
-                            size: GlassMetrics.icon,
-                          ),
-                          _busyAction == null
-                              ? () => _run(MethodNames.revealFile, path)
-                              : null,
-                        ),
-                      ],
-                      action(
-                        '删除截图',
-                        const LineIcon(
-                          LucideIcons.trash2,
-                          size: GlassMetrics.icon,
-                        ),
-                        _busyAction == null
-                            ? () => _deleteRecord(record)
-                            : null,
-                        busy: deleting,
-                        semanticsLabel: '删除 $timestamp 截图',
+                        ],
                       ),
                     ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../constants/line_icon_weights.dart';
+import '../constants/screenshot_actions.dart';
 
 class LineIcon extends StatelessWidget {
   const LineIcon(
@@ -95,4 +96,67 @@ class _ShapeFillPainter extends CustomPainter {
   @override
   bool shouldRepaint(_ShapeFillPainter oldDelegate) =>
       oldDelegate.circle != circle || oldDelegate.color != color;
+}
+
+class ScreenshotActionIcon extends StatelessWidget {
+  const ScreenshotActionIcon(this.id, {super.key, this.size, this.color});
+
+  final String id;
+  final double? size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    if (id != ScreenshotActions.step) {
+      return LineIcon(ScreenshotActions.icons[id], size: size, color: color);
+    }
+    final theme = IconTheme.of(context);
+    return SizedBox.square(
+      dimension: size ?? theme.size ?? 24,
+      child: CustomPaint(
+        painter: _StepIconPainter(
+          color ?? theme.color ?? const Color(0xFF000000),
+        ),
+      ),
+    );
+  }
+}
+
+class _StepIconPainter extends CustomPainter {
+  const _StepIconPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final unit = size.width / 24;
+    final stroke = LineIcon.strokes[LineIcon.weightFor(size.width)]!;
+    final center = size.center(Offset.zero);
+    canvas.drawCircle(
+      center,
+      10 * unit,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke * unit,
+    );
+    final digit = TextPainter(
+      text: TextSpan(
+        text: '1',
+        style: TextStyle(
+          color: color,
+          fontSize: 13 * unit,
+          height: 1,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    digit.paint(canvas, center - digit.size.center(Offset.zero));
+    digit.dispose();
+  }
+
+  @override
+  bool shouldRepaint(_StepIconPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

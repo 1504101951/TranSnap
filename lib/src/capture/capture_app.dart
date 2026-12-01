@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../common/widgets/line_icon.dart';
+import '../common/constants/app_colors.dart';
 import '../common/constants/capture_phase.dart';
 import '../common/constants/channel_names.dart';
 import '../common/constants/glass_metrics.dart';
@@ -96,6 +97,10 @@ class _CaptureAppState extends State<CaptureApp> {
       _showFeedback(state['warning'] as String, isError: true);
     }
   }
+
+  ToolbarFeedbackTone get _feedbackTone => _feedbackIsError
+      ? ToolbarFeedbackTone.error
+      : ToolbarFeedbackTone.success;
 
   void _showFeedback(String message, {bool isError = false}) {
     _feedbackTimer?.cancel();
@@ -397,11 +402,12 @@ class _CaptureAppState extends State<CaptureApp> {
     final exporting = converting
         ? RecordingExport.parse(_state['exporting'] as String)
         : null;
-    final colors = Theme.of(context).colorScheme;
     final timeStyle = TextStyle(
-      fontSize: GlassMetrics.statusFont,
-      height: 16 / GlassMetrics.statusFont,
-      color: colors.onSurfaceVariant,
+      fontSize: GlassMetrics.microFont,
+      height: 16 / GlassMetrics.microFont,
+      color: AppColors.onSurfaceTertiary(
+        Theme.of(context).brightness == Brightness.dark,
+      ),
       fontFeatures: const [FontFeature.tabularFigures()],
     );
 
@@ -624,7 +630,9 @@ class _CaptureAppState extends State<CaptureApp> {
                     (saving
                         ? '正在保存…'
                         : '正在转换 ${((_state['progress'] as num).toDouble() * 100).round()}%'),
-                isError: _feedback != null && _feedbackIsError,
+                tone: _feedback == null
+                    ? ToolbarFeedbackTone.neutral
+                    : _feedbackTone,
                 onHoverChanged: _feedback != null && _feedbackIsError
                     ? _onFeedbackHoverChanged
                     : null,
@@ -825,7 +833,7 @@ class _CaptureAppState extends State<CaptureApp> {
               ToolbarFeedback(
                 toolbar: barRect,
                 message: _feedback!,
-                isError: _feedbackIsError,
+                tone: _feedbackTone,
                 onHoverChanged: _feedbackIsError
                     ? _onFeedbackHoverChanged
                     : null,
@@ -870,7 +878,7 @@ class _CaptureAppState extends State<CaptureApp> {
                   GlassMetrics.hitSize,
                 ),
                 message: _feedback!,
-                isError: _feedbackIsError,
+                tone: _feedbackTone,
                 onHoverChanged: _feedbackIsError
                     ? _onFeedbackHoverChanged
                     : null,
@@ -915,7 +923,7 @@ class _CaptureAppState extends State<CaptureApp> {
                     GlassMetrics.hitSize,
                   ),
                   message: _feedback!,
-                  isError: _feedbackIsError,
+                  tone: _feedbackTone,
                   onHoverChanged: _feedbackIsError
                       ? _onFeedbackHoverChanged
                       : null,

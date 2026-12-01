@@ -83,7 +83,7 @@ enum MCPAccessibility {
         case .app(let name):
             let lowered = name.lowercased()
             let matches = NSWorkspace.shared.runningApplications.filter {
-                $0.bundleIdentifier?.lowercased() == lowered || $0.localizedName?.lowercased() == lowered
+                names($0.bundleIdentifier, $0.localizedName, $0.bundleURL).contains(lowered)
             }
             guard let app = matches.first else { return .failure(MCPFailure(AppConstants.mcpAppNotRunningMessage(name))) }
             guard matches.count == 1 else {
@@ -93,6 +93,10 @@ enum MCPAccessibility {
         case .window(let windowID):
             return window(windowID)
         }
+    }
+
+    nonisolated static func names(_ bundleID: String?, _ localizedName: String?, _ bundleURL: URL?) -> Set<String> {
+        Set([bundleID, localizedName, bundleURL?.deletingPathExtension().lastPathComponent].compactMap { $0?.lowercased() })
     }
 
     static func blockedBundleIDs() -> Set<String> {

@@ -14,17 +14,18 @@ namespace {
 
 constexpr wchar_t kWindowClass[] = L"TranSnapMessage";
 constexpr double kWidth = 360;
-constexpr double kPadding = 20;
+constexpr double kPaddingX = 24;
+constexpr double kPaddingY = 22;
 constexpr double kSpacing = 8;
 constexpr double kButtonWidth = 96;
 constexpr double kButtonHeight = 28;
 constexpr double kButtonRadius = 8;
 constexpr int kButtonId = IDOK;
 constexpr double kLightAccentLuminance = 160;
-constexpr app_fonts::Style kTitleStyle{app_fonts::Role::kTitle, 15, 600};
+constexpr app_fonts::Style kTitleStyle{app_fonts::Role::kTitle, 17, 600};
 constexpr app_fonts::Style kMessageStyle{app_fonts::Role::kUi, 13, 400};
-constexpr COLORREF kLightSurface = RGB(0xF7, 0xF7, 0xF7);
-constexpr COLORREF kDarkSurface = RGB(0x17, 0x17, 0x17);
+constexpr COLORREF kLightSurface = RGB(0xF6, 0xF7, 0xF8);
+constexpr COLORREF kDarkSurface = RGB(0x1C, 0x1D, 0x20);
 constexpr COLORREF kLightLabel = RGB(0x1C, 0x1C, 0x1E);
 constexpr COLORREF kDarkLabel = RGB(0xFF, 0xFF, 0xFF);
 
@@ -50,12 +51,13 @@ void PaintBody(HWND window, const Dialog& dialog) {
   ::FillRect(context, &client, surface);
   ::DeleteObject(surface);
   COLORREF label = dialog.dark ? kDarkLabel : kLightLabel;
-  int padding = dialog.Physical(kPadding);
-  RECT title{padding, padding, client.right - padding, padding + dialog.title_height};
+  int padding_x = dialog.Physical(kPaddingX);
+  int padding_y = dialog.Physical(kPaddingY);
+  RECT title{padding_x, padding_y, client.right - padding_x, padding_y + dialog.title_height};
   app_fonts::Draw(context, title, dialog.title, kTitleStyle, dialog.scale, label,
                   app_fonts::Align::kLeading, true);
   int top = title.bottom + dialog.Physical(kSpacing);
-  RECT message{padding, top, client.right - padding, top + dialog.message_height};
+  RECT message{padding_x, top, client.right - padding_x, top + dialog.message_height};
   app_fonts::Draw(context, message, dialog.message, kMessageStyle, dialog.scale, label,
                   app_fonts::Align::kLeading, true);
   ::EndPaint(window, &paint);
@@ -136,14 +138,15 @@ void Show(const std::wstring& title, const std::wstring& message, const std::wst
   dialog.dark = dark;
   dialog.scale = FlutterDesktopGetDpiForMonitor(monitor) / 96.0;
   int width = dialog.Physical(kWidth);
-  int padding = dialog.Physical(kPadding);
-  int text_width = width - padding * 2;
+  int padding_x = dialog.Physical(kPaddingX);
+  int padding_y = dialog.Physical(kPaddingY);
+  int text_width = width - padding_x * 2;
   dialog.title_height = app_fonts::Measure(title, kTitleStyle, dialog.scale, text_width).height;
   dialog.message_height =
       app_fonts::Measure(message, kMessageStyle, dialog.scale, text_width).height;
-  int button_top = padding + dialog.title_height + dialog.Physical(kSpacing) +
-                   dialog.message_height + padding;
-  int height = button_top + dialog.Physical(kButtonHeight) + padding;
+  int button_top = padding_y + dialog.title_height + dialog.Physical(kSpacing) +
+                   dialog.message_height + padding_y;
+  int height = button_top + dialog.Physical(kButtonHeight) + padding_y;
 
   DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU;
   DWORD extended = WS_EX_TOPMOST | WS_EX_DLGMODALFRAME;
@@ -162,7 +165,7 @@ void Show(const std::wstring& title, const std::wstring& message, const std::wst
   windows_system::SetDarkFrame(window, dark);
   HWND control = ::CreateWindowExW(
       0, L"BUTTON", button.c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
-      width - padding - dialog.Physical(kButtonWidth), button_top, dialog.Physical(kButtonWidth),
+      width - padding_x - dialog.Physical(kButtonWidth), button_top, dialog.Physical(kButtonWidth),
       dialog.Physical(kButtonHeight), window, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonId)),
       module, nullptr);
   ::SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&dialog));

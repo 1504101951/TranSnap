@@ -214,6 +214,14 @@ final class MCPTests: XCTestCase {
         XCTAssertThrowsError(try MCPProtocol.toolRequest(params: ["name": "find", "arguments": ["root": "@s1:e1", "text": "OK"]]))
     }
 
+    func testAppNamesIncludeBundleFileName() {
+        XCTAssertEqual(
+            MCPAccessibility.names("com.apple.TextEdit", "文本编辑", URL(fileURLWithPath: "/System/Applications/TextEdit.app")),
+            ["com.apple.textedit", "文本编辑", "textedit"]
+        )
+        XCTAssertEqual(MCPAccessibility.names(nil, "tool", nil), ["tool"])
+    }
+
     func testControlToolArguments() throws {
         XCTAssertEqual(
             try MCPProtocol.toolRequest(params: ["name": "click", "arguments": ["ref": "@s1:e2"]]),
@@ -263,6 +271,21 @@ final class MCPTests: XCTestCase {
             XCTAssertNil(MCPKeyCombo(invalid), invalid)
         }
         XCTAssertTrue(save.events().allSatisfy { $0.getIntegerValueField(.eventSourceUserData) == AppConstants.syntheticEventTag })
+    }
+
+    func testKeyComboReleaseCarriesNoModifiers() throws {
+        let events = try XCTUnwrap(MCPKeyCombo("cmd+shift+s")).events()
+        XCTAssertEqual(events.map(\.type), [.keyDown, .keyUp])
+        let modifiers: CGEventFlags = [.maskCommand, .maskShift, .maskAlternate, .maskControl]
+        XCTAssertEqual(events.first?.flags.intersection(modifiers), [.maskCommand, .maskShift])
+        XCTAssertEqual(events.last?.flags.intersection(modifiers), [])
+    }
+
+    func testSelectionCommandKeyReleaseCarriesNoModifiers() {
+        let events = AccessibilitySelection.commandKeyEvents(CGKeyCode(kVK_ANSI_C))
+        XCTAssertEqual(events.map(\.type), [.keyDown, .keyUp])
+        XCTAssertEqual(events.map { $0.flags.contains(.maskCommand) }, [true, false])
+        XCTAssertTrue(events.allSatisfy { $0.getIntegerValueField(.eventSourceUserData) == AppConstants.syntheticEventTag })
     }
 
     func testControlSessionLimits() {
@@ -539,17 +562,17 @@ final class MCPTests: XCTestCase {
 
     @MainActor
     func testMCPAccessibilityBlocksExcludedAppsAndSelf() throws {
-        let saved = UserDefaults.standard.object(forKey: AppConstants.preferencesKey)
+        let saved = AppPreferences.store.object(forKey: AppConstants.preferencesKey)
         defer {
             if let saved {
-                UserDefaults.standard.set(saved, forKey: AppConstants.preferencesKey)
+                AppPreferences.store.set(saved, forKey: AppConstants.preferencesKey)
             } else {
-                UserDefaults.standard.removeObject(forKey: AppConstants.preferencesKey)
+                AppPreferences.store.removeObject(forKey: AppConstants.preferencesKey)
             }
         }
         var prefs = AppPreferences.current
         prefs[AppConstants.excludedAppsKey] = ["com.example.Excluded": "Excluded"]
-        UserDefaults.standard.set(prefs, forKey: AppConstants.preferencesKey)
+        AppPreferences.store.set(prefs, forKey: AppConstants.preferencesKey)
 
         let systemBlocked = try XCTUnwrap(AppConstants.controlBlockedBundleIDs.first)
         XCTAssertTrue(MCPAccessibility.isBlocked(pid: ProcessInfo.processInfo.processIdentifier, bundleID: "com.example.Safe"))

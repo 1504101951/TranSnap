@@ -14,7 +14,7 @@ LanguageCandidates candidates(
 );
 
 void main() {
-  test('首位置信度达到 0.5 直接采用；不足时依次取用户语言候选、唯一拉丁用户语言、常用语言，都不满足时不判定', () {
+  test('首位置信度达到 0.5 直接采用；不足时依次取用户语言候选、唯一拉丁用户语言（没有拉丁用户语言时为英语）、前 3 名中第一个常用语言，都不满足时不判定', () {
     const user = ['zh-CN', 'en'];
     expect(
       LanguageDetection.resolve(
@@ -55,10 +55,66 @@ void main() {
     expect(
       LanguageDetection.resolve(
         candidates([('pt', 0.48), ('es', 0.30), ('it', 0.10)]),
-        'banco',
+        'maçã',
         ['zh-CN'],
       ),
       'pt',
+    );
+    expect(
+      LanguageDetection.resolve(
+        candidates([('tr', 0.39), ('pt', 0.34), ('fr', 0.08)]),
+        'maçã',
+        ['zh-CN'],
+      ),
+      'pt',
+    );
+    expect(
+      LanguageDetection.resolve(
+        candidates([('tr', 0.39), ('pl', 0.2), ('ro', 0.1), ('pt', 0.09)]),
+        'maçã',
+        ['zh-CN'],
+      ),
+      isNull,
+    );
+    expect(
+      LanguageDetection.resolve(
+        candidates([('fi', 0.49), ('et', 0.30), ('nl', 0.10)]),
+        'PNG',
+        ['zh-CN'],
+      ),
+      'en',
+    );
+    expect(
+      LanguageDetection.resolve(
+        candidates([('fi', 0.50), ('en', 0.34), ('nl', 0.08)]),
+        'PNG',
+        ['zh-CN'],
+      ),
+      'fi',
+    );
+    expect(
+      LanguageDetection.resolve(
+        candidates([('nl', 0.26), ('en', 0.14), ('pt', 0.10)]),
+        'GIF',
+        [],
+      ),
+      'en',
+    );
+    expect(
+      LanguageDetection.resolve(
+        candidates([('fr', 0.27), ('es', 0.20), ('en', 0.11)]),
+        'PDF',
+        ['zh-CN', 'ja'],
+      ),
+      'en',
+    );
+    expect(
+      LanguageDetection.resolve(
+        candidates([('nl', 0.26), ('en', 0.14), ('pt', 0.10)]),
+        'GIF',
+        ['zh-CN', 'fr'],
+      ),
+      'fr',
     );
     expect(
       LanguageDetection.resolve(
@@ -105,6 +161,23 @@ void main() {
       ),
       'zh-Hans',
     );
+  });
+
+  test('汉字数不少于拉丁词数且候选没有中日韩语言时，按用户中文写法判为中文', () {
+    String? resolve(
+      String text,
+      List<(String, double?)> ranked,
+      List<String> user,
+    ) => LanguageDetection.resolve(candidates(ranked), text, user);
+
+    const english = [('en', 0.98), ('tr', 0.0)];
+    expect(resolve('打开 GitHub 页面', english, ['zh-CN']), 'zh-Hans');
+    expect(resolve('打開 GitHub 頁面', english, ['en', 'zh-TW']), 'zh-Hant');
+    expect(resolve('GIF 格式', [('nl', 0.29), ('en', 0.16)], ['zh-CN']), 'zh-Hans');
+    expect(resolve('use 中文 now', english, ['zh-CN']), 'zh-Hans');
+    expect(resolve('please use 中文 now', english, ['zh-CN']), 'en');
+    expect(resolve('打开 GitHub 页面', english, ['en', 'fr']), 'en');
+    expect(resolve('東京 API', [('ja', 0.9), ('en', 0.05)], ['zh-CN']), 'ja');
   });
 
   test('候选不带置信度时首位按达标处理，中文简繁规则不变', () {

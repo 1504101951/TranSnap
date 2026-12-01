@@ -79,7 +79,7 @@ enum WindowEngine {
 
         private func releaseResources() {
             resources?.channel.setMethodCallHandler(nil)
-            resources?.engine.shutDownEngine()
+            WindowEngine.shutDown(resources?.engine)
             resources = nil
         }
 
@@ -96,12 +96,12 @@ enum WindowEngine {
             if Thread.isMainThread {
                 ack?.setMethodCallHandler(nil)
                 work?.channel.setMethodCallHandler(nil)
-                work?.engine.shutDownEngine()
+                WindowEngine.shutDown(work?.engine)
             } else {
                 DispatchQueue.main.async {
                     ack?.setMethodCallHandler(nil)
                     work?.channel.setMethodCallHandler(nil)
-                    work?.engine.shutDownEngine()
+                    WindowEngine.shutDown(work?.engine)
                 }
             }
         }
@@ -111,6 +111,14 @@ enum WindowEngine {
                       handler: @escaping FlutterMethodCallHandler,
                       completion: @escaping (Started?) -> Void) -> Startup {
         Startup(name: name, entrypoint: entrypoint, channel: channel, handler: handler, completion: completion)
+    }
+
+    static func shutDown(_ engine: FlutterEngine?) {
+        guard let engine else { return }
+        engine.shutDownEngine()
+        DispatchQueue.main.asyncAfter(deadline: .now() + AppConstants.engineReleaseDelay) {
+            withExtendedLifetime(engine) {}
+        }
     }
 
     static func beginDrag(_ window: NSWindow?) {

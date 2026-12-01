@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:transnap/src/common/constants/method_names.dart';
 import 'package:transnap/src/common/widgets/app_motion.dart';
 import 'package:transnap/src/common/widgets/native_glass.dart';
-import 'package:transnap/src/history/history_empty_state.dart';
+import 'package:transnap/src/common/widgets/glass_empty_state.dart';
 import 'package:transnap/src/history/screenshot_compose_dialogs.dart';
 import 'package:transnap/src/history/screenshot_history.dart';
 import 'package:transnap/src/history/screenshot_history_page.dart';
@@ -97,7 +97,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '清空'));
     await tester.pumpAndSettle();
-    expect(find.byType(HistoryEmptyState), findsOneWidget);
+    expect(find.byType(GlassEmptyState), findsOneWidget);
     expect(find.text('还没有截图记录'), findsOneWidget);
     expect(find.byType(NativeGlassKeycaps), findsOneWidget);
     expect(
