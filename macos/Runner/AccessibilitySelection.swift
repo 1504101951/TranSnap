@@ -3,7 +3,6 @@ import AppKit
 import Carbon
 import Darwin
 import Foundation
-import OSLog
 
 struct InputAnchor: Equatable {
     let selection: NSRect
@@ -11,7 +10,7 @@ struct InputAnchor: Equatable {
 }
 
 enum AccessibilitySelection {
-    private static let logger = Logger(subsystem: "TranSnap", category: "SelectionRead")
+    @MainActor private static var pendingCopy: Task<CopiedSelection, Never>?
 
     static func isTrusted(prompt: Bool) -> Bool {
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: prompt] as CFDictionary
@@ -32,14 +31,14 @@ enum AccessibilitySelection {
 
     static func readSelectionForTranslation(sourcePID: pid_t) async -> String? {
         guard !Task.isCancelled, sourcePID != getpid(),
-              NSWorkspace.shared.frontmostApplication?.processIdentifier == sourcePID,
-              !IsSecureEventInputEnabled() else { return nil }
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == sourcePID else { return nil }
         let app = AXUIElementCreateApplication(sourcePID)
         enableManualAccessibility(app)
         guard !isSecure(focusedElement(from: app)) else { return nil }
-        let copied = await readByCopyingSelection(pasteboard: .general, copy: postCopyKey)
+        let copied: CopiedSelection = IsSecureEventInputEnabled()
+            ? .unavailable : await readByCopyingSelection(pasteboard: .general, copy: { postCopyKey(to: sourcePID) })
         guard !Task.isCancelled, NSWorkspace.shared.frontmostApplication?.processIdentifier == sourcePID,
-              !IsSecureEventInputEnabled(), !isSecure(focusedElement(from: app)) else { return nil }
+              !isSecure(focusedElement(from: app)) else { return nil }
         switch copied {
         case let .text(text): return text
         case .file: return nil
@@ -48,25 +47,16 @@ enum AccessibilitySelection {
     }
 
     static func readFrontmostSelection(sourcePID: pid_t, allowCopy: Bool) async -> (text: String?, element: AXUIElement?) {
-        var stage = "start"
-        defer {
-            if allowCopy {
-                let frontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier == sourcePID
-                logger.notice("stage=\(stage, privacy: .public) frontmost=\(frontmost) cancelled=\(Task.isCancelled)")
-            }
-        }
         guard !Task.isCancelled, sourcePID != getpid(),
               NSWorkspace.shared.frontmostApplication?.processIdentifier == sourcePID else { return (nil, nil) }
         let app = AXUIElementCreateApplication(sourcePID)
         enableManualAccessibility(app)
         var result = readOnce(app: app)
-        stage = "retryAX"
         for delay in [80, 180] where !isUsable(result.text) {
             do { try await Task.sleep(for: .milliseconds(delay)) } catch { return (nil, nil) }
             guard NSWorkspace.shared.frontmostApplication?.processIdentifier == sourcePID else { return (nil, nil) }
             result = readOnce(app: app)
         }
-        stage = "checkFocus"
         guard !Task.isCancelled,
               NSWorkspace.shared.frontmostApplication?.processIdentifier == sourcePID,
               !isSecure(focusedElement(from: app)) else { return (nil, nil) }
@@ -77,21 +67,11 @@ enum AccessibilitySelection {
             "text": (result.text as Any?) ?? NSNull(),
             "allowCopy": allowCopy,
         ]
-        let shouldCopy = await TextSelectionContext.decide(AppConstants.shouldCopySelectionMethod, request)
-        if allowCopy {
-            let roles = context.map(\.rawValue).joined(separator: ",")
-            logger.notice("axText=\(isUsable(result.text)) context=\(roles, privacy: .public) shouldCopy=\(shouldCopy)")
-        }
-        stage = "copySkipped"
-        guard shouldCopy, !Task.isCancelled else { return result }
-        stage = "copyUnavailable"
-        guard case let .text(copied) = await readByCopyingSelection(pasteboard: .general, copy: postCopyKey) else { return result }
-        stage = "sourceChanged"
-        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == sourcePID else { return result }
-        stage = "copyRejected"
-        guard await TextSelectionContext.decide(AppConstants.acceptsCopiedSelectionMethod, request.merging(["copied": copied]) { _, new in new }),
+        guard await TextSelectionContext.decide(AppConstants.shouldCopySelectionMethod, request), !Task.isCancelled,
+              case let .text(copied) = await readByCopyingSelection(pasteboard: .general, copy: { postCopyKey(to: sourcePID) }),
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == sourcePID,
+              await TextSelectionContext.decide(AppConstants.acceptsCopiedSelectionMethod, request.merging(["copied": copied]) { _, new in new }),
               !Task.isCancelled else { return result }
-        stage = "copyAccepted"
         return (copied, result.element)
     }
 
@@ -273,45 +253,38 @@ enum AccessibilitySelection {
         attribute(element, name) as? String
     }
 
-    static func readByCopyingSelection(pasteboard: NSPasteboard, copy: () -> Void) async -> CopiedSelection {
+    @MainActor
+    static func readByCopyingSelection(pasteboard: NSPasteboard, copy: @escaping () -> Void) async -> CopiedSelection {
+        while let pendingCopy { _ = await pendingCopy.value }
         guard !Task.isCancelled else { return .unavailable }
+        let current = Task {
+            defer { pendingCopy = nil }
+            return await copySelection(pasteboard: pasteboard, copy: copy)
+        }
+        pendingCopy = current
+        let copied = await current.value
+        return Task.isCancelled ? .unavailable : copied
+    }
+
+    private static func copySelection(pasteboard: NSPasteboard, copy: () -> Void) async -> CopiedSelection {
         let changeCount = pasteboard.changeCount
         let snapshot = PasteboardSnapshot.capture(pasteboard)
         guard pasteboard.changeCount == changeCount else { return .unavailable }
-        let start = DispatchTime.now().uptimeNanoseconds
-        var outcome = "cancelled"
-        defer {
-            let elapsed = (DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
-            logger.notice("copy=\(outcome, privacy: .public) duration_ms=\(elapsed)")
-        }
         copy()
         let deadline = Date().addingTimeInterval(0.25)
         while Date() < deadline {
-            guard !Task.isCancelled else { return .unavailable }
             if pasteboard.changeCount != changeCount {
                 let copiedChangeCount = pasteboard.changeCount
                 let file = pasteboard.types?.contains(.fileURL) == true
                 let text = file ? nil : pasteboard.string(forType: .string)
-                guard pasteboard.changeCount == copiedChangeCount else {
-                    outcome = "changedAgain"
-                    return .unavailable
-                }
+                guard pasteboard.changeCount == copiedChangeCount else { return .unavailable }
                 snapshot.restore(pasteboard)
-                guard !Task.isCancelled else { return .unavailable }
-                if file {
-                    outcome = "file"
-                    return .file
-                }
-                guard let text, isUsable(text) else {
-                    outcome = "noUsableText"
-                    return .unavailable
-                }
-                outcome = "textAvailable"
+                if file { return .file }
+                guard let text, isUsable(text) else { return .unavailable }
                 return .text(text)
             }
             do { try await Task.sleep(for: .milliseconds(20)) } catch { return .unavailable }
         }
-        outcome = "timeout"
         return .unavailable
     }
 
@@ -426,7 +399,8 @@ enum AccessibilitySelection {
         return true
     }
 
-    private static func postCopyKey() {
+    private static func postCopyKey(to sourcePID: pid_t) {
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == sourcePID else { return }
         postCommandKey(0x08)
     }
 

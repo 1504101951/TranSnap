@@ -504,7 +504,7 @@ class RunnerTests: XCTestCase {
 
 
     @MainActor
-    func testCopyReadPreservesClipboardAfterCancellation() async {
+    func testCopyReadRestoresClipboardAfterCancellationAndRunsOneAtATime() async {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
         let selection = "First paragraph.\r\n\r\n  Second paragraph."
@@ -533,11 +533,22 @@ class RunnerTests: XCTestCase {
         await fulfillment(of: [requested], timeout: 1)
         pending.cancel()
         board.clearContents()
-        board.setString("new user clipboard", forType: .string)
+        board.setString(selection, forType: .string)
+        let next = Task {
+            await AccessibilitySelection.readByCopyingSelection(pasteboard: board, copy: {
+                XCTAssertEqual(board.string(forType: .string), "original clipboard")
+                board.clearContents()
+                board.setString("next selection", forType: .string)
+            })
+        }
         let cancelled = await pending.value
         XCTAssertEqual(cancelled, .unavailable)
-        XCTAssertEqual(board.string(forType: .string), "new user clipboard")
+        let following = await next.value
+        XCTAssertEqual(following, .text("next selection"))
+        XCTAssertEqual(board.string(forType: .string), "original clipboard")
 
+        board.clearContents()
+        board.setString("new user clipboard", forType: .string)
         let unchanged = await AccessibilitySelection.readByCopyingSelection(pasteboard: board, copy: {})
         XCTAssertEqual(unchanged, .unavailable)
         XCTAssertEqual(board.string(forType: .string), "new user clipboard")
