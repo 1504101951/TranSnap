@@ -304,6 +304,8 @@ enum AppConstants {
     static let inputTargetSearchTimeout = Duration.seconds(1)
     static let inputTargetFocusDelay = Duration.milliseconds(80)
     static let pasteRestoreDelay = Duration.milliseconds(500)
+    static let copyWaitDuration = Duration.milliseconds(250)
+    static let copyPollInterval = Duration.milliseconds(20)
     static let revealFileMethod = "revealFile"
     static let rollbackFailedError = "rollback_failed"
     static let saveScreenshotMethod = "saveScreenshot"

@@ -555,6 +555,42 @@ class RunnerTests: XCTestCase {
     }
 
     @MainActor
+    func testCopyReadWaitsForTextAfterClearAndRestoresRepeatedText() async {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        board.setString("original clipboard", forType: .string)
+
+        let requested = expectation(description: "copy requested")
+        let reading = Task {
+            await AccessibilitySelection.readByCopyingSelection(pasteboard: board, copy: {
+                board.clearContents()
+                requested.fulfill()
+            })
+        }
+        await fulfillment(of: [requested], timeout: 1)
+        try? await Task.sleep(for: .milliseconds(60))
+        board.setString("selection", forType: .string)
+        let copied = await reading.value
+        XCTAssertEqual(copied, .text("selection"))
+        XCTAssertEqual(board.string(forType: .string), "original clipboard")
+
+        try? await Task.sleep(for: .milliseconds(60))
+        board.clearContents()
+        board.setString("selection", forType: .string)
+        try? await Task.sleep(for: .milliseconds(80))
+        XCTAssertEqual(board.string(forType: .string), "original clipboard")
+
+        board.clearContents()
+        board.setString("new user clipboard", forType: .string)
+        try? await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(board.string(forType: .string), "new user clipboard")
+
+        let cleared = await AccessibilitySelection.readByCopyingSelection(pasteboard: board, copy: { board.clearContents() })
+        XCTAssertEqual(cleared, .unavailable)
+        XCTAssertEqual(board.string(forType: .string), "new user clipboard")
+    }
+
+    @MainActor
     func testOverlayStaysAboveReorderedFloatingSource() throws {
         try WindowTests.require()
         let source = NSPanel(contentRect: NSRect(x: 200, y: 200, width: 600, height: 400),

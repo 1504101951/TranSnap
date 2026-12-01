@@ -10,7 +10,7 @@ struct InputAnchor: Equatable {
 }
 
 enum AccessibilitySelection {
-    @MainActor private static var pendingCopy: Task<CopiedSelection, Never>?
+    @MainActor private static var pendingCopy: Task<Void, Never>?
 
     static func isTrusted(prompt: Bool) -> Bool {
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: prompt] as CFDictionary
@@ -255,37 +255,62 @@ enum AccessibilitySelection {
 
     @MainActor
     static func readByCopyingSelection(pasteboard: NSPasteboard, copy: @escaping () -> Void) async -> CopiedSelection {
-        while let pendingCopy { _ = await pendingCopy.value }
+        await waitForPendingCopy()
         guard !Task.isCancelled else { return .unavailable }
-        let current = Task {
+        let reading = Task { await copySelection(pasteboard: pasteboard, copy: copy) }
+        pendingCopy = Task {
             defer { pendingCopy = nil }
-            return await copySelection(pasteboard: pasteboard, copy: copy)
+            let (copied, restored) = await reading.value
+            guard let restored, case .text = copied else { return }
+            await keepRestored(restored, copied: copied, pasteboard: pasteboard)
         }
-        pendingCopy = current
-        let copied = await current.value
+        let copied = await reading.value.copied
         return Task.isCancelled ? .unavailable : copied
     }
 
-    private static func copySelection(pasteboard: NSPasteboard, copy: () -> Void) async -> CopiedSelection {
+    @MainActor
+    private static func waitForPendingCopy() async {
+        while let pendingCopy { await pendingCopy.value }
+    }
+
+    private static func copySelection(
+        pasteboard: NSPasteboard, copy: () -> Void
+    ) async -> (copied: CopiedSelection, restored: RestoredPasteboard?) {
         let changeCount = pasteboard.changeCount
         let snapshot = PasteboardSnapshot.capture(pasteboard)
-        guard pasteboard.changeCount == changeCount else { return .unavailable }
+        guard pasteboard.changeCount == changeCount else { return (.unavailable, nil) }
         copy()
-        let deadline = Date().addingTimeInterval(0.25)
-        while Date() < deadline {
+        let deadline = ContinuousClock.now + AppConstants.copyWaitDuration
+        while ContinuousClock.now < deadline {
             if pasteboard.changeCount != changeCount {
-                let copiedChangeCount = pasteboard.changeCount
-                let file = pasteboard.types?.contains(.fileURL) == true
-                let text = file ? nil : pasteboard.string(forType: .string)
-                guard pasteboard.changeCount == copiedChangeCount else { return .unavailable }
-                snapshot.restore(pasteboard)
-                if file { return .file }
-                guard let text, isUsable(text) else { return .unavailable }
-                return .text(text)
+                let copied = copiedSelection(on: pasteboard)
+                if copied != .unavailable {
+                    return (copied, RestoredPasteboard(snapshot: snapshot, changeCount: snapshot.restore(pasteboard)))
+                }
             }
-            do { try await Task.sleep(for: .milliseconds(20)) } catch { return .unavailable }
+            try? await Task.sleep(for: AppConstants.copyPollInterval)
         }
-        return .unavailable
+        if pasteboard.changeCount != changeCount { snapshot.restore(pasteboard) }
+        return (.unavailable, nil)
+    }
+
+    private static func keepRestored(_ restored: RestoredPasteboard, copied: CopiedSelection, pasteboard: NSPasteboard) async {
+        var changeCount = restored.changeCount
+        let deadline = ContinuousClock.now + AppConstants.copyWaitDuration
+        while ContinuousClock.now < deadline {
+            try? await Task.sleep(for: AppConstants.copyPollInterval)
+            guard pasteboard.changeCount != changeCount else { continue }
+            let current = copiedSelection(on: pasteboard)
+            if current == .unavailable { continue }
+            guard current == copied else { return }
+            changeCount = restored.snapshot.restore(pasteboard)
+        }
+    }
+
+    private static func copiedSelection(on pasteboard: NSPasteboard) -> CopiedSelection {
+        if pasteboard.types?.contains(.fileURL) == true { return .file }
+        guard let text = pasteboard.string(forType: .string), isUsable(text) else { return .unavailable }
+        return .text(text)
     }
 
     static func inputAnchor(sourcePID: pid_t, selectionElement: AXUIElement?) -> InputAnchor {
@@ -386,6 +411,7 @@ enum AccessibilitySelection {
     }
 
     static func pasteReplacingSelection(_ text: String, pasteboard: NSPasteboard, paste: () -> Void) async -> Bool {
+        await waitForPendingCopy()
         let snapshot = PasteboardSnapshot.capture(pasteboard)
         pasteboard.clearContents()
         guard pasteboard.setString(text, forType: .string) else {
@@ -423,6 +449,11 @@ enum AccessibilitySelection {
     }
 }
 
+private struct RestoredPasteboard {
+    let snapshot: PasteboardSnapshot
+    let changeCount: Int
+}
+
 private struct PasteboardSnapshot {
     let items: [[NSPasteboard.PasteboardType: Data]]
 
@@ -439,8 +470,9 @@ private struct PasteboardSnapshot {
         return PasteboardSnapshot(items: encoded)
     }
 
-    func restore(_ pasteboard: NSPasteboard) {
-        pasteboard.clearContents()
+    @discardableResult
+    func restore(_ pasteboard: NSPasteboard) -> Int {
+        let changeCount = pasteboard.clearContents()
         let objects = items.map { values -> NSPasteboardItem in
             let item = NSPasteboardItem()
             for (type, data) in values {
@@ -449,5 +481,6 @@ private struct PasteboardSnapshot {
             return item
         }
         pasteboard.writeObjects(objects)
+        return changeCount
     }
 }
