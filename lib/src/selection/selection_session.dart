@@ -28,6 +28,10 @@ class SelectionSession extends ChangeNotifier {
 
   static Future<String?> _noDefinition(String text) async => null;
 
+  static final _numericSelection = RegExp(
+    r'^[+-]?(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]+)?%?$',
+  );
+
   static final _latinTerm = RegExp(
     r"^[A-Za-z][A-Za-z'’-]*(?: [A-Za-z][A-Za-z'’-]*){0,2}$",
   );
@@ -299,6 +303,17 @@ class SelectionSession extends ChangeNotifier {
         sourceText: source,
         translatedText: '',
         message: '选区超过 50,000 个字符，未发送翻译请求。',
+      );
+      notifyListeners();
+      return;
+    }
+    if (!_input &&
+        mode == TextMode.translate &&
+        _numericSelection.hasMatch(source.trim())) {
+      snapshot = snapshot.copyWith(
+        phase: TranslationPhase.completed,
+        translatedText: source,
+        pairs: [TranslationPair(source, source)],
       );
       notifyListeners();
       return;

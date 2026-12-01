@@ -44,6 +44,28 @@ class RecordingProvider implements TranslationProvider {
 void main() {
   final language = LanguageDirection(primaryCode: 'zh-CN', secondaryCode: 'en');
 
+  test('普通选区的整段数值保留格式并完成，含单位或文字的选区正常翻译', () async {
+    final session = SelectionSession(
+      provider: RecordingProvider(),
+      detectLanguage: (_) async => 'en',
+      language: language,
+    );
+    addTearDown(session.dispose);
+    for (final value in ['2769.13', ' 2,769.13 ', '-12.5%', '+42']) {
+      session.begin(sessionId: value, text: value);
+      await session.activate();
+      expect(session.snapshot.phase, TranslationPhase.completed);
+      expect(session.snapshot.translatedText, value);
+      expect(session.snapshot.detectedLanguage, isNull);
+    }
+    for (final value in ['2769.13 亿元', 'Revenue: 2769.13', '12,34']) {
+      session.begin(sessionId: value, text: value);
+      await session.activate();
+      expect(session.snapshot.phase, TranslationPhase.completed);
+      expect(session.snapshot.translatedText, '你好');
+    }
+  });
+
   for (final override in [false, true]) {
     test(
       '删除${override ? '卡片选中' : '当前激活'}服务取消展开会话，删除其他服务保留卡片，新请求使用已提交默认服务',
@@ -437,7 +459,9 @@ void main() {
     expect(session.snapshot.phase, TranslationPhase.trigger);
 
     final pendingRead = Completer<String?>();
-    final activation = session.activate(readSelection: () => pendingRead.future);
+    final activation = session.activate(
+      readSelection: () => pendingRead.future,
+    );
     expect(session.snapshot.phase, TranslationPhase.translating);
     expect(session.snapshot.sourceText, isEmpty);
 

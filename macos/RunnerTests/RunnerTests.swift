@@ -507,13 +507,23 @@ class RunnerTests: XCTestCase {
     func testCopyReadPreservesClipboardAfterCancellation() async {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
-        let selection = "First paragraph.\n\nSecond paragraph."
+        let selection = "First paragraph.\r\n\r\n  Second paragraph."
         board.setString("original clipboard", forType: .string)
         let copied = await AccessibilitySelection.readByCopyingSelection(pasteboard: board, copy: {
             board.clearContents()
             board.setString(selection, forType: .string)
         })
-        XCTAssertEqual(copied, selection)
+        XCTAssertEqual(copied, .text(selection))
+        XCTAssertEqual(board.string(forType: .string), "original clipboard")
+
+        let file = await AccessibilitySelection.readByCopyingSelection(pasteboard: board, copy: {
+            let item = NSPasteboardItem()
+            item.setString("file:///tmp/example.txt", forType: .fileURL)
+            item.setString("example.txt", forType: .string)
+            board.clearContents()
+            board.writeObjects([item])
+        })
+        XCTAssertEqual(file, .file)
         XCTAssertEqual(board.string(forType: .string), "original clipboard")
 
         let requested = expectation(description: "copy requested")
@@ -525,11 +535,11 @@ class RunnerTests: XCTestCase {
         board.clearContents()
         board.setString("new user clipboard", forType: .string)
         let cancelled = await pending.value
-        XCTAssertNil(cancelled)
+        XCTAssertEqual(cancelled, .unavailable)
         XCTAssertEqual(board.string(forType: .string), "new user clipboard")
 
         let unchanged = await AccessibilitySelection.readByCopyingSelection(pasteboard: board, copy: {})
-        XCTAssertNil(unchanged)
+        XCTAssertEqual(unchanged, .unavailable)
         XCTAssertEqual(board.string(forType: .string), "new user clipboard")
     }
 

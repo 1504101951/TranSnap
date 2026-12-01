@@ -200,16 +200,16 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             guard currentSessionId == sessionId, let pid = sourceProcessIdentifier else { result(nil); return }
             selectionReadTask?.cancel()
             selectionReadTask = Task { @MainActor [weak self] in
-                let selection = await AccessibilitySelection.readFrontmostSelection(sourcePID: pid, allowCopy: true)
+                let selection = await AccessibilitySelection.readSelectionForTranslation(sourcePID: pid)
                 guard let self, !Task.isCancelled, self.currentSessionId == sessionId else { result(nil); return }
-                let text = selection.text ?? ""
+                let text = selection ?? ""
                 if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                    await AccessibilitySelection.focusIsSecure(sourcePID: pid) {
                     guard !Task.isCancelled, self.currentSessionId == sessionId else { result(nil); return }
                     result(FlutterError(code: SelectionReadFailure.secureField.rawValue, message: "密码框中的文字不会被读取。", details: nil))
                     return
                 }
-                result(selection.text)
+                result(selection)
             }
         case AppConstants.replaceSelectionMethod:
             guard let sessionId = args["sessionId"] as? String, let text = args["text"] as? String else {
