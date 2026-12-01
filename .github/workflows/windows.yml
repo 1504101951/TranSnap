@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - 'claude/windows-**'
   workflow_dispatch:
 
 jobs:

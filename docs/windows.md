@@ -2,7 +2,7 @@
 
 ## 一、自动构建
 
-推送到 origin 的 `main` 或 `claude/windows-**` 分支时，GitHub Actions 工作流 `.github/workflows/windows.yml` 在 windows-latest 上依次执行：
+推送到 origin 的 `main` 分支时，GitHub Actions 工作流 `.github/workflows/windows.yml` 在 windows-latest 上依次执行：
 
 1. 以 Flutter 3.47.7 stable 安装依赖。
 2. `flutter analyze` 静态分析。
