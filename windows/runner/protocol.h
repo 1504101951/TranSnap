@@ -49,6 +49,7 @@ inline constexpr char kDragOverlay[] = "dragOverlay";
 inline constexpr char kShowOverlayTooltip[] = "showOverlayTooltip";
 inline constexpr char kHideOverlayTooltip[] = "hideOverlayTooltip";
 inline constexpr char kChooseExcludedApp[] = "chooseExcludedApp";
+inline constexpr char kOpenLink[] = "openLink";
 inline constexpr char kOpenGlossaryFile[] = "openGlossaryFile";
 inline constexpr char kSaveTextFile[] = "saveTextFile";
 inline constexpr char kHistoryChanged[] = "historyChanged";

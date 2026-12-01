@@ -33,6 +33,7 @@ add_executable(${BINARY_NAME} WIN32
   "tray_icon.cpp"
   "uia_selection.cpp"
   "utils.cpp"
+  "web_link.cpp"
   "win32_window.cpp"
   "windows_system.cpp"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"

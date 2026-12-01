@@ -5,6 +5,7 @@ import '../common/widgets/line_icon.dart';
 import '../common/constants/glass_metrics.dart';
 import '../common/constants/interaction_metrics.dart';
 import '../common/constants/preference_keys.dart';
+import '../common/constants/project_links.dart';
 import '../common/constants/drawing_metrics.dart';
 import '../common/constants/appearance_modes.dart';
 import '../common/constants/method_names.dart';
@@ -213,6 +214,20 @@ class _SettingsPageState extends State<_SettingsPage>
       _checkLanguagePacks();
     }
     if (page == SettingsPage.toolbar) _loadSystemShortcuts();
+  }
+
+  Future<void> _openRepository() async {
+    bool? opened;
+    try {
+      opened = await _channel.invokeMethod<bool>(MethodNames.openLink, {
+        'url': ProjectLinks.repository,
+      });
+    } on PlatformException catch (_) {}
+    if (opened == true || !mounted) return;
+    setState(() {
+      _message = '无法打开链接';
+      _failed = true;
+    });
   }
 
   Future<void> _syncWindowTitle(String title) async {
@@ -912,6 +927,11 @@ class _SettingsPageState extends State<_SettingsPage>
             sections: _sidebarSections,
             topPadding: GlassMetrics.sidebarTopInset,
             onChanged: _openPage,
+            footer: (
+              label: '在 GitHub 点星',
+              icon: LucideIcons.star,
+              onPressed: _openRepository,
+            ),
           ),
           Expanded(
             child: Column(

@@ -1523,16 +1523,24 @@ typedef NativeGlassSidebarSection<T> = ({
   Map<T, String> children,
 });
 
+typedef NativeGlassSidebarFooter = ({
+  String label,
+  IconData icon,
+  VoidCallback onPressed,
+});
+
 class NativeGlassSidebar<T> extends StatelessWidget {
   const NativeGlassSidebar({
     super.key,
     required this.value,
     required this.sections,
     required this.onChanged,
+    this.footer,
     this.topPadding = GlassMetrics.sidebarPadding,
   });
   final T value;
   final List<NativeGlassSidebarSection<T>> sections;
+  final NativeGlassSidebarFooter? footer;
   final ValueChanged<T> onChanged;
   final double topPadding;
 
@@ -1555,6 +1563,7 @@ class NativeGlassSidebar<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final footer = this.footer;
     final selection = _selectedGeometry();
     final reduced = AppMotion.reduced(context);
     final rows = Column(
@@ -1636,30 +1645,53 @@ class NativeGlassSidebar<T> extends StatelessWidget {
             ),
           ),
         ),
-        child: ListView(
-          padding: EdgeInsets.only(
-            top: topPadding,
-            bottom: GlassMetrics.sidebarPadding,
-          ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Stack(
-              children: [
-                if (selection != null && reduced)
-                  indicator(selection.top, selection.height)
-                else if (selection != null)
-                  SingleMotionBuilder(
-                    value: selection.top,
-                    motion: AppMotion.bouncy(context),
-                    builder: (context, animatedTop, _) => SingleMotionBuilder(
-                      value: selection.height,
-                      motion: AppMotion.bouncy(context),
-                      builder: (context, animatedHeight, _) =>
-                          indicator(animatedTop, animatedHeight),
-                    ),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.only(
+                  top: topPadding,
+                  bottom: GlassMetrics.sidebarPadding,
+                ),
+                children: [
+                  Stack(
+                    children: [
+                      if (selection != null && reduced)
+                        indicator(selection.top, selection.height)
+                      else if (selection != null)
+                        SingleMotionBuilder(
+                          value: selection.top,
+                          motion: AppMotion.bouncy(context),
+                          builder: (context, animatedTop, _) =>
+                              SingleMotionBuilder(
+                                value: selection.height,
+                                motion: AppMotion.bouncy(context),
+                                builder: (context, animatedHeight, _) =>
+                                    indicator(animatedTop, animatedHeight),
+                              ),
+                        ),
+                      rows,
+                    ],
                   ),
-                rows,
-              ],
+                ],
+              ),
             ),
+            if (footer != null)
+              Padding(
+                padding: const EdgeInsets.only(
+                  top: GlassMetrics.space8,
+                  bottom: GlassMetrics.sidebarPadding,
+                ),
+                child: _row(
+                  context,
+                  height: GlassMetrics.sidebarItemHeight,
+                  indent: 0,
+                  icon: footer.icon,
+                  label: footer.label,
+                  onPressed: footer.onPressed,
+                ),
+              ),
           ],
         ),
       ),
@@ -1674,18 +1706,21 @@ class NativeGlassSidebar<T> extends StatelessWidget {
     IconData? icon,
     bool bold = false,
     T? target,
+    VoidCallback? onPressed,
   }) {
     final colors = Theme.of(context).colorScheme;
-    final onAccent = NativeGlassTheme.onAccentOf(context);
     final selected = target != null && target == value;
+    final foreground = selected
+        ? NativeGlassTheme.onAccentOf(context)
+        : bold
+        ? colors.onSurface
+        : colors.onSurfaceVariant;
+    final action =
+        onPressed ?? (target == null ? null : () => onChanged(target));
     final content = Row(
       children: [
         if (icon != null) ...[
-          LineIcon(
-            icon,
-            size: GlassMetrics.icon,
-            color: selected ? onAccent : colors.onSurface,
-          ),
+          LineIcon(icon, size: GlassMetrics.icon, color: foreground),
           const SizedBox(width: GlassMetrics.space8),
         ],
         Expanded(
@@ -1698,7 +1733,7 @@ class NativeGlassSidebar<T> extends StatelessWidget {
       ],
     );
     final Widget row;
-    if (target == null) {
+    if (action == null) {
       row = SizedBox(
         height: height,
         child: Padding(
@@ -1708,25 +1743,21 @@ class NativeGlassSidebar<T> extends StatelessWidget {
       );
     } else {
       row = Semantics(
-        selected: selected,
+        selected: target == null ? null : selected,
         child: NativeGlassButtonFeedback(
           radius: GlassMetrics.controlRadius,
           enabled: true,
           hoverFeedback: true,
           pressScale: InteractionMetrics.rowPressedScale,
           child: TextButton(
-            onPressed: () => onChanged(target),
+            onPressed: action,
             style: TextButton.styleFrom(
               overlayColor: Colors.transparent,
               minimumSize: Size.fromHeight(height),
               fixedSize: Size.fromHeight(height),
               padding: EdgeInsets.only(left: indent + GlassMetrics.space8),
               alignment: Alignment.centerLeft,
-              foregroundColor: selected
-                  ? onAccent
-                  : bold
-                  ? colors.onSurface
-                  : colors.onSurfaceVariant,
+              foregroundColor: foreground,
               backgroundColor: Colors.transparent,
               shape: RoundedSuperellipseBorder(
                 borderRadius: BorderRadius.circular(GlassMetrics.controlRadius),

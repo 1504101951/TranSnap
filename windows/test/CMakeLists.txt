@@ -26,6 +26,7 @@ add_executable(native_tests
   "shortcut_rules_test.cpp"
   "text_encoding_test.cpp"
   "text_file_test.cpp"
+  "web_link_test.cpp"
   "${RUNNER_DIR}/bubble_layout.cpp"
   "${RUNNER_DIR}/json_codec.cpp"
   "${RUNNER_DIR}/key_names.cpp"
@@ -36,6 +37,7 @@ add_executable(native_tests
   "${RUNNER_DIR}/shortcut_rules.cpp"
   "${RUNNER_DIR}/text_encoding.cpp"
   "${RUNNER_DIR}/text_file.cpp"
+  "${RUNNER_DIR}/web_link.cpp"
 )
 target_include_directories(native_tests PRIVATE "${RUNNER_DIR}" "${WRAPPER_DIR}")
 target_compile_options(native_tests PRIVATE /W4 /WX /utf-8)

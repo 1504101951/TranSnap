@@ -1,6 +1,7 @@
 import AppKit
 import CoreGraphics
 import Darwin
+import FlutterMacOS
 import NaturalLanguage
 import OSLog
 import ScreenCaptureKit
@@ -205,6 +206,25 @@ enum PNGPasteboard {
         item.setData(png, forType: .png)
         pasteboard.clearContents()
         return pasteboard.writeObjects([item])
+    }
+}
+
+enum WebLink {
+    static func url(from raw: String) -> URL? {
+        guard let url = URL(string: raw),
+              let scheme = url.scheme?.lowercased(),
+              AppConstants.openableLinkSchemes.contains(scheme),
+              url.host?.isEmpty == false
+        else { return nil }
+        return url
+    }
+
+    static func open(_ raw: String?, result: FlutterResult) {
+        guard let raw, let url = url(from: raw) else {
+            result(FlutterError(code: AppConstants.badArgsError, message: "只能打开 http 或 https 链接。", details: nil))
+            return
+        }
+        result(NSWorkspace.shared.open(url))
     }
 }
 

@@ -348,6 +348,8 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             let detectStart = ContinuousClock.now
             defer { PerformanceLog.record("translate-detect", since: detectStart) }
             result(LanguageDetection.candidates(text, hints: hints))
+        case AppConstants.openLinkMethod:
+            WebLink.open(args["url"] as? String, result: result)
         case AppConstants.openFileMethod, AppConstants.revealFileMethod, AppConstants.copyImageFileMethod:
             guard let path = args["path"] as? String else {
                 result(Self.badArguments("缺少文件路径。")); return

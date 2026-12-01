@@ -3,6 +3,7 @@
 #include <flutter_windows.h>
 #include <windows.h>
 #include <dwmapi.h>
+#include <shellapi.h>
 #include <shlobj.h>
 #include <uxtheme.h>
 #include <winrt/Windows.Foundation.Collections.h>
@@ -195,6 +196,12 @@ std::string ApplicationDisplayName(const std::wstring& executable) {
     }
   }
   return Utf8FromUtf16(std::filesystem::path(executable).stem().wstring().c_str());
+}
+
+bool OpenLink(const std::string& url) {
+  auto opened = ::ShellExecuteW(nullptr, L"open", Utf16FromUtf8(url).c_str(), nullptr, nullptr,
+                                SW_SHOWNORMAL);
+  return reinterpret_cast<INT_PTR>(opened) > 32;
 }
 
 std::string KeyLabel(unsigned scan_code) {

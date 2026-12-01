@@ -72,5 +72,7 @@ Windows 应用入口、主窗口与可执行文件资源。
 68. [utils.h](utils.h)：声明控制台与命令行参数工具函数。
 69. [win32_window.cpp](win32_window.cpp)：创建支持高 DPI 与深浅色标题栏的 Win32 窗口。
 70. [win32_window.h](win32_window.h)：声明 Win32 窗口基类。
-71. [windows_system.cpp](windows_system.cpp)：取得应用数据目录、系统首选语言、强调色与深浅色，判断并为窗口应用系统亚克力背景，在屏幕像素坐标与所在显示器的逻辑坐标间换算，读写登录时启动项，取得进程可执行文件路径与文件说明、按键显示标签（特殊键用名称，其余取当前键盘布局字符的大写）。
+71. [windows_system.cpp](windows_system.cpp)：取得应用数据目录、系统首选语言、强调色与深浅色，判断并为窗口应用系统亚克力背景，在屏幕像素坐标与所在显示器的逻辑坐标间换算，读写登录时启动项，用默认浏览器打开链接，取得进程可执行文件路径与文件说明、按键显示标签（特殊键用名称，其余取当前键盘布局字符的大写）。
 72. [windows_system.h](windows_system.h)：声明 Windows 系统信息与登录时启动接口。
+73. [web_link.cpp](web_link.cpp)：判断链接是否为带主机的 http 或 https 地址，不依赖 Flutter，原生单测直接编译。
+74. [web_link.h](web_link.h)：声明链接判断。

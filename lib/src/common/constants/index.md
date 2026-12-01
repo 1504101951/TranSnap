@@ -33,3 +33,4 @@
 28. [platform_capabilities.dart](platform_capabilities.dart)：定义原生启动时上报的平台能力及其解析。
 29. [font_sets.dart](font_sets.dart)：定义界面字体文件（下载地址、字节数、SHA-256）与 8 套字体组合的名称、组成及界面、正文、标题三个角色的字体。
 30. [interaction_metrics.dart](interaction_metrics.dart)：统一定义悬停与按下的叠层颜色和缩放比例。
+31. [project_links.dart](project_links.dart)：定义项目仓库地址。

@@ -563,11 +563,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
                 result(Self.staleCaptureFailure)
                 return
             }
-            guard let raw = args["url"] as? String, let url = ScreenshotLink.url(from: raw) else {
-                result(FlutterError(code: AppConstants.badArgsError, message: "只能打开 http 或 https 链接。", details: nil))
-                return
-            }
-            result(NSWorkspace.shared.open(url))
+            WebLink.open(args["url"] as? String, result: result)
         case AppConstants.copyTextMethod:
             guard let text = args["text"] as? String, !text.isEmpty else {
                 result(FlutterError(code: AppConstants.ocrEmptyError, message: "没有可复制的文字。", details: nil))
@@ -1027,17 +1023,6 @@ extension ScreenshotWindowController {
     func windowWillClose(_ notification: Notification) {
         if let window = notification.object as? NSWindow { DockPresence.leave(window) }
         cancelCapture()
-    }
-}
-
-enum ScreenshotLink {
-    static func url(from raw: String) -> URL? {
-        guard let url = URL(string: raw),
-              let scheme = url.scheme?.lowercased(),
-              AppConstants.openableLinkSchemes.contains(scheme),
-              url.host?.isEmpty == false
-        else { return nil }
-        return url
     }
 }
 

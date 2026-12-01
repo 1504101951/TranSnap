@@ -338,6 +338,64 @@ void main() {
     expect(state[PreferenceKeys.defaultServiceId], ServiceConfig.systemId);
   });
 
+  testWidgets('侧边栏底部「在 GitHub 点星」打开仓库且不切换子页，打不开或被拒绝时提示「无法打开链接」', (tester) async {
+    const channel = MethodChannel(ChannelNames.settings);
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    Object? outcome = true;
+    Object? opened;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == MethodNames.openLink) {
+        opened = call.arguments;
+        if (outcome case final PlatformException error) throw error;
+        return outcome;
+      }
+      if (call.method == MethodNames.checkSystemTranslation) {
+        return languagePackInstalledStatus;
+      }
+      if (call.method == MethodNames.systemStatus) {
+        return {'accessibility': true, 'loginItems': 'enabled'};
+      }
+      if (call.method == MethodNames.getSettings) return {'revision': 0};
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    tester.view.physicalSize = const Size(680, 480);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
+    await tester.pumpAndSettle();
+
+    final star = find.widgetWithText(TextButton, '在 GitHub 点星');
+    final rect = tester.getRect(star);
+    expect(rect, const Rect.fromLTWH(12, 480 - 12 - 28, 200 - 24, 28));
+    await tester.drag(find.text('快捷键'), const Offset(0, -200));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(star), rect);
+    expect(tester.getSemantics(star).flagsCollection.isButton, isTrue);
+
+    await tester.tap(star);
+    await tester.pumpAndSettle();
+    expect(opened, {'url': 'https://github.com/1504101951/TranSnap'});
+    expect(find.text('登录时启动'), findsOneWidget);
+    expect(find.text('无法打开链接'), findsNothing);
+
+    for (final failure in [false, PlatformException(code: 'bad_args')]) {
+      outcome = failure;
+      await tester.tap(find.text('个性化'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('排除应用'));
+      await tester.pumpAndSettle();
+      expect(find.text('无法打开链接'), findsNothing);
+      await tester.tap(star);
+      await tester.pumpAndSettle();
+      expect(find.text('无法打开链接'), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('侧边栏：点选二级行切换子页并显示标题，一级标签不切换，切换保留未保存草稿', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
     final messenger =

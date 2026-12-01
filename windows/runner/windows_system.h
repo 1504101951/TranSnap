@@ -42,6 +42,8 @@ std::wstring ProcessImagePath(unsigned long process);
 
 std::string ApplicationDisplayName(const std::wstring& executable);
 
+bool OpenLink(const std::string& url);
+
 std::string KeyLabel(unsigned scan_code);
 
 }

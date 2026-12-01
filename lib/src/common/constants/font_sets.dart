@@ -1,3 +1,5 @@
+import 'project_links.dart';
+
 enum FontFile {
   inter(
     'Inter.ttf',
@@ -72,7 +74,7 @@ enum FontFile {
   final String sha256;
 
   static const releaseUrl =
-      'https://github.com/1504101951/TranSnap/releases/download/fonts-v1/';
+      '${ProjectLinks.repository}/releases/download/fonts-v1/';
 
   static const bundledDirectory = 'assets/fonts';
 

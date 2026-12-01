@@ -14,3 +14,4 @@ Windows 原生代码的 GoogleTest 单元测试，由 CI 在 Flutter Windows 构
 10. [shortcut_rules_test.cpp](shortcut_rules_test.cpp)：验证带 Ctrl、Alt 或 Win 的组合可用，只有 Shift、Esc、未知键名或修饰键名被拒，Ctrl（可加 Shift）搭配 A、Z、Y、X、C、V 被保留而加 Alt 或换其他字母可用，以及相同判断比较按键与每个修饰键。
 11. [text_encoding_test.cpp](text_encoding_test.cpp)：验证超过 32767 个字符的文本（取翻译上限 50,000）往返不截断、不成对的代理项替换为 U+FFFD 而其余文本保留，以及无效 UTF-8 转换为空串。
 12. [text_file_test.cpp](text_file_test.cpp)：验证文本原子写入后读回相同内容且不留临时文件、空文件读为空文本、非 UTF-8 文件报错以及文件缺失报告读取失败。
+13. [web_link_test.cpp](web_link_test.cpp)：验证只有带主机的 http 或 https 链接可以打开，协议名不区分大小写。

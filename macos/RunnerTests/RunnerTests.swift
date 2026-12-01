@@ -1317,11 +1317,11 @@ class RunnerTests: XCTestCase {
         XCTAssertEqual(LanguageDetection.candidates("這是繁體中文", hints: hints)["unchangedScripts"] as? [String], ["Hant"])
     }
 
-    func testScreenshotLinkAcceptsOnlyHttpLinksWithHost() {
-        XCTAssertEqual(ScreenshotLink.url(from: "https://example.com/a")?.absoluteString, "https://example.com/a")
-        XCTAssertNotNil(ScreenshotLink.url(from: "HTTP://EXAMPLE.COM"))
+    func testWebLinkAcceptsOnlyHttpLinksWithHost() {
+        XCTAssertEqual(WebLink.url(from: "https://example.com/a")?.absoluteString, "https://example.com/a")
+        XCTAssertNotNil(WebLink.url(from: "HTTP://EXAMPLE.COM"))
         for raw in ["https://", "example.com", "file:///etc/hosts", "javascript:alert(1)", "tel:10086", ""] {
-            XCTAssertNil(ScreenshotLink.url(from: raw), raw)
+            XCTAssertNil(WebLink.url(from: raw), raw)
         }
     }
 

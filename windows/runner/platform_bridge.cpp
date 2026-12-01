@@ -26,6 +26,7 @@
 #include "text_encoding.h"
 #include "text_file.h"
 #include "uia_selection.h"
+#include "web_link.h"
 #include "windows_system.h"
 
 namespace {
@@ -566,6 +567,13 @@ bool PlatformBridge::HandleLocal(const Call& call, Result& result) {
         {EncodableValue("id"), EncodableValue(Utf8FromUtf16(path.c_str()))},
         {EncodableValue("name"), EncodableValue(windows_system::ApplicationDisplayName(path))},
     }));
+  } else if (method == protocol::kOpenLink) {
+    auto url = Get<std::string>(args, "url");
+    if (!url || !web_link::IsOpenable(*url)) {
+      result->Error(protocol::kBadArgsError, "只能打开 http 或 https 链接。");
+      return true;
+    }
+    result->Success(EncodableValue(windows_system::OpenLink(*url)));
   } else if (method == protocol::kOpenGlossaryFile) {
     std::string error;
     auto file = file_dialogs::ChooseGlossaryFile(error);
