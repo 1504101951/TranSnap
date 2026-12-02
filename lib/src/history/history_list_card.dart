@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../common/constants/glass_metrics.dart';
-import '../common/constants/interaction_metrics.dart';
-import '../common/widgets/app_motion.dart';
-import '../common/widgets/app_tooltip.dart';
-import '../common/widgets/focus_visibility.dart';
-import '../common/constants/app_colors.dart';
+import '../common/constants/style/glass_metrics.dart';
+import '../common/constants/style/interaction_metrics.dart';
+import '../common/widgets/motion/app_motion.dart';
+import '../common/widgets/feedback/app_tooltip.dart';
+import '../common/widgets/feedback/focus_visibility.dart';
+import '../common/constants/style/app_colors.dart';
 
 class HistoryGroupCard extends StatelessWidget {
   const HistoryGroupCard({super.key, required this.children});

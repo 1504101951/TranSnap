@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import '../../settings/service_config.dart';
-import '../translation_types.dart';
-import '../numbered_batch.dart';
-import '../paragraph_translation.dart';
+import 'service_config.dart';
+import '../engine/translation_types.dart';
+import '../engine/numbered_batch.dart';
+import '../engine/paragraph_translation.dart';
 
 class UnofficialGoogleProvider implements BatchTranslationProvider {
   UnofficialGoogleProvider({

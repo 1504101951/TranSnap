@@ -30,7 +30,7 @@
 
 ## 二、核心通道与原生服务清单
 
-### 1. 平台通道（`lib/src/common/constants/channel_names.dart` ↔ `AppConstants`）
+### 1. 平台通道（`lib/src/common/constants/protocol/channel_names.dart` ↔ `AppConstants`）
 - `transnap/platform` & `transnap/platform/events`：主引擎核心请求（能力声明、权限、选区读取、替换输入、浮层尺寸与显隐、系统翻译、语音朗读、历史读写、热键状态、性能打点）。
 - 能力声明：原生以 `capabilities` 上报支持的能力（`PlatformCapability`：Apple 系统翻译、词典、权限、截图、录制、MCP、预设快捷键）；主引擎、设置窗口与历史窗口启动时读取，按声明隐藏不支持的入口，内置翻译服务由 `ServiceConfig.builtins` 按能力列出，首项为默认服务。macOS 上报全部能力。
 - 快捷键表示：全局翻译、输入翻译、区域截图快捷键在偏好中各存为 `{key, modifiers, label}`，`key` 为 W3C UI Events `code` 键名（如 `KeyT`、`Digit1`），`modifiers` 为 `control`、`alt`、`shift`、`meta` 名称列表；截图工具栏列的组合同样以名称列表保存。Dart 端以 `Shortcut` 记录与 `ShortcutModifiers` 位（control 1、alt 2、shift 4、meta 8）校验与比较；原生端以 `ShortcutNames` 在键名与本平台键码、修饰键之间转换。macOS 启动时把以键码保存的旧偏好规范化一次，并在 `loadSettings` 为缺失的快捷键补上默认值；Windows 不补，缺失即未设置。`AppSettings` 的快捷键可空，未设置的不写入偏好、不参与校验；没有「预设快捷键」能力时设置页提供「清除」。快捷键与截图工具栏格位的互斥只在有截图能力时校验。键帽与校验说明按平台显示修饰键名称。
@@ -89,7 +89,7 @@
 
 ## 五、视觉体系、动效与图标系统
 
-- **视觉规范集中**：`GlassMetrics`（`lib/src/common/constants/glass_metrics.dart`）与 `MotionMetrics`（`motion_metrics.dart`）集中管理圆角、间距、字体尺寸与弹簧阻尼。
+- **视觉规范集中**：`GlassMetrics`（`lib/src/common/constants/style/glass_metrics.dart`）与 `MotionMetrics`（`motion_metrics.dart`）集中管理圆角、间距、字体尺寸与弹簧阻尼。
 - **玻璃材质来源**：外观快照的 `glassMaterial` 声明材质：macOS 为 `native`（`AppKitView` 原生玻璃）；Windows 11 22H2 及以上为 `acrylic`（窗口系统亚克力背景，`NativeGlassSurface` 叠加白或黑 16% 色调并乘以窗口透明度），更早的 Windows 为 `opaque`（以阅读底色绘制）。
 - **跨层材料原则**：外层容器由 `NativeGlassSurface` 提供单层原生玻璃或 `NativeReadingCanvas` 绘制连续 sRGB 阅读底色（`contentLayoutGuide` 仅避让红绿灯等安全区），禁止嵌套多层玻璃导致双重折射。
 - **统一图标体系**：全局功能图标统一使用 **`lucide_icons_flutter`（`LucideIcons`）**；翻译状态、声波、生词收藏、复制打勾、录制脉冲与 `BusyRing` 加载环由纯 Dart `CustomPainter` 驱动；所有动效遵循系统「减少动态效果」设置（无应用内开关）。

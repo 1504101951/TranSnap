@@ -3,15 +3,15 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
-import '../../common/constants/channel_names.dart';
-import '../../common/constants/error_codes.dart';
-import '../../common/constants/method_names.dart';
-import '../../common/constants/system_translation.dart';
+import '../../common/constants/protocol/channel_names.dart';
+import '../../common/constants/protocol/error_codes.dart';
+import '../../common/constants/protocol/method_names.dart';
+import '../../common/constants/translation/system_translation.dart';
 import '../../settings/app_settings.dart';
-import '../../settings/service_config.dart';
-import '../model_result.dart';
-import '../paragraph_translation.dart';
-import '../translation_types.dart';
+import 'service_config.dart';
+import 'model_result.dart';
+import '../engine/paragraph_translation.dart';
+import '../engine/translation_types.dart';
 
 class AppleTranslationProvider implements BatchTranslationProvider {
   AppleTranslationProvider({MethodChannel? channel})

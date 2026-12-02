@@ -1,31 +1,31 @@
 import 'dart:async';
 
-import '../common/widgets/line_icon.dart';
-import '../common/constants/channel_names.dart';
-import '../common/constants/app_colors.dart';
-import '../common/constants/glass_metrics.dart';
-import '../common/widgets/glass_icon_button.dart';
-import '../common/constants/method_names.dart';
-import '../common/constants/platform_capabilities.dart';
-import '../common/constants/preference_keys.dart';
-import '../common/constants/shortcut_keys.dart';
+import '../common/widgets/icon/line_icon.dart';
+import '../common/constants/protocol/channel_names.dart';
+import '../common/constants/style/app_colors.dart';
+import '../common/constants/style/glass_metrics.dart';
+import '../common/widgets/glass/glass_icon_button.dart';
+import '../common/constants/protocol/method_names.dart';
+import '../common/constants/protocol/platform_capabilities.dart';
+import '../common/constants/protocol/preference_keys.dart';
+import '../common/constants/protocol/shortcut_keys.dart';
 import '../common/utils/date_text.dart';
 import '../common/utils/shortcut_tokens.dart';
-import '../common/widgets/app_motion.dart';
-import '../common/widgets/app_tooltip.dart';
-import '../common/widgets/window_drag_area.dart';
-import '../common/widgets/native_glass.dart';
+import '../common/widgets/motion/app_motion.dart';
+import '../common/widgets/feedback/app_tooltip.dart';
+import '../common/widgets/window/window_drag_area.dart';
+import '../common/widgets/glass/native_glass.dart';
 
 import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../common/widgets/glass_empty_state.dart';
+import '../common/widgets/glass/glass_empty_state.dart';
 import 'history_list_card.dart';
-import 'screenshot_history_page.dart';
-import 'translation_history.dart';
-import 'vocabulary_page.dart';
+import 'screenshot/screenshot_history_page.dart';
+import 'translation/translation_history.dart';
+import 'vocabulary/vocabulary_page.dart';
 
 enum _HistorySection { history, vocabulary, screenshots }
 

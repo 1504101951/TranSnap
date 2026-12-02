@@ -1,17 +1,17 @@
 import 'package:flutter/services.dart';
 
-import '../common/constants/platform_capabilities.dart';
-import '../common/constants/error_codes.dart';
-import '../common/constants/method_names.dart';
-import '../common/constants/preference_keys.dart';
-import '../common/constants/system_translation.dart';
-import '../common/constants/text_mode.dart';
+import '../common/constants/protocol/platform_capabilities.dart';
+import '../common/constants/protocol/error_codes.dart';
+import '../common/constants/protocol/method_names.dart';
+import '../common/constants/protocol/preference_keys.dart';
+import '../common/constants/translation/system_translation.dart';
+import '../common/constants/translation/text_mode.dart';
 import '../platform/settings_platform.dart';
 import '../translation/providers/api_translation_provider.dart';
 import '../translation/providers/apple_translation_provider.dart';
-import '../translation/translation_types.dart';
+import '../translation/engine/translation_types.dart';
 import 'app_settings.dart';
-import 'service_config.dart';
+import '../translation/providers/service_config.dart';
 
 class SettingsController {
   SettingsController({

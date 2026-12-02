@@ -1,6 +1,6 @@
-import 'package:transnap/src/common/constants/appearance_modes.dart';
-import 'package:transnap/src/common/constants/channel_names.dart';
-import 'package:transnap/src/common/constants/preference_keys.dart';
+import 'package:transnap/src/common/constants/style/appearance_modes.dart';
+import 'package:transnap/src/common/constants/protocol/channel_names.dart';
+import 'package:transnap/src/common/constants/protocol/preference_keys.dart';
 
 import 'dart:async';
 

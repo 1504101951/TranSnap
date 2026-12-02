@@ -1,7 +1,7 @@
-import '../common/constants/method_names.dart';
-import '../common/constants/channel_names.dart';
-import '../common/constants/platform_capabilities.dart';
-import '../translation/language_detection.dart';
+import '../common/constants/protocol/method_names.dart';
+import '../common/constants/protocol/channel_names.dart';
+import '../common/constants/protocol/platform_capabilities.dart';
+import '../translation/language/language_detection.dart';
 
 import 'package:flutter/services.dart';
 

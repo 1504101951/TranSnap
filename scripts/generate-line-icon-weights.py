@@ -3,7 +3,7 @@ import pathlib
 import re
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-OUT = ROOT / 'lib/src/common/constants/line_icon_weights.dart'
+OUT = ROOT / 'lib/src/common/constants/style/line_icon_weights.dart'
 WEIGHTS = (200, 300, 500, 600)
 
 

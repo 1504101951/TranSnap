@@ -1,20 +1,12 @@
 # lib/src/translation目录索引
 
-语言方向、翻译数据契约、段落对照及分片流程。
+选区翻译、翻译浮层、分段与配对、语言、术语、翻译服务与实时翻译。
 
-1. [providers/](providers/index.md)：各翻译服务的HTTP协议与响应适配。
-2. [index.md](index.md)：索引本目录直接子文件和子目录的用途。
-3. [language_direction.dart](language_direction.dart)：按主要语言、次要语言和检测结果决定目标语言。
-4. [model_result.dart](model_result.dart)：校验并解析模型返回的段落对应结果。
-5. [paragraph_translation.dart](paragraph_translation.dart)：按原文段落组织翻译并保留分隔结构，普通接口按段落分批调用批量接口。
-6. [segmented_translation.dart](segmented_translation.dart)：切分长文并管理串行翻译、滑动上下文和失败恢复。
-7. [translation_types.dart](translation_types.dart)：定义单篇与批量翻译的请求、结果事件及服务契约。
-8. [provider_selection.dart](provider_selection.dart)：按已提交偏好选择翻译服务并提取对应历史模型信息。
-9. [live_region_session.dart](live_region_session.dart)：维护实时翻译的段落块、批次调度、失败处理和结果快照。
-10. [live_block_cache.dart](live_block_cache.dart)：按内存预算保存一次实时翻译会话的段落块译文与失败记录。
-11. [numbered_batch.dart](numbered_batch.dart)：为批次内段落编号，并把模型的流式输出按编号归属到段落。
-12. [glossary.dart](glossary.dart)：定义术语条目，按目标语言与整词规则筛选本次请求命中的术语。
-13. [translation_http.dart](translation_http.dart)：提供翻译请求共用的 HTTP 客户端与连接预热，复用与服务之间的连接。
-14. [glossary_file.dart](glossary_file.dart)：校验并解析 CSV/JSON 术语文件，提供导入预览、顺序合并与导出。
-15. [foreign_terms.dart](foreign_terms.dart)：按目标语言的文字提取段落中夹杂的外文片段（排除网址、版本号、代码式写法与单字），并给出每处片段的 UTF-16 起止偏移，供译文盖板定位。
-16. [language_detection.dart](language_detection.dart)：按用户语言生成识别权重，并从原生返回的候选语言中判定原文语言：首位置信度达标直接采用（无置信度按达标处理），否则依次取用户语言候选、唯一拉丁用户语言与常用语言；判定为中文时按用户首个中文的书写体系处理简繁。
+1. [engine/](engine/index.md)：翻译数据契约、分段、编号批次与段落对照流程。
+2. [glossary/](glossary/index.md)：术语表条目与导入导出文件。
+3. [language/](language/index.md)：语言识别、翻译方向与外文片段。
+4. [live/](live/index.md)：实时区域翻译与截图文字翻译的会话和缓存。
+5. [overlay/](overlay/index.md)：非激活翻译浮层内容与交互。
+6. [providers/](providers/index.md)：各翻译服务的配置、选择、协议与响应适配。
+7. [selection/](selection/index.md)：选区手势、上下文与粘贴目标判定，以及选区翻译会话。
+8. [index.md](index.md)：索引本目录直接子文件和子目录的用途。

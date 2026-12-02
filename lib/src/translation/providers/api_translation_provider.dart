@@ -4,15 +4,15 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
-import '../../common/constants/network_limits.dart';
-import '../../common/constants/text_mode.dart';
-import '../../settings/service_config.dart';
-import '../glossary.dart';
-import '../model_result.dart';
-import '../numbered_batch.dart';
-import '../paragraph_translation.dart';
-import '../translation_http.dart';
-import '../translation_types.dart';
+import '../../common/constants/translation/network_limits.dart';
+import '../../common/constants/translation/text_mode.dart';
+import 'service_config.dart';
+import '../glossary/glossary.dart';
+import 'model_result.dart';
+import '../engine/numbered_batch.dart';
+import '../engine/paragraph_translation.dart';
+import 'translation_http.dart';
+import '../engine/translation_types.dart';
 
 class ApiTranslationProvider implements BatchTranslationProvider {
   ApiTranslationProvider({

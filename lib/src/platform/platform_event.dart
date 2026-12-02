@@ -1,5 +1,5 @@
-import '../common/constants/method_names.dart';
-import '../common/constants/bridge_event_types.dart';
+import '../common/constants/protocol/method_names.dart';
+import '../common/constants/protocol/bridge_event_types.dart';
 
 sealed class PlatformEvent {
   const PlatformEvent({required this.sessionId});

@@ -3,7 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:transnap/src/common/constants/screenshot_actions.dart';
+import 'package:transnap/src/common/constants/screenshot/screenshot_actions.dart';
 
 Future<ui.Image> decodePng(Uint8List png) async {
   final codec = await ui.instantiateImageCodec(png);

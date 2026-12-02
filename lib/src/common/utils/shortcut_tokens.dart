@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-import '../constants/shortcut_keys.dart';
+import '../constants/protocol/shortcut_keys.dart';
 
 const _symbols = {
   ShortcutModifiers.control: '⌃',

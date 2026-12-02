@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 
-import '../common/constants/method_names.dart';
-import 'translation_history.dart';
+import '../common/constants/protocol/method_names.dart';
+import 'translation/translation_history.dart';
 
 Object? handleHistoryRequest(TranslationHistoryStore history, MethodCall call) {
   switch (call.method) {

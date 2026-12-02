@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:transnap/src/common/constants/font_sets.dart';
+import 'package:transnap/src/common/constants/style/font_sets.dart';
 
 const _dropInstanceNames = '''
 import sys

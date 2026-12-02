@@ -1,23 +1,23 @@
 import 'dart:async';
 import 'dart:io';
 
-import '../common/widgets/line_icon.dart';
-import '../common/constants/glass_metrics.dart';
-import '../common/constants/interaction_metrics.dart';
-import '../common/constants/preference_keys.dart';
+import '../common/widgets/icon/line_icon.dart';
+import '../common/constants/style/glass_metrics.dart';
+import '../common/constants/style/interaction_metrics.dart';
+import '../common/constants/protocol/preference_keys.dart';
 import '../common/constants/project_links.dart';
-import '../common/constants/drawing_metrics.dart';
-import '../common/constants/appearance_modes.dart';
-import '../common/constants/method_names.dart';
-import '../common/constants/platform_capabilities.dart';
-import '../common/constants/toolbar_grid.dart';
-import '../common/constants/shortcut_keys.dart';
-import '../fonts/font_state.dart';
-import 'font_set_picker.dart';
-import '../common/constants/channel_names.dart';
-import '../common/constants/error_codes.dart';
-import '../common/constants/screenshot_enums.dart';
-import '../common/constants/text_mode.dart';
+import '../common/constants/style/drawing_metrics.dart';
+import '../common/constants/style/appearance_modes.dart';
+import '../common/constants/protocol/method_names.dart';
+import '../common/constants/protocol/platform_capabilities.dart';
+import '../common/constants/screenshot/toolbar_grid.dart';
+import '../common/constants/protocol/shortcut_keys.dart';
+import '../common/fonts/font_state.dart';
+import 'personalization/font_set_picker.dart';
+import '../common/constants/protocol/channel_names.dart';
+import '../common/constants/protocol/error_codes.dart';
+import '../common/constants/screenshot/screenshot_enums.dart';
+import '../common/constants/translation/text_mode.dart';
 import '../common/utils/shortcut_tokens.dart';
 
 import 'package:flutter/foundation.dart';
@@ -26,28 +26,28 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:motor/motor.dart';
 
-import '../common/widgets/app_motion.dart';
-import '../common/widgets/window_drag_area.dart';
-import '../common/widgets/focus_visibility.dart';
-import '../common/widgets/glass_empty_state.dart';
-import '../common/widgets/app_tooltip.dart';
-import '../common/widgets/glass_icon_button.dart';
-import '../common/widgets/native_glass.dart';
+import '../common/widgets/motion/app_motion.dart';
+import '../common/widgets/window/window_drag_area.dart';
+import '../common/widgets/feedback/focus_visibility.dart';
+import '../common/widgets/glass/glass_empty_state.dart';
+import '../common/widgets/feedback/app_tooltip.dart';
+import '../common/widgets/glass/glass_icon_button.dart';
+import '../common/widgets/glass/native_glass.dart';
 
 import 'app_settings.dart';
-import 'click_effect_player.dart';
-import 'prompt_editor.dart';
-import 'sticker_upload_dialog.dart';
-import '../screenshot/drawing_controls.dart';
-import '../screenshot/stickers.dart';
-import '../translation/glossary.dart';
-import 'glossary_editor.dart';
-import 'mcp_platforms.dart';
-import 'mcp_settings_page.dart';
-import 'service_config.dart';
-import 'screenshot_toolbar_editor.dart';
-import 'service_editor.dart';
-import '../common/constants/app_colors.dart';
+import 'recording/click_effect_player.dart';
+import 'translation/prompt_editor.dart';
+import 'screenshot/sticker_upload_dialog.dart';
+import '../screenshot/drawing/drawing_controls.dart';
+import '../screenshot/stickers/stickers.dart';
+import '../translation/glossary/glossary.dart';
+import 'translation/glossary_editor.dart';
+import 'mcp/mcp_platforms.dart';
+import 'mcp/mcp_settings_page.dart';
+import '../translation/providers/service_config.dart';
+import 'screenshot/screenshot_toolbar_editor.dart';
+import 'translation/service_editor.dart';
+import '../common/constants/style/app_colors.dart';
 
 enum SettingsPage {
   general,

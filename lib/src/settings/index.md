@@ -2,19 +2,13 @@
 
 偏好设置、服务编辑、权限向导及截图工具配置。
 
-1. [app_settings.dart](app_settings.dart)：定义应用偏好快照及其持久化映射。
-2. [index.md](index.md)：索引本目录直接子文件和子目录的用途。
-3. [permission_wizard_app.dart](permission_wizard_app.dart)：展示首次运行所需的系统权限状态和申请入口。
-4. [screenshot_toolbar_editor.dart](screenshot_toolbar_editor.dart)：提供常用组与修饰键网格的工具拖拽排序和眼睛显隐配置。
-5. [screenshot_toolbar_preferences.dart](screenshot_toolbar_preferences.dart)：解析和校验截图常用工具、修饰键网格、子级、显隐及快捷键配置。
-6. [service_config.dart](service_config.dart)：定义翻译服务协议、模型、端点和非机密配置。
-7. [service_editor.dart](service_editor.dart)：提供翻译服务参数与凭据的编辑表单。
-8. [settings_app.dart](settings_app.dart)：提供通用、翻译和截图设置以及后台自动保存。
-9. [settings_controller.dart](settings_controller.dart)：持有主引擎唯一设置快照、修订号和提交队列，并处理服务连接测试。
-10. [mcp_platforms.dart](mcp_platforms.dart)：定义 MCP 接入平台注册表，并按平台检测、安装和删除 TranSnap 条目。
-11. [mcp_settings_page.dart](mcp_settings_page.dart)：提供设置 MCP 页的开关、helper 路径、配置复制与接入平台列表。
-12. [glossary_editor.dart](glossary_editor.dart)：术语表管理弹窗与单条术语编辑弹窗，编辑确定前检查同一目标语言下是否重复。
-13. [prompt_editor.dart](prompt_editor.dart)：提示词弹窗，编辑翻译、润色、纠错、解释的系统提示词与思考开关，可分别恢复默认。
-14. [sticker_upload_dialog.dart](sticker_upload_dialog.dart)：添加贴纸的上传框，棋盘格预览并拖动四角等比设定默认大小。
-15. [click_effect_player.dart](click_effect_player.dart)：「截图 → 录制」页的录制点击特效演示播放器，按所选样式循环演示左键、右键与拖动。
-16. [font_set_picker.dart](font_set_picker.dart)：「个性化 → 字体」下拉框：菜单按各组合自身字体列出名称与组成和下载状态，选择已下载组合即保存、未下载组合即下载，已下载组合可卸载，下载中显示进度与取消。
+1. [general/](general/index.md)：权限与启动相关页面。
+2. [mcp/](mcp/index.md)：MCP 设置页与客户端接入平台。
+3. [personalization/](personalization/index.md)：外观与字体设置控件。
+4. [recording/](recording/index.md)：录制设置的点击特效预览。
+5. [screenshot/](screenshot/index.md)：截图工具栏与贴纸设置。
+6. [translation/](translation/index.md)：翻译服务、术语表与提示词编辑。
+7. [app_settings.dart](app_settings.dart)：定义应用偏好快照及其持久化映射。
+8. [index.md](index.md)：索引本目录直接子文件和子目录的用途。
+9. [settings_app.dart](settings_app.dart)：提供通用、翻译和截图设置以及后台自动保存。
+10. [settings_controller.dart](settings_controller.dart)：持有主引擎唯一设置快照、修订号和提交队列，并处理服务连接测试。
