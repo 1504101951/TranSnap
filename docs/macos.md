@@ -101,7 +101,7 @@ security find-identity -v -p codesigning
 1. 以 Flutter 3.47.7 stable 安装依赖。
 2. `flutter analyze` 静态分析。
 3. `flutter test` 运行全部 Dart 测试。
-4. `flutter build macos --debug --config-only` 生成 Xcode 工程所需的 Flutter 配置。
+4. `flutter build macos --debug` 完整构建一次，生成 Xcode 工程所需的 Flutter 配置及 `Flutter Assemble` 的输入输出清单；全新检出缺少这些清单时，后续编译会报“脚本阶段没有声明输出”的警告。
 5. `xcodebuild build-for-testing` 编译 App、MCP helper 与原生测试；输出中出现 `warning:` 时该步骤失败。
 6. `xcodebuild test-without-building` 运行原生单测；会显示窗口的用例只在设置 `TEST_RUNNER_TRANSNAP_WINDOW_TESTS=1` 时运行，依赖屏幕录制授权的用例在未授权时跳过。
 

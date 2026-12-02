@@ -19,7 +19,7 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
-      - run: flutter build macos --debug --config-only
+      - run: flutter build macos --debug
       - run: |
           xcodebuild build-for-testing -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS,arch=arm64' -derivedDataPath build/xctest 2>&1 | tee build/build-for-testing.log
           ! grep -n "warning:" build/build-for-testing.log
