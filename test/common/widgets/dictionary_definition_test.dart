@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:transnap/src/translation/overlay/dictionary_definition.dart';
+import 'package:transnap/src/common/widgets/dictionary/dictionary_definition.dart';
 
 void main() {
   const headword = DefinitionLineKind.headword;

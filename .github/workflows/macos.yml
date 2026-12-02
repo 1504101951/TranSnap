@@ -1,0 +1,26 @@
+name: macOS
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.7
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      - run: flutter build macos --debug --config-only
+      - run: |
+          xcodebuild build-for-testing -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS,arch=arm64' -derivedDataPath build/xctest 2>&1 | tee build/build-for-testing.log
+          ! grep -n "warning:" build/build-for-testing.log
+      - run: xcodebuild test-without-building -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS,arch=arm64' -derivedDataPath build/xctest

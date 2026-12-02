@@ -8,8 +8,8 @@ import 'package:transnap/src/common/constants/style/drawing_metrics.dart';
 import 'package:transnap/src/common/constants/protocol/method_names.dart';
 import 'package:transnap/src/common/constants/screenshot/screenshot_actions.dart';
 import 'package:transnap/src/common/constants/screenshot/screenshot_enums.dart';
-import 'package:transnap/src/screenshot/drawing/drawing_preferences.dart';
-import 'package:transnap/src/screenshot/drawing/drawing_style.dart';
+import 'package:transnap/src/common/preferences/drawing_preferences.dart';
+import 'package:transnap/src/common/preferences/drawing_style.dart';
 import 'package:transnap/src/screenshot/editor/edit_document.dart';
 import 'package:transnap/src/screenshot/screenshot_app.dart';
 

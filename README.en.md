@@ -151,11 +151,17 @@ Setup:
 
 ## Getting Started
 
-1. Install TranSnap to `/Applications/TranSnap.app` from GitHub Releases or by running `./scripts/package-and-install-macos.sh`.
+1. Download `TranSnap.zip` from GitHub Releases, unzip it, and move `TranSnap.app` to `/Applications/TranSnap.app`, or build and install it with `./scripts/package-and-install-macos.sh`.
 2. Launch `/Applications/TranSnap.app` and grant **Accessibility** and **Screen Recording** permissions in **Settings → General → Permissions & Startup**.
 
 ```bash
 open /Applications/TranSnap.app
+```
+
+3. Release builds are signed with a local certificate and are not notarized by Apple, so macOS blocks the first launch. Click **Done**, open **System Settings → Privacy & Security**, click **Open Anyway** next to TranSnap under **Security**, enter your login password, and click **Open Anyway** again. Alternatively, remove the download quarantine flag in Terminal and launch the app directly:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/TranSnap.app
 ```
 
 ### Default Shortcuts
@@ -172,7 +178,7 @@ open /Applications/TranSnap.app
 ### Requirements
 - macOS 26.0+ (SDK 26+) on an Apple silicon Mac
 - Xcode 27+ & Command Line Tools
-- Flutter SDK (Dart `^3.11.1`)
+- Flutter SDK (Dart `^3.13.2`)
 - A `TranSnap Local Signing` certificate in your login keychain (see [macOS Guide](docs/macos.md))
 
 ```bash
@@ -188,6 +194,7 @@ flutter analyze && flutter test
 - [Architecture Overview (Chinese)](docs/architecture.md)
 - [macOS Signing & Keychain Guide (Chinese)](docs/macos.md)
 - [Domain Glossary (Chinese)](docs/glossary.md)
+- [Contributing](CONTRIBUTING.md)
 - [Docs Index (Chinese)](docs/index.md)
 
 ---

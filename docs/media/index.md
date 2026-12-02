@@ -13,3 +13,4 @@ README与文档引用的介绍媒体。
 9. [feature-recording.gif](feature-recording.gif)：录屏、裁剪与导出菜单的实际操作，嵌入README功能介绍。
 10. [feature-mcp-control.gif](feature-mcp-control.gif)：MCP 按界面元素操作及授权面板的实际操作，嵌入README功能介绍。
 11. [feature-mcp-pixel.gif](feature-mcp-pixel.gif)：MCP 按像素坐标绘图的实际操作，嵌入README功能介绍。
+12. [social-preview.png](social-preview.png)：GitHub 仓库社交预览图，1280×640，在仓库设置的 Social preview 中上传。

@@ -1,7 +1,7 @@
 import 'package:flutter/painting.dart';
 
 import '../../common/constants/style/drawing_metrics.dart';
-import '../drawing/drawing_style.dart';
+import '../../common/preferences/drawing_style.dart';
 
 class BeautifyStyle {
   const BeautifyStyle({

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:transnap/src/translation/language/language_direction.dart';
+import 'package:transnap/src/common/preferences/language_direction.dart';
 
 void main() {
   test('without secondary language every source targets the primary', () {

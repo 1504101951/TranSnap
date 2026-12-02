@@ -10,7 +10,7 @@ import 'package:transnap/src/common/constants/protocol/platform_capabilities.dar
 import 'package:transnap/src/common/constants/protocol/preference_keys.dart';
 import 'package:transnap/src/common/constants/screenshot/screenshot_enums.dart';
 import 'package:transnap/src/platform/settings_platform.dart';
-import 'package:transnap/src/settings/app_settings.dart';
+import 'package:transnap/src/common/preferences/app_settings.dart';
 import 'package:transnap/src/settings/settings_controller.dart';
 
 void main() {

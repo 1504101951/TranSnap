@@ -11,7 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:transnap/src/common/constants/screenshot/emoji_catalog.dart';
 import 'package:transnap/src/common/constants/screenshot/screenshot_actions.dart';
 import 'package:transnap/src/common/widgets/motion/app_motion.dart';
-import 'package:transnap/src/screenshot/toolbar/screenshot_toolbar_preferences.dart';
+import 'package:transnap/src/common/preferences/screenshot_toolbar_preferences.dart';
 import 'package:transnap/src/common/constants/protocol/preference_keys.dart';
 import 'package:transnap/src/common/widgets/glass/native_glass.dart';
 import 'package:transnap/src/common/constants/screenshot/screenshot_enums.dart';
@@ -22,7 +22,7 @@ import 'package:transnap/src/screenshot/recognition/recognized_text_panel.dart';
 import 'package:transnap/src/screenshot/editor/editor_surface.dart';
 import 'package:transnap/src/screenshot/screenshot_app.dart';
 import 'package:transnap/src/screenshot/stickers/sticker_panel.dart';
-import 'package:transnap/src/settings/app_settings.dart';
+import 'package:transnap/src/common/preferences/app_settings.dart';
 
 import '../support/capture_pixels.dart';
 

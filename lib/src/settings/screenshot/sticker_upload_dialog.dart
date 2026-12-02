@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import '../../common/constants/style/drawing_metrics.dart';
 import '../../common/constants/style/glass_metrics.dart';
 import '../../common/widgets/glass/native_glass.dart';
-import '../../screenshot/stickers/stickers.dart';
+import '../../common/preferences/stickers.dart';
 
 class StickerUploadDialog extends StatefulWidget {
   const StickerUploadDialog({

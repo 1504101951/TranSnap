@@ -12,10 +12,10 @@ import 'package:transnap/src/common/widgets/motion/app_motion.dart';
 import 'package:transnap/src/common/widgets/glass/native_glass.dart';
 import 'package:transnap/src/settings/translation/glossary_editor.dart';
 import 'package:transnap/src/settings/translation/prompt_editor.dart';
-import 'package:transnap/src/translation/providers/service_config.dart';
+import 'package:transnap/src/common/preferences/service_config.dart';
 import 'package:transnap/src/settings/translation/service_editor.dart';
 import 'package:transnap/src/settings/screenshot/sticker_upload_dialog.dart';
-import 'package:transnap/src/translation/glossary/glossary.dart';
+import 'package:transnap/src/common/preferences/glossary.dart';
 
 void main() {
   testWidgets('PromptEditor 消除重复标题、报错内联归属，恢复默认需二次确认（#144）', (tester) async {

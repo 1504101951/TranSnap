@@ -152,11 +152,17 @@ TranSnap 内置 MCP 服务，让 Claude Code、Claude 桌面、Codex、Grok 等�
 ## 快速开始
 
 ### 安装与运行
-1. 从 GitHub Releases 获取构建产物，或自行通过打包脚本完成签名安装，将应用安装至固定路径 `/Applications/TranSnap.app`。
+1. 从 GitHub Releases 下载 `TranSnap.zip`，解压后将 `TranSnap.app` 移到固定路径 `/Applications/TranSnap.app`；也可以自行通过打包脚本完成签名安装。
 2. 直接打开或从终端启动：
 
 ```bash
 open /Applications/TranSnap.app
+```
+
+3. Releases 中的应用使用本地证书签名，未经 Apple 公证，首次打开会被系统拦截。点「完成」关闭提示，打开「系统设置 → 隐私与安全性」，在「安全性」一栏点 TranSnap 旁的「仍要打开」，输入登录密码后再点「仍要打开」。也可以在终端移除下载隔离标记后直接打开：
+
+```bash
+xattr -dr com.apple.quarantine /Applications/TranSnap.app
 ```
 
 首次运行请在顶部菜单栏或「设置 → 通用 → 权限与启动」按指引授予**辅助功能**与**屏幕录制**权限。
@@ -177,7 +183,7 @@ open /Applications/TranSnap.app
 ### 环境要求
 - macOS 26.0 或更高版本（SDK 26+），Apple 芯片 Mac
 - Xcode 27+ 与对应 Command Line Tools
-- Flutter SDK（Dart `^3.11.1`）
+- Flutter SDK（Dart `^3.13.2`）
 - 本机登录钥匙串中的 `TranSnap Local Signing` 代码签名证书（配置指南见 [macOS 构建与签名说明](docs/macos.md)）
 
 ### 常用命令
@@ -205,6 +211,7 @@ xcodebuild build-for-testing -workspace macos/Runner.xcworkspace -scheme Runner 
 - [系统架构说明](docs/architecture.md)：Dart 与各平台原生层的职责划分、通道协议与多引擎窗口模型
 - [macOS 构建、权限与签名](docs/macos.md)：`package-and-install-macos.sh` 流程、权限排查与免弹窗钥匙串授权设置
 - [领域术语表](docs/glossary.md)：项目核心概念与规范命名
+- [参与贡献](CONTRIBUTING.md)：反馈问题、规格、提交前检查与 Pull Request 约定
 - [目录索引](docs/index.md)：完整文档与子目录入口
 
 ---

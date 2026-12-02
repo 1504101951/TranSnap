@@ -1,4 +1,4 @@
-import '../language/language_direction.dart';
+import 'language_direction.dart';
 
 class GlossaryEntry {
   const GlossaryEntry({

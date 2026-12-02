@@ -1,8 +1,8 @@
 import '../../common/constants/protocol/platform_capabilities.dart';
 import '../../common/constants/translation/text_mode.dart';
 import '../../platform/settings_platform.dart';
-import '../../settings/app_settings.dart';
-import 'service_config.dart';
+import '../../common/preferences/app_settings.dart';
+import '../../common/preferences/service_config.dart';
 import 'api_translation_provider.dart';
 import 'apple_translation_provider.dart';
 import 'unofficial_google_provider.dart';

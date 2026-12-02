@@ -7,8 +7,8 @@ import 'package:flutter/services.dart';
 import '../../common/constants/protocol/selection_gesture_types.dart';
 import '../../common/constants/translation/text_limits.dart';
 import '../../common/constants/translation/text_mode.dart';
-import '../providers/service_config.dart';
-import '../language/language_direction.dart';
+import '../../common/preferences/service_config.dart';
+import '../../common/preferences/language_direction.dart';
 import '../engine/segmented_translation.dart';
 import '../engine/translation_types.dart';
 

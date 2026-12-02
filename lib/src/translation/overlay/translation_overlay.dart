@@ -19,8 +19,8 @@ import '../../common/widgets/glass/glass_icon_button.dart';
 import '../../common/widgets/glass/native_glass.dart';
 
 import '../selection/selection_session.dart';
-import '../../settings/app_settings.dart';
-import 'dictionary_definition.dart';
+import '../../common/preferences/app_settings.dart';
+import '../../common/widgets/dictionary/dictionary_definition.dart';
 import '../engine/translation_types.dart';
 
 class TranslationOverlay extends StatefulWidget {

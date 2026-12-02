@@ -11,7 +11,7 @@ import '../../common/constants/screenshot/emoji_catalog.dart';
 import '../../common/constants/style/glass_metrics.dart';
 import '../../common/widgets/feedback/app_tooltip.dart';
 import '../../common/widgets/glass/native_glass.dart';
-import 'stickers.dart';
+import '../../common/preferences/stickers.dart';
 
 sealed class StickerChoice {
   const StickerChoice();

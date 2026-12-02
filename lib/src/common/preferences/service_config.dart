@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-import '../../common/constants/protocol/platform_capabilities.dart';
+import '../constants/protocol/platform_capabilities.dart';
 
 class ServiceConfig {
   const ServiceConfig({

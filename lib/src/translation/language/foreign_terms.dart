@@ -1,4 +1,4 @@
-import 'language_direction.dart';
+import '../../common/preferences/language_direction.dart';
 
 typedef ForeignSpan = ({int start, int end, String text});
 

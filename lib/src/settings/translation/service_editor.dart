@@ -10,7 +10,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../common/widgets/glass/glass_icon_button.dart';
 import '../../common/widgets/glass/native_glass.dart';
 
-import '../../translation/providers/service_config.dart';
+import '../../common/preferences/service_config.dart';
 
 class ServiceEditor extends StatefulWidget {
   const ServiceEditor({

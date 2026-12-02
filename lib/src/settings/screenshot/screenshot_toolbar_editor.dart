@@ -9,7 +9,7 @@ import '../../common/constants/screenshot/toolbar_grid.dart';
 import '../../common/widgets/feedback/app_tooltip.dart';
 import '../../common/widgets/glass/glass_icon_button.dart';
 import '../../common/widgets/glass/native_glass.dart';
-import '../../screenshot/toolbar/screenshot_toolbar_preferences.dart';
+import '../../common/preferences/screenshot_toolbar_preferences.dart';
 import '../../common/constants/style/app_colors.dart';
 
 class ScreenshotToolbarEditor extends StatefulWidget {

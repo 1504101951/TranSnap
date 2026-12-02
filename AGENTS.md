@@ -20,7 +20,7 @@
 
 设计、实现、重构或审查界面前，读取并遵守：
 
-1. [样式规格 #67](https://github.com/1504101951/TranSnap/issues/67)全文及当前功能 Issue 的样式约束；组件尺寸、圆角、配色和命中区以 Issue 的明确规定为准，调色盘、线宽和图形模式按样式规格中的确定数值实现。
+1. [样式规格 #67](https://github.com/1504101951/TranSnap/issues/67)全文、[样式规格（功能界面）#154](https://github.com/1504101951/TranSnap/issues/154)中对应功能的小节及当前功能 Issue 的样式约束；组件尺寸、圆角、配色和命中区以 Issue 的明确规定为准，调色盘、线宽和图形模式按样式规格中的确定数值实现。
 2. 操作行为、编辑对象选择、保存、键盘与验收边界读取[功能与交互规格 #1](https://github.com/1504101951/TranSnap/issues/1)及当前功能 Issue。
 3. 材料接入职责、共享绘制样式、颜色／粗细控件边界读取[架构设计约束 #68](https://github.com/1504101951/TranSnap/issues/68)及当前功能 Issue；仅实际选用 liquid_glass_widgets 时应用其“liquid_glass_widgets 专项规则”小节。
 4. 液态玻璃设计资料的来源与使用边界见样式规格“来源与改编说明”，许可证原文保存在 [liquid-glass-source-license.txt](docs/agents/liquid-glass-source-license.txt)。
@@ -31,7 +31,7 @@
 
 ## 先更新规格，再开发
 
-开发依据分为三类：[功能与交互规格 #1](https://github.com/1504101951/TranSnap/issues/1)、[样式规格 #67](https://github.com/1504101951/TranSnap/issues/67)、[架构设计约束 #68](https://github.com/1504101951/TranSnap/issues/68)。实施已批准需求前，先更新受影响的 GitHub Issue。本地规格副本与用户指定保留的澄清记录的保留或删除，统一按 [Issue 跟踪规则](docs/agents/issue-tracker.md)「三类规格与执行工单」处理。界面数值必须明确，不得擅自偏离规格或将待确认参数视为已批准值。
+开发依据分为三类：[功能与交互规格 #1](https://github.com/1504101951/TranSnap/issues/1)、[样式规格 #67](https://github.com/1504101951/TranSnap/issues/67)（功能界面细则 [#154](https://github.com/1504101951/TranSnap/issues/154)）、[架构设计约束 #68](https://github.com/1504101951/TranSnap/issues/68)。实施已批准需求前，先更新受影响的 GitHub Issue。本地规格副本与用户指定保留的澄清记录的保留或删除，统一按 [Issue 跟踪规则](docs/agents/issue-tracker.md)「三类规格与执行工单」处理。界面数值必须明确，不得擅自偏离规格或将待确认参数视为已批准值。
 
 ## 零警告
 

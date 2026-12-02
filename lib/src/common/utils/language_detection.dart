@@ -1,4 +1,4 @@
-import '../../common/constants/protocol/preference_keys.dart';
+import '../constants/protocol/preference_keys.dart';
 
 typedef LanguageCandidate = ({String code, double? confidence});
 

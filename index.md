@@ -24,3 +24,4 @@
 18. [assets/](assets/index.md)：随应用分发的字体与许可证资源。
 19. [windows/](windows/index.md)：Windows 宿主工程、构建配置与原生代码。
 20. [.github/](.github/index.md)：GitHub Actions 等 GitHub 托管的自动化配置。
+21. [CONTRIBUTING.md](CONTRIBUTING.md)：中英文贡献指南：反馈问题、规格、提交前检查与 Pull Request 约定。

@@ -16,7 +16,7 @@ import 'package:transnap/src/common/constants/screenshot/screenshot_actions.dart
 import 'package:transnap/src/common/widgets/motion/app_motion.dart';
 import 'package:transnap/src/common/widgets/feedback/app_tooltip.dart';
 import 'package:transnap/src/screenshot/screenshot_app.dart';
-import 'package:transnap/src/screenshot/toolbar/screenshot_toolbar_preferences.dart';
+import 'package:transnap/src/common/preferences/screenshot_toolbar_preferences.dart';
 import 'package:transnap/src/common/constants/screenshot/toolbar_grid.dart';
 
 import '../support/capture_pixels.dart';

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import '../language/language_direction.dart';
+import '../../common/preferences/language_direction.dart';
 import '../providers/translation_http.dart';
 import 'translation_types.dart';
 

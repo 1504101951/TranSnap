@@ -1,7 +1,7 @@
 import 'package:transnap/src/common/constants/screenshot/toolbar_grid.dart';
 import 'package:transnap/src/common/widgets/glass/native_glass.dart';
 import 'package:transnap/src/common/constants/protocol/preference_keys.dart';
-import 'package:transnap/src/screenshot/drawing/drawing_preferences.dart';
+import 'package:transnap/src/common/preferences/drawing_preferences.dart';
 
 import 'dart:ui' as ui;
 
@@ -14,7 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:transnap/src/common/constants/screenshot/screenshot_enums.dart';
 import 'package:transnap/src/screenshot/drawing/drawing_controls.dart';
 import 'package:transnap/src/common/constants/style/drawing_metrics.dart';
-import 'package:transnap/src/screenshot/drawing/drawing_style.dart';
+import 'package:transnap/src/common/preferences/drawing_style.dart';
 import 'package:transnap/src/screenshot/editor/edit_document.dart';
 
 import '../support/capture_pixels.dart';

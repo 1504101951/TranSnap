@@ -3,16 +3,16 @@ import 'dart:convert';
 import 'dart:ui' show Color;
 
 import 'package:transnap/src/common/constants/style/appearance_modes.dart';
-import 'package:transnap/src/translation/providers/service_config.dart';
+import 'package:transnap/src/common/preferences/service_config.dart';
 import 'package:transnap/src/common/constants/protocol/preference_keys.dart';
 import 'package:transnap/src/common/constants/protocol/shortcut_keys.dart';
 import 'package:transnap/src/common/constants/screenshot/screenshot_enums.dart';
 import 'package:transnap/src/common/constants/translation/text_mode.dart';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:transnap/src/settings/app_settings.dart';
+import 'package:transnap/src/common/preferences/app_settings.dart';
 import 'package:transnap/src/translation/selection/selection_session.dart';
-import 'package:transnap/src/translation/language/language_direction.dart';
+import 'package:transnap/src/common/preferences/language_direction.dart';
 
 import '../translation/selection/selection_session_test.dart' show RecordingProvider;
 

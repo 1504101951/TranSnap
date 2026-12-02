@@ -7,7 +7,7 @@ import 'package:flutter/painting.dart';
 import '../../common/constants/screenshot/screenshot_enums.dart';
 import '../../common/utils/geometry.dart';
 import 'beautify.dart';
-import '../drawing/drawing_style.dart';
+import '../../common/preferences/drawing_style.dart';
 import '../../common/constants/style/drawing_metrics.dart';
 
 class EditAnnotation {

@@ -9,7 +9,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:transnap/src/common/constants/screenshot/screenshot_actions.dart';
 import 'package:transnap/src/common/widgets/icon/line_icon.dart';
-import 'package:transnap/src/screenshot/toolbar/screenshot_toolbar_preferences.dart';
+import 'package:transnap/src/common/preferences/screenshot_toolbar_preferences.dart';
 import 'package:transnap/src/common/constants/screenshot/toolbar_grid.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

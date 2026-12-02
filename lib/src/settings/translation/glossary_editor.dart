@@ -7,9 +7,9 @@ import '../../common/constants/style/glass_metrics.dart';
 import '../../common/constants/protocol/method_names.dart';
 import '../../common/widgets/glass/glass_icon_button.dart';
 import '../../common/widgets/glass/native_glass.dart';
-import '../../translation/glossary/glossary.dart';
+import '../../common/preferences/glossary.dart';
 import '../../translation/glossary/glossary_file.dart';
-import '../app_settings.dart';
+import '../../common/preferences/app_settings.dart';
 
 class GlossaryManager extends StatefulWidget {
   const GlossaryManager({

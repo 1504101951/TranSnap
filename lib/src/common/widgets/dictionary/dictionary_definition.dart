@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../common/constants/style/app_colors.dart';
-import '../../common/widgets/glass/native_glass.dart';
+import '../../constants/style/app_colors.dart';
+import '../glass/native_glass.dart';
 
 enum DefinitionLineKind { headword, partOfSpeech, sense, example, plain }
 

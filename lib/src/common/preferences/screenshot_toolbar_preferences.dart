@@ -1,7 +1,7 @@
-import '../../common/constants/protocol/preference_keys.dart';
-import '../../common/constants/screenshot/screenshot_actions.dart';
-import '../../common/constants/protocol/shortcut_keys.dart';
-import '../../common/constants/screenshot/toolbar_grid.dart';
+import '../constants/protocol/preference_keys.dart';
+import '../constants/screenshot/screenshot_actions.dart';
+import '../constants/protocol/shortcut_keys.dart';
+import '../constants/screenshot/toolbar_grid.dart';
 
 class ToolbarColumn {
   ToolbarColumn(this.modifiers, List<String?> slots)

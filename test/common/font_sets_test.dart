@@ -11,7 +11,7 @@ import 'package:transnap/src/common/constants/protocol/method_names.dart';
 import 'package:transnap/src/common/constants/protocol/preference_keys.dart';
 import 'package:transnap/src/common/widgets/glass/native_glass.dart';
 import 'package:transnap/src/common/fonts/font_state.dart';
-import 'package:transnap/src/settings/app_settings.dart';
+import 'package:transnap/src/common/preferences/app_settings.dart';
 
 void main() {
   test('主题按角色使用所选组合：界面与标题分开，正文由扩展提供', () {

@@ -10,8 +10,8 @@ import '../platform/settings_platform.dart';
 import '../translation/providers/api_translation_provider.dart';
 import '../translation/providers/apple_translation_provider.dart';
 import '../translation/engine/translation_types.dart';
-import 'app_settings.dart';
-import '../translation/providers/service_config.dart';
+import '../common/preferences/app_settings.dart';
+import '../common/preferences/service_config.dart';
 
 class SettingsController {
   SettingsController({

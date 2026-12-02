@@ -6,8 +6,8 @@ import 'package:crypto/crypto.dart';
 
 import '../../common/constants/translation/network_limits.dart';
 import '../../common/constants/translation/text_mode.dart';
-import 'service_config.dart';
-import '../glossary/glossary.dart';
+import '../../common/preferences/service_config.dart';
+import '../../common/preferences/glossary.dart';
 import 'model_result.dart';
 import '../engine/numbered_batch.dart';
 import '../engine/paragraph_translation.dart';

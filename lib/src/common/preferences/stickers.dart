@@ -1,4 +1,4 @@
-import '../../common/constants/style/drawing_metrics.dart';
+import '../constants/style/drawing_metrics.dart';
 
 class StickerEntry {
   const StickerEntry({

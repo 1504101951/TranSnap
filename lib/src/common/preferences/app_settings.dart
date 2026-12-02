@@ -1,17 +1,17 @@
-import '../screenshot/drawing/drawing_preferences.dart';
-import '../common/constants/style/appearance_modes.dart';
-import '../common/constants/style/font_sets.dart';
-import '../common/constants/protocol/preference_keys.dart';
-import '../common/constants/screenshot/screenshot_actions.dart';
-import '../common/constants/screenshot/toolbar_grid.dart';
-import '../common/constants/screenshot/screenshot_enums.dart';
-import '../common/constants/protocol/shortcut_keys.dart';
-import '../common/constants/translation/text_mode.dart';
-import '../translation/glossary/glossary.dart';
-import '../translation/language/language_direction.dart';
-import '../translation/providers/service_config.dart';
-import '../screenshot/toolbar/screenshot_toolbar_preferences.dart';
-import '../screenshot/stickers/stickers.dart';
+import 'drawing_preferences.dart';
+import '../constants/style/appearance_modes.dart';
+import '../constants/style/font_sets.dart';
+import '../constants/protocol/preference_keys.dart';
+import '../constants/screenshot/screenshot_actions.dart';
+import '../constants/screenshot/toolbar_grid.dart';
+import '../constants/screenshot/screenshot_enums.dart';
+import '../constants/protocol/shortcut_keys.dart';
+import '../constants/translation/text_mode.dart';
+import 'glossary.dart';
+import 'language_direction.dart';
+import 'service_config.dart';
+import 'screenshot_toolbar_preferences.dart';
+import 'stickers.dart';
 
 class AppSettings {
   AppSettings({

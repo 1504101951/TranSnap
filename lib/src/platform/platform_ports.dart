@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 
 import '../common/constants/protocol/platform_capabilities.dart';
-import '../translation/language/language_detection.dart';
+import '../common/utils/language_detection.dart';
 
 import 'platform_event.dart';
 

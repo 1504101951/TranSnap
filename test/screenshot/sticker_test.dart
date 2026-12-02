@@ -7,8 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:transnap/src/common/constants/screenshot/screenshot_enums.dart';
 import 'package:transnap/src/screenshot/editor/beautify.dart';
 import 'package:transnap/src/screenshot/editor/edit_document.dart';
-import 'package:transnap/src/screenshot/stickers/stickers.dart';
-import 'package:transnap/src/settings/app_settings.dart';
+import 'package:transnap/src/common/preferences/stickers.dart';
+import 'package:transnap/src/common/preferences/app_settings.dart';
 
 Future<ui.Image> _solid(int width, int height, Color color) async {
   final recorder = ui.PictureRecorder();

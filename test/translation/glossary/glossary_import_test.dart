@@ -11,13 +11,13 @@ import 'package:transnap/src/common/constants/protocol/method_names.dart';
 import 'package:transnap/src/common/constants/protocol/preference_keys.dart';
 import 'package:transnap/src/common/widgets/motion/app_motion.dart';
 import 'package:transnap/src/common/widgets/glass/native_glass.dart';
-import 'package:transnap/src/settings/app_settings.dart';
+import 'package:transnap/src/common/preferences/app_settings.dart';
 import 'package:transnap/src/settings/translation/glossary_editor.dart';
 import 'package:transnap/src/settings/settings_app.dart';
 
 import '../../support/settings_pages.dart';
 
-import 'package:transnap/src/translation/glossary/glossary.dart';
+import 'package:transnap/src/common/preferences/glossary.dart';
 import 'package:transnap/src/translation/glossary/glossary_file.dart';
 
 Future<void> openPreview(

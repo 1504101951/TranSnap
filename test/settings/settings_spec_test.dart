@@ -12,7 +12,7 @@ import 'package:transnap/src/common/constants/style/glass_metrics.dart';
 import 'package:transnap/src/common/constants/protocol/method_names.dart';
 import 'package:transnap/src/common/widgets/glass/native_glass.dart';
 import 'package:transnap/src/settings/settings_app.dart';
-import 'package:transnap/src/translation/providers/service_config.dart';
+import 'package:transnap/src/common/preferences/service_config.dart';
 
 import '../support/settings_pages.dart';
 import '../support/line_icons.dart';

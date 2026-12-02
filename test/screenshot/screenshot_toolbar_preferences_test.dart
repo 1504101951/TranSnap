@@ -5,11 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:transnap/src/common/constants/protocol/preference_keys.dart';
 import 'package:transnap/src/common/constants/screenshot/screenshot_actions.dart';
 import 'package:transnap/src/common/constants/screenshot/toolbar_grid.dart';
-import 'package:transnap/src/settings/app_settings.dart';
+import 'package:transnap/src/common/preferences/app_settings.dart';
 import 'package:transnap/src/common/constants/protocol/shortcut_keys.dart';
 import 'package:transnap/src/common/widgets/glass/native_glass.dart';
 import 'package:transnap/src/settings/screenshot/screenshot_toolbar_editor.dart';
-import 'package:transnap/src/screenshot/toolbar/screenshot_toolbar_preferences.dart';
+import 'package:transnap/src/common/preferences/screenshot_toolbar_preferences.dart';
 
 void main() {
   const cmd = ShortcutModifiers.meta;

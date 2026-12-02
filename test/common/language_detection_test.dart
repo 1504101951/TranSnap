@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:transnap/src/common/constants/protocol/preference_keys.dart';
-import 'package:transnap/src/translation/language/language_detection.dart';
+import 'package:transnap/src/common/utils/language_detection.dart';
 
 LanguageCandidates candidates(
   List<(String, double?)> ranked, [

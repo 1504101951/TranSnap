@@ -10,7 +10,7 @@ import '../../common/utils/date_text.dart';
 import '../../common/widgets/motion/app_motion.dart';
 import '../../common/widgets/glass/glass_icon_button.dart';
 import '../../common/widgets/glass/native_glass.dart';
-import '../../translation/overlay/dictionary_definition.dart';
+import '../../common/widgets/dictionary/dictionary_definition.dart';
 import '../../common/widgets/glass/glass_empty_state.dart';
 import '../history_list_card.dart';
 import 'vocabulary.dart';

@@ -6,9 +6,9 @@ import 'package:flutter/foundation.dart';
 
 import '../../common/constants/translation/live_region.dart';
 import '../../common/constants/translation/text_limits.dart';
-import '../../settings/app_settings.dart';
+import '../../common/preferences/app_settings.dart';
 import '../language/foreign_terms.dart';
-import '../language/language_direction.dart';
+import '../../common/preferences/language_direction.dart';
 import 'live_block_cache.dart';
 import '../providers/translation_http.dart';
 import '../engine/translation_types.dart';

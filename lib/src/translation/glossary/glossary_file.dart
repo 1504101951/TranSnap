@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'glossary.dart';
+import '../../common/preferences/glossary.dart';
 
 class GlossaryImportRow {
   const GlossaryImportRow({required this.position, this.entry, this.error});

@@ -6,7 +6,7 @@ import '../../common/constants/style/drawing_metrics.dart';
 import '../../common/constants/style/glass_metrics.dart';
 import '../../common/constants/screenshot/screenshot_enums.dart';
 import '../../common/widgets/glass/native_glass.dart';
-import 'drawing_style.dart';
+import '../../common/preferences/drawing_style.dart';
 
 Color? parseDrawingColor(String text) {
   final hex = text.trim().replaceFirst(RegExp(r'^#'), '');

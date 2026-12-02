@@ -4,8 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:transnap/src/common/constants/protocol/channel_names.dart';
 import 'package:transnap/src/common/constants/protocol/method_names.dart';
 import 'package:transnap/src/common/constants/protocol/platform_capabilities.dart';
-import 'package:transnap/src/settings/app_settings.dart';
-import 'package:transnap/src/translation/providers/service_config.dart';
+import 'package:transnap/src/common/preferences/app_settings.dart';
+import 'package:transnap/src/common/preferences/service_config.dart';
 import 'package:transnap/src/settings/settings_app.dart';
 import 'package:transnap/src/translation/providers/provider_selection.dart';
 

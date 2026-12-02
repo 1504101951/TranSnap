@@ -17,7 +17,7 @@ import 'package:transnap/src/history/translation/translation_history.dart';
 import 'package:transnap/src/history/vocabulary/vocabulary.dart';
 import 'package:transnap/src/platform/channel_platform_bridge.dart';
 import 'package:transnap/src/translation/selection/selection_session.dart';
-import 'package:transnap/src/translation/language/language_direction.dart';
+import 'package:transnap/src/common/preferences/language_direction.dart';
 import 'package:transnap/src/translation/engine/translation_types.dart';
 
 class _Provider extends TranslationProvider {

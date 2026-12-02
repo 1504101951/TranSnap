@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:transnap/src/settings/app_settings.dart';
-import 'package:transnap/src/translation/glossary/glossary.dart';
+import 'package:transnap/src/common/preferences/app_settings.dart';
+import 'package:transnap/src/common/preferences/glossary.dart';
 import 'package:transnap/src/translation/glossary/glossary_file.dart';
 
 void main() {

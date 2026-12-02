@@ -13,7 +13,7 @@ import 'package:transnap/src/common/constants/translation/text_mode.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:transnap/src/translation/providers/service_config.dart';
+import 'package:transnap/src/common/preferences/service_config.dart';
 import 'package:transnap/src/settings/settings_app.dart';
 import 'package:transnap/src/settings/screenshot/sticker_upload_dialog.dart';
 import 'package:flutter/gestures.dart';

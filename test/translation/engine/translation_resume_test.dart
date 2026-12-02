@@ -4,8 +4,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:transnap/src/common/constants/translation/text_mode.dart';
 import 'package:transnap/src/translation/selection/selection_session.dart';
-import 'package:transnap/src/translation/providers/service_config.dart';
-import 'package:transnap/src/translation/language/language_direction.dart';
+import 'package:transnap/src/common/preferences/service_config.dart';
+import 'package:transnap/src/common/preferences/language_direction.dart';
 import 'package:transnap/src/translation/providers/api_translation_provider.dart';
 import 'package:transnap/src/translation/engine/translation_types.dart';
 

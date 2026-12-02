@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:transnap/src/common/constants/screenshot/screenshot_actions.dart';
 import 'package:transnap/src/common/constants/screenshot/toolbar_grid.dart';
 import 'package:transnap/src/screenshot/toolbar/toolbar_layout.dart';
-import 'package:transnap/src/screenshot/toolbar/screenshot_toolbar_preferences.dart';
+import 'package:transnap/src/common/preferences/screenshot_toolbar_preferences.dart';
 
 void main() {
   final toolbar = ScreenshotToolbarPreferences(

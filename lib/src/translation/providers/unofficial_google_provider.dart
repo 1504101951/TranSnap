@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'service_config.dart';
+import '../../common/preferences/service_config.dart';
 import '../engine/translation_types.dart';
 import '../engine/numbered_batch.dart';
 import '../engine/paragraph_translation.dart';

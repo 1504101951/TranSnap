@@ -1,7 +1,7 @@
 import 'package:flutter/painting.dart';
 
-import '../../common/constants/screenshot/screenshot_enums.dart';
-import '../../common/constants/style/drawing_metrics.dart';
+import '../constants/screenshot/screenshot_enums.dart';
+import '../constants/style/drawing_metrics.dart';
 import 'drawing_style.dart';
 
 class DrawingPreferences {

@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:transnap/src/common/constants/protocol/selection_gesture_types.dart';
 import 'package:transnap/src/common/constants/translation/text_mode.dart';
 import 'package:transnap/src/translation/selection/selection_session.dart';
-import 'package:transnap/src/translation/language/language_direction.dart';
+import 'package:transnap/src/common/preferences/language_direction.dart';
 import 'package:transnap/src/translation/engine/translation_types.dart';
 
 class _StreamingProvider extends TranslationProvider {

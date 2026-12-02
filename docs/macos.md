@@ -93,3 +93,17 @@ security find-identity -v -p codesigning
   1. 外部客户端调用 MCP 工具时，**TranSnap 主应用必须处于运行状态**；未运行时将收到显式启动提示。
   2. 如果你曾手动挪动 App 安装位置，请回到「设置 → MCP」重新点击一次安装以更新 helper 路径。
   3. 脚本清理并覆盖 `/Applications/TranSnap.app` 时若之前未关闭应用导致权限列表卡滞，可在终端用 `tccutil` 或在系统设置重新勾选一次权限。
+
+## 五、自动检查
+
+推送到 origin 的 `main` 分支时，GitHub Actions 工作流 `.github/workflows/macos.yml` 在 GitHub 的 `xcode-27` 运行器（macOS 27、Xcode 27、Apple 芯片）上依次执行：
+
+1. 以 Flutter 3.47.7 stable 安装依赖。
+2. `flutter analyze` 静态分析。
+3. `flutter test` 运行全部 Dart 测试。
+4. `flutter build macos --debug --config-only` 生成 Xcode 工程所需的 Flutter 配置。
+5. `xcodebuild build-for-testing` 编译 App、MCP helper 与原生测试；输出中出现 `warning:` 时该步骤失败。
+6. `xcodebuild test-without-building` 运行原生单测；会显示窗口的用例只在设置 `TEST_RUNNER_TRANSNAP_WINDOW_TESTS=1` 时运行，依赖屏幕录制授权的用例在未授权时跳过。
+
+工作流也可在 GitHub Actions 页面手动运行。
+

@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import '../../common/constants/screenshot/screenshot_actions.dart';
 import '../../common/constants/screenshot/toolbar_grid.dart';
-import 'screenshot_toolbar_preferences.dart';
+import '../../common/preferences/screenshot_toolbar_preferences.dart';
 
 typedef ToolbarCells = ({String key, List<String?> cells, int? modifiers});
 

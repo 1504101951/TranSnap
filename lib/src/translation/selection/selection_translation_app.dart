@@ -11,7 +11,7 @@ import '../../history/vocabulary/vocabulary.dart';
 import '../overlay/translation_overlay.dart';
 import '../../platform/platform_event.dart';
 import '../../platform/platform_ports.dart';
-import '../language/language_direction.dart';
+import '../../common/preferences/language_direction.dart';
 import '../providers/provider_selection.dart';
 import '../engine/translation_types.dart';
 import 'selection_session.dart';

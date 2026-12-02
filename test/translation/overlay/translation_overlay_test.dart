@@ -18,10 +18,10 @@ import 'package:transnap/src/translation/selection/selection_translation_app.dar
 import 'package:transnap/src/history/translation/translation_history.dart';
 import 'package:transnap/src/history/vocabulary/vocabulary.dart';
 import 'package:transnap/src/platform/channel_platform_bridge.dart';
-import 'package:transnap/src/translation/language/language_direction.dart';
+import 'package:transnap/src/common/preferences/language_direction.dart';
 import 'package:transnap/src/common/widgets/feedback/app_tooltip.dart';
 import 'package:transnap/src/common/widgets/glass/native_glass.dart';
-import 'package:transnap/src/translation/overlay/dictionary_definition.dart';
+import 'package:transnap/src/common/widgets/dictionary/dictionary_definition.dart';
 import 'package:transnap/src/translation/overlay/translation_overlay.dart';
 import 'package:transnap/src/translation/selection/selection_session.dart';
 import 'package:transnap/src/translation/engine/translation_types.dart';

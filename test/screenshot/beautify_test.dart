@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:transnap/src/common/constants/style/drawing_metrics.dart';
 import 'package:transnap/src/screenshot/editor/beautify.dart';
-import 'package:transnap/src/screenshot/drawing/drawing_style.dart';
+import 'package:transnap/src/common/preferences/drawing_style.dart';
 import 'package:transnap/src/screenshot/editor/edit_document.dart';
 
 import '../support/capture_pixels.dart';

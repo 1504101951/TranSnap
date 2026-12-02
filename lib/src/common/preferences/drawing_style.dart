@@ -1,6 +1,6 @@
 import 'dart:ui';
 
-import '../../common/constants/screenshot/screenshot_enums.dart';
+import '../constants/screenshot/screenshot_enums.dart';
 
 class FillGradient {
   const FillGradient({
