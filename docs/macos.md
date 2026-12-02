@@ -104,6 +104,8 @@ security find-identity -v -p codesigning
 4. `flutter build macos --debug` 完整构建一次，生成 Xcode 工程所需的 Flutter 配置及 `Flutter Assemble` 的输入输出清单；全新检出缺少这些清单时，后续编译会报“脚本阶段没有声明输出”的警告。
 5. `xcodebuild build-for-testing` 编译 App、MCP helper 与原生测试；输出中出现 `warning:` 时该步骤失败。
 6. `xcodebuild test-without-building` 运行原生单测；会显示窗口的用例只在设置 `TEST_RUNNER_TRANSNAP_WINDOW_TESTS=1` 时运行，依赖屏幕录制授权的用例在未授权时跳过。测试失败时打印结果包中的失败摘要。
+   - GitHub 运行器是虚拟机，系统文字识别 `RecognizeDocumentsRequest` 在其中抛出 `unknownError`。依赖文字识别的 `RunnerTests/testScreenCaptureOcrReadsDrawnText`、`RunnerTests/testScreenCaptureOcrLocatesEmbeddedWordSegment`、`MCPTests/testImageReplyScalesPngAndReturnsMarkdown` 在工作流中以 `-skip-testing` 跳过，本地照常运行；文字识别相关改动以本地原生测试为准。
+   - 运行器镜像更新后，去掉这三个跳过参数手动运行一次工作流；三个用例通过时删除跳过参数，并同步删除本条说明。
 
 工作流也可在 GitHub Actions 页面手动运行。
 
