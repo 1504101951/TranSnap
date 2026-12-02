@@ -23,4 +23,6 @@ jobs:
       - run: |
           xcodebuild build-for-testing -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS,arch=arm64' -derivedDataPath build/xctest 2>&1 | tee build/build-for-testing.log
           ! grep -n "warning:" build/build-for-testing.log
-      - run: xcodebuild test-without-building -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS,arch=arm64' -derivedDataPath build/xctest
+      - run: xcodebuild test-without-building -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS,arch=arm64' -derivedDataPath build/xctest -resultBundlePath build/native-tests.xcresult
+      - if: failure()
+        run: xcrun xcresulttool get test-results summary --path build/native-tests.xcresult
