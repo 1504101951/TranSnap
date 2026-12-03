@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/media/app-icon.png" width="128" height="128" alt="TranSnap"></p>
+
 # TranSnap
 
 [中文](README.md) | [English](README.en.md)
