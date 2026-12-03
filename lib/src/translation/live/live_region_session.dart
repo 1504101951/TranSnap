@@ -18,6 +18,7 @@ abstract final class LiveRegionSchedule {
   static const candidateCoalescingDelay = Duration(milliseconds: 200);
   static const requestStartInterval = Duration(milliseconds: 500);
   static const maxInflightBatches = 3;
+  static const shortLatinWords = 3;
   static const cacheBudgetBytes = 100 * 1024 * 1024;
   static const transientRetryLimit = 3;
   static const rateLimitBackoff = [
@@ -167,6 +168,8 @@ class _Paragraph {
 
   var alone = false;
 
+  String? fallbackLanguage;
+
   List<String>? terms;
 }
 
@@ -181,6 +184,7 @@ class _Batch {
   final Duration wait;
 
   DateTime? firstAt;
+  String? source;
   StreamSubscription<BatchTranslationEvent>? subscription;
   var cancelled = false;
 }
@@ -213,6 +217,7 @@ class LiveRegionSession {
   var _notice = '';
   String? _halt;
   String? _lastError;
+  String? _screenLanguage;
   AppSettings? _latestSettings;
   var _firstNonEmpty = true;
 
@@ -248,6 +253,7 @@ class LiveRegionSession {
     _rateLimitStreak = 0;
     _halt = null;
     _lastError = null;
+    _screenLanguage = null;
     _notice = '正在识别';
     _publish();
   }
@@ -333,7 +339,7 @@ class LiveRegionSession {
     }
     final blocks = [
       for (final block in sample.blocks)
-        if (block.text.trim().isNotEmpty) block,
+        if (_meaningful.hasMatch(block.text)) block,
     ];
     if (blocks.isEmpty) {
       _clearScreen('未识别到文字');
@@ -392,8 +398,10 @@ class LiveRegionSession {
           paragraph.shown.trim() != paragraph.text.trim()) {
         continue;
       }
-      for (final term
-          in paragraph.terms ??= ForeignTerms.of(paragraph.text, target)) {
+      for (final term in paragraph.terms ??= ForeignTerms.of(
+        paragraph.text,
+        target,
+      )) {
         if (paragraphs.containsKey(term)) continue;
         paragraphs[term] =
             (_paragraphs[term] ?? _appear(term, now, settings, immediate: true))
@@ -553,8 +561,7 @@ class LiveRegionSession {
           return;
         }
         final same = <int>[];
-        final groups = <String, List<int>>{};
-        final sources = <String, String?>{};
+        final groups = <(String, String?), List<int>>{};
         for (final (index, language) in detected.indexed) {
           final direction = settings.direction.resolve(language);
           if (LanguageDirection.isTarget(
@@ -564,12 +571,9 @@ class LiveRegionSession {
             same.add(index);
             continue;
           }
-          (groups[direction.targetLanguage] ??= []).add(index);
-          final source = sources.containsKey(direction.targetLanguage)
-              ? sources[direction.targetLanguage]
-              : direction.detectedLanguage;
-          sources[direction.targetLanguage] =
-              source == direction.detectedLanguage ? source : null;
+          (groups[(direction.targetLanguage, direction.detectedLanguage)] ??=
+                  [])
+              .add(index);
         }
 
         _Batch part(List<int> indexes) => _Batch(
@@ -580,8 +584,11 @@ class LiveRegionSession {
         );
         _inflight.remove(batch);
         final passthrough = same.isEmpty ? null : part(same);
+        final sent = providerFor(settings).allowsParallelBatches
+            ? groups.entries
+            : groups.entries.take(1);
         final requests = {
-          for (final entry in groups.entries) entry.key: part(entry.value),
+          for (final entry in sent) entry.key: part(entry.value),
         };
         _inflight.addAll([?passthrough, ...requests.values]);
         if (passthrough != null) {
@@ -590,8 +597,9 @@ class LiveRegionSession {
           }
           _complete(passthrough);
         }
-        for (final MapEntry(key: target, value: request) in requests.entries) {
-          _request(request, settings, sources[target], target);
+        for (final MapEntry(key: (target, source), value: request)
+            in requests.entries) {
+          _request(request, settings, source, target);
         }
       } catch (_) {
         if (epoch != _epoch) return;
@@ -613,6 +621,7 @@ class LiveRegionSession {
     String? detected,
     String target,
   ) {
+    batch.source = detected;
     try {
       batch.subscription = providerFor(settings)
           .translateBatch(
@@ -694,14 +703,27 @@ class LiveRegionSession {
       case TranslationFailureKind.service:
         _halt = message;
       case TranslationFailureKind.paragraph:
-        if (batch.texts.length == 1) {
-          _cache.reject(batch.keys.single);
-          _lastError = message;
-        } else {
+        if (batch.texts.length > 1) {
+          batch.keys.forEach(_cache.noteFailure);
           for (final text in batch.texts) {
             _paragraphs[text]?.alone = true;
           }
+          break;
         }
+        final paragraph = _paragraphs[batch.texts.single];
+        final fallback =
+            _screenLanguage != null && _screenLanguage != batch.source
+            ? _screenLanguage!
+            : 'en';
+        if (paragraph != null &&
+            paragraph.fallbackLanguage == null &&
+            fallback != batch.source &&
+            _latinOnly.hasMatch(paragraph.text)) {
+          paragraph.fallbackLanguage = fallback;
+          break;
+        }
+        _cache.reject(batch.keys.single);
+        _lastError = message;
       case TranslationFailureKind.rateLimited:
         batch.keys.forEach(_cache.noteFailure);
         _lastError = message;
@@ -806,6 +828,27 @@ class LiveRegionSession {
 
   bool _containsCjk(String text) => RegExp(r'[㐀-鿿]').hasMatch(text);
 
+  static final _meaningful = RegExp(r'\p{L}{2,}|[㐀-鿿぀-ヿ가-힯]', unicode: true);
+  static final _latinOnly = RegExp(
+    r'^[\p{Script=Latin}\P{L}]*$',
+    unicode: true,
+  );
+  static final _latinWord = RegExp(r'\p{Script=Latin}+', unicode: true);
+
+  bool _shortLatin(String text) {
+    if (!_latinOnly.hasMatch(text)) return false;
+    final words = _latinWord.allMatches(text).length;
+    return words > 0 && words <= LiveRegionSchedule.shortLatinWords;
+  }
+
+  Future<String?> _screenLatinLanguage() {
+    final latin = [
+      for (final text in _paragraphs.keys)
+        if (_latinOnly.hasMatch(text) && _latinWord.hasMatch(text)) text,
+    ];
+    return detectLanguage(latin.join('\n'));
+  }
+
   Future<List<String?>> _detectEach(List<String> texts) async {
     final hanzi = texts.where(_containsCjk).toList();
     final others = [
@@ -819,8 +862,16 @@ class LiveRegionSession {
     final merged = each.contains(null)
         ? await detectLanguage(others.join('\n'))
         : null;
+    final screen = others.any(_latinOnly.hasMatch)
+        ? _screenLanguage = await _screenLatinLanguage()
+        : null;
     final languages = {
-      for (final (index, text) in others.indexed) text: each[index] ?? merged,
+      for (final (index, text) in others.indexed)
+        text:
+            _paragraphs[text]?.fallbackLanguage ??
+            (_shortLatin(text) ? screen : null) ??
+            each[index] ??
+            merged,
     };
     return [
       for (final text in texts)
@@ -843,7 +894,10 @@ class LiveRegionSession {
     final waiting = unfinished.any(
       (paragraph) => !_blocked(_key(settings, paragraph.text)),
     );
-    return waiting ? '等待翻译' : _lastError ?? '等待翻译';
+    if (waiting) return '等待翻译';
+    return unfinished.length * 2 > _paragraphs.length
+        ? _lastError ?? '等待翻译'
+        : '已完成';
   }
 
   List<Map<String, Object>> _overlayMaps() {

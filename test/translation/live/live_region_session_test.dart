@@ -13,6 +13,8 @@ import 'package:transnap/src/translation/live/live_region_session.dart';
 import 'package:transnap/src/translation/providers/apple_translation_provider.dart';
 import 'package:transnap/src/translation/engine/translation_types.dart';
 
+import '../../support/mock_channel.dart';
+
 final class ManualClock implements LiveRegionClock {
   DateTime current = DateTime.utc(2026);
   DateTime? deadline;
@@ -107,7 +109,9 @@ final class ScriptedProvider implements BatchTranslationProvider {
     controllers[index].add(BatchFailure(message, kind, retryAfter: retryAfter));
   }
 
-  List<List<String>> get sent => [for (final request in requests) request.texts];
+  List<List<String>> get sent => [
+    for (final request in requests) request.texts,
+  ];
 }
 
 Future<void> _delivered(LiveRegionSession session) async {
@@ -153,8 +157,7 @@ LiveRegionSession _session(
   ManualClock clock, {
   String? detected = 'en',
 }) => LiveRegionSession(
-  providerFor: (settings) =>
-      provider..model = settings.services.single.model,
+  providerFor: (settings) => provider..model = settings.services.single.model,
   detectLanguage: (_) async => detected,
   clock: clock,
 );
@@ -193,9 +196,9 @@ void main() {
     final provider = ScriptedProvider();
     final session = _session(provider, clock);
     session.start(_settings(), 1);
-    await session.onOcr(_frame(1, ['A', 'B']));
+    await session.onOcr(_frame(1, ['Aa', 'Bb']));
     clock.elapse(const Duration(milliseconds: 100));
-    await session.onOcr(_frame(1, ['A', 'C']));
+    await session.onOcr(_frame(1, ['Aa', 'Cc']));
     expect(provider.cancelled, isEmpty);
     provider.complete(0, ['甲', '乙']);
     await _delivered(session);
@@ -205,7 +208,7 @@ void main() {
     expect(provider.requests, hasLength(1));
     clock.elapse(const Duration(milliseconds: 1));
     await _delivered(session);
-    expect(provider.sent.last, ['C']);
+    expect(provider.sent.last, ['Cc']);
   });
 
   test('段落块全部离开画面后取消批次，迟到事件不绘制', () async {
@@ -213,8 +216,8 @@ void main() {
     final provider = ScriptedProvider();
     final session = _session(provider, clock);
     session.start(_settings(), 1);
-    await session.onOcr(_frame(1, ['A']));
-    await session.onOcr(_frame(1, ['B']));
+    await session.onOcr(_frame(1, ['Aa']));
+    await session.onOcr(_frame(1, ['Bb']));
     expect(provider.cancelled, [0]);
     provider.controllers[0].add(const BatchItemUpdate(0, '甲'));
     provider.controllers[0].add(const BatchCompleted());
@@ -227,14 +230,14 @@ void main() {
     final provider = ScriptedProvider();
     final session = _session(provider, clock);
     session.start(_settings(), 1);
-    await session.onOcr(_frame(1, ['A', 'B']));
-    await session.onOcr(_frame(1, ['A']));
+    await session.onOcr(_frame(1, ['Aa', 'Bb']));
+    await session.onOcr(_frame(1, ['Aa']));
     provider.complete(0, ['甲', '乙']);
     await _delivered(session);
-    await session.onOcr(_frame(1, ['B']));
+    await session.onOcr(_frame(1, ['Bb']));
     expect(_overlayTexts(session), ['乙']);
     expect(session.view.status, '已完成');
-    await session.onOcr(_frame(1, ['A', 'B']));
+    await session.onOcr(_frame(1, ['Aa', 'Bb']));
     expect(_overlayTexts(session), ['甲', '乙']);
     clock.elapse(const Duration(seconds: 5));
     await _delivered(session);
@@ -246,17 +249,17 @@ void main() {
     final provider = ScriptedProvider();
     final session = _session(provider, clock);
     session.start(_settings(), 1);
-    await session.onOcr(_frame(1, ['A']));
+    await session.onOcr(_frame(1, ['Aa']));
     provider.complete(0, ['甲']);
     await _delivered(session);
     clock.elapse(const Duration(seconds: 1));
-    await session.onOcr(_frame(1, ['A', 'B']));
+    await session.onOcr(_frame(1, ['Aa', 'Bb']));
     clock.elapse(const Duration(milliseconds: 199));
-    await session.onOcr(_frame(1, ['A', 'B']));
+    await session.onOcr(_frame(1, ['Aa', 'Bb']));
     expect(provider.requests, hasLength(1));
     clock.elapse(const Duration(milliseconds: 1));
     await _delivered(session);
-    expect(provider.sent.last, ['B']);
+    expect(provider.sent.last, ['Bb']);
   });
 
   test('单批最多 20 个段落块或 2000 字符，先到为准', () async {
@@ -264,17 +267,17 @@ void main() {
     final provider = ScriptedProvider();
     final session = _session(provider, clock);
     session.start(_settings(), 1);
-    final many = [for (var i = 0; i < 21; i++) 'p$i'];
+    final many = [for (var i = 0; i < 21; i++) 'pp$i'];
     await session.onOcr(_frame(1, many));
     expect(provider.sent.single, many.sublist(0, 20));
     clock.elapse(_halfSecond);
     await _delivered(session);
-    expect(provider.sent.last, ['p20']);
+    expect(provider.sent.last, ['pp20']);
 
     final other = ScriptedProvider();
     final byChars = _session(other, ManualClock());
     byChars.start(_settings(), 1);
-    await byChars.onOcr(_frame(1, ['a' * 1000, 'b' * 1000, 'c']));
+    await byChars.onOcr(_frame(1, ['a' * 1000, 'b' * 1000, 'cc']));
     expect(other.sent.single, ['a' * 1000, 'b' * 1000]);
   });
 
@@ -283,7 +286,7 @@ void main() {
     final provider = ScriptedProvider();
     final session = _session(provider, clock);
     session.start(_settings(), 1);
-    final many = [for (var i = 0; i < 61; i++) 'p$i'];
+    final many = [for (var i = 0; i < 61; i++) 'pp$i'];
     await session.onOcr(_frame(1, many));
     for (var i = 0; i < 3; i++) {
       clock.elapse(_halfSecond);
@@ -292,7 +295,7 @@ void main() {
     expect(provider.requests, hasLength(3));
     provider.complete(0, [for (var i = 0; i < 20; i++) '译$i']);
     await _delivered(session);
-    expect(provider.sent.last, ['p60']);
+    expect(provider.sent.last, ['pp60']);
 
     final serialClock = ManualClock();
     final serial = ScriptedProvider(parallel: false);
@@ -304,7 +307,7 @@ void main() {
     expect(serial.requests, hasLength(1));
     serial.complete(0, [for (var i = 0; i < 20; i++) '译$i']);
     await _delivered(single);
-    expect(serial.sent.last, ['p20']);
+    expect(serial.sent.last, ['pp20']);
   });
 
   test('临时错误按请求间隔重试，同一段落原文最多重试 3 次', () async {
@@ -312,7 +315,7 @@ void main() {
     final provider = ScriptedProvider();
     final session = _session(provider, clock);
     session.start(_settings(), 1);
-    await session.onOcr(_frame(1, ['A']));
+    await session.onOcr(_frame(1, ['Aa']));
     for (var attempt = 0; attempt < 4; attempt++) {
       expect(provider.requests, hasLength(attempt + 1));
       provider.fail(attempt, _transient, '网络异常');
@@ -325,13 +328,13 @@ void main() {
     }
     expect(provider.requests, hasLength(4));
     expect(session.view.status, '网络异常');
-    await session.onOcr(_frame(1, ['B']));
+    await session.onOcr(_frame(1, ['Bb']));
     clock.elapse(const Duration(seconds: 1));
     await _delivered(session);
-    await session.onOcr(_frame(1, ['A', 'B']));
+    await session.onOcr(_frame(1, ['Aa', 'Bb']));
     clock.elapse(const Duration(seconds: 5));
     await _delivered(session);
-    expect(provider.sent.last, ['B']);
+    expect(provider.sent.last, ['Bb']);
     expect(provider.requests, hasLength(5));
   });
 
@@ -350,7 +353,7 @@ void main() {
       clock: clock,
     );
     session.start(_settings(), 1);
-    await session.onOcr(_frame(1, ['A']));
+    await session.onOcr(_frame(1, ['Aa']));
     await _delivered(session);
     expect(provider.requests, isEmpty);
     expect(session.view.status, '等待翻译');
@@ -360,7 +363,7 @@ void main() {
     clock.elapse(const Duration(milliseconds: 1));
     await _delivered(session);
     expect(provider.sent, [
-      ['A'],
+      ['Aa'],
     ]);
     expect(session.view.status, '正在翻译');
   });
@@ -370,7 +373,7 @@ void main() {
     final provider = ScriptedProvider();
     final session = _session(provider, clock);
     session.start(_settings(), 1);
-    await session.onOcr(_frame(1, ['A']));
+    await session.onOcr(_frame(1, ['Aa']));
     const limited = TranslationFailureKind.rateLimited;
     const millisecond = Duration(milliseconds: 1);
 
@@ -398,10 +401,10 @@ void main() {
     );
     provider.complete(3, ['甲']);
     await _delivered(session);
-    await session.onOcr(_frame(1, ['A', 'B']));
+    await session.onOcr(_frame(1, ['Aa', 'Bb']));
     clock.elapse(const Duration(seconds: 1));
     await _delivered(session);
-    expect(provider.sent.last, ['B']);
+    expect(provider.sent.last, ['Bb']);
     await limitAndWait(4, const Duration(seconds: 2));
   });
 
@@ -410,55 +413,69 @@ void main() {
     final provider = ScriptedProvider();
     final session = _session(provider, clock);
     session.start(_settings(), 1);
-    await session.onOcr(_frame(1, ['A']));
+    await session.onOcr(_frame(1, ['Aa']));
     provider.fail(0, TranslationFailureKind.service, '认证失败');
     await _delivered(session);
-    await session.onOcr(_frame(1, ['A', 'B']));
+    await session.onOcr(_frame(1, ['Aa', 'Bb']));
     clock.elapse(const Duration(seconds: 5));
     await _delivered(session);
     expect(provider.requests, hasLength(1));
     expect(session.view.status, '认证失败');
     session.start(_settings(), 2);
-    await session.onOcr(_frame(2, ['A']));
+    await session.onOcr(_frame(2, ['Aa']));
     expect(provider.requests, hasLength(2));
   });
 
-  test('Apple 系统翻译不支持某段的语言对时只放弃该段，其余段落照常翻译', () async {
+  test('Apple 系统翻译不支持某段的语言对时，只含拉丁字母的段改用整屏语言再发一次，其他文字只放弃该段', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     const channel = MethodChannel(ChannelNames.platform);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    final calls = <(String, String)>[];
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.cancelSystemTranslation) return null;
       final arguments = Map<Object?, Object?>.from(call.arguments as Map);
-      if (arguments['source'] == 'ro') {
+      final texts = (arguments['texts'] as List).cast<String>();
+      calls.add((texts.join('|'), arguments['source'] as String));
+      if (arguments['source'] == 'ro' || arguments['source'] == 'ru') {
         throw PlatformException(code: ErrorCodes.translationUnsupported);
       }
-      return [for (final text in arguments['texts'] as List) '译:$text'];
+      return [for (final text in texts) '译:$text'];
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    const latin = 'Salut tout le monde ici';
+    const cyrillic = 'Привет всем друзьям здесь';
     final clock = ManualClock();
     final session = LiveRegionSession(
       providerFor: (_) => AppleTranslationProvider(),
-      detectLanguage: (text) async => text == 'Salut' ? 'ro' : 'en',
+      detectLanguage: (text) async => switch (text) {
+        latin => 'ro',
+        cyrillic => 'ru',
+        _ => 'en',
+      },
       clock: clock,
     );
     session.start(_settings(), 1);
-    await session.onOcr(_frame(1, ['Salut', 'Hello']));
-    for (var round = 0; round < 6; round++) {
+    await session.onOcr(_frame(1, [latin, cyrillic, 'Hello there']));
+    for (var round = 0; round < 8; round++) {
       clock.elapse(_halfSecond);
       await _delivered(session);
     }
-    expect(_overlayTexts(session), ['译:Hello']);
-    expect(session.view.status, 'Apple 系统翻译不支持「ro → 简体中文」。');
+    expect(_overlayTexts(session), ['译:$latin', '译:Hello there']);
+    expect(
+      [
+        for (final (texts, source) in calls)
+          if (texts.split('|').contains(latin)) source,
+      ],
+      ['ro', 'en'],
+    );
+    expect(calls.where((call) => call.$1 == cyrillic), [(cyrillic, 'ru')]);
+    expect(session.view.status, '已完成');
   });
 
-  test('段落级明确错误：多段批次各自单独补发，单段不再发送', () async {
+  test('段落级明确错误：多段批次各自单独补发，换用语言与失败语言相同时不再发送', () async {
     final clock = ManualClock();
     final provider = ScriptedProvider();
     final session = _session(provider, clock);
     session.start(_settings(), 1);
-    await session.onOcr(_frame(1, ['A', 'B']));
+    await session.onOcr(_frame(1, ['Aa', 'Bb']));
     provider.fail(0, TranslationFailureKind.paragraph, '模型拒绝');
     await _delivered(session);
     clock.elapse(_halfSecond);
@@ -466,8 +483,8 @@ void main() {
     clock.elapse(_halfSecond);
     await _delivered(session);
     expect(provider.sent.sublist(1), [
-      ['A'],
-      ['B'],
+      ['Aa'],
+      ['Bb'],
     ]);
     provider.fail(1, TranslationFailureKind.paragraph, '模型拒绝');
     provider.complete(2, ['乙']);
@@ -476,7 +493,7 @@ void main() {
     await _delivered(session);
     expect(provider.requests, hasLength(3));
     expect(_overlayTexts(session), ['乙']);
-    expect(session.view.status, '模型拒绝');
+    expect(session.view.status, '已完成');
   });
 
   test('批次内没有译文的段落块单独补发一次，仍没有译文则不再发送', () async {
@@ -484,19 +501,19 @@ void main() {
     final provider = ScriptedProvider();
     final session = _session(provider, clock);
     session.start(_settings(), 1);
-    await session.onOcr(_frame(1, ['A', 'B']));
+    await session.onOcr(_frame(1, ['Aa', 'Bb']));
     provider.complete(0, ['甲', null]);
     await _delivered(session);
     expect(_overlayTexts(session), ['甲']);
     clock.elapse(_halfSecond);
     await _delivered(session);
-    expect(provider.sent.last, ['B']);
+    expect(provider.sent.last, ['Bb']);
     provider.complete(1, [null]);
     await _delivered(session);
     clock.elapse(const Duration(seconds: 5));
     await _delivered(session);
     expect(provider.requests, hasLength(2));
-    expect(session.view.status, '服务未返回该段译文。');
+    expect(session.view.status, '已完成');
   });
 
   test('暂停取消在途批次并撤掉盖层，恢复后命中缓存的段落块不重复发送', () async {
@@ -504,27 +521,27 @@ void main() {
     final provider = ScriptedProvider();
     final session = _session(provider, clock);
     session.start(_settings(), 1);
-    await session.onOcr(_frame(1, ['A']));
+    await session.onOcr(_frame(1, ['Aa']));
     provider.complete(0, ['甲']);
     await _delivered(session);
-    await session.onOcr(_frame(1, ['A', 'C']));
+    await session.onOcr(_frame(1, ['Aa', 'Cc']));
     clock.elapse(_halfSecond);
     await _delivered(session);
-    expect(provider.sent.last, ['C']);
+    expect(provider.sent.last, ['Cc']);
     session.pause(2);
     await _delivered(session);
     expect(provider.cancelled, [1]);
     expect(session.view.phase, LiveRegionPhase.paused);
     expect(session.view.overlays, isEmpty);
-    await session.onOcr(_frame(2, ['D']));
+    await session.onOcr(_frame(2, ['Dd']));
     expect(provider.requests, hasLength(2));
     session.resume(3);
-    await session.onOcr(_frame(3, ['A', 'C']));
+    await session.onOcr(_frame(3, ['Aa', 'Cc']));
     expect(_overlayTexts(session), ['甲']);
     clock.elapse(_halfSecond);
     await _delivered(session);
     expect(provider.sent.sublist(2), [
-      ['C'],
+      ['Cc'],
     ]);
   });
 
@@ -533,14 +550,14 @@ void main() {
     final provider = ScriptedProvider();
     final session = _session(provider, clock);
     session.start(_settings(), 1);
-    await session.onOcr(_frame(1, ['A']));
+    await session.onOcr(_frame(1, ['Aa']));
     provider.complete(0, ['甲']);
     await _delivered(session);
     session.end(2);
     expect(session.view.phase, LiveRegionPhase.ended);
     expect(session.view.overlays, isEmpty);
     session.start(_settings(), 3);
-    await session.onOcr(_frame(3, ['A']));
+    await session.onOcr(_frame(3, ['Aa']));
     expect(provider.requests, hasLength(2));
     provider.complete(1, ['甲']);
     await _delivered(session);
@@ -548,7 +565,7 @@ void main() {
     expect(session.view.phase, LiveRegionPhase.discarded);
     expect(session.view.overlays, isEmpty);
     session.start(_settings(), 5);
-    await session.onOcr(_frame(5, ['A']));
+    await session.onOcr(_frame(5, ['Aa']));
     provider.complete(2, ['甲']);
     await _delivered(session);
     session.captureUnavailable(6, '目标显示器已移除。');
@@ -562,18 +579,18 @@ void main() {
     final provider = ScriptedProvider();
     final session = _session(provider, clock);
     session.start(_settings(), 1);
-    await session.onOcr(_frame(1, ['A']));
+    await session.onOcr(_frame(1, ['Aa']));
     provider.complete(0, ['甲']);
     await _delivered(session);
     session.noteSettings(_settings(model: 'm2'));
-    await session.onOcr(_frame(1, ['A']));
+    await session.onOcr(_frame(1, ['Aa']));
     clock.elapse(const Duration(seconds: 1));
     await _delivered(session);
     expect(provider.requests, hasLength(1));
-    await session.onOcr(_frame(1, ['A', 'B']));
+    await session.onOcr(_frame(1, ['Aa', 'Bb']));
     clock.elapse(_halfSecond);
     await _delivered(session);
-    expect(provider.sent.last, ['B']);
+    expect(provider.sent.last, ['Bb']);
     expect(provider.models, ['m1', 'm2']);
     expect(_overlayTexts(session), ['甲']);
   });
@@ -625,7 +642,9 @@ void main() {
       clock: ManualClock(),
     );
     session.start(_settings(secondary: null), 1);
-    await session.onOcr(_frame(1, ['第一段中文内容', '第二段中文内容', 'replacing signature']));
+    await session.onOcr(
+      _frame(1, ['第一段中文内容', '第二段中文内容', 'replacing signature']),
+    );
     expect(provider.requests, hasLength(1));
     expect(provider.requests.single.texts, ['replacing signature']);
     expect(provider.requests.single.detectedLanguage, 'en');
@@ -640,7 +659,10 @@ void main() {
     twoWay.start(_settings(), 1);
     await twoWay.onOcr(_frame(1, ['第一段中文内容', 'replacing signature']));
     expect(
-      {for (final request in both.requests) request.targetLanguage: request.texts},
+      {
+        for (final request in both.requests)
+          request.targetLanguage: request.texts,
+      },
       {
         'en': ['第一段中文内容'],
         'zh-CN': ['replacing signature'],
@@ -731,7 +753,7 @@ void main() {
     await session.onOcr(const LiveOcrSample(generation: 1));
     expect(session.view.status, '未识别到文字');
     expect(provider.requests, isEmpty);
-    await session.onOcr(_frame(1, ['A']));
+    await session.onOcr(_frame(1, ['Aa']));
     await session.onOcr(_frame(1, ['   ']));
     await _delivered(session);
     expect(provider.cancelled, [0]);
@@ -752,11 +774,11 @@ void main() {
       onView: views.add,
     );
     session.start(_settings(), 1);
-    await session.onOcr(_frame(1, ['A']));
+    await session.onOcr(_frame(1, ['Aa']));
     provider.complete(0, ['甲']);
     await _delivered(session);
     clock.elapse(const Duration(seconds: 1));
-    await session.onOcr(_frame(1, ['A', 'Bcd']));
+    await session.onOcr(_frame(1, ['Aa', 'Bcd']));
     clock.elapse(const Duration(milliseconds: 200));
     await _delivered(session);
     views.clear();
@@ -766,18 +788,21 @@ void main() {
     clock.elapse(const Duration(milliseconds: 180));
     provider.complete(1, []);
     await _delivered(session);
-    expect([for (final view in views) ...view.metrics], [
-      {
-        'blocks': 1,
-        'chars': 3,
-        'waitMs': 200,
-        'firstMs': 120,
-        'totalMs': 300,
-        'inflight': 1,
-        'outcome': 'completed',
-      },
-    ]);
-    await session.onOcr(_frame(1, ['A', 'Bcd']));
+    expect(
+      [for (final view in views) ...view.metrics],
+      [
+        {
+          'blocks': 1,
+          'chars': 3,
+          'waitMs': 200,
+          'firstMs': 120,
+          'totalMs': 300,
+          'inflight': 1,
+          'outcome': 'completed',
+        },
+      ],
+    );
+    await session.onOcr(_frame(1, ['Aa', 'Bcd']));
     expect(session.view.metrics, isEmpty);
   });
 
@@ -806,7 +831,8 @@ void main() {
     expect(views.length, afterToken);
     expect(session.view.overlays.single['text'], '甲乙丙');
     await Future<void>.delayed(
-      LiveRegionSchedule.streamPublishInterval + const Duration(milliseconds: 50),
+      LiveRegionSchedule.streamPublishInterval +
+          const Duration(milliseconds: 50),
     );
     expect(views.length, afterToken + 1);
     expect(views.last.overlays.single['text'], '甲乙丙');
@@ -819,8 +845,155 @@ void main() {
     final session = _session(provider, clock);
     session.start(_settings(), 1);
     session.start(_settings(), 2);
-    await session.onOcr(_frame(1, ['A']));
+    await session.onOcr(_frame(1, ['Aa']));
     expect(provider.requests, isEmpty);
     expect(session.view.status, '正在识别');
+  });
+
+  test('不含连续两个字母也不含中日韩文字的识别结果不发送、不盖层，全是这类结果时提示未识别到文字', () async {
+    final provider = ScriptedProvider();
+    final session = _session(provider, ManualClock());
+    session.start(_settings(), 1);
+    await session.onOcr(
+      _frame(1, ['|', '—', '©', 'x', '12:30', 'v1.0.5', '好', 'Ok']),
+    );
+    expect(provider.sent, [
+      ['好', 'Ok'],
+    ]);
+    provider.complete(0, ['好的', '好']);
+    await _delivered(session);
+    expect(session.view.overlays.map((item) => item['y']), [120.0, 140.0]);
+
+    final empty = ScriptedProvider();
+    final blank = _session(empty, ManualClock());
+    blank.start(_settings(), 1);
+    await blank.onOcr(_frame(1, ['|', '•', '1']));
+    expect(empty.requests, isEmpty);
+    expect(blank.view.status, '未识别到文字');
+  });
+
+  test('同批段落按原文语言分组，每组请求带各自原文语言；不允许并行的服务每次只发一组，其余留到下一批', () async {
+    const english = 'Open the settings window now';
+    const french = 'Ouvrez la fenêtre des paramètres';
+    const other = 'Save every open file before closing';
+    Future<String?> language(String text) async => text == french ? 'fr' : 'en';
+
+    final parallel = ScriptedProvider();
+    final both = LiveRegionSession(
+      providerFor: (_) => parallel,
+      detectLanguage: language,
+      clock: ManualClock(),
+    );
+    both.start(_settings(), 1);
+    await both.onOcr(_frame(1, [english, french, other]));
+    expect(
+      {
+        for (final request in parallel.requests)
+          request.detectedLanguage: request.texts,
+      },
+      {
+        'en': [english, other],
+        'fr': [french],
+      },
+    );
+
+    final clock = ManualClock();
+    final serial = ScriptedProvider(parallel: false);
+    final single = LiveRegionSession(
+      providerFor: (_) => serial,
+      detectLanguage: language,
+      clock: clock,
+    );
+    single.start(_settings(), 1);
+    await single.onOcr(_frame(1, [english, french, other]));
+    expect(serial.requests.single.detectedLanguage, 'en');
+    expect(serial.sent.single, [english, other]);
+    serial.complete(0, ['打开设置窗口', '关闭前保存所有文件']);
+    clock.elapse(_halfSecond);
+    await _delivered(single);
+    expect(serial.requests.last.detectedLanguage, 'fr');
+    expect(serial.sent.last, [french]);
+  });
+
+  test('只含拉丁字母且不超过 3 个单词的段落使用整屏拉丁字母段落的语言，4 个单词按自身识别', () async {
+    const sentence = 'Cliquez sur le bouton ci-dessous pour continuer';
+    const fourWords = 'Save all open files';
+    Future<String?> language(String text) async =>
+        text.contains('\n') || text == sentence ? 'fr' : 'en';
+
+    final provider = ScriptedProvider();
+    final session = LiveRegionSession(
+      providerFor: (_) => provider,
+      detectLanguage: language,
+      clock: ManualClock(),
+    );
+    session.start(_settings(), 1);
+    await session.onOcr(
+      _frame(1, ['Aide', 'Fermer la page', fourWords, sentence]),
+    );
+    expect(
+      {
+        for (final request in provider.requests)
+          request.detectedLanguage: request.texts,
+      },
+      {
+        'fr': ['Aide', 'Fermer la page', sentence],
+        'en': [fourWords],
+      },
+    );
+  });
+
+  test('剩余段落都已放弃时，放弃不超过一半显示已完成，超过一半显示最近错误原因', () async {
+    Future<String> settle(List<String> texts, int failing) async {
+      final clock = ManualClock();
+      final provider = ScriptedProvider();
+      final session = _session(provider, clock);
+      session.start(_settings(), 1);
+      await session.onOcr(_frame(1, texts));
+      provider.fail(0, TranslationFailureKind.paragraph, '模型拒绝');
+      await _delivered(session);
+      for (var round = 0; round < texts.length; round++) {
+        clock.elapse(_halfSecond);
+        await _delivered(session);
+        final index = provider.requests.length - 1;
+        if (index == 0) continue;
+        if (index <= failing) {
+          provider.fail(index, TranslationFailureKind.paragraph, '模型拒绝');
+        } else {
+          provider.complete(index, ['译']);
+        }
+        await _delivered(session);
+      }
+      return session.view.status;
+    }
+
+    expect(await settle(['Aa'], 0), '模型拒绝');
+    expect(await settle(['Aa', 'Bb'], 1), '已完成');
+    expect(await settle(['Aa', 'Bb', 'Cc'], 2), '模型拒绝');
+  });
+
+  test('多段批次的段落级错误计入各段重试次数，段落反复离开再出现时超过 3 次后不再发送', () async {
+    final clock = ManualClock();
+    final provider = ScriptedProvider();
+    final session = _session(provider, clock);
+    session.start(_settings(), 1);
+    for (var round = 0; round < 4; round++) {
+      await session.onOcr(_frame(1, ['Aa', 'Bb']));
+      clock.elapse(_halfSecond);
+      await _delivered(session);
+      expect(provider.sent.last, ['Aa', 'Bb']);
+      provider.fail(
+        provider.requests.length - 1,
+        TranslationFailureKind.paragraph,
+        '模型拒绝',
+      );
+      await _delivered(session);
+      await session.onOcr(_frame(1, ['|']));
+    }
+    final before = provider.requests.length;
+    await session.onOcr(_frame(1, ['Aa', 'Bb']));
+    clock.elapse(const Duration(seconds: 5));
+    await _delivered(session);
+    expect(provider.requests, hasLength(before));
   });
 }
