@@ -1,0 +1,23 @@
+open Release Notes.rtf
+place 330 170 760 460
+move 310 150
+record
+pause 0.2
+key 20 cs
+pause 1.2
+drag 334 264 1086 552
+pause 0.6
+key 20
+pause 0.8
+click 755 620
+pause 0.6
+click 785 620
+pause 4.5
+move 1000 480
+scroll -60
+pause 5
+end
+stop
+pause 3
+discard
+close

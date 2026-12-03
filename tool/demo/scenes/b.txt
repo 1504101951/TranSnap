@@ -1,0 +1,11 @@
+open Reply Draft.rtf
+place 356 190 720 440
+move 800 540
+record
+pause 0.4
+click 520 352 3
+pause 0.9
+key 18 cs
+pause 5
+end
+close

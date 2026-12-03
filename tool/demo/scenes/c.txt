@@ -1,0 +1,35 @@
+open Reading Notes.rtf
+place 330 170 760 460
+move 310 150
+record
+pause 0.2
+key 20 cs
+pause 1.2
+drag 320 158 1104 644
+pause 0.8
+key 19
+pause 0.4
+drag 336 316 1082 368
+pause 0.4
+key 48
+key 48
+pause 0.9
+key 18 cmd
+pause 0.4
+drag 960 520 820 440
+pause 0.4
+key 19 cmd
+pause 0.4
+click 730 492
+pause 0.2
+click 730 524
+pause 0.2
+click 730 556
+pause 2.2
+key 53
+pause 0.6
+key 53
+pause 0.6
+key 53
+end
+close
