@@ -46,7 +46,6 @@ xcodebuild build-for-testing -workspace macos/Runner.xcworkspace -scheme Runner 
 - 遵循 [代码约定](docs/agents/coding-conventions.md)：通道名、方法名、偏好键与共享枚举只在 `common/constants` 定义。
 - 不写代码注释，意图由命名、测试名称和规格表达。
 - Dart 代码按模块分目录，模块依赖方向见 [#68](https://github.com/1504101951/TranSnap/issues/68)「模块边界与规范」。
-- 新增、删除或重命名文件时，同步所在目录的 `index.md`。
 
 ## Pull Request
 

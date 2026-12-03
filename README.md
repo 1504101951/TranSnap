@@ -212,7 +212,7 @@ xcodebuild build-for-testing -workspace macos/Runner.xcworkspace -scheme Runner 
 - [macOS 构建、权限与签名](docs/macos.md)：`package-and-install-macos.sh` 流程、权限排查与免弹窗钥匙串授权设置
 - [领域术语表](docs/glossary.md)：项目核心概念与规范命名
 - [参与贡献](CONTRIBUTING.md)：反馈问题、规格、提交前检查与 Pull Request 约定
-- [目录索引](docs/index.md)：完整文档与子目录入口
+- [Windows 构建与实测](docs/windows.md)：自动构建、实测包获取、本机构建与运行要求
 
 ---
 

@@ -37,10 +37,6 @@
 
 交付前，本次改动不得在以下输出中留下警告：`flutter analyze` 无 issue；`xcodebuild build-for-testing` 输出中没有 `warning:`（含 Swift 并发警告）；`./scripts/package-and-install-macos.sh` 的标准错误只允许出现 [macOS 构建说明](docs/macos.md)「允许保留的工具提示」中登记的条目。发现警告时从源头修改代码或配置，不用 `// ignore`、`@preconcurrency`、`nonisolated(unsafe)` 等方式压制，也不整段重定向丢弃输出；确实无法在项目内消除的工具提示，登记到该表并写明来源与保留原因。
 
-## 目录索引
-
-项目维护的每个目录通过 `index.md` 说明直接子文件和子目录的作用，每项一句话；新增、删除或重命名项目文件时同步所在目录索引。Git 元数据、依赖缓存、构建产物、个人工作区目录，以及 Xcode 自动生成或维护的目录（`*.xcodeproj/`、`*.xcworkspace/`、`*.icon/`、`*.lproj/` 及其子目录）不建 `index.md`，由上级索引一句话说明整个目录。
-
 ## Issue 状态权限
 
 智能体不得关闭 Issue；实现、测试和验收结果仅通过评论与中文标签记录，操作见 [Issue 跟踪规则](docs/agents/issue-tracker.md)。用户指出未完成时，按实际进度标记待实现或待验收并记录未完成项，不将已关闭状态视为验收通过。

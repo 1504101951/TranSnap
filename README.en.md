@@ -195,7 +195,7 @@ flutter analyze && flutter test
 - [macOS Signing & Keychain Guide (Chinese)](docs/macos.md)
 - [Domain Glossary (Chinese)](docs/glossary.md)
 - [Contributing](CONTRIBUTING.md)
-- [Docs Index (Chinese)](docs/index.md)
+- [Windows Build & Testing Guide (Chinese)](docs/windows.md)
 
 ---
 
