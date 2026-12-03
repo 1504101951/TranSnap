@@ -59,8 +59,7 @@ enum MCPAccessibility {
             return .failure(MCPFailure(AppConstants.mcpStaleRefMessage(ref)))
         }
         let element = snapshot.elements[index - 1]
-        var role: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role) != .invalidUIElement else {
+        guard AXAttribute.copy(element, kAXRoleAttribute).error != .invalidUIElement else {
             return .failure(MCPFailure(AppConstants.mcpStaleRefMessage(ref)))
         }
         return .success((element, snapshot.pid))
@@ -127,7 +126,7 @@ enum MCPAccessibility {
         allowed(app).map { name in
             let element = AXUIElementCreateApplication(app.processIdentifier)
             AXUIElementSetAttributeValue(element, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-            let windows = AXWalk.elements(element, kAXWindowsAttribute)
+            let windows = AXAttribute.elements(element, kAXWindowsAttribute)
             return Root(pid: app.processIdentifier, appName: name, elements: windows)
         }
     }
@@ -254,31 +253,8 @@ enum AXWalk {
         return (node, children)
     }
 
-    static func element(_ element: AXUIElement, _ name: String) -> AXUIElement? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return (value as! AXUIElement)
-    }
-
-    static func string(_ element: AXUIElement, _ name: String) -> String? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return nil }
-        return value as? String
-    }
-
-    static func elements(_ element: AXUIElement, _ name: String) -> [AXUIElement] {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return [] }
-        return value as? [AXUIElement] ?? []
-    }
-
     static func frame(_ element: AXUIElement) -> CGRect? {
-        var position: CFTypeRef?
-        var size: CFTypeRef?
-        AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &position)
-        AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &size)
-        return frame(position: position, size: size)
+        frame(position: AXAttribute.value(element, kAXPositionAttribute), size: AXAttribute.value(element, kAXSizeAttribute))
     }
 
     private static func frame(position: AnyObject?, size: AnyObject?) -> CGRect? {

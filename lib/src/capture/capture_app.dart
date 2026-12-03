@@ -199,9 +199,9 @@ class _CaptureAppState extends State<CaptureApp> {
   Widget _active() {
     final paused = _phase == CapturePhase.paused;
     final scrolling = _state['kind'] == 'scrolling';
-    final seconds = ((_state['elapsed'] as num?)?.toDouble() ?? 0).floor();
-    final elapsed =
-        '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+    final elapsed = _formatDuration(
+      (_state['elapsed'] as num?)?.toDouble() ?? 0,
+    );
     final liveDetail = (_state['detail'] as String?) ?? '';
     final liveStatus = liveDetail.isEmpty ? '实时翻译' : liveDetail;
     final progress = _state['kind'] == 'liveTranslation'
@@ -264,7 +264,7 @@ class _CaptureAppState extends State<CaptureApp> {
     );
 
     return AppTooltipScope(
-      onShow: (message, anchor, preferAbove) {
+      onShow: (message, anchor) {
         widget.channel.invokeMethod<void>(MethodNames.showOverlayTooltip, {
           if (_state['id'] != null) 'id': _state['id'],
           'message': message,
@@ -272,11 +272,12 @@ class _CaptureAppState extends State<CaptureApp> {
           'y': anchor.top,
           'width': anchor.width,
           'height': anchor.height,
-          'preferAbove': preferAbove,
         }).ignore();
       },
       onHide: () {
-        widget.channel.invokeMethod<void>(MethodNames.hideOverlayTooltip).ignore();
+        widget.channel
+            .invokeMethod<void>(MethodNames.hideOverlayTooltip)
+            .ignore();
       },
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -475,7 +476,8 @@ class _CaptureAppState extends State<CaptureApp> {
                       tooltip: '关闭当前采集',
                       onPressed: _pending ? null : _discard,
                       busy:
-                          _pending && _pendingMethod == MethodNames.cancelCapture,
+                          _pending &&
+                          _pendingMethod == MethodNames.cancelCapture,
                     ),
                     const ResultBarDivider(),
                     ResultIconButton(
@@ -559,8 +561,9 @@ class _CaptureAppState extends State<CaptureApp> {
                               NativeGlassMenuItem(
                                 label: '导出 GIF',
                                 onPressed: enabled
-                                    ? () =>
-                                          _invoke(MethodNames.exportRecordingGIF)
+                                    ? () => _invoke(
+                                        MethodNames.exportRecordingGIF,
+                                      )
                                     : null,
                               ),
                               NativeGlassMenuItem(
@@ -768,7 +771,8 @@ class _CaptureAppState extends State<CaptureApp> {
                       tooltip: '放弃',
                       onPressed: _pending ? null : _discard,
                       busy:
-                          _pending && _pendingMethod == MethodNames.cancelCapture,
+                          _pending &&
+                          _pendingMethod == MethodNames.cancelCapture,
                     ),
                     const ResultBarDivider(),
                     MenuAnchor(
@@ -784,7 +788,8 @@ class _CaptureAppState extends State<CaptureApp> {
                             NativeGlassMenuItem(
                               label: '实际大小',
                               checked: !_fitWidth,
-                              onPressed: () => setState(() => _fitWidth = false),
+                              onPressed: () =>
+                                  setState(() => _fitWidth = false),
                             ),
                           ],
                         ),

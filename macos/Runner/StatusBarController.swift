@@ -307,11 +307,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     @objc private func toggleAutomatic() {
         MacPlatformBridge.Shared.instance?.requestApplication(AppConstants.toggleAutomaticMethod) { [weak self] value in
             if let error = value as? FlutterError {
-                let alert = NativeGlassFactory.applyAppearance(to: NSAlert())
-                alert.alertStyle = .warning
-                alert.messageText = "设置未保存"
-                alert.informativeText = error.message ?? error.code
-                AppFonts.prepare(alert).runModal()
+                AlertPresenter.present(title: "设置未保存", info: error.message ?? error.code)
                 return
             }
             self?.refreshSettings?()

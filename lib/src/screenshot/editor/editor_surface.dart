@@ -13,7 +13,7 @@ import '../../common/utils/geometry.dart';
 import '../../common/widgets/motion/app_motion.dart';
 import '../../common/widgets/glass/native_glass.dart';
 import '../../common/widgets/window/result_window.dart';
-import 'native_resize_cursor.dart';
+import 'native_cursor.dart';
 import 'beautify.dart';
 import 'edit_document.dart';
 import 'measure_layer.dart';
@@ -35,13 +35,13 @@ MouseCursor cursorForEditHandle(
       return SystemMouseCursors.resizeLeftRight;
     case BoxHandle.nw:
     case BoxHandle.se:
-      return NativeResizeCursor(
+      return NativeCursor.resize(
         ResizeCursorAxes.northWestSouthEast,
         channel: channel,
       );
     case BoxHandle.ne:
     case BoxHandle.sw:
-      return NativeResizeCursor(
+      return NativeCursor.resize(
         ResizeCursorAxes.northEastSouthWest,
         channel: channel,
       );
@@ -1119,9 +1119,9 @@ class _FitText extends StatelessWidget {
     builder: (context, constraints) {
       final box = constraints.biggest;
       if (box.width <= 1 || box.height <= 1) return const SizedBox.shrink();
-      final style = DefaultTextStyle.of(
-        context,
-      ).style.merge(GlassFonts.resolve(context).body).merge(_overlayTextStyle);
+      final style = DefaultTextStyle.of(context).style
+          .merge(GlassFonts.resolve(context).body)
+          .merge(_overlayTextStyle);
       return Center(
         child: CharReveal(
           text: text,

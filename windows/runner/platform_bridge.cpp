@@ -511,8 +511,7 @@ bool PlatformBridge::HandleLocal(const Call& call, Result& result) {
                     "showOverlayTooltip 需要 sessionId/message/x/y/width/height");
       return true;
     }
-    overlay_.ShowTooltip(*session, *message, *x, *y, *width, *height,
-                         Get<bool>(args, "preferAbove").value_or(true), PrefersDark());
+    overlay_.ShowTooltip(*session, *message, *x, *y, *width, *height, PrefersDark());
     result->Success();
   } else if (method == protocol::kHideOverlayTooltip) {
     overlay_.HideTooltip();

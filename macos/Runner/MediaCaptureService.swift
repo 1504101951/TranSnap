@@ -98,29 +98,10 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
                 "name": app.applicationName,
                 "windows": content.windows.filter { $0.isOnScreen && $0.owningApplication?.bundleIdentifier == app.bundleIdentifier }
                     .map { ["x": $0.frame.minX, "y": $0.frame.minY, "width": $0.frame.width, "height": $0.frame.height] }]
-            if let png = Self.applicationIconPNG(icon) { source["icon"] = FlutterStandardTypedData(bytes: png) }
+            if let png = CaptureSources.iconPNG(icon) { source["icon"] = FlutterStandardTypedData(bytes: png) }
             applications[app.bundleIdentifier] = source
         }
-        return applications.values.sorted { lhs, rhs in
-            let left = lhs["applicationID"] as! String, right = rhs["applicationID"] as! String
-            if left == preferredApplicationID { return true }
-            if right == preferredApplicationID { return false }
-            let order = (lhs["name"] as! String).localizedStandardCompare(rhs["name"] as! String)
-            return order == .orderedSame ? left < right : order == .orderedAscending
-        }
-    }
-
-    static func applicationIconPNG(_ image: NSImage?) -> Data? {
-        guard let image, let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 32, pixelsHigh: 32,
-            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
-            let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return nil }
-        NSGraphicsContext.saveGraphicsState()
-        defer { NSGraphicsContext.restoreGraphicsState() }
-        NSGraphicsContext.current = context
-        context.cgContext.clear(CGRect(x: 0, y: 0, width: 32, height: 32))
-        image.draw(in: NSRect(x: 0, y: 0, width: 32, height: 32), from: .zero, operation: .copy, fraction: 1)
-        return bitmap.representation(using: .png, properties: [:])
+        return CaptureSources.ordered(Array(applications.values), preferredApplicationID: preferredApplicationID)
     }
 
     private func configuration(_ args: [String: Any], video: Bool) async throws -> (SCContentFilter, SCStreamConfiguration) {
@@ -131,7 +112,7 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
         guard let kind = args["kind"] as? String else { throw GIFExporter.ExportError(message: "缺少采集方式。") }
         let filter: SCContentFilter
         var crop: CGRect?
-        var targetFrame: CGRect
+        let targetFrame: CGRect
         do {
             let displayID = kind == CaptureTarget.region.rawValue ? region?.displayID : (args["sourceID"] as? NSNumber)?.uint32Value
             guard [CaptureTarget.display.rawValue, CaptureTarget.region.rawValue].contains(kind) else {
@@ -152,9 +133,7 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
         let config = SCStreamConfiguration()
         let scale = CGFloat(filter.pointPixelScale)
         let size = crop?.size ?? filter.contentRect.size
-        var width = Int((size.width * scale).rounded(video ? .down : .toNearestOrAwayFromZero))
-        var height = Int((size.height * scale).rounded(video ? .down : .toNearestOrAwayFromZero))
-        if video { width -= width % 2; height -= height % 2 }
+        let (width, height) = CaptureSources.pixelSize(points: size, scale: scale, video: video)
         try DisplayCapture.requireMinimumSize(width: width, height: height)
         config.width = width
         config.height = height
@@ -168,14 +147,12 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
         config.pixelFormat = kCVPixelFormatType_32BGRA
         config.colorSpaceName = CGColorSpace.sRGB
         if video {
-            config.sourceRect = CGRect(origin: crop?.origin ?? .zero,
-                size: CGSize(width: CGFloat(width) / scale, height: CGFloat(height) / scale))
+            config.sourceRect = CaptureSources.videoSourceRect(
+                origin: crop?.origin ?? .zero, width: width, height: height, scale: scale)
         } else if let crop { config.sourceRect = crop }
         let actualCrop = video ? config.sourceRect : crop ?? CGRect(origin: .zero, size: filter.contentRect.size)
-        targetFrame.origin.x += actualCrop.minX
-        targetFrame.origin.y += actualCrop.minY
-        targetFrame.size = actualCrop.size
-        captureFrame = CaptureGeometry.appKitRect(fromCGWindowBounds: targetFrame)
+        captureFrame = CaptureGeometry.appKitRect(
+            fromCGWindowBounds: CaptureSources.targetFrame(display: targetFrame, crop: actualCrop))
         return (filter, config)
     }
 

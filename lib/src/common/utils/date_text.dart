@@ -1,11 +1,11 @@
 String dateText(DateTime value) =>
-    '${value.year}-${_pad(value.month)}-${_pad(value.day)}';
+    '${value.year}-${padZero(value.month)}-${padZero(value.day)}';
 
 String dateTimeText(DateTime value) =>
-    '${dateText(value)} ${_pad(value.hour)}:${_pad(value.minute)}';
+    '${dateText(value)} ${padZero(value.hour)}:${padZero(value.minute)}';
 
 String timeText(DateTime value) =>
-    '${_pad(value.hour)}:${_pad(value.minute)}';
+    '${padZero(value.hour)}:${padZero(value.minute)}';
 
 String dateGroupLabel(DateTime value, {DateTime? now}) {
   final reference = now ?? DateTime.now();
@@ -17,4 +17,5 @@ String dateGroupLabel(DateTime value, {DateTime? now}) {
   return dateText(value);
 }
 
-String _pad(int value) => value.toString().padLeft(2, '0');
+String padZero(int value, [int width = 2]) =>
+    value.toString().padLeft(width, '0');

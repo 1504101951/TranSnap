@@ -58,9 +58,6 @@ abstract final class AccentColors {
   static bool isCustom(String value) =>
       RegExp(r'^#[0-9A-F]{6}$').hasMatch(value);
 
-  static String customValue(Color color) =>
-      '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
-
   static ({Color light, Color dark})? pairOf(String value) {
     final preset = swatches[value];
     if (preset != null) return preset;

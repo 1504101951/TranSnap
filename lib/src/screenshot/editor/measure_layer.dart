@@ -4,9 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../../common/constants/style/drawing_metrics.dart';
-
-String colorHex(Color color) =>
-    '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
+import '../../common/utils/color_hex.dart';
 
 String rulerLabel(Offset start, Offset end) {
   final delta = end - start;

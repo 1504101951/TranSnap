@@ -13,6 +13,8 @@ import 'package:transnap/src/common/widgets/glass/native_glass.dart';
 import 'package:transnap/src/common/fonts/font_state.dart';
 import 'package:transnap/src/common/preferences/app_settings.dart';
 
+import '../support/mock_channel.dart';
+
 void main() {
   test('主题按角色使用所选组合：界面与标题分开，正文由扩展提供', () {
     final character = NativeGlassTheme.data(
@@ -134,15 +136,9 @@ void main() {
         'downloaded': [FontFile.geist.name],
       },
     };
-    messenger.setMockMethodCallHandler(
+    mockChannel(
       const MethodChannel(ChannelNames.appearance),
       (_) async => snapshot(FontSet.neutral, directory.path),
-    );
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(
-        const MethodChannel(ChannelNames.appearance),
-        null,
-      ),
     );
     await tester.pumpWidget(const NativeGlassApp(home: Text('字体')));
     await tester.pumpAndSettle();

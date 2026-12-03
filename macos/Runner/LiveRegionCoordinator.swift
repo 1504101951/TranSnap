@@ -431,14 +431,9 @@ final class LiveTextOverlay {
             defer: false
         )
         panel.isFloatingPanel = true
-        panel.level = .floating
+        OverlayWindowStyle.apply(panel, level: .floating, ignoresMouseEvents: true)
         panel.hidesOnDeactivate = false
-        panel.ignoresMouseEvents = true
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
         panel.isReleasedWhenClosed = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.contentView = NSView(frame: NSRect(origin: .zero, size: frame.size))
         NativeGlassFactory.applyAppearance(to: panel)
         return panel

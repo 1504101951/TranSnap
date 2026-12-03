@@ -21,7 +21,7 @@ enum WindowTests {
 class RunnerTests: XCTestCase {
     @MainActor
     func testImportedImageDecodePreservesPixelsOrientationAndFirstFrame() throws {
-        let transparent = try captureImageFixture(width: 3, height: 2, color: NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 0.5))
+        let transparent = try ImageFixtures.solid(width: 3, height: 2, color: NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 0.5))
         let png = NSMutableData()
         let encoded = try XCTUnwrap(CGImageDestinationCreateWithData(png, UTType.png.identifier as CFString, 1, nil))
         CGImageDestinationAddImage(encoded, transparent, nil)
@@ -37,8 +37,8 @@ class RunnerTests: XCTestCase {
         XCTAssertEqual(Int(pixels[2]), 128, accuracy: 1)
         XCTAssertEqual(Int(pixels[3]), 128, accuracy: 1)
 
-        let red = try captureImageFixture(width: 3, height: 2, color: .red)
-        let blue = try captureImageFixture(width: 3, height: 2, color: .blue)
+        let red = try ImageFixtures.solid(width: 3, height: 2, color: .red)
+        let blue = try ImageFixtures.solid(width: 3, height: 2, color: .blue)
         let gif = NSMutableData()
         let animation = try XCTUnwrap(CGImageDestinationCreateWithData(gif, UTType.gif.identifier as CFString, 2, nil))
         CGImageDestinationAddImage(animation, red, nil)
@@ -64,7 +64,7 @@ class RunnerTests: XCTestCase {
         try WindowTests.require()
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
-        let data = try screenshotFixture(width: 12, height: 8, color: .red)
+        let data = try ImageFixtures.png(width: 12, height: 8, color: .red)
         XCTAssertTrue(pasteboard.setData(data, forType: .png))
         let controller = ScreenshotWindowController(pasteboard: pasteboard)
         defer { controller.shutdown() }
@@ -98,22 +98,6 @@ class RunnerTests: XCTestCase {
         window.close()
         XCTAssertFalse(controller.isCurrentCapture(id))
     }
-    private func screenshotFixture(width: Int, height: Int, color: NSColor) throws -> Data {
-        let image = try captureImageFixture(width: width, height: height, color: color)
-        return try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
-    }
-
-    private func captureImageFixture(width: Int, height: Int, color: NSColor) throws -> CGImage {
-        let context = try XCTUnwrap(CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-        ))
-        context.setFillColor(color.cgColor)
-        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        return try XCTUnwrap(context.makeImage())
-    }
-
     @MainActor
     private func waitForScreenshotEditor() async throws -> NSWindow {
         let visible = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
@@ -167,7 +151,7 @@ class RunnerTests: XCTestCase {
         try WindowTests.require()
         let controller = ScreenshotWindowController(pasteboard: NSPasteboard.withUniqueName())
         defer { controller.shutdown() }
-        let image = try captureImageFixture(width: 80, height: 60, color: .blue)
+        let image = try ImageFixtures.solid(width: 80, height: 60, color: .blue)
         for id in ["cancel-pending", "capture-pending"] {
             controller.seedCaptureForTesting(image: image, id: id, width: 80, height: 60, showEditor: true)
             if id == "cancel-pending" { controller.cancelCapture() }
@@ -206,7 +190,7 @@ class RunnerTests: XCTestCase {
         try WindowTests.require()
         let controller = ScreenshotWindowController(pasteboard: NSPasteboard.withUniqueName())
         defer { controller.shutdown(); NSCursor.arrow.set() }
-        let image = try captureImageFixture(width: 80, height: 60, color: .white)
+        let image = try ImageFixtures.solid(width: 80, height: 60, color: .white)
         controller.seedCaptureForTesting(image: image, id: "diagonal", width: 80, height: 60, showEditor: true)
         _ = try await waitForScreenshotEditor()
         for (direction, position) in [(AppConstants.resizeNorthWestSouthEast, NSCursor.FrameResizePosition.topLeft), (AppConstants.resizeNorthEastSouthWest, .topRight)] {
@@ -239,7 +223,7 @@ class RunnerTests: XCTestCase {
         AppPreferences.store.set([String: Any](), forKey: AppConstants.preferencesKey)
         let controller = ScreenshotWindowController(pasteboard: NSPasteboard.withUniqueName())
         defer { controller.shutdown() }
-        let image = try captureImageFixture(width: 80, height: 60, color: .white)
+        let image = try ImageFixtures.solid(width: 80, height: 60, color: .white)
         controller.seedCaptureForTesting(image: image, id: "shortcut", width: 80, height: 60, showEditor: true)
         _ = try await waitForScreenshotEditor()
         var preferences = AppPreferences.store.dictionary(forKey: AppConstants.preferencesKey)!
@@ -274,7 +258,7 @@ class RunnerTests: XCTestCase {
         try WindowTests.require()
         let controller = ScreenshotWindowController(pasteboard: NSPasteboard.withUniqueName())
         defer { controller.shutdown() }
-        let image = try captureImageFixture(width: 80, height: 60, color: .white)
+        let image = try ImageFixtures.solid(width: 80, height: 60, color: .white)
         controller.seedCaptureForTesting(image: image, id: "typing", width: 80, height: 60, showEditor: true)
         _ = try await waitForScreenshotEditor()
         for repeated in [false, true] {
@@ -307,7 +291,7 @@ class RunnerTests: XCTestCase {
         }
         _ = NSApp.setActivationPolicy(.accessory)
         XCTAssertEqual(NSApp.activationPolicy(), .accessory)
-        let png = try screenshotFixture(width: 200, height: 2000, color: .white)
+        let png = try ImageFixtures.png(width: 200, height: 2000, color: .white)
         for _ in 0...1 {
             let token = controller.service.id
             let editorsBefore = NSApp.windows.filter { $0 is ScreenshotPanel && $0.isVisible }.count
@@ -365,7 +349,7 @@ class RunnerTests: XCTestCase {
         let board = NSPasteboard.withUniqueName()
         let controller = ScreenshotWindowController(pasteboard: board)
         defer { controller.shutdown(); board.releaseGlobally() }
-        let image = try captureImageFixture(width: 80, height: 60, color: NSColor(deviceRed: 0, green: 0, blue: 1, alpha: 1))
+        let image = try ImageFixtures.solid(width: 80, height: 60, color: NSColor(deviceRed: 0, green: 0, blue: 1, alpha: 1))
         for phase in ["cold", "warm", "reused"] {
             board.clearContents()
             board.setString("unchanged", forType: .string)
@@ -396,7 +380,7 @@ class RunnerTests: XCTestCase {
         let board = NSPasteboard.withUniqueName()
         let controller = ScreenshotWindowController(pasteboard: board)
         defer { controller.shutdown(); board.releaseGlobally() }
-        let image = try captureImageFixture(width: 80, height: 60, color: NSColor(deviceRed: 1, green: 0, blue: 0, alpha: 1))
+        let image = try ImageFixtures.solid(width: 80, height: 60, color: NSColor(deviceRed: 1, green: 0, blue: 0, alpha: 1))
         for keyCode: UInt16 in [36, 76] {
             let id = "return-\(keyCode)"
             board.clearContents()
@@ -455,11 +439,11 @@ class RunnerTests: XCTestCase {
         let savedContents = Data([0, 1, 2, 255])
         try savedContents.write(to: sentinel)
         let existingFiles = try FileManager.default.contentsOfDirectory(atPath: root.path).sorted()
-        let clipboardImage = try screenshotFixture(width: 2, height: 3, color: .blue)
+        let clipboardImage = try ImageFixtures.png(width: 2, height: 3, color: .blue)
         XCTAssertTrue(board.setData(clipboardImage, forType: .png))
         XCTAssertTrue(board.setString("clipboard stays unchanged", forType: .string))
         let clipboardChangeCount = board.changeCount
-        let image = try captureImageFixture(width: 80, height: 60, color: NSColor(deviceRed: 1, green: 0, blue: 0, alpha: 1))
+        let image = try ImageFixtures.solid(width: 80, height: 60, color: NSColor(deviceRed: 1, green: 0, blue: 0, alpha: 1))
         let id = "pin-shortcut"
         controller.seedCaptureForTesting(image: image, id: id, width: 80, height: 60, showEditor: true)
         _ = try await waitForScreenshotEditor()
@@ -794,7 +778,7 @@ class RunnerTests: XCTestCase {
 
     func testScreenshotTargetInitialSelection() throws {
         let frame = ScreenCaptureService.FreezeFrame(
-            displayID: 7, scale: 2, image: try captureImageFixture(width: 200, height: 100, color: .white),
+            displayID: 7, scale: 2, image: try ImageFixtures.solid(width: 200, height: 100, color: .white),
             pixelWidth: 200, pixelHeight: 100,
             displayFrame: NSRect(x: 0, y: 0, width: 100, height: 50),
             windowCrop: NSRect(x: 20, y: 10, width: 40, height: 30)
@@ -834,15 +818,9 @@ class RunnerTests: XCTestCase {
     }
 
     func testStickerImageDownscalesLongSide() throws {
-        func makeImage(_ width: Int, _ height: Int) throws -> CGImage {
-            let context = try XCTUnwrap(CGContext(
-                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            return try XCTUnwrap(context.makeImage())
-        }
-        let wide = try StickerImage.downscaled(makeImage(2048, 1024), maxPixels: 1024)
+        let wide = try StickerImage.downscaled(ImageFixtures.solid(width: 2048, height: 1024, color: .white), maxPixels: 1024)
         XCTAssertEqual([wide.width, wide.height], [1024, 512])
-        let exact = try StickerImage.downscaled(makeImage(600, 1024), maxPixels: 1024)
+        let exact = try StickerImage.downscaled(ImageFixtures.solid(width: 600, height: 1024, color: .white), maxPixels: 1024)
         XCTAssertEqual([exact.width, exact.height], [600, 1024])
     }
 
@@ -1227,11 +1205,7 @@ class RunnerTests: XCTestCase {
         let link = "https://example.com/a?b=1"
         let qr = try generatedCode("CIQRCodeGenerator", message: link, scale: 6)
         let bar = try generatedCode("CICode128BarcodeGenerator", message: "TRANSLATE-108", scale: 2)
-        let context = try XCTUnwrap(CGContext(
-            data: nil, width: 640, height: 520, bitsPerComponent: 8, bytesPerRow: 0,
-            space: try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ))
+        let context = try ImageFixtures.bitmapContext(width: 640, height: 520)
         context.setFillColor(NSColor.white.cgColor)
         context.fill(CGRect(x: 0, y: 0, width: 640, height: 520))
         context.interpolationQuality = .none
@@ -1240,13 +1214,13 @@ class RunnerTests: XCTestCase {
         }
         context.draw(bar, in: CGRect(x: 40, y: 40, width: bar.width, height: bar.height))
         let image = try XCTUnwrap(context.makeImage())
-        let png = try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+        let png = try PNGEncoding.data(image)
         let codes = try await ScreenCaptureService.detectCodes(image: ScreenCaptureService.decodeImage(png: png))
         XCTAssertEqual(codes, [
             ["symbology": "qr", "payload": link],
             ["symbology": "code128", "payload": "TRANSLATE-108"],
         ])
-        let blank = try screenshotFixture(width: 64, height: 64, color: .white)
+        let blank = try ImageFixtures.png(width: 64, height: 64, color: .white)
         let none = try await ScreenCaptureService.detectCodes(image: ScreenCaptureService.decodeImage(png: blank))
         XCTAssertEqual(none, [])
     }
@@ -1328,7 +1302,7 @@ class RunnerTests: XCTestCase {
     @MainActor
     private func composerFixture(_ directory: URL, _ name: String, width: Int, height: Int, color: NSColor) throws -> String {
         let url = directory.appendingPathComponent(name)
-        try screenshotFixture(width: width, height: height, color: color).write(to: url)
+        try ImageFixtures.png(width: width, height: height, color: color).write(to: url)
         return url.path
     }
 
@@ -1427,12 +1401,7 @@ class RunnerTests: XCTestCase {
             overlay.hide(sessionId: "pin-lifecycle")
         }
 
-        let rep = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2,
-            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-        )!
-        let png = rep.representation(using: .png, properties: [:])!
+        let png = try ImageFixtures.png(width: 2, height: 2, color: .clear)
         let pinId = try XCTUnwrap(pins.pin(png: png, origin: NSPoint(x: 120, y: 180)))
         let panel = try XCTUnwrap(pins.firstPanel)
         XCTAssertTrue(panel.canBecomeKey)
@@ -1491,23 +1460,9 @@ class RunnerTests: XCTestCase {
         let controller = ScreenshotWindowController()
         defer { controller.shutdown() }
 
-        func png(width: Int, height: Int, color: NSColor) throws -> Data {
-            let rep = NSBitmapImageRep(
-                bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height,
-                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-            )!
-            for x in 0..<width {
-                for y in 0..<height {
-                    rep.setColor(color, atX: x, y: y)
-                }
-            }
-            return try XCTUnwrap(rep.representation(using: .png, properties: [:]))
-        }
-
-        let original = try captureImageFixture(width: 8, height: 8, color: .red)
+        let original = try ImageFixtures.solid(width: 8, height: 8, color: .red)
         controller.seedCaptureForTesting(image: original, id: "capture-1", width: 8, height: 8)
-        let editedPng = try png(width: 64, height: 16, color: .blue)
+        let editedPng = try ImageFixtures.png(width: 64, height: 16, color: .blue)
 
         var pinResult: Any?
         let pinExpectation = expectation(description: AppConstants.pinScreenshotMethod)
@@ -1562,12 +1517,7 @@ class RunnerTests: XCTestCase {
         try WindowTests.require()
         let pins = PinOverlayController()
         defer { pins.closeAll() }
-        let rep = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2,
-            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-        )!
-        let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+        let png = try ImageFixtures.png(width: 2, height: 2, color: .clear)
         let firstId = try XCTUnwrap(pins.pin(png: png, origin: NSPoint(x: 80, y: 80)))
         let firstPanel = try XCTUnwrap(pins.firstPanel)
         let secondId = try XCTUnwrap(pins.pin(png: png, origin: NSPoint(x: 160, y: 160)))
@@ -1706,7 +1656,7 @@ final class WindowStartupTests: XCTestCase {
     @MainActor
     func testSettingsMergesPendingOpenAndReusesClosedWindow() async throws {
         try WindowTests.require()
-        let settings = SettingsWindowController()
+        let settings = AuxiliaryWindowController.settings()
         settings.show()
         settings.shutdown()
         await Task.yield()
@@ -1756,12 +1706,12 @@ final class WindowStartupTests: XCTestCase {
         let screen = NSRect(x: 0, y: 0, width: 1000, height: 800)
         let size = NSSize(width: 44, height: 24)
         let anchor = NSRect(x: 920, y: 700, width: 32, height: 32)
-        let above = OverlayTooltipBubble.frame(size: size, anchor: anchor, screen: screen, preferAbove: true)
+        let above = OverlayTooltipBubble.frame(size: size, anchor: anchor, screen: screen)
         XCTAssertEqual(above.minY, 738, accuracy: 0.5)
         XCTAssertEqual(above.midX, 936, accuracy: 0.5)
 
         let topAnchor = NSRect(x: 960, y: 760, width: 32, height: 32)
-        let clampedAndFlipped = OverlayTooltipBubble.frame(size: size, anchor: topAnchor, screen: screen, preferAbove: true)
+        let clampedAndFlipped = OverlayTooltipBubble.frame(size: size, anchor: topAnchor, screen: screen)
         XCTAssertEqual(clampedAndFlipped.maxY, 754, accuracy: 0.5)
         XCTAssertLessThanOrEqual(clampedAndFlipped.maxX, 994)
     }

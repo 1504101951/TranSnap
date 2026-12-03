@@ -23,6 +23,7 @@
 /* Begin PBXBuildFile section */
 		A79000000000000000000002 /* ApplicationRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A79000000000000000000001 /* ApplicationRecorder.swift */; };
 		331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C80D7294CF71000263BE5 /* RunnerTests.swift */; };
+		A28000000000000000000022 /* ImageFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = A28000000000000000000021 /* ImageFixtures.swift */; };
 		A2800000000000000000000A /* CaptureMediaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A28000000000000000000009 /* CaptureMediaTests.swift */; };
 		335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */; };
 		33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC10F02044A3C60003C045 /* AppDelegate.swift */; };
@@ -33,6 +34,11 @@
 		A14C00000000000000000004 /* ScreenshotWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A14C00000000000000000003 /* ScreenshotWindowController.swift */; };
 		A14C00000000000000000002 /* ScreenshotStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A14C00000000000000000001 /* ScreenshotStorage.swift */; };
 		A28000000000000000000008 /* CaptureWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A28000000000000000000007 /* CaptureWindowController.swift */; };
+		A29CB7DF2195BB97138EF9FD /* RecordingPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = A29A4D8DAC4EB77063170A6D /* RecordingPlayback.swift */; };
+		A297EE76C66B090CF50CDEF9 /* RecordingFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A29C15C82CDB18BF6ABC87AF /* RecordingFiles.swift */; };
+		A2918A45BEC11F8E0C35E7F7 /* CaptureSources.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2996E12FB0702A3A3BE3BF5 /* CaptureSources.swift */; };
+		A297387DEB714D0EC807A5F0 /* CapturePresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A29D937CC32FEA1FB4B39A38 /* CapturePresentation.swift */; };
+		A2916562515BEC7ED7D0FB88 /* CaptureLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = A29672DE72817D4EF6A9037A /* CaptureLayout.swift */; };
 		A14300000000000000000002 /* RecordingClickOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A14300000000000000000001 /* RecordingClickOverlay.swift */; };
 		A28000000000000000000006 /* MediaCaptureService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A28000000000000000000005 /* MediaCaptureService.swift */; };
 		A24C00000000000000000002 /* LiveRegionCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A24C00000000000000000001 /* LiveRegionCapture.swift */; };
@@ -55,7 +61,7 @@
 		A13A00000000000000000008 /* SelectionMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A13A00000000000000000007 /* SelectionMonitor.swift */; };
 		A13A0000000000000000000A /* TextSelectionContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = A13A00000000000000000009 /* TextSelectionContext.swift */; };
 		A13A00000000000000000010 /* StatusBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A13A0000000000000000000F /* StatusBarController.swift */; };
-		A13A00000000000000000012 /* SettingsWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A13A00000000000000000011 /* SettingsWindowController.swift */; };
+		A13A00000000000000000012 /* ShortcutRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A13A00000000000000000011 /* ShortcutRecorder.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 		A26000000000000000000002 /* NativeGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = A26000000000000000000001 /* NativeGlass.swift */; };
 		A96M00000000000000000002 /* MCPSocket.swift in Sources */ = {isa = PBXBuildFile; fileRef = A96M00000000000000000001 /* MCPSocket.swift */; };
@@ -125,6 +131,7 @@
 		A79000000000000000000001 /* ApplicationRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationRecorder.swift; sourceTree = "<group>"; };
 		331C80D5294CF71000263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		331C80D7294CF71000263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
+		A28000000000000000000021 /* ImageFixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageFixtures.swift; sourceTree = "<group>"; };
 		A28000000000000000000009 /* CaptureMediaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureMediaTests.swift; sourceTree = "<group>"; };
 		333000ED22D3DE5D00554162 /* Warnings.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Warnings.xcconfig; sourceTree = "<group>"; };
 		335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = GeneratedPluginRegistrant.swift; sourceTree = "<group>"; };
@@ -138,6 +145,11 @@
 		A14C00000000000000000003 /* ScreenshotWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotWindowController.swift; sourceTree = "<group>"; };
 		A14C00000000000000000001 /* ScreenshotStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotStorage.swift; sourceTree = "<group>"; };
 		A28000000000000000000007 /* CaptureWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureWindowController.swift; sourceTree = "<group>"; };
+		A29A4D8DAC4EB77063170A6D /* RecordingPlayback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingPlayback.swift; sourceTree = "<group>"; };
+		A29C15C82CDB18BF6ABC87AF /* RecordingFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingFiles.swift; sourceTree = "<group>"; };
+		A2996E12FB0702A3A3BE3BF5 /* CaptureSources.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureSources.swift; sourceTree = "<group>"; };
+		A29D937CC32FEA1FB4B39A38 /* CapturePresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapturePresentation.swift; sourceTree = "<group>"; };
+		A29672DE72817D4EF6A9037A /* CaptureLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureLayout.swift; sourceTree = "<group>"; };
 		A14300000000000000000001 /* RecordingClickOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingClickOverlay.swift; sourceTree = "<group>"; };
 		A28000000000000000000005 /* MediaCaptureService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaCaptureService.swift; sourceTree = "<group>"; };
 		A24C00000000000000000001 /* LiveRegionCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveRegionCapture.swift; sourceTree = "<group>"; };
@@ -160,7 +172,7 @@
 		A13A00000000000000000007 /* SelectionMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectionMonitor.swift; sourceTree = "<group>"; };
 		A13A00000000000000000009 /* TextSelectionContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextSelectionContext.swift; sourceTree = "<group>"; };
 		A13A0000000000000000000F /* StatusBarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBarController.swift; sourceTree = "<group>"; };
-		A13A00000000000000000011 /* SettingsWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindowController.swift; sourceTree = "<group>"; };
+		A13A00000000000000000011 /* ShortcutRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutRecorder.swift; sourceTree = "<group>"; };
 		33CEB47222A05771004F2AC0 /* Flutter-Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Flutter-Debug.xcconfig"; sourceTree = "<group>"; };
 		33CEB47422A05771004F2AC0 /* Flutter-Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Flutter-Release.xcconfig"; sourceTree = "<group>"; };
 		33CEB47722A0578A004F2AC0 /* Flutter-Generated.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = "Flutter-Generated.xcconfig"; path = "ephemeral/Flutter-Generated.xcconfig"; sourceTree = "<group>"; };
@@ -214,6 +226,7 @@
 			children = (
 				331C80D7294CF71000263BE5 /* RunnerTests.swift */,
 				A28000000000000000000009 /* CaptureMediaTests.swift */,
+				A28000000000000000000021 /* ImageFixtures.swift */,
 				A96M00000000000000000018 /* MCPTests.swift */,
 			);
 			path = RunnerTests;
@@ -296,6 +309,11 @@
 				A14C00000000000000000003 /* ScreenshotWindowController.swift */,
 				A14C00000000000000000001 /* ScreenshotStorage.swift */,
 				A28000000000000000000007 /* CaptureWindowController.swift */,
+				A29A4D8DAC4EB77063170A6D /* RecordingPlayback.swift */,
+				A29C15C82CDB18BF6ABC87AF /* RecordingFiles.swift */,
+				A2996E12FB0702A3A3BE3BF5 /* CaptureSources.swift */,
+				A29D937CC32FEA1FB4B39A38 /* CapturePresentation.swift */,
+				A29672DE72817D4EF6A9037A /* CaptureLayout.swift */,
 				A14300000000000000000001 /* RecordingClickOverlay.swift */,
 				A28000000000000000000005 /* MediaCaptureService.swift */,
 				A24C00000000000000000001 /* LiveRegionCapture.swift */,
@@ -317,7 +335,7 @@
 				A13A00000000000000000007 /* SelectionMonitor.swift */,
 				A13A00000000000000000009 /* TextSelectionContext.swift */,
 				A13A0000000000000000000F /* StatusBarController.swift */,
-				A13A00000000000000000011 /* SettingsWindowController.swift */,
+				A13A00000000000000000011 /* ShortcutRecorder.swift */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
 				33E51914231749380026EE4D /* Release.entitlements */,
 				33CC11242044D66E0003C045 /* Resources */,
@@ -539,6 +557,7 @@
 			files = (
 				331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */,
 				A2800000000000000000000A /* CaptureMediaTests.swift in Sources */,
+				A28000000000000000000022 /* ImageFixtures.swift in Sources */,
 				A96M00000000000000000019 /* MCPTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -554,6 +573,11 @@
 				A14C00000000000000000004 /* ScreenshotWindowController.swift in Sources */,
 				A14C00000000000000000002 /* ScreenshotStorage.swift in Sources */,
 				A28000000000000000000008 /* CaptureWindowController.swift in Sources */,
+				A29CB7DF2195BB97138EF9FD /* RecordingPlayback.swift in Sources */,
+				A297EE76C66B090CF50CDEF9 /* RecordingFiles.swift in Sources */,
+				A2918A45BEC11F8E0C35E7F7 /* CaptureSources.swift in Sources */,
+				A297387DEB714D0EC807A5F0 /* CapturePresentation.swift in Sources */,
+				A2916562515BEC7ED7D0FB88 /* CaptureLayout.swift in Sources */,
 				A14300000000000000000002 /* RecordingClickOverlay.swift in Sources */,
 				A28000000000000000000006 /* MediaCaptureService.swift in Sources */,
 				A24C00000000000000000002 /* LiveRegionCapture.swift in Sources */,
@@ -584,7 +608,7 @@
 				A13A00000000000000000008 /* SelectionMonitor.swift in Sources */,
 				A13A0000000000000000000A /* TextSelectionContext.swift in Sources */,
 				A13A00000000000000000010 /* StatusBarController.swift in Sources */,
-				A13A00000000000000000012 /* SettingsWindowController.swift in Sources */,
+				A13A00000000000000000012 /* ShortcutRecorder.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

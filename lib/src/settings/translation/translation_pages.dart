@@ -8,18 +8,18 @@ extension _TranslationPages on _SettingsPageState {
         NativeGlassCardHeader(
           title: '翻译语言',
           trailing: NativeGlassSegments<bool>(
-            value: _inputLanguages,
+            value: _session.inputLanguages,
             options: const {false: '全局翻译', true: '输入翻译'},
-            onChanged: _showInputLanguages,
+            onChanged: _session.showInputLanguages,
           ),
         ),
         _language(
           '主要语言',
-          _inputLanguages
+          _session.inputLanguages
               ? settings.inputPrimaryLanguage
               : settings.primaryLanguage,
           (v) {
-            if (_inputLanguages) {
+            if (_session.inputLanguages) {
               settings.inputPrimaryLanguage = v;
             } else {
               settings.primaryLanguage = v;
@@ -28,13 +28,13 @@ extension _TranslationPages on _SettingsPageState {
         ),
         _language(
           '次要语言（可选）',
-          (_inputLanguages
+          (_session.inputLanguages
                   ? settings.inputSecondaryLanguage
                   : settings.secondaryLanguage) ??
               '',
           (v) {
             final secondary = v.isEmpty ? null : v;
-            if (_inputLanguages) {
+            if (_session.inputLanguages) {
               settings.inputSecondaryLanguage = secondary;
             } else {
               settings.secondaryLanguage = secondary;
@@ -57,7 +57,8 @@ extension _TranslationPages on _SettingsPageState {
             for (final service in settings.services)
               service.id: service.displayName,
           },
-          onChanged: (value) => _edit(() => settings.defaultServiceId = value),
+          onChanged: (value) =>
+              _session.edit(() => settings.defaultServiceId = value),
         ),
 
         NativeGlassSettingRow(
@@ -91,11 +92,13 @@ extension _TranslationPages on _SettingsPageState {
         NativeGlassSwitchTile(
           leading: const NativeGlassRowIcon(icon: LucideIcons.history),
           title: '记录翻译历史',
-          value: _historyRecording ?? false,
-          busy: _savingHistoryRecording,
-          onChanged: _historyRecording == null || _savingHistoryRecording
+          value: _session.historyRecording ?? false,
+          busy: _session.savingHistoryRecording,
+          onChanged:
+              _session.historyRecording == null ||
+                  _session.savingHistoryRecording
               ? null
-              : _setHistoryRecording,
+              : _session.setHistoryRecording,
         ),
       ],
     ),
@@ -146,7 +149,7 @@ extension _TranslationPages on _SettingsPageState {
           leading: const NativeGlassRowIcon(icon: LucideIcons.zap),
           title: '仅使用快捷键',
           value: !settings.automatic,
-          onChanged: (v) => _edit(() => settings.automatic = !v),
+          onChanged: (v) => _session.edit(() => settings.automatic = !v),
         ),
       ],
     ),
@@ -188,8 +191,9 @@ extension _TranslationPages on _SettingsPageState {
                 GlassIconButton(
                   tooltip: '移除排除项',
                   icon: const LineIcon(LucideIcons.circleMinus),
-                  onPressed: () =>
-                      _edit(() => settings.excludedApps.remove(app.key)),
+                  onPressed: () => _session.edit(
+                    () => settings.excludedApps.remove(app.key),
+                  ),
                 ),
               ],
             ),
@@ -216,7 +220,7 @@ extension _TranslationPages on _SettingsPageState {
       caption: caption,
       value: value,
       items: languages,
-      onChanged: (v) => _edit(() => onChanged(v)),
+      onChanged: (v) => _session.edit(() => onChanged(v)),
     );
   }
 }

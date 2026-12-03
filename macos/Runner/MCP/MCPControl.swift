@@ -91,7 +91,7 @@ final class MCPControl {
             guard let app = NSWorkspace.shared.frontmostApplication else {
                 return .failure(MCPFailure(AppConstants.mcpAppNotRunningMessage("frontmost")))
             }
-            let focused = AXWalk.element(AXUIElementCreateApplication(app.processIdentifier), kAXFocusedUIElementAttribute)
+            let focused = AXAttribute.element(AXUIElementCreateApplication(app.processIdentifier), kAXFocusedUIElementAttribute)
             return MCPAccessibility.allowed(app).map { Target(app: app, appName: $0, element: focused, point: nil, displayIndex: nil) }
         case .ref(let ref):
             return MCPAccessibility.resolve(ref).flatMap { found in
@@ -145,8 +145,8 @@ final class MCPControl {
 
     private func description(of target: Target) -> String {
         if let element = target.element {
-            let role = AXWalk.string(element, kAXRoleAttribute).map(AXWalk.normalizedRole) ?? "element"
-            let name = AXWalk.string(element, kAXTitleAttribute) ?? AXWalk.string(element, kAXDescriptionAttribute) ?? ""
+            let role = AXAttribute.string(element, kAXRoleAttribute).map(AXWalk.normalizedRole) ?? "element"
+            let name = AXAttribute.string(element, kAXTitleAttribute) ?? AXAttribute.string(element, kAXDescriptionAttribute) ?? ""
             return name.isEmpty ? role : "\(role)「\(name)」"
         }
         guard let point = target.point else { return "焦点元素" }
@@ -171,10 +171,10 @@ final class MCPControl {
         var element = target.element
         if element == nil, let point = target.point {
             try await borrowForeground(of: target.app) { try self.postClick(at: point, button: .left, count: 1) }
-            element = AXWalk.element(AXUIElementCreateApplication(target.app.processIdentifier), kAXFocusedUIElementAttribute)
+            element = AXAttribute.element(AXUIElementCreateApplication(target.app.processIdentifier), kAXFocusedUIElementAttribute)
         }
         if let element {
-            guard AXWalk.string(element, kAXSubroleAttribute) != kAXSecureTextFieldSubrole else {
+            guard AXAttribute.string(element, kAXSubroleAttribute) != kAXSecureTextFieldSubrole else {
                 throw MCPFailure(AppConstants.mcpSecureFieldMessage)
             }
             AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
@@ -500,12 +500,9 @@ struct MCPKeyCombo: Equatable {
 enum MCPControlBorder {
     static func window(for screen: NSScreen) -> NSWindow {
         let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.hasShadow = false
-        window.ignoresMouseEvents = true
-        window.level = .screenSaver
-        window.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        OverlayWindowStyle.apply(window,
+            level: .screenSaver, collectionBehavior: [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle],
+            ignoresMouseEvents: true)
         window.isReleasedWhenClosed = false
         window.contentView = BorderView(frame: CGRect(origin: .zero, size: screen.frame.size))
         return window
@@ -599,13 +596,9 @@ enum MCPControlApproval {
             backing: .buffered,
             defer: false
         )
-        panel.level = .floating
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
+        OverlayWindowStyle.apply(panel, level: .floating, hasShadow: true)
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         NativeGlassFactory.applyAppearance(to: panel)
 
         let title = NSTextField(labelWithString: "允许模型操作 \(appName)？")

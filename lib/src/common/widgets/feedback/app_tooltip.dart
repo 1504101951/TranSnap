@@ -10,7 +10,7 @@ class AppTooltipScope extends InheritedWidget {
     required super.child,
   });
 
-  final void Function(String message, Rect anchor, bool preferAbove) onShow;
+  final void Function(String message, Rect anchor) onShow;
   final VoidCallback onHide;
 
   static AppTooltipScope? maybeOf(BuildContext context) =>
@@ -26,13 +26,11 @@ class AppTooltip extends StatefulWidget {
     super.key,
     required this.message,
     required this.child,
-    this.preferAbove = true,
     this.waitDuration = const Duration(milliseconds: 200),
   });
 
   final String message;
   final Widget child;
-  final bool preferAbove;
   final Duration waitDuration;
 
   @override
@@ -54,9 +52,7 @@ class _AppTooltipState extends State<AppTooltip> {
   @override
   void didUpdateWidget(AppTooltip oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_shown &&
-        (oldWidget.message != widget.message ||
-            oldWidget.preferAbove != widget.preferAbove)) {
+    if (_shown && oldWidget.message != widget.message) {
       _dispatchShow();
     }
   }
@@ -86,7 +82,7 @@ class _AppTooltipState extends State<AppTooltip> {
     if (box == null || !box.hasSize || !box.attached) return;
     final origin = box.localToGlobal(Offset.zero);
     _shown = true;
-    scope.onShow(widget.message, origin & box.size, widget.preferAbove);
+    scope.onShow(widget.message, origin & box.size);
   }
 
   void _hide() {
@@ -103,7 +99,7 @@ class _AppTooltipState extends State<AppTooltip> {
     if (scope == null) {
       return Tooltip(
         message: widget.message,
-        preferBelow: !widget.preferAbove,
+        preferBelow: false,
         waitDuration: widget.waitDuration,
         child: widget.child,
       );

@@ -103,8 +103,7 @@ OverlayWindow::~OverlayWindow() {
 }
 
 void OverlayWindow::ShowTooltip(const std::string& session_id, const std::string& message,
-                                double x, double y, double width, double height,
-                                bool prefer_above, bool dark) {
+                                double x, double y, double width, double height, bool dark) {
   if (session_ != session_id || !::IsWindowVisible(window_)) {
     return;
   }
@@ -126,7 +125,7 @@ void OverlayWindow::ShowTooltip(const std::string& session_id, const std::string
                               static_cast<double>(info.rcWork.right - info.rcWork.left),
                               static_cast<double>(info.rcWork.bottom - info.rcWork.top)};
   bubble_layout::Rect frame =
-      bubble_layout::Frame(bubble_width, bubble_height, anchor, screen, prefer_above, scale);
+      bubble_layout::Frame(bubble_width, bubble_height, anchor, screen, scale);
   int frame_width = static_cast<int>(frame.width);
   int frame_height = static_cast<int>(frame.height);
   int diameter = static_cast<int>(Physical(kTooltipRadius * 2, scale));

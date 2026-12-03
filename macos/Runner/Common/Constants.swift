@@ -76,7 +76,6 @@ enum AppConstants {
     static let saveRecordingMethod = "saveRecording"
     static let copyRecordingMethod = "copyRecording"
     static let recordingClipboardDirectoryName = "TranSnap-Clipboard"
-    static let previewRecordingMethod = "previewRecording"
     static let toggleRecordingPlaybackMethod = "toggleRecordingPlayback"
     static let seekRecordingMethod = "seekRecording"
     static let exportRecordingGIFMethod = "exportRecordingGIF"
@@ -618,15 +617,6 @@ enum MCPTool: String, CaseIterable {
     case pressKey = "press_key"
     case scroll
     case drag
-
-    var isControl: Bool {
-        switch self {
-        case .listDisplays, .listWindows, .captureScreen, .captureRect, .captureWindow, .snapshot, .find:
-            false
-        case .click, .typeText, .pressKey, .scroll, .drag:
-            true
-        }
-    }
 }
 
 enum MCPMouseButton: String, Codable, CaseIterable {

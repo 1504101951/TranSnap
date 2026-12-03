@@ -212,7 +212,7 @@ final class CaptureMediaTests: XCTestCase {
         let full = try XCTUnwrap(stitcher.preview(width: 200, maxHeight: 400, markTarget: false))
         XCTAssertEqual(full.image.width, 96)
         XCTAssertEqual(full.image.height, 272)
-        XCTAssertEqual(try pixels(full.image), try pixels(decode(stitcher.finish().png)))
+        XCTAssertEqual(try ImageFixtures.rgbaPixels(full.image), try ImageFixtures.rgbaPixels(decode(stitcher.finish().png)))
 
         let view = ScrollPreviewView()
         let size = view.update(preview, scale: 2)
@@ -221,7 +221,7 @@ final class CaptureMediaTests: XCTestCase {
         XCTAssertEqual(view.targetView.frame.minY, 4 + 30 - 52 / 2, accuracy: 0.01)
         let control = NSRect(x: 1112, y: 8, width: 320, height: 84)
         let visible = NSRect(x: 0, y: 0, width: 1440, height: 900)
-        XCTAssertEqual(CaptureWindowController.scrollPreviewFrame(size: NSSize(width: 160, height: 248), control: control,
+        XCTAssertEqual(CaptureLayout.scrollPreviewFrame(size: NSSize(width: 160, height: 248), control: control,
                                                                   visible: visible),
                        NSRect(x: 1272, y: 100, width: 160, height: 248))
     }
@@ -304,14 +304,14 @@ final class CaptureMediaTests: XCTestCase {
     @MainActor
     func testVideoResultBoundsDoNotCreateAnInvisibleDesktopOverlay() {
         let visible = NSRect(x: -1920, y: 24, width: 1920, height: 1056)
-        let ordinary = CaptureWindowController.resultFrame(pixels: NSSize(width: 1706, height: 868), scale: 2, visible: visible)
+        let ordinary = CaptureLayout.resultFrame(pixels: NSSize(width: 1706, height: 868), scale: 2, visible: visible)
         let content = NSWindow.contentRect(forFrameRect: ordinary, styleMask: AppConstants.captureResultWindowStyle)
         XCTAssertEqual(content.size, NSSize(width: 901, height: 534))
         XCTAssertGreaterThan(ordinary.height, content.height)
         XCTAssertFalse(ordinary.contains(NSPoint(x: visible.minX + 1, y: visible.minY + 1)))
         for pixels in [NSSize(width: 72, height: 48), NSSize(width: 20000, height: 1000),
                        NSSize(width: 720, height: 4800), NSSize(width: 3840, height: 2160)] {
-            let frame = CaptureWindowController.resultFrame(pixels: pixels, scale: 2, visible: visible)
+            let frame = CaptureLayout.resultFrame(pixels: pixels, scale: 2, visible: visible)
             XCTAssertTrue(visible.contains(frame))
             XCTAssertGreaterThanOrEqual(frame.width, 600)
             XCTAssertGreaterThan(frame.height, 200)
@@ -344,7 +344,7 @@ final class CaptureMediaTests: XCTestCase {
     func testCaptureControlsAnchorToVisibleBottomRight() {
         for visible in [NSRect(x: -1920, y: 24, width: 1920, height: 1056),
                         NSRect(x: 1440, y: -900, width: 1440, height: 876)] {
-            let origin = CaptureWindowController.controlOrigin(visible: visible, size: AppConstants.captureControlSize)
+            let origin = CaptureLayout.controlOrigin(visible: visible, size: AppConstants.captureControlSize)
             let frame = NSRect(origin: origin, size: AppConstants.captureControlSize)
             XCTAssertEqual(frame.maxX, visible.maxX - 8)
             XCTAssertEqual(frame.minY, visible.minY + 8)
@@ -359,12 +359,12 @@ final class CaptureMediaTests: XCTestCase {
             rect.fill()
             return true
         }
-        let png = try XCTUnwrap(MediaCaptureService.applicationIconPNG(vector))
+        let png = try XCTUnwrap(CaptureSources.iconPNG(vector))
         let image = try decode(png)
         XCTAssertEqual(image.width, 32)
         XCTAssertEqual(image.height, 32)
-        XCTAssertGreaterThan(try pixels(image)[(16 * 32 + 16) * 4], 250)
-        XCTAssertNil(MediaCaptureService.applicationIconPNG(nil))
+        XCTAssertGreaterThan(try ImageFixtures.rgbaPixels(image)[(16 * 32 + 16) * 4], 250)
+        XCTAssertNil(CaptureSources.iconPNG(nil))
     }
 
     func testApplicationCanvasKeepsMixedScaleDisplaysAndBlackGaps() throws {
@@ -378,7 +378,7 @@ final class CaptureMediaTests: XCTestCase {
             2: CIImage(color: .blue).cropped(to: CGRect(x: 0, y: 0, width: 128, height: 96)),
         ]
         let image = try XCTUnwrap(CIContext().createCGImage(canvas.composite(frames), from: CGRect(origin: .zero, size: canvas.size)))
-        let bytes = try pixels(image)
+        let bytes = try ImageFixtures.rgbaPixels(image)
         for y in 0..<160 {
             for x in 0..<256 {
                 let expected: [UInt8] = x < 128 && y < 96 ? [255, 0, 0, 255] :
@@ -417,7 +417,7 @@ final class CaptureMediaTests: XCTestCase {
         XCTAssertGreaterThan(info.duration, 0)
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
         let result = try await generator.image(at: .zero)
-        let bytes = try pixels(result.image)
+        let bytes = try ImageFixtures.rgbaPixels(result.image)
         for (x, expected) in [(32, [255, 0, 0]), (96, [0, 0, 0]), (160, [0, 0, 255])] {
             for channel in 0..<3 {
                 XCTAssertLessThanOrEqual(abs(Int(bytes[(32 * 192 + x) * 4 + channel]) - expected[channel]), 5)
@@ -487,7 +487,7 @@ final class CaptureMediaTests: XCTestCase {
                     for index in 0..<count {
                         let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, index, nil))
                         XCTAssertEqual([image.width, image.height], [32, 32])
-                        let rgb = Array(try pixels(image).prefix(3))
+                        let rgb = Array(try ImageFixtures.rgbaPixels(image).prefix(3))
                         let color = try XCTUnwrap(rgb.indices.max(by: { rgb[$0] < rgb[$1] }))
                         XCTAssertTrue(color == 0 || color == 2)
                         XCTAssertGreaterThan(rgb[color], 200)
@@ -518,7 +518,7 @@ final class CaptureMediaTests: XCTestCase {
                     XCTAssertEqual(CGImageSourceGetCount(source), 2)
                     for index in 0..<count {
                         let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, index, nil))
-                        let rgb = Array(try pixels(image).prefix(3))
+                        let rgb = Array(try ImageFixtures.rgbaPixels(image).prefix(3))
                         XCTAssertEqual([image.width, image.height], [64, 64])
                         XCTAssertGreaterThan(rgb[2], 200)
                         XCTAssertLessThan(rgb[0], 40)
@@ -610,22 +610,7 @@ final class CaptureMediaTests: XCTestCase {
                 bytes[index + 2] = isButton ? 255 : color[2]
             }
         }
-        let provider = try XCTUnwrap(CGDataProvider(data: Data(bytes) as CFData))
-        return try XCTUnwrap(CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
-            bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
-    }
-
-    private func pixels(_ image: CGImage) throws -> [UInt8] {
-        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
-        try bytes.withUnsafeMutableBytes { buffer in
-            let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: image.width, height: image.height,
-                bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        }
-        return bytes
+        return try ImageFixtures.rgbaImage(width: width, height: height, bytes: bytes)
     }
 
     private func decode(_ result: Data) throws -> CGImage {
@@ -724,7 +709,7 @@ final class CaptureMediaTests: XCTestCase {
         XCTAssertEqual(result.frames, 3)
         XCTAssertEqual(result.height, 272)
         let expected = try frame(height: 272, offset: 0)
-        XCTAssertEqual(try pixels(decode(result.png)), try pixels(expected))
+        XCTAssertEqual(try ImageFixtures.rgbaPixels(decode(result.png)), try ImageFixtures.rgbaPixels(expected))
     }
 
     func testScrollingBlankParagraphEdgesAreNotFixedBars() throws {
@@ -736,7 +721,7 @@ final class CaptureMediaTests: XCTestCase {
         let result = try stitcher.finish()
         let expected = try frame(height: 272, offset: 0, top: 0, bottom: 0, blankRows: blanks)
         XCTAssertEqual(result.frames, 3)
-        XCTAssertEqual(try pixels(decode(result.png)), try pixels(expected))
+        XCTAssertEqual(try ImageFixtures.rgbaPixels(decode(result.png)), try ImageFixtures.rgbaPixels(expected))
     }
 
     func testFixedBarsBesideScrollingBlankParagraphsAreKeptOnce() throws {
@@ -748,7 +733,7 @@ final class CaptureMediaTests: XCTestCase {
         let result = try stitcher.finish()
         let expected = try frame(height: 272, offset: 0, blankRows: blanks)
         XCTAssertEqual(result.frames, 3)
-        XCTAssertEqual(try pixels(decode(result.png)), try pixels(expected))
+        XCTAssertEqual(try ImageFixtures.rgbaPixels(decode(result.png)), try ImageFixtures.rgbaPixels(expected))
     }
 
     func testAutomaticBandExcludesCornerButtonWithoutDuplicatingIt() throws {
@@ -759,7 +744,7 @@ final class CaptureMediaTests: XCTestCase {
         let result = try stitcher.finish()
         let expected = try frame(height: 256, offset: 0, bottom: 24, cornerOnly: true)
         XCTAssertEqual(result.frames, 3)
-        XCTAssertEqual(try pixels(decode(result.png)), try pixels(expected))
+        XCTAssertEqual(try ImageFixtures.rgbaPixels(decode(result.png)), try ImageFixtures.rgbaPixels(expected))
     }
 
     func testManualBandExcludesCornerButtonWithoutInventingCoveredPixels() throws {
@@ -768,7 +753,7 @@ final class CaptureMediaTests: XCTestCase {
         let result = try stitcher.finish()
         XCTAssertEqual(result.height, 256)
         let expected = try frame(height: 256, offset: 0, bottom: 24, cornerOnly: true)
-        XCTAssertEqual(try pixels(decode(result.png)), try pixels(expected))
+        XCTAssertEqual(try ImageFixtures.rgbaPixels(decode(result.png)), try ImageFixtures.rgbaPixels(expected))
     }
 
     func testIdleReverseAndDynamicHeaderPreserveConfirmedResult() throws {
@@ -781,7 +766,7 @@ final class CaptureMediaTests: XCTestCase {
         XCTAssertThrowsError(try stitcher.append(frame(offset: 20)))
         XCTAssertEqual(try stitcher.finish().png, before)
         XCTAssertTrue(try stitcher.append(frame(offset: 80, changedHeader: true)))
-        XCTAssertEqual(try pixels(decode(stitcher.finish().png)), try pixels(frame(height: 272, offset: 0)))
+        XCTAssertEqual(try ImageFixtures.rgbaPixels(decode(stitcher.finish().png)), try ImageFixtures.rgbaPixels(frame(height: 272, offset: 0)))
         let repeating = ScrollStitcher(edges: .init(top: 0, bottom: 0, automatic: false))
         try repeating.append(frame(offset: 0, top: 0, bottom: 0, repeatRows: 8))
         let unchanged = try repeating.finish().png
@@ -976,7 +961,7 @@ final class CaptureMediaTests: XCTestCase {
         var colors: [Int] = []
         for seconds in [0.1, 0.9, 1.1, 1.9] {
             let image = try await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image
-            let rgb = Array(try pixels(image).prefix(3))
+            let rgb = Array(try ImageFixtures.rgbaPixels(image).prefix(3))
             colors.append(try XCTUnwrap(rgb.indices.max(by: { rgb[$0] < rgb[$1] })))
         }
         XCTAssertEqual(colors, [0, 2, 0, 2])
@@ -1003,7 +988,7 @@ final class CaptureMediaTests: XCTestCase {
             let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, index, nil))
             XCTAssertEqual(image.width, 32)
             XCTAssertEqual(image.height, 24)
-            let rgb = Array(try pixels(image).prefix(3))
+            let rgb = Array(try ImageFixtures.rgbaPixels(image).prefix(3))
             colors.append(try XCTUnwrap(rgb.indices.max(by: { rgb[$0] < rgb[$1] })))
             let properties = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any])
             let gifProperties = try XCTUnwrap(properties[kCGImagePropertyGIFDictionary] as? [CFString: Any])
@@ -1047,7 +1032,7 @@ final class CaptureMediaTests: XCTestCase {
         for index in 0..<count {
             let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, index, nil))
             XCTAssertEqual(image.width, 32)
-            let rgb = Array(try pixels(image).prefix(3))
+            let rgb = Array(try ImageFixtures.rgbaPixels(image).prefix(3))
             colors.append(try XCTUnwrap(rgb.indices.max(by: { rgb[$0] < rgb[$1] })))
             let properties = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any])
             let frame = try XCTUnwrap(properties[kCGImagePropertyPNGDictionary] as? [CFString: Any])
@@ -1076,7 +1061,7 @@ final class CaptureMediaTests: XCTestCase {
         var colors: [Int] = []
         for seconds in [0.05, 0.45] {
             let image = try await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image
-            let rgb = Array(try pixels(image).prefix(3))
+            let rgb = Array(try ImageFixtures.rgbaPixels(image).prefix(3))
             colors.append(try XCTUnwrap(rgb.indices.max(by: { rgb[$0] < rgb[$1] })))
         }
         XCTAssertEqual(colors, [1, 2])
@@ -1375,8 +1360,8 @@ final class CaptureMediaTests: XCTestCase {
             XCTAssertEqual(result.width, document.width)
             XCTAssertEqual(result.height, 834)
             XCTAssertEqual(result.frames, 5)
-            let expected = try pixels(textViewport(document, offset: initial, height: result.height))
-            let actual = try pixels(decode(result.png))
+            let expected = try ImageFixtures.rgbaPixels(textViewport(document, offset: initial, height: result.height))
+            let actual = try ImageFixtures.rgbaPixels(decode(result.png))
             var total = 0.0
             var affected = 0
             for index in stride(from: 0, to: actual.count, by: 4) {
@@ -1408,8 +1393,8 @@ final class CaptureMediaTests: XCTestCase {
             let result = try stitcher.finish()
             XCTAssertEqual(result.frames, 4)
             XCTAssertLessThanOrEqual(abs(Double(result.height) - (640 + 3 * step)), 0.75)
-            let expected = try pixels(areaTextViewport(text, offset: initial, height: result.height))
-            let actual = try pixels(decode(result.png))
+            let expected = try ImageFixtures.rgbaPixels(areaTextViewport(text, offset: initial, height: result.height))
+            let actual = try ImageFixtures.rgbaPixels(decode(result.png))
             var total = 0.0
             var affected = 0
             for index in stride(from: 0, to: actual.count, by: 4) {
@@ -1487,11 +1472,7 @@ final class CaptureMediaTests: XCTestCase {
                 }
             }
         }
-        let provider = try XCTUnwrap(CGDataProvider(data: Data(bytes) as CFData))
-        return try XCTUnwrap(CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
-            bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: provider,
-            decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+        return try ImageFixtures.rgbaImage(width: width, height: height, bytes: bytes)
     }
 
     private func textDocument(repeated: Bool = false) throws -> CGImage {
@@ -1512,8 +1493,7 @@ final class CaptureMediaTests: XCTestCase {
         let framesetter = CTFramesetterCreateWithAttributedString(attributed as CFAttributedString)
         let path = CGPath(rect: CGRect(x: 28, y: 20, width: width - 56, height: height - 40), transform: nil)
         let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: 0, length: 0), path, nil)
-        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
-            bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let context = try ImageFixtures.bitmapContext(width: width, height: height)
         context.setFillColor(CGColor(gray: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         context.translateBy(x: 0, y: CGFloat(height))
@@ -1523,7 +1503,7 @@ final class CaptureMediaTests: XCTestCase {
     }
 
     private func textViewport(_ document: CGImage, offset: Double, height: Int = 800) throws -> CGImage {
-        let source = try pixels(document)
+        let source = try ImageFixtures.rgbaPixels(document)
         let width = document.width
         let base = Int(offset.rounded(.down))
         let fraction = offset - Double(base)
@@ -1535,11 +1515,7 @@ final class CaptureMediaTests: XCTestCase {
                     + Double(source[first + width * 4]) * fraction).rounded())
             }
         }
-        let provider = try XCTUnwrap(CGDataProvider(data: Data(bytes) as CFData))
-        return try XCTUnwrap(CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
-            bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: provider,
-            decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+        return try ImageFixtures.rgbaImage(width: width, height: height, bytes: bytes)
     }
 
     func testDenserScrollFramesPreserveFastMovingContentWithoutWeakeningOverlap() throws {
@@ -1555,7 +1531,7 @@ final class CaptureMediaTests: XCTestCase {
         }
         let result = try dense.finish()
         XCTAssertEqual(result.height, 372)
-        XCTAssertEqual(try pixels(decode(result.png)), try pixels(frame(height: 372, offset: 0)))
+        XCTAssertEqual(try ImageFixtures.rgbaPixels(decode(result.png)), try ImageFixtures.rgbaPixels(frame(height: 372, offset: 0)))
     }
 
     func testTooFastFrameIsRecoverableAndScrollingBackContinues() throws {
@@ -1573,7 +1549,7 @@ final class CaptureMediaTests: XCTestCase {
         XCTAssertEqual(stitcher.lastShiftRatio, 80.0 / 123.0, accuracy: 0.001)
         let result = try stitcher.finish()
         XCTAssertEqual(result.height, 332)
-        XCTAssertEqual(try pixels(decode(result.png)), try pixels(frame(height: 332, offset: 0)))
+        XCTAssertEqual(try ImageFixtures.rgbaPixels(decode(result.png)), try ImageFixtures.rgbaPixels(frame(height: 332, offset: 0)))
         XCTAssertThrowsError(try stitcher.append(frame(height: 191, offset: 160))) { error in
             XCTAssertEqual((error as? ScrollStitcher.Failure)?.recoverable, false)
         }
@@ -1596,7 +1572,7 @@ final class CaptureMediaTests: XCTestCase {
         let expected = try animatedFrame(width: 96, height: 272, offset: 0, footerVariant: true)
         XCTAssertEqual(result.width, 96)
         XCTAssertEqual(result.height, 272)
-        XCTAssertEqual(try pixels(decode(result.png)), try pixels(expected))
+        XCTAssertEqual(try ImageFixtures.rgbaPixels(decode(result.png)), try ImageFixtures.rgbaPixels(expected))
     }
 
     func testUnreliableBodyMatchStillStopsAfterConfirmedFrames() throws {
@@ -1617,7 +1593,7 @@ final class CaptureMediaTests: XCTestCase {
 
         let result = try stitcher.finish()
         let expected = try animatedFrame(width: 96, height: 272, offset: 0, footerVariant: true)
-        XCTAssertEqual(try pixels(decode(result.png)), try pixels(expected))
+        XCTAssertEqual(try ImageFixtures.rgbaPixels(decode(result.png)), try ImageFixtures.rgbaPixels(expected))
     }
 
     @MainActor
@@ -1699,20 +1675,7 @@ final class CaptureMediaTests: XCTestCase {
             }
         }
 
-        let provider = try XCTUnwrap(CGDataProvider(data: Data(rgba) as CFData))
-        return try XCTUnwrap(CGImage(
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bitsPerPixel: 32,
-            bytesPerRow: width * 4,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-            provider: provider,
-            decode: nil,
-            shouldInterpolate: false,
-            intent: .defaultIntent
-        ))
+        return try ImageFixtures.rgbaImage(width: width, height: height, bytes: rgba)
     }
 
     func testCharRevealBatchCalculation() {
@@ -1764,19 +1727,87 @@ final class CaptureMediaTests: XCTestCase {
         components.second = 5
         let date = try XCTUnwrap(components.date)
 
-        let first = try CaptureWindowController.clipboardVideoURL(date: date, in: root)
+        let first = try RecordingFiles.clipboardVideoURL(date: date, in: root)
         XCTAssertEqual(first.lastPathComponent, "录屏-20261120-183005.mp4")
         try Data("mp4-1".utf8).write(to: first)
 
-        let second = try CaptureWindowController.clipboardVideoURL(date: date, in: root)
+        let second = try RecordingFiles.clipboardVideoURL(date: date, in: root)
         XCTAssertEqual(second.lastPathComponent, "录屏-20261120-183005-2.mp4")
         try Data("mp4-2".utf8).write(to: second)
 
-        CaptureWindowController.clearRecordingClipboardDirectory(at: root)
+        RecordingFiles.clearClipboardDirectory(at: root)
         XCTAssertFalse(FileManager.default.fileExists(atPath: first.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: second.path))
     }
 
+
+    func testCapturePresentationKeepsControlsCompactUntilResultPhases() {
+        XCTAssertTrue(CapturePresentation.compact(live: false, phase: .finalizing))
+        XCTAssertFalse(CapturePresentation.compact(live: false, phase: .videoReady))
+        XCTAssertTrue(CapturePresentation.compact(live: true, phase: .videoReady))
+        XCTAssertFalse(CapturePresentation.showsResult(live: true, phase: .imageReady))
+        XCTAssertTrue(CapturePresentation.hidden(live: false, phase: .failed))
+        XCTAssertFalse(CapturePresentation.hidden(live: true, phase: .failed))
+    }
+
+    func testCapturePresentationPreparationEndsWhenCaptureStartsFailsOrReturnsIdle() {
+        XCTAssertTrue(CapturePresentation.preparationFinished(phase: .idle, previous: .preparing))
+        XCTAssertFalse(CapturePresentation.preparationFinished(phase: .idle, previous: .videoReady))
+        XCTAssertTrue(CapturePresentation.preparationFinished(phase: .failed, previous: .preparing))
+        XCTAssertFalse(CapturePresentation.preparationFinished(phase: .preparing, previous: .idle))
+    }
+
+    func testCapturePresentationFlowBorderOnlyForRegionRecordingWithoutLiveShade() {
+        XCTAssertTrue(CapturePresentation.flowsBorder(liveShade: false, regionRecording: true, phase: .paused))
+        XCTAssertFalse(CapturePresentation.flowsBorder(liveShade: true, regionRecording: true, phase: .recording))
+        XCTAssertFalse(CapturePresentation.flowsBorder(liveShade: false, regionRecording: true, phase: .scrolling))
+        XCTAssertFalse(CapturePresentation.showsMediaShade(shuttingDown: true, phase: .recording))
+    }
+
+    func testRecordingPlaybackRestartsNearRangeEndAndClampsSeek() {
+        let range = RecordingPlayback.range(trim: nil, duration: 10)
+        XCTAssertEqual(range.end.seconds, 10, accuracy: 0.0001)
+        XCTAssertFalse(RecordingPlayback.restartsFromStart(current: 9.94, range: range, duration: 10))
+        XCTAssertTrue(RecordingPlayback.restartsFromStart(current: 9.96, range: range, duration: 10))
+        let trimmed = CMTimeRange(start: CMTime(seconds: 2, preferredTimescale: 600), end: CMTime(seconds: 5, preferredTimescale: 600))
+        XCTAssertTrue(RecordingPlayback.restartsFromStart(current: 1.9, range: trimmed, duration: 10))
+        XCTAssertFalse(RecordingPlayback.restartsFromStart(current: 1.96, range: trimmed, duration: 10))
+        XCTAssertEqual(RecordingPlayback.clampedSeek(12, duration: 10), 10)
+        XCTAssertEqual(RecordingPlayback.clampedSeek(.nan, duration: 10), 0)
+        let full = CMTime(seconds: 10, preferredTimescale: 600)
+        XCTAssertNil(RecordingPlayback.trimmedRange(start: .zero, end: full, duration: full))
+        XCTAssertNotNil(RecordingPlayback.trimmedRange(start: .zero, end: CMTime(seconds: 9, preferredTimescale: 600), duration: full))
+    }
+
+    func testCaptureSourcesPutPreferredApplicationFirstThenSortByName() {
+        let sources: [[String: Any]] = [
+            ["applicationID": "b", "name": "Notes"],
+            ["applicationID": "c", "name": "App 10"],
+            ["applicationID": "a", "name": "App 9"],
+            ["applicationID": "d", "name": "App 9"],
+        ]
+        let ordered = CaptureSources.ordered(sources, preferredApplicationID: "b").map { $0["applicationID"] as! String }
+        XCTAssertEqual(ordered, ["b", "a", "d", "c"])
+    }
+
+    func testCaptureSourcesVideoPixelSizeRoundsDownToEvenAndImageRoundsToNearest() {
+        let video = CaptureSources.pixelSize(points: CGSize(width: 100.75, height: 50.6), scale: 2, video: true)
+        XCTAssertEqual(video.width, 200)
+        XCTAssertEqual(video.height, 100)
+        let image = CaptureSources.pixelSize(points: CGSize(width: 100.75, height: 50.6), scale: 2, video: false)
+        XCTAssertEqual(image.width, 202)
+        XCTAssertEqual(image.height, 101)
+        XCTAssertEqual(CaptureSources.targetFrame(display: CGRect(x: 100, y: 0, width: 800, height: 600),
+            crop: CGRect(x: 10, y: 20, width: 30, height: 40)), CGRect(x: 110, y: 20, width: 30, height: 40))
+    }
+
+    @MainActor
+    func testCaptureLayoutResultTitleFallsBackWithoutDimensions() {
+        XCTAssertEqual(CaptureLayout.resultTitle(image: false, width: 1280, height: 720, duration: 65.9), "录制 · 1:05 · 1280 × 720")
+        XCTAssertEqual(CaptureLayout.resultTitle(image: true, width: 800, height: 3000, duration: nil), "长截图 · 800 × 3000")
+        XCTAssertEqual(CaptureLayout.resultTitle(image: true, width: nil, height: 3000, duration: nil), "长截图结果")
+        XCTAssertEqual(CaptureLayout.formattedDuration(-.infinity), "0:00")
+    }
 }
 
 private final class CaptureButtonEventFixture: NSView {

@@ -7,7 +7,6 @@ archive="dist/TranSnap.zip"
 identity="${TRANSNAP_SIGN_IDENTITY:-TranSnap Local Signing}"
 bundle_id="com.coolyang.transnap"
 target="/Applications/TranSnap.app"
-legacy="$HOME/Applications/TranSnap.app"
 lsregister="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 package_stage=""
 install_stage=""
@@ -33,12 +32,25 @@ is_target_app_name() {
   [[ "$base" == transnap\ *.app ]]
 }
 
+bundle_id_of() {
+  /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$1/Contents/Info.plist" 2>/dev/null || true
+}
+
+admin_remove() {
+  osascript - "$1" <<'EOF'
+on run argv
+  set targetPath to quoted form of item 1 of argv
+  do shell script "/bin/rm -rf -- " & targetPath with administrator privileges
+end run
+EOF
+}
+
 should_remove_app() {
   local app="$1"
   local id
   is_target_app_name "$app" || return 1
   [[ -d "$app" ]] || return 1
-  id="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Contents/Info.plist" 2>/dev/null || true)"
+  id="$(bundle_id_of "$app")"
   if [[ "$id" == "$bundle_id" ]]; then
     return 0
   fi
@@ -99,14 +111,7 @@ remove_app_copy() {
     echo "删除旧副本：$app"
     "$lsregister" -u "$app" >/dev/null 2>&1 || true
     removed_registration=1
-    if ! rm -rf "$app" 2>/dev/null; then
-      osascript - "$app" <<'EOF'
-on run argv
-  set targetPath to quoted form of item 1 of argv
-  do shell script "/bin/rm -rf -- " & targetPath with administrator privileges
-end run
-EOF
-    fi
+    rm -rf "$app" 2>/dev/null || admin_remove "$app"
     if [[ -e "$app" ]]; then
       echo "无法删除：$app" >&2
       exit 1
@@ -334,29 +339,22 @@ quit_running_apps
 install_stage="$(mktemp -d "${TMPDIR:-/tmp}/transnap-install.XXXXXX")"
 ditto -x -k "$archive" "$install_stage"
 codesign --verify --deep --strict "$install_stage/TranSnap.app"
-[[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$install_stage/TranSnap.app/Contents/Info.plist")" == "$bundle_id" ]] || {
+[[ "$(bundle_id_of "$install_stage/TranSnap.app")" == "$bundle_id" ]] || {
   echo "归档包含其他应用，停止安装。" >&2
   exit 1
 }
 
 if [[ -e "$target" ]]; then
-  [[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$target/Contents/Info.plist")" == "$bundle_id" ]] || {
+  [[ "$(bundle_id_of "$target")" == "$bundle_id" ]] || {
     echo "目标位置存在其他应用，停止安装。" >&2
     exit 1
   }
   mv "$target" "$install_stage/previous" 2>/dev/null || {
     ditto "$target" "$install_stage/previous"
-    rm -rf "$target" 2>/dev/null || osascript -e "do shell script \"/bin/rm -rf '$target'\" with administrator privileges"
+    rm -rf "$target" 2>/dev/null || admin_remove "$target"
   }
 fi
 install_bundle "$install_stage/TranSnap.app" "$target"
-if [[ -d "$legacy" ]]; then
-  legacy_id="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$legacy/Contents/Info.plist" 2>/dev/null || true)"
-  if [[ "$legacy_id" == "$bundle_id" ]]; then
-    "$lsregister" -u "$legacy" >/dev/null || true
-    rm -rf "$legacy"
-  fi
-fi
 "$lsregister" -f "$target"
 echo "已安装：$target"
 open -R "$target"

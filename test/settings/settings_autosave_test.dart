@@ -1,4 +1,5 @@
 import 'package:transnap/src/common/constants/protocol/platform_capabilities.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -12,6 +13,7 @@ import 'package:transnap/src/common/preferences/app_settings.dart';
 import 'package:transnap/src/settings/settings_app.dart';
 
 import '../support/settings_pages.dart';
+import '../support/mock_channel.dart';
 
 void main() {
   testWidgets('保存期间继续修改时，旧回包不覆盖新选择', (tester) async {
@@ -19,9 +21,7 @@ void main() {
     var first = true;
     var saved = <String, Object?>{'revision': 0};
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
@@ -41,8 +41,9 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
@@ -77,9 +78,7 @@ void main() {
       'revision': 0,
     };
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
@@ -95,8 +94,9 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
     await tester.pumpAndSettle();
     await openSettingsPage(tester, '语言与服务');
     final primary = find.descendant(
@@ -143,7 +143,7 @@ void main() {
     const channel = MethodChannel(ChannelNames.settings);
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
@@ -164,8 +164,9 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
     await tester.pumpAndSettle();
     delayStatus = true;
     final loading = messenger.handlePlatformMessage(

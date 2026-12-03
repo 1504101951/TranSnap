@@ -1,0 +1,262 @@
+part of 'screenshot_session.dart';
+
+extension ScreenshotSessionLoad on ScreenshotSession {
+  Future<void> _handleCall(MethodCall call) async {
+    switch (call.method) {
+      case MethodNames.screenshotToolbarChanged:
+        if (_disposed) return;
+        final map = Map<Object?, Object?>.from(call.arguments as Map);
+        _readToolbarPreferences(map);
+        _changed();
+      case MethodNames.screenshotChanged:
+        _replace(Map<Object?, Object?>.from(call.arguments as Map));
+      case MethodNames.publishScreenshotTranslation:
+        _publishTranslation(Map<Object?, Object?>.from(call.arguments as Map));
+      case MethodNames.screenshotToolbarSlot:
+        final args = call.arguments as Map;
+        if (!_acceptsKey(args['id'])) return;
+        runToolbarSlot(args['modifiers'] as int, args['digit'] as int);
+      case MethodNames.screenshotToolbarTab:
+        if (!_acceptsKey((call.arguments as Map)['id'])) return;
+        _toolbarTab();
+      case MethodNames.deleteScreenshotSelection:
+        if (!_acceptsKey((call.arguments as Map)['id'])) return;
+        deleteSelection();
+      case MethodNames.nudgeScreenshotCrop:
+        final args = call.arguments as Map;
+        if (!_acceptsKey(args['id'])) return;
+        nudgeCrop(
+          Offset(
+            (args['dx'] as int).toDouble(),
+            (args['dy'] as int).toDouble(),
+          ),
+          large: args['shift'] as bool,
+          resize: args['option'] as bool,
+        );
+      case MethodNames.confirmScreenshot:
+        final id = (call.arguments as Map)['id'];
+        if (_capture['id'] == null || _capture['id'] != id) return;
+        await confirm();
+      case MethodNames.escapePressed:
+        await _nativeEscape();
+      case MethodNames.undoPressed:
+        if (!_textInputOpen && document.canUndo) document.undo();
+      case MethodNames.redoPressed:
+        if (!_textInputOpen && document.canRedo) document.redo();
+    }
+  }
+
+  void _readToolbarPreferences(Map<Object?, Object?> map) {
+    _toolbar = ScreenshotToolbarPreferences.fromMap(map);
+    _confirmAction = ScreenshotConfirmAction.parse(
+      map[PreferenceKeys.screenshotConfirmAction] as String?,
+    );
+    _recordingDelay = map[PreferenceKeys.recordingDelay] as int? ?? 0;
+    _recordingClickEffectEnabled =
+        map[PreferenceKeys.recordingClickEffectEnabled] as bool? ?? false;
+    _stickers = [
+      for (final entry in map[PreferenceKeys.stickers] as List? ?? [])
+        StickerEntry.fromMap(entry as Map),
+    ];
+    _stickerDirectory = map[PreferenceKeys.stickerDirectory] as String?;
+  }
+
+  void _publishTranslation(Map<Object?, Object?> map) {
+    if (_disposed || map['id'] != _capture['id']) return;
+    final status = map['status'] as String;
+    _ocrOverlays = [
+      for (final item in map['overlays'] as List)
+        OcrOverlay.fromMap(item as Map, _translationOrigin),
+    ];
+    _setFeedback(
+      status.isEmpty ? null : status,
+      autoDismiss: map['failed'] != true,
+    );
+    _changed();
+  }
+
+  void _toolbarTab() {
+    final now = DateTime.now();
+    final last = _lastToolbarTab;
+    if (last != null &&
+        now.difference(last) <= ScreenshotSession._toolbarTabInterval) {
+      _lastToolbarTab = null;
+      toggleToolbarExpanded();
+    } else {
+      _lastToolbarTab = now;
+    }
+  }
+
+  Future<void> _nativeEscape() async {
+    if (collapseExpandedRow()) return;
+    if (_dialogOpen) {
+      hooks.closeDialog();
+      return;
+    }
+    if (_recognition != null) {
+      dismissRecognition();
+      return;
+    }
+    if (_textInputOpen) {
+      commitText();
+    } else {
+      await close();
+    }
+  }
+
+  bool collapseExpandedRow() {
+    if (_expandedRow == null) return false;
+    _expandedRow = null;
+    _syncPreviews();
+    _changed();
+    return true;
+  }
+
+  void dismissRecognition() {
+    _recognition = null;
+    _changed();
+  }
+
+  void _syncPreviews() {
+    unawaited(_syncRecordingPreview());
+    unawaited(_syncLivePreview());
+  }
+
+  void _replace(Map<Object?, Object?> value) {
+    if (_disposed) return;
+    final firstFrame = Stopwatch()..start();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => unawaited(_perfMark('screenshot-dart-first-frame', firstFrame)),
+    );
+    _expandedRow = null;
+    _childrenRevealed = false;
+    _toolbarExpanded = false;
+    hooks.resetToolbarMotion();
+    _lastToolbarTab = null;
+    _liveTranslation = false;
+    _toolbarLifted = false;
+    _beautify = null;
+    _cropRatio = null;
+    unawaited(_syncLivePreview());
+    _recordingTarget = CaptureTarget.region;
+    _recordingApplication = null;
+    _recordingApplications = [];
+    _loadingApplications = false;
+    _applicationRequest++;
+    if (_dialogOpen) hooks.closeDialog();
+    _feedbackTimer?.cancel();
+    _sourcePixels = null;
+    _pixelLoad = null;
+    _ruler = null;
+    picker.value = null;
+    _capture = value;
+    _readToolbarPreferences(value);
+    _drawing = DrawingPreferences.fromMap(
+      value[PreferenceKeys.screenshotDrawing] as Map?,
+    );
+    _textStyle = _drawing.styles[ScreenshotTool.text]!;
+    _fontSize = _drawing.fontSize;
+    _showError(value['error'] as String?, autoDismiss: value['pixels'] != null);
+    _savedPath = null;
+    _busy = false;
+    _dragStart = null;
+    _dragCurrent = null;
+    _previewAnnotation = null;
+    _setTextInput(false);
+    textController.clear();
+    _strokePoints.clear();
+    _ocrOverlays = [];
+    _recognition = null;
+    _tool = isOpenedImage ? ScreenshotTool.cursor : ScreenshotTool.crop;
+    _selectedTextId = null;
+    _selectedShapeId = null;
+    _shapeSelecting = false;
+    _editingTextId = null;
+    _resizeHandle = null;
+    _cropSelected = false;
+    _previewCrop = null;
+    document.clear();
+    _changed();
+    unawaited(_loadSource(value));
+  }
+
+  Future<void> _loadSource(Map<Object?, Object?> value) async {
+    final pixels = value['pixels'] as Uint8List?;
+    if (pixels == null) return;
+    final width = (value['width'] as num).toInt();
+    final height = (value['height'] as num).toInt();
+    final watch = Stopwatch()..start();
+    final buffer = await ui.ImmutableBuffer.fromUint8List(pixels);
+    ui.ImageDescriptor? descriptor;
+    ui.Codec? codec;
+    final ui.Image image;
+    try {
+      descriptor = ui.ImageDescriptor.raw(
+        buffer,
+        width: width,
+        height: height,
+        rowBytes: value['rowBytes'] as int,
+        pixelFormat: ui.PixelFormat.bgra8888,
+      );
+      codec = await descriptor.instantiateCodec();
+      image = (await codec.getNextFrame()).image;
+    } catch (error, stack) {
+      if (_isCurrent(value['id'])) {
+        _showError('无法载入这张图片（$width × $height 像素）。', autoDismiss: false);
+        _changed();
+      }
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'screenshot',
+          context: ErrorDescription('载入截图源图'),
+        ),
+      );
+      return;
+    } finally {
+      codec?.dispose();
+      descriptor?.dispose();
+      buffer.dispose();
+    }
+    unawaited(_perfMark('screenshot-dart-image', watch));
+    if (!_isCurrent(value['id'])) {
+      image.dispose();
+      return;
+    }
+    document.loadCapture(image);
+    final cropW = (value['cropWidth'] as num?)?.toDouble();
+    final cropH = (value['cropHeight'] as num?)?.toDouble();
+    if (cropW != null && cropH != null && cropW >= 1 && cropH >= 1) {
+      document.setCrop(
+        Rect.fromLTWH(
+          (value['cropX'] as num?)?.toDouble() ?? 0,
+          (value['cropY'] as num?)?.toDouble() ?? 0,
+          cropW,
+          cropH,
+        ),
+      );
+      _cropSelected = !isOpenedImage && value['cropSelected'] == true;
+    }
+    _changed();
+  }
+
+  Future<void> _perfMark(String stage, Stopwatch watch) =>
+      channel.invokeMethod<void>(MethodNames.perfMark, {
+        'stage': stage,
+        'ms': watch.elapsedMicroseconds / 1000,
+      });
+
+  Future<void> _load() async {
+    try {
+      final snapshot = (await channel.invokeMapMethod(
+        MethodNames.getScreenshot,
+      ))!;
+      if (_capture.isEmpty) _replace(snapshot);
+    } on PlatformException catch (error) {
+      if (_disposed) return;
+      _showError(error.message, autoDismiss: document.hasImage);
+      _changed();
+    }
+  }
+}

@@ -22,33 +22,12 @@ import 'package:transnap/src/screenshot/recognition/recognized_text_panel.dart';
 import 'package:transnap/src/screenshot/editor/editor_surface.dart';
 import 'package:transnap/src/screenshot/screenshot_app.dart';
 import 'package:transnap/src/screenshot/stickers/sticker_panel.dart';
-import 'package:transnap/src/common/preferences/app_settings.dart';
 
 import '../support/capture_pixels.dart';
+import '../support/mock_channel.dart';
 
 void main() {
-  test('截图快捷键独立保存并拒绝与翻译使用同一组合', () {
-    const Shortcut translate = (
-      key: 'KeyT',
-      modifiers: ShortcutModifiers.control | ShortcutModifiers.alt,
-      label: 'T',
-    );
-    const Shortcut screenshot = (
-      key: 'KeyX',
-      modifiers: ShortcutModifiers.control | ShortcutModifiers.alt,
-      label: 'X',
-    );
-    final settings = AppSettings(
-      primaryLanguage: 'zh-CN',
-      shortcut: translate,
-      screenshotShortcut: screenshot,
-    );
-    settings.validate();
-    final restored = AppSettings.fromMap(settings.toMap());
-    expect(restored.screenshotShortcut, screenshot);
-    expect(restored.shortcut, translate);
-    restored.screenshotShortcut = restored.shortcut;
-    expect(restored.validate, throwsFormatException);
+  test('截图文件名按本地时间到毫秒命名，固定窗口原点按裁剪位置换算', () {
     expect(
       screenshotFilename(DateTime(2026, 9, 6, 1, 2, 3, 4)),
       '截图_2026-09-06_01-02-03-004.png',
@@ -202,13 +181,11 @@ void main() {
     final bytes = await tester.runAsync(_pngCheckerboard);
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final calls = <MethodCall>[];
     Object? copiedBytes;
     String? saveError;
 
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       calls.add(call);
       switch (call.method) {
         case MethodNames.getScreenshot:
@@ -239,7 +216,6 @@ void main() {
           return null;
       }
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
@@ -314,9 +290,7 @@ void main() {
 
   testWidgets('源图像素建图失败时显示不自动消失的错误，不停在空白等待', (tester) async {
     const channel = MethodChannel('test/screenshot-bad-pixels');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
         return {
           'id': 'shot-bad',
@@ -330,7 +304,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
@@ -342,15 +315,10 @@ void main() {
 
   testWidgets('无屏幕录制权限时不进入编辑画布', (tester) async {
     const channel = MethodChannel('test/screenshot-denied');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var requested = false;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
-        return {
-          'screenAccess': false,
-          'error': '截图需要屏幕录制权限。请在设置中允许 TranSnap。',
-        };
+        return {'screenAccess': false, 'error': '截图需要屏幕录制权限。请在设置中允许 TranSnap。'};
       }
       if (call.method == MethodNames.requestScreenAccess) {
         requested = true;
@@ -358,7 +326,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await tester.pumpAndSettle();
@@ -378,11 +345,9 @@ void main() {
     final bytes = await tester.runAsync(_pngCheckerboard);
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-imported-image');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     Uint8List? recognizedPixels;
     String? clipboard;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.getScreenshot:
           return {
@@ -408,7 +373,6 @@ void main() {
           return null;
       }
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
@@ -494,10 +458,8 @@ void main() {
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-ocr');
     const markdown = '# Hello\n\n| World |\n| --- |';
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     String? clipboard;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
         return {
           'id': 'shot-ocr',
@@ -516,7 +478,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pump();
@@ -549,7 +510,7 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var pending = Completer<Object?>();
     var hidden = <String>{};
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
         return {
           'id': 'shot-busy',
@@ -577,7 +538,6 @@ void main() {
       if (call.method == MethodNames.recognizeText) return pending.future;
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pump();
@@ -598,7 +558,9 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     }
 
-    await tester.ensureVisible(find.byKey(const Key(ScreenshotActions.ocrCopy)));
+    await tester.ensureVisible(
+      find.byKey(const Key(ScreenshotActions.ocrCopy)),
+    );
     await tester.tap(find.byKey(const Key(ScreenshotActions.ocrCopy)));
     await settle();
     expect(ring().active, isTrue);
@@ -656,8 +618,6 @@ void main() {
     final bytes = await tester.runAsync(_pngCheckerboard);
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-codes');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final calls = <MethodCall>[];
     var codes = <Object>[
       {'symbology': 'qr', 'payload': 'https://example.com/a'},
@@ -665,7 +625,7 @@ void main() {
       {'symbology': 'ean13', 'payload': '4006381333931'},
     ];
     var opened = false;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       calls.add(call);
       switch (call.method) {
         case MethodNames.getScreenshot:
@@ -684,7 +644,6 @@ void main() {
           return null;
       }
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pump();
@@ -743,14 +702,12 @@ void main() {
     final bytes = await tester.runAsync(_pngCheckerboard);
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-ocr-overlay');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     const blocks = [
       {'text': 'Hello', 'x': 0, 'y': 0, 'width': 8, 'height': 4},
       {'text': 'World', 'x': 0, 'y': 4, 'width': 8, 'height': 4},
     ];
     Map<Object?, Object?>? sent;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.getScreenshot:
           return {
@@ -770,7 +727,6 @@ void main() {
           return null;
       }
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
@@ -881,7 +837,7 @@ void main() {
     final requested = Completer<void>();
     final reply = Completer<List<Object?>>();
     Object? translatedBlocks;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.getScreenshot:
           return snapshot;
@@ -895,7 +851,6 @@ void main() {
           return null;
       }
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
@@ -954,10 +909,8 @@ void main() {
     final bytes = await tester.runAsync(_pngCheckerboard);
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-esc-text');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final calls = <MethodCall>[];
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       calls.add(call);
       if (call.method == MethodNames.getScreenshot) {
         return {
@@ -971,7 +924,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
@@ -1041,11 +993,9 @@ void main() {
     final bytes = await tester.runAsync(() => _solidPng(64, 64, _blue));
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-type-path');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final calls = <MethodCall>[];
     Uint8List? copied;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       calls.add(call);
       switch (call.method) {
         case MethodNames.getScreenshot:
@@ -1064,7 +1014,6 @@ void main() {
           return null;
       }
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
@@ -1131,7 +1080,7 @@ void main() {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     Uint8List? copied;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.getScreenshot:
           return {
@@ -1150,7 +1099,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pump();
@@ -1213,9 +1161,7 @@ void main() {
     final bytes = await tester.runAsync(() => _solidPng(64, 64, _blue));
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-emoji');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.getScreenshot:
           return {
@@ -1230,7 +1176,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pump();
@@ -1261,10 +1206,8 @@ void main() {
     final bytes = await tester.runAsync(() => _solidPng(64, 64, _blue));
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-sticker-manage');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final methods = <String>[];
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       methods.add(call.method);
       if (call.method == MethodNames.getScreenshot) {
         return {
@@ -1279,7 +1222,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pump();
@@ -1313,9 +1255,7 @@ void main() {
     final bytes = await tester.runAsync(() => _solidPng(64, 64, _blue));
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-beautify-none');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(
+    mockChannel(
       channel,
       (call) async => call.method == MethodNames.getScreenshot
           ? {
@@ -1327,7 +1267,6 @@ void main() {
             }
           : null,
     );
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pump();
@@ -1366,11 +1305,9 @@ void main() {
     final bytes = await tester.runAsync(() => _solidPng(64, 64, _blue));
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-beautify');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     Uint8List? copied;
     Uint8List? pinned;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.getScreenshot:
           return {
@@ -1395,7 +1332,6 @@ void main() {
           return null;
       }
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
@@ -1467,10 +1403,8 @@ void main() {
     final bytes = await tester.runAsync(() => _solidPng(64, 64, _blue));
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-brush-path');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     Uint8List? copied;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
         return {
           'id': 'shot-brush-path',
@@ -1486,7 +1420,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
@@ -1557,10 +1490,8 @@ void main() {
     final bytes = await tester.runAsync(_pngCheckerboard);
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-window-crop');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     Uint8List? copied;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
         return {
           'id': 'shot-window-crop',
@@ -1580,7 +1511,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
@@ -1602,9 +1532,7 @@ void main() {
     final bytes = await tester.runAsync(() => _solidPng(64, 64, _blue));
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-text-reedit');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
         return {
           'id': 'shot-text-reedit',
@@ -1617,7 +1545,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);

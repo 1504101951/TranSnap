@@ -10,6 +10,7 @@ import 'package:transnap/src/settings/settings_app.dart';
 import 'package:transnap/src/translation/providers/provider_selection.dart';
 
 import '../support/settings_pages.dart';
+import '../support/mock_channel.dart';
 
 const _withoutApple = {
   PlatformCapability.dictionary,
@@ -21,10 +22,10 @@ const _withoutApple = {
 
 void main() {
   test('内置服务按能力列出：有 Apple 系统翻译时排在首位作为默认，没有时只剩谷歌翻译', () {
-    expect(
-      ServiceConfig.builtins(PlatformCapability.values.toSet()).keys,
-      [ServiceConfig.systemId, ServiceConfig.builtinId],
-    );
+    expect(ServiceConfig.builtins(PlatformCapability.values.toSet()).keys, [
+      ServiceConfig.systemId,
+      ServiceConfig.builtinId,
+    ]);
     expect(ServiceConfig.builtins(_withoutApple).keys, [
       ServiceConfig.builtinId,
     ]);
@@ -50,9 +51,7 @@ void main() {
     tester,
   ) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.systemStatus) return <String, Object>{};
       if (call.method == MethodNames.getSettings) {
         return {
@@ -65,7 +64,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const SettingsApp(capabilities: {}));
     await tester.pumpAndSettle();
 

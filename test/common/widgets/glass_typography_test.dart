@@ -11,6 +11,7 @@ import 'package:transnap/src/common/widgets/glass/native_glass.dart';
 import 'package:transnap/src/settings/settings_app.dart';
 
 import '../../support/settings_pages.dart';
+import '../../support/mock_channel.dart';
 
 void main() {
   testWidgets('GlassText 与 GlassTextStyles 按规格映射字阶、字重与字体族', (tester) async {
@@ -22,13 +23,6 @@ void main() {
         ),
         home: Builder(
           builder: (context) {
-            final readingZh = GlassTextStyles.reading(context, language: 'zh-CN');
-            final readingJa = GlassTextStyles.reading(context, language: 'ja');
-            expect(readingZh.fontFamily, 'TranSnap SpaceGrotesk');
-            expect(readingZh.fontFamilyFallback, ['TranSnap NotoSansSC']);
-            expect(readingJa.fontFamily, 'TranSnap SpaceGrotesk');
-            expect(readingJa.fontFamilyFallback, isEmpty);
-            expect(readingJa.locale?.languageCode, 'ja');
             return const Scaffold(
               body: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -100,10 +94,7 @@ void main() {
           const GlassAppearance(fontSet: FontSet.character),
         ),
         home: const Scaffold(
-          body: NativeGlassCardHeader(
-            title: '翻译服务',
-            trailing: Text('添加服务'),
-          ),
+          body: NativeGlassCardHeader(title: '翻译服务', trailing: Text('添加服务')),
         ),
       ),
     );
@@ -116,9 +107,7 @@ void main() {
 
   testWidgets('设置页快捷键行与开关行字重一致，列表子页不重复标题、添加按钮与标题同行、空状态在卡片内居中', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
@@ -133,7 +122,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await tester.pumpWidget(
       SettingsApp(capabilities: PlatformCapability.values.toSet()),

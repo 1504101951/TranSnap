@@ -11,14 +11,13 @@ import 'package:transnap/src/common/widgets/glass/native_glass.dart';
 import 'package:transnap/src/settings/settings_app.dart';
 
 import '../../support/settings_pages.dart';
+import '../../support/mock_channel.dart';
 
 void main() {
   testWidgets('透明度两端经过表单校验后成功保存并重新加载', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var saved = <String, Object?>{'revision': 0};
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
@@ -34,7 +33,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(
       SettingsApp(capabilities: PlatformCapability.values.toSet()),
     );
@@ -73,7 +71,7 @@ void main() {
     const codec = StandardMethodCodec();
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
@@ -83,7 +81,6 @@ void main() {
       if (call.method == MethodNames.getSettings) return {'revision': 0};
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(
       SettingsApp(capabilities: PlatformCapability.values.toSet()),
     );
@@ -214,7 +211,12 @@ void main() {
               child: NativeGlassSidebar<int>(
                 value: 1,
                 sections: const [
-                  (title: '分组', icon: Icons.add, value: null, children: {1: '子页'}),
+                  (
+                    title: '分组',
+                    icon: Icons.add,
+                    value: null,
+                    children: {1: '子页'},
+                  ),
                 ],
                 onChanged: (_) {},
               ),
@@ -250,15 +252,12 @@ void main() {
   testWidgets('应用根组件按材质绘制窗口底色：不透明用阅读底色，亚克力叠加 16% 色调乘以透明度，原生不绘制', (
     tester,
   ) async {
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     const channel = MethodChannel(ChannelNames.appearance);
     addTearDown(() {
-      messenger.setMockMethodCallHandler(channel, null);
       GlassAppearance.current.value = const GlassAppearance();
     });
     Future<Color?> rootFill(String material) async {
-      messenger.setMockMethodCallHandler(
+      mockChannel(
         channel,
         (_) async => {
           PreferenceKeys.glassAppearance: AppearanceModes.light,
@@ -304,10 +303,8 @@ void main() {
 
   testWidgets('个性化页切换强调色后立即持久化，支持 6 种经典色与跟随系统（#144）', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var saved = <String, Object?>{'revision': 0};
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.checkSystemTranslation:
           return languagePackInstalledStatus;
@@ -323,7 +320,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await tester.pumpWidget(
       SettingsApp(capabilities: PlatformCapability.values.toSet()),
@@ -343,10 +339,8 @@ void main() {
 
   testWidgets('前景色：选「白色」保存 white 并改变强调色实底前景；对比不足时说明行提示（#144）', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var saved = <String, Object?>{'revision': 0};
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.checkSystemTranslation:
           return languagePackInstalledStatus;
@@ -362,7 +356,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await tester.pumpWidget(
       SettingsApp(capabilities: PlatformCapability.values.toSet()),
@@ -385,10 +378,8 @@ void main() {
 
   testWidgets('自定义强调色：调色盘「应用」保存大写 HEX，「取消」不改变已保存值（#144）', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var saved = <String, Object?>{'revision': 0};
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.checkSystemTranslation:
           return languagePackInstalledStatus;
@@ -404,7 +395,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await tester.pumpWidget(
       SettingsApp(capabilities: PlatformCapability.values.toSet()),

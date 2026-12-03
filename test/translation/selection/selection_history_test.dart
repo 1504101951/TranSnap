@@ -20,6 +20,8 @@ import 'package:transnap/src/translation/selection/selection_session.dart';
 import 'package:transnap/src/common/preferences/language_direction.dart';
 import 'package:transnap/src/translation/engine/translation_types.dart';
 
+import '../../support/mock_channel.dart';
+
 class _Provider extends TranslationProvider {
   _Provider(this.id, this.events);
   @override
@@ -37,11 +39,8 @@ void main() {
     const codec = StandardMethodCodec();
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(methods, (_) async => null);
-    messenger.setMockMethodCallHandler(
-      MethodChannel(events.name),
-      (_) async => null,
-    );
+    mockChannel(methods, (_) async => null);
+    mockChannel(MethodChannel(events.name), (_) async => null);
     final database = sqlite3.openInMemory();
     final history = TranslationHistoryStore(database);
     final detection = Completer<String?>();
@@ -62,16 +61,11 @@ void main() {
     addTearDown(() {
       session.dispose();
       database.close();
-      messenger.setMockMethodCallHandler(methods, null);
-      messenger.setMockMethodCallHandler(MethodChannel(events.name), null);
     });
     final bridge = ChannelPlatformBridge(methods: methods, events: events);
     await tester.pumpWidget(
       TranSnapApp(
-        selection: bridge,
-        overlay: bridge,
-        speech: bridge,
-        perf: bridge,
+        bridge: bridge,
         session: session,
         history: history,
         vocabulary: VocabularyStore(database),
@@ -149,16 +143,13 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     String? replaceFailure;
     final calls = <MethodCall>[];
-    messenger.setMockMethodCallHandler(methods, (call) async {
+    mockChannel(methods, (call) async {
       calls.add(call);
       return call.method == MethodNames.replaceSelection
           ? replaceFailure
           : null;
     });
-    messenger.setMockMethodCallHandler(
-      MethodChannel(events.name),
-      (_) async => null,
-    );
+    mockChannel(MethodChannel(events.name), (_) async => null);
     final database = sqlite3.openInMemory();
     final history = TranslationHistoryStore(database);
     final session = SelectionSession(
@@ -178,16 +169,11 @@ void main() {
     addTearDown(() {
       session.dispose();
       database.close();
-      messenger.setMockMethodCallHandler(methods, null);
-      messenger.setMockMethodCallHandler(MethodChannel(events.name), null);
     });
     final bridge = ChannelPlatformBridge(methods: methods, events: events);
     await tester.pumpWidget(
       TranSnapApp(
-        selection: bridge,
-        overlay: bridge,
-        speech: bridge,
-        perf: bridge,
+        bridge: bridge,
         session: session,
         history: history,
         vocabulary: VocabularyStore(database),
@@ -249,11 +235,8 @@ void main() {
     const codec = StandardMethodCodec();
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(methods, (_) async => null);
-    messenger.setMockMethodCallHandler(
-      MethodChannel(events.name),
-      (_) async => null,
-    );
+    mockChannel(methods, (_) async => null);
+    mockChannel(MethodChannel(events.name), (_) async => null);
     final database = sqlite3.openInMemory();
     final history = TranslationHistoryStore(database);
     final session =
@@ -278,16 +261,11 @@ void main() {
     addTearDown(() {
       session.dispose();
       database.close();
-      messenger.setMockMethodCallHandler(methods, null);
-      messenger.setMockMethodCallHandler(MethodChannel(events.name), null);
     });
     final bridge = ChannelPlatformBridge(methods: methods, events: events);
     await tester.pumpWidget(
       TranSnapApp(
-        selection: bridge,
-        overlay: bridge,
-        speech: bridge,
-        perf: bridge,
+        bridge: bridge,
         session: session,
         history: history,
         vocabulary: VocabularyStore(database),
@@ -335,11 +313,8 @@ void main() {
     const codec = StandardMethodCodec();
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(methods, (_) async => null);
-    messenger.setMockMethodCallHandler(
-      MethodChannel(events.name),
-      (_) async => null,
-    );
+    mockChannel(methods, (_) async => null);
+    mockChannel(MethodChannel(events.name), (_) async => null);
     final database = sqlite3.openInMemory();
     final vocabulary = VocabularyStore(database);
     final looked = <String>[];
@@ -361,16 +336,11 @@ void main() {
     addTearDown(() {
       session.dispose();
       database.close();
-      messenger.setMockMethodCallHandler(methods, null);
-      messenger.setMockMethodCallHandler(MethodChannel(events.name), null);
     });
     final bridge = ChannelPlatformBridge(methods: methods, events: events);
     await tester.pumpWidget(
       TranSnapApp(
-        selection: bridge,
-        overlay: bridge,
-        speech: bridge,
-        perf: bridge,
+        bridge: bridge,
         session: session,
         history: TranslationHistoryStore(database),
         vocabulary: vocabulary,

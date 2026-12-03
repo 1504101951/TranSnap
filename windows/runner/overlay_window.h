@@ -22,7 +22,7 @@ class OverlayWindow {
   void Drag(const std::string& session_id);
   bool Contains(long x, long y) const;
   void ShowTooltip(const std::string& session_id, const std::string& message, double x, double y,
-                   double width, double height, bool prefer_above, bool dark);
+                   double width, double height, bool dark);
   void HideTooltip();
   void PaintTooltip();
 

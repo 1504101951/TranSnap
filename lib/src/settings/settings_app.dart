@@ -5,22 +5,18 @@ import '../common/widgets/icon/line_icon.dart';
 import '../common/constants/style/glass_metrics.dart';
 import '../common/constants/style/interaction_metrics.dart';
 import '../common/constants/protocol/preference_keys.dart';
-import '../common/constants/project_links.dart';
 import '../common/constants/style/drawing_metrics.dart';
 import '../common/constants/style/appearance_modes.dart';
 import '../common/constants/protocol/method_names.dart';
 import '../common/constants/protocol/platform_capabilities.dart';
-import '../common/constants/screenshot/toolbar_grid.dart';
 import '../common/constants/protocol/shortcut_keys.dart';
 import '../common/fonts/font_state.dart';
 import 'personalization/font_set_picker.dart';
 import '../common/constants/protocol/channel_names.dart';
-import '../common/constants/protocol/error_codes.dart';
 import '../common/constants/screenshot/screenshot_enums.dart';
-import '../common/constants/translation/text_mode.dart';
 import '../common/utils/shortcut_tokens.dart';
+import '../common/utils/color_hex.dart';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/services.dart';
@@ -40,12 +36,12 @@ import 'translation/prompt_editor.dart';
 import 'screenshot/sticker_upload_dialog.dart';
 import '../screenshot/drawing/drawing_controls.dart';
 import '../common/preferences/stickers.dart';
-import '../common/preferences/glossary.dart';
 import 'translation/glossary_editor.dart';
 import 'mcp/mcp_platforms.dart';
 import 'mcp/mcp_settings_page.dart';
 import '../common/preferences/service_config.dart';
 import 'screenshot/screenshot_toolbar_editor.dart';
+import 'settings_session.dart';
 import 'translation/service_editor.dart';
 import '../common/constants/style/app_colors.dart';
 
@@ -54,21 +50,6 @@ part 'personalization/personalization_page.dart';
 part 'translation/translation_pages.dart';
 part 'screenshot/screenshot_pages.dart';
 part 'recording/recording_page.dart';
-
-enum SettingsPage {
-  general,
-  personalization,
-  languages,
-  services,
-  shortcuts,
-  exclusions,
-  screenshotSave,
-  recording,
-  screenshotActions,
-  stickers,
-  toolbar,
-  mcp,
-}
 
 class SettingsApp extends StatelessWidget {
   const SettingsApp({
@@ -109,33 +90,10 @@ class _SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<_SettingsPage>
     with WidgetsBindingObserver {
-  static const _channel = MethodChannel(ChannelNames.settings);
-  AppSettings? _settings;
   final _gifMaximumWidth = TextEditingController();
-  Map<Object?, Object?> _status = {};
-  String? _message;
-  bool _saving = false;
-  Completer<bool>? _saveCompletion;
+  late final SettingsSession _session;
 
-  String? _recordingTarget;
-  bool _failed = false;
-  bool _dirty = false;
-  bool _conflicted = false;
-  int _revision = 0;
-  int _editGeneration = 0;
-  bool _adjustingOpacity = false;
-  Set<String> _credentialIds = {};
-  final Map<String, Map<String, String>?> _credentials = {};
-  SettingsPage _page = SettingsPage.general;
-
-  String? _languagePackStatus;
-  bool? _historyRecording;
-  bool _savingHistoryRecording = false;
-  bool? _screenshotHistoryRecording;
-  bool _savingScreenshotHistoryRecording = false;
-
-  bool _has(PlatformCapability capability) =>
-      widget.capabilities.contains(capability);
+  bool _has(PlatformCapability capability) => _session.has(capability);
 
   late final List<NativeGlassSidebarSection<SettingsPage>> _sidebarSections = [
     (
@@ -191,7 +149,7 @@ class _SettingsPageState extends State<_SettingsPage>
 
   Widget? _pageAction(SettingsPage page) => switch (page) {
     SettingsPage.services => _addButton('添加服务', _editService),
-    SettingsPage.exclusions => _addButton('添加应用', _addExclusion),
+    SettingsPage.exclusions => _addButton('添加应用', _session.addExclusion),
     SettingsPage.stickers => _addButton('添加图片', _addSticker),
     _ => null,
   };
@@ -204,144 +162,38 @@ class _SettingsPageState extends State<_SettingsPage>
     ),
   );
 
-  void _openPage(SettingsPage page) {
-    setState(() {
-      _page = page;
-      if (page == SettingsPage.general) _languagePackStatus = null;
-      _recordingTarget = null;
-      if (!_dirty && !_conflicted) {
-        _message = null;
-        _failed = false;
-      }
-    });
-    unawaited(_syncWindowTitle(_pageTitle(page)));
-    if (page == SettingsPage.general &&
-        _has(PlatformCapability.appleTranslation)) {
-      _checkLanguagePacks();
-    }
-    if (page == SettingsPage.toolbar) _loadSystemShortcuts();
-  }
-
-  Future<void> _openRepository() async {
-    bool? opened;
-    try {
-      opened = await _channel.invokeMethod<bool>(MethodNames.openLink, {
-        'url': ProjectLinks.repository,
-      });
-    } on PlatformException catch (_) {}
-    if (opened == true || !mounted) return;
-    setState(() {
-      _message = '无法打开链接';
-      _failed = true;
-    });
-  }
-
-  Future<void> _syncWindowTitle(String title) async {
-    try {
-      await _channel.invokeMethod<void>(MethodNames.setWindowTitle, {
-        'title': title,
-      });
-    } on MissingPluginException catch (_) {
-    } on PlatformException catch (_) {}
-  }
-
-  Set<({int modifiers, int digit})> _systemShortcutSlots = const {};
-
-  Future<void> _loadSystemShortcuts() async {
-    final entries =
-        await _channel.invokeListMethod<Map<Object?, Object?>>(
-          MethodNames.systemShortcuts,
-        ) ??
-        const [];
-    if (!mounted) return;
-    setState(
-      () => _systemShortcutSlots = {
-        for (final entry in entries)
-          ?ToolbarGrid.slotOf(
-            entry['key']! as String,
-            ShortcutModifiers.parse(entry['modifiers']! as List),
-          ),
-      },
-    );
-  }
-
-  Future<void> _checkLanguagePacks() async {
-    String status;
-    try {
-      status =
-          await _channel.invokeMethod<String>(
-            MethodNames.checkSystemTranslation,
-          ) ??
-          '无法检查语言包状态';
-    } on PlatformException catch (error) {
-      status = error.message ?? '无法检查语言包状态';
-    } on MissingPluginException {
-      status = '无法检查语言包状态';
-    }
-    if (mounted) setState(() => _languagePackStatus = status);
-  }
-
-  bool _inputLanguages = false;
-
-  void _showInputLanguages(bool value) =>
-      setState(() => _inputLanguages = value);
+  void _openPage(SettingsPage page) =>
+      _session.openPage(page, _pageTitle(page));
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _channel.setMethodCallHandler((call) async {
-      if (call.method == MethodNames.refreshSettings) await _load();
-    });
-    _load();
-    if (_has(PlatformCapability.appleTranslation)) _checkLanguagePacks();
-    if (_has(PlatformCapability.screenshot)) {
-      _channel.invokeMethod<String>(MethodNames.stickerDirectory).then((path) {
-        if (mounted) setState(() => _stickerDirectory = path);
-      });
-    }
+    _session = SettingsSession(
+      channel: const MethodChannel(ChannelNames.settings),
+      capabilities: widget.capabilities,
+      gifMaximumWidth: _gifMaximumWidth,
+    )..addListener(_rebuild);
   }
 
-  String? _stickerDirectory;
+  void _rebuild() {
+    if (mounted) setState(() {});
+  }
 
   Future<void> _addSticker() async {
-    final picked = await _channel.invokeMapMethod<String, Object?>(
-      MethodNames.importStickerImage,
-    );
+    final picked = await _session.pickStickerImage();
     if (picked == null || !mounted) return;
-    final bytes = picked['bytes'] as Uint8List;
     final size = await showDialog<(double, double)>(
       context: context,
       barrierDismissible: false,
       builder: (_) => StickerUploadDialog(
-        bytes: bytes,
-        pixelWidth: picked['width'] as int,
-        pixelHeight: picked['height'] as int,
+        bytes: picked.bytes,
+        pixelWidth: picked.width,
+        pixelHeight: picked.height,
       ),
     );
     if (size == null || !mounted) return;
-    final id = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
-    await _channel.invokeMethod<String>(MethodNames.saveSticker, {
-      'id': id,
-      'bytes': bytes,
-    });
-    if (!mounted) return;
-    _edit(
-      () => _settings!.stickers.add(
-        StickerEntry(id: id, width: size.$1, height: size.$2),
-      ),
-    );
-  }
-
-  void _removeSticker(StickerEntry sticker) {
-    _edit(
-      () => _settings!.stickers.removeWhere((item) => item.id == sticker.id),
-    );
-    unawaited(
-      _channel.invokeMethod<void>(MethodNames.deleteSticker, {
-        'id': sticker.id,
-      }),
-    );
+    await _session.addSticker(picked.bytes, size);
   }
 
   Future<void> _confirmRemoveSticker(StickerEntry sticker) async {
@@ -353,309 +205,22 @@ class _SettingsPageState extends State<_SettingsPage>
       destructive: true,
     );
     if (!confirmed || !mounted) return;
-    _removeSticker(sticker);
+    _session.removeSticker(sticker);
   }
 
   @override
   void dispose() {
-    _gifMaximumWidth.dispose();
     WidgetsBinding.instance.removeObserver(this);
-    _channel.setMethodCallHandler(null);
+    _session
+      ..removeListener(_rebuild)
+      ..dispose();
+    _gifMaximumWidth.dispose();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) return;
-    _refreshStatus();
-    if (_page == SettingsPage.general &&
-        _has(PlatformCapability.appleTranslation)) {
-      _checkLanguagePacks();
-    }
-  }
-
-  Future<void> _refreshStatus() async {
-    final status = await _channel.invokeMapMethod<Object?, Object?>(
-      MethodNames.systemStatus,
-    );
-    if (mounted) setState(() => _status = status!);
-  }
-
-  Future<void> _refreshHistoryRecording() async {
-    bool? historyRecording;
-    bool? screenshotRecording;
-    try {
-      historyRecording = await _channel.invokeMethod<bool>(
-        MethodNames.historyRecording,
-      );
-    } on MissingPluginException catch (_) {
-    } on PlatformException catch (_) {}
-    try {
-      screenshotRecording = await _channel.invokeMethod<bool>(
-        MethodNames.screenshotHistoryRecording,
-      );
-    } on MissingPluginException catch (_) {
-    } on PlatformException catch (_) {}
-    if (!mounted) return;
-    setState(() {
-      if (historyRecording != null) _historyRecording = historyRecording;
-      if (screenshotRecording != null) {
-        _screenshotHistoryRecording = screenshotRecording;
-      }
-    });
-  }
-
-  Future<void> _setHistoryRecording(bool enabled) async {
-    setState(() {
-      _savingHistoryRecording = true;
-      _failed = false;
-      _message = null;
-    });
-    try {
-      await _channel.invokeMethod<void>(MethodNames.setHistoryRecording, {
-        'enabled': enabled,
-      });
-      if (!mounted) return;
-      setState(() => _historyRecording = enabled);
-    } on PlatformException catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _message = error.message ?? '无法保存记录设置';
-        _failed = true;
-      });
-    } finally {
-      if (mounted) setState(() => _savingHistoryRecording = false);
-    }
-  }
-
-  Future<void> _setScreenshotHistoryRecording(bool enabled) async {
-    setState(() {
-      _savingScreenshotHistoryRecording = true;
-      _failed = false;
-      _message = null;
-    });
-    try {
-      await _channel.invokeMethod<void>(
-        MethodNames.setScreenshotHistoryRecording,
-        {'enabled': enabled},
-      );
-      if (!mounted) return;
-      setState(() => _screenshotHistoryRecording = enabled);
-    } on PlatformException catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _message = error.message ?? '无法保存记录设置';
-        _failed = true;
-      });
-    } finally {
-      if (mounted) setState(() => _savingScreenshotHistoryRecording = false);
-    }
-  }
-
-  Future<void> _fontRequest(String method, String set) async {
-    try {
-      await _channel.invokeMethod<Object?>(method, set);
-      await _load();
-    } on PlatformException catch (error) {
-      if (mounted) {
-        setState(() {
-          _message = error.message;
-          _failed = true;
-        });
-      }
-    }
-  }
-
-  Future<void> _load() async {
-    try {
-      final map = (await _channel.invokeMapMethod<Object?, Object?>(
-        MethodNames.getSettings,
-      ))!;
-      await _refreshStatus();
-      await _refreshHistoryRecording();
-      if (!mounted) return;
-      if ((map['revision'] as int) < _revision) return;
-      if (_dirty) {
-        if (map['revision'] != _revision) {
-          setState(() {
-            _conflicted = true;
-            _failed = true;
-            _message = '设置已在菜单中更新。重新加载将放弃当前未保存的编辑。';
-          });
-        }
-        return;
-      }
-      setState(() {
-        _revision = map['revision'] as int;
-        _conflicted = false;
-        _settings = AppSettings.fromMap(map);
-        _gifMaximumWidth.text = _settings!.gifMaximumWidth?.toString() ?? '';
-        _credentialIds = Set<String>.from(
-          map[MethodNames.credentialIds] as List? ?? [],
-        );
-        _credentials.clear();
-        _message = map['error'] as String?;
-        _failed = _message != null;
-      });
-    } on PlatformException catch (error) {
-      if (mounted) {
-        setState(() {
-          _message = error.message;
-          _failed = true;
-        });
-      }
-    }
-  }
-
-  Future<void> _previewAppearance(Map<String, Object>? fields) =>
-      _channel.invokeMethod<void>(MethodNames.previewAppearance, fields);
-
-  Future<bool> _save() async {
-    if (_saving) return _saveCompletion!.future;
-    if (!_dirty || _conflicted || _adjustingOpacity) {
-      return !_dirty && !_conflicted;
-    }
-    final completion = Completer<bool>();
-    _saveCompletion = completion;
-    setState(() {
-      _saving = true;
-      _failed = false;
-      _message = null;
-    });
-    try {
-      while (_dirty && !_conflicted && !_adjustingOpacity) {
-        _settings!.validate();
-        if (_has(PlatformCapability.screenshot)) {
-          _settings!.validateToolbarSlots();
-        }
-        final generation = _editGeneration;
-        final preferences = AppSettings.fromMap(_settings!.toMap()).toMap();
-        final credentials = _credentials.map(
-          (id, value) => MapEntry(
-            id,
-            value == null ? null : Map<String, String>.from(value),
-          ),
-        );
-        final saved = (await _channel.invokeMapMethod<Object?, Object?>(
-          MethodNames.saveSettings,
-          {...preferences, 'revision': _revision, 'credentials': credentials},
-        ))!;
-        if (!mounted) return false;
-        setState(() {
-          _revision = saved['revision'] as int;
-          _credentialIds = Set<String>.from(
-            saved[MethodNames.credentialIds] as List? ?? [],
-          );
-          for (final entry in credentials.entries) {
-            if (_credentials.containsKey(entry.key) &&
-                mapEquals(_credentials[entry.key], entry.value)) {
-              _credentials.remove(entry.key);
-            }
-          }
-          if (generation == _editGeneration) {
-            _settings = AppSettings.fromMap(saved);
-            _dirty = false;
-          }
-          if (!_conflicted) {
-            _message = null;
-          }
-        });
-        await _refreshStatus();
-      }
-    } catch (error) {
-      if (!mounted) return false;
-      unawaited(_previewAppearance(null));
-      setState(() {
-        if (error is PlatformException &&
-            error.code == ErrorCodes.settingsConflict) {
-          _conflicted = true;
-        }
-        _message = switch (error) {
-          PlatformException(:final message) => message,
-          FormatException(:final message) => message,
-          _ => '自动保存失败，请重试。',
-        };
-        _failed = true;
-      });
-    } finally {
-      if (mounted) setState(() => _saving = false);
-      completion.complete(!_dirty && !_conflicted);
-    }
-    return !_dirty && !_conflicted;
-  }
-
-  Future<void> _recordShortcut(
-    String target,
-    void Function(AppSettings settings, Shortcut? shortcut) apply,
-  ) async {
-    if (_recordingTarget != null) return;
-    setState(() => _recordingTarget = target);
-    try {
-      final key = await _channel.invokeMapMethod<Object?, Object?>(
-        MethodNames.recordShortcut,
-      );
-      if (!mounted || key == null || _recordingTarget != target) return;
-      _edit(() => apply(_settings!, ShortcutKeys.parse(key)!));
-    } on PlatformException catch (error) {
-      if (mounted && _recordingTarget == target) {
-        setState(() {
-          _message = error.message;
-          _failed = true;
-        });
-      }
-    } finally {
-      if (mounted && _recordingTarget == target) {
-        setState(() => _recordingTarget = null);
-      }
-    }
-  }
-
-  Future<void> _addExclusion() async {
-    final app = await _channel.invokeMapMethod<String, String>(
-      MethodNames.chooseExcludedApp,
-    );
-    if (app == null || !mounted) return;
-    _edit(() => _settings!.excludedApps[app['id']!] = app['name']!);
-  }
-
-  Future<void> _chooseScreenshotDirectory() async {
-    final path = await _channel.invokeMethod<String>(
-      MethodNames.chooseScreenshotDirectory,
-    );
-    if (!mounted || path == null) return;
-    _edit(() => _settings!.screenshotSaveDirectory = path);
-  }
-
-  Future<void> _requestScreenAccess() async {
-    try {
-      final status = await _channel.invokeMapMethod<Object?, Object?>(
-        MethodNames.requestScreenAccess,
-      );
-      if (!mounted || status == null) return;
-      setState(() {
-        _status = {..._status, ...status};
-        _message = status['screenAccess'] == true
-            ? '已获得屏幕录制权限。'
-            : '请在系统设置中允许 TranSnap 的屏幕录制。';
-        _failed = status['screenAccess'] != true;
-      });
-    } on PlatformException catch (error) {
-      if (mounted) {
-        setState(() {
-          _message = error.message;
-          _failed = true;
-        });
-      }
-    }
-  }
-
-  void _edit(VoidCallback change, {bool submit = true}) {
-    setState(() {
-      change();
-      _editGeneration += 1;
-      _dirty = true;
-    });
-    if (submit) _save();
+    if (state == AppLifecycleState.resumed) _session.resumed();
   }
 
   Future<void> _confirmDeleteService(ServiceConfig service) async {
@@ -668,104 +233,45 @@ class _SettingsPageState extends State<_SettingsPage>
       destructive: true,
     );
     if (!confirmed || !mounted) return;
-    _edit(() {
-      _settings!.services.remove(service);
-      _credentials[service.id] = null;
-      if (_settings!.defaultServiceId == service.id) {
-        _settings!.defaultServiceId = ServiceConfig.builtins(
-          widget.capabilities,
-        ).keys.first;
-      }
-    });
+    _session.deleteService(service);
   }
 
   Future<void> _editService([ServiceConfig? config]) async {
-    final draft =
-        await showDialog<
-          ({ServiceConfig config, Map<String, String> credentials})
-        >(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => ServiceEditor(
-            config: config,
-            credentials: _credentials[config?.id] ?? const {},
-            hasCredentials: _credentialIds.contains(config?.id),
-          ),
-        );
+    final draft = await showDialog<ServiceDraft>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => ServiceEditor(
+        config: config,
+        credentials: _session.draftCredentials(config?.id),
+        hasCredentials: _session.hasCredentials(config?.id),
+      ),
+    );
     if (draft == null || !mounted) return;
-    _edit(() {
-      final index = _settings!.services.indexWhere(
-        (e) => e.id == draft.config.id,
-      );
-      if (index < 0) {
-        _settings!.services.add(draft.config);
-      } else {
-        _settings!.services[index] = draft.config;
-      }
-      if (draft.credentials.isNotEmpty) {
-        _credentials[draft.config.id] = draft.credentials;
-      }
-    });
+    _session.saveService(draft);
   }
 
   Future<void> _manageGlossary() => showDialog<void>(
     context: context,
     barrierDismissible: false,
     builder: (_) => GlossaryManager(
-      glossary: _settings!.glossary,
-      defaultLanguage: _settings!.primaryLanguage,
-      channel: _channel,
-      onImport: _importGlossary,
-      onChanged: (entries) => _edit(
-        () => _settings!.glossary
-          ..clear()
-          ..addAll(entries),
-      ),
+      glossary: _session.settings!.glossary,
+      defaultLanguage: _session.settings!.primaryLanguage,
+      channel: _session.channel,
+      onImport: _session.importGlossary,
+      onChanged: _session.replaceGlossary,
     ),
   );
 
-  Future<void> _importGlossary(List<GlossaryEntry> entries) async {
-    if (_saving) await _save();
-    if (!mounted) return;
-    final previous = [..._settings!.glossary];
-    final wasDirty = _dirty;
-    _edit(
-      () => _settings!.glossary
-        ..clear()
-        ..addAll(entries),
-      submit: false,
-    );
-    if (!await _save()) {
-      if (!mounted) return;
-      setState(() {
-        _settings!.glossary
-          ..clear()
-          ..addAll(previous);
-        _dirty = wasDirty;
-      });
-      throw FormatException(
-        _conflicted ? '设置已在其他窗口修改，请关闭设置窗口后重新打开再导入。' : _message ?? '导入保存失败，请重试。',
-      );
-    }
-  }
-
   Future<void> _editPrompts() async {
-    final saved =
-        await showDialog<
-          ({Map<TextMode, String> prompts, Map<TextMode, bool> thinking})
-        >(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => PromptEditor(
-            prompts: _settings!.prompts,
-            thinking: _settings!.thinking,
-          ),
-        );
+    final settings = _session.settings!;
+    final saved = await showDialog<PromptDraft>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) =>
+          PromptEditor(prompts: settings.prompts, thinking: settings.thinking),
+    );
     if (saved == null || !mounted) return;
-    _edit(() {
-      _settings!.prompts.addAll(saved.prompts);
-      _settings!.thinking.addAll(saved.thinking);
-    });
+    _session.savePrompts(saved);
   }
 
   List<Widget> _shortcutBlock({
@@ -774,7 +280,7 @@ class _SettingsPageState extends State<_SettingsPage>
     required void Function(AppSettings, Shortcut?) apply,
     Widget? leading,
   }) {
-    final isThisRecording = _recordingTarget == title;
+    final isThisRecording = _session.recordingTarget == title;
     return [
       NativeGlassSettingRow(
         title: title,
@@ -793,9 +299,9 @@ class _SettingsPageState extends State<_SettingsPage>
                     GlassMetrics.buttonHeight,
                   ),
                 ),
-                onPressed: _recordingTarget != null
+                onPressed: _session.recordingTarget != null
                     ? null
-                    : () => _recordShortcut(title, apply),
+                    : () => _session.recordShortcut(title, apply),
                 child: NativeGlassIconLabel(
                   icon: LucideIcons.keyboard,
                   label: isThisRecording
@@ -824,9 +330,9 @@ class _SettingsPageState extends State<_SettingsPage>
                   material: true,
                   child: TextButton(
                     key: ValueKey('清除$title'),
-                    onPressed: _recordingTarget != null
+                    onPressed: _session.recordingTarget != null
                         ? null
-                        : () => _edit(() => apply(_settings!, null)),
+                        : () => _session.clearShortcut(apply),
                     child: Semantics(
                       label: '清除$title',
                       excludeSemantics: true,
@@ -844,18 +350,18 @@ class _SettingsPageState extends State<_SettingsPage>
 
   @override
   Widget build(BuildContext context) {
-    final settings = _settings;
+    final settings = _session.settings;
     if (settings == null) {
       return Scaffold(
         body: Center(
-          child: _message == null
+          child: _session.autosave.message == null
               ? const CircularProgressIndicator()
               : ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 360),
                   child: NativeGlassBanner(
-                    message: _message!,
+                    message: _session.autosave.message!,
                     actionLabel: '重新加载',
-                    onAction: _load,
+                    onAction: _session.load,
                   ),
                 ),
         ),
@@ -867,14 +373,14 @@ class _SettingsPageState extends State<_SettingsPage>
         children: [
           NativeGlassSidebar<SettingsPage>(
             key: const ValueKey('settings-sidebar'),
-            value: _page,
+            value: _session.page,
             sections: _sidebarSections,
             topPadding: GlassMetrics.sidebarTopInset,
             onChanged: _openPage,
             footer: (
               label: '在 GitHub 点星',
               icon: LucideIcons.star,
-              onPressed: _openRepository,
+              onPressed: _session.openRepository,
             ),
           ),
           Expanded(
@@ -882,7 +388,7 @@ class _SettingsPageState extends State<_SettingsPage>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 WindowDragArea(
-                  channel: _channel,
+                  channel: _session.channel,
                   child: const SizedBox(height: GlassMetrics.titlebarHeight),
                 ),
                 Padding(
@@ -896,8 +402,10 @@ class _SettingsPageState extends State<_SettingsPage>
                     height: GlassMetrics.buttonHeight,
                     child: Row(
                       children: [
-                        Expanded(child: GlassText.pageTitle(_pageTitle(_page))),
-                        ?_pageAction(_page),
+                        Expanded(
+                          child: GlassText.pageTitle(_pageTitle(_session.page)),
+                        ),
+                        ?_pageAction(_session.page),
                       ],
                     ),
                   ),
@@ -912,11 +420,11 @@ class _SettingsPageState extends State<_SettingsPage>
                     ),
                     children: [
                       _SubpageReveal(
-                        key: ValueKey(_page),
+                        key: ValueKey(_session.page),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            ...switch (_page) {
+                            ...switch (_session.page) {
                               SettingsPage.general => _generalPage(settings),
                               SettingsPage.personalization =>
                                 _personalizationPage(settings),
@@ -942,40 +450,35 @@ class _SettingsPageState extends State<_SettingsPage>
                               SettingsPage.mcp => [
                                 McpSettingsPage(
                                   controlEnabled: settings.mcpControlEnabled,
-                                  onControlChanged: (v) => _edit(
+                                  onControlChanged: (v) => _session.edit(
                                     () => settings.mcpControlEnabled = v,
                                   ),
-                                  channel: _channel,
+                                  channel: _session.channel,
                                   createService: widget.createMcpService,
                                 ),
                               ],
                             },
-                            if (_conflicted ||
-                                (_failed && _dirty) ||
-                                (_message != null && !_saving)) ...[
+                            if (_session.autosave.showsBanner) ...[
                               const SizedBox(height: GlassMetrics.space16),
                               NativeGlassBanner(
                                 message:
-                                    _message ??
-                                    (_conflicted
+                                    _session.autosave.message ??
+                                    (_session.autosave.conflicted
                                         ? '设置已在其他位置更新，请重新加载。'
                                         : '自动保存失败，请重试。'),
-                                tone: _conflicted
+                                tone: _session.autosave.conflicted
                                     ? NativeGlassBannerTone.warning
-                                    : _failed
+                                    : _session.autosave.failed
                                     ? NativeGlassBannerTone.error
                                     : NativeGlassBannerTone.info,
-                                actionLabel: _conflicted
+                                actionLabel: _session.autosave.conflicted
                                     ? '重新加载设置'
-                                    : (_failed && _dirty)
+                                    : _session.autosave.retryable
                                     ? '重试自动保存'
                                     : null,
-                                onAction: _conflicted
-                                    ? () {
-                                        _dirty = false;
-                                        _load();
-                                      }
-                                    : _save,
+                                onAction: _session.autosave.conflicted
+                                    ? _session.reloadDiscardingEdits
+                                    : _session.save,
                               ),
                             ],
                           ],

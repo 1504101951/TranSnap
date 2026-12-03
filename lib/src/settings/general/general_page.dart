@@ -13,10 +13,9 @@ extension _GeneralPage on _SettingsPageState {
               caption: '用于读取选中文字',
               leading: const NativeGlassRowIcon(icon: LucideIcons.shieldCheck),
               child: _permissionState(
-                granted: _status['accessibility'] == true,
-                onGrant: () => _SettingsPageState._channel.invokeMethod<void>(
-                  MethodNames.openAccessibility,
-                ),
+                granted: _session.status['accessibility'] == true,
+                onGrant: () =>
+                    _session.openSystemPane(MethodNames.openAccessibility),
               ),
             ),
             NativeGlassSettingRow(
@@ -25,8 +24,8 @@ extension _GeneralPage on _SettingsPageState {
               caption: '截图、录屏与实时翻译需要',
               leading: const NativeGlassRowIcon(icon: LucideIcons.monitor),
               child: _permissionState(
-                granted: _status['screenAccess'] == true,
-                onGrant: _requestScreenAccess,
+                granted: _session.status['screenAccess'] == true,
+                onGrant: _session.requestScreenAccess,
               ),
             ),
           ],
@@ -34,13 +33,14 @@ extension _GeneralPage on _SettingsPageState {
             NativeGlassSettingRow(
               key: const ValueKey('离线翻译语言'),
               title: 'Apple 离线翻译语言包',
-              caption: _languagePackStatus ?? '正在检查语言包…',
+              caption: _session.languagePackStatus ?? '正在检查语言包…',
               leading: const NativeGlassRowIcon(icon: LucideIcons.languages),
               child: NativeGlassSurface(
                 material: true,
                 child: TextButton(
-                  onPressed: () => _SettingsPageState._channel
-                      .invokeMethod<void>(MethodNames.openTranslationLanguages),
+                  onPressed: () => _session.openSystemPane(
+                    MethodNames.openTranslationLanguages,
+                  ),
                   child: const Text('管理'),
                 ),
               ),
@@ -53,17 +53,16 @@ extension _GeneralPage on _SettingsPageState {
           leading: const NativeGlassRowIcon(icon: LucideIcons.zap),
           title: '登录时启动',
           value: settings.launchAtLogin,
-          onChanged: (v) => _edit(() => settings.launchAtLogin = v),
+          onChanged: (v) => _session.edit(() => settings.launchAtLogin = v),
         ),
-        if (_status['loginNeedsApproval'] == true)
+        if (_session.status['loginNeedsApproval'] == true)
           NativeGlassSettingRow(
             title: '登录项需要在系统设置中允许',
             leading: const NativeGlassRowIcon(icon: LucideIcons.triangleAlert),
             child: _grantButton(
               label: '允许',
-              onPressed: () => _SettingsPageState._channel.invokeMethod<void>(
-                MethodNames.openLoginItems,
-              ),
+              onPressed: () =>
+                  _session.openSystemPane(MethodNames.openLoginItems),
             ),
           ),
       ],

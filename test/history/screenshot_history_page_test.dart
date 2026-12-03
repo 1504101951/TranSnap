@@ -13,6 +13,8 @@ import 'package:transnap/src/history/screenshot/screenshot_compose_dialogs.dart'
 import 'package:transnap/src/history/screenshot/screenshot_history.dart';
 import 'package:transnap/src/history/screenshot/screenshot_history_page.dart';
 
+import '../support/mock_channel.dart';
+
 void main() {
   testWidgets('图片缺失的条目只能删除；删除与清空需确认', (tester) async {
     final directory = Directory.systemTemp.createTempSync('screenshot-page-');
@@ -24,8 +26,6 @@ void main() {
         ),
       );
     const channel = MethodChannel('test/screenshot-history-page');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final rows = <Map<String, Object>>[
       {
         'id': 1,
@@ -44,7 +44,7 @@ void main() {
         'exists': false,
       },
     ];
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       final arguments = call.arguments as Map?;
       switch (call.method) {
         case MethodNames.screenshotHistoryList:
@@ -58,7 +58,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(
       MaterialApp(
         theme: NativeGlassTheme.data(Brightness.light),
@@ -137,9 +136,7 @@ void main() {
     List<Object?>? stitched;
     var different = 0;
     const channel = MethodChannel('test/screenshot-compose');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       final arguments = call.arguments as Map?;
       switch (call.method) {
         case MethodNames.screenshotHistoryList:
@@ -163,7 +160,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(
       MaterialApp(
         theme: NativeGlassTheme.data(Brightness.light),
@@ -251,9 +247,7 @@ void main() {
     }
     final pendingCompare = Completer<Map<String, Object?>>();
     const channel = MethodChannel('test/screenshot-compose-busy');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.screenshotHistoryList:
           return rows;
@@ -264,7 +258,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(
       MaterialApp(
         theme: NativeGlassTheme.data(Brightness.light),
@@ -313,9 +306,7 @@ void main() {
     );
     final file = File('${directory.path}/thin.png')..writeAsBytesSync(pixel);
     const channel = MethodChannel('test/screenshot-split-min');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.screenshotHistoryList:
           return [
@@ -333,7 +324,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(
       MaterialApp(
         theme: NativeGlassTheme.data(Brightness.light),
@@ -369,7 +359,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('ScreenshotCompareDialog 在 total 为 0 时安全降级并支持双侧缩放浏览', (tester) async {
+  testWidgets('ScreenshotCompareDialog 在 total 为 0 时安全降级并支持双侧缩放浏览', (
+    tester,
+  ) async {
     final directory = Directory.systemTemp.createTempSync(
       'screenshot-compare-zero-',
     );
@@ -425,10 +417,8 @@ void main() {
     );
     final file = File('${directory.path}/a.png')..writeAsBytesSync(pixel);
     const channel = MethodChannel('test/screenshot-retry-copy');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var failLoad = true;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.screenshotHistoryList:
           if (failLoad) {
@@ -451,7 +441,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(
       MaterialApp(
         theme: NativeGlassTheme.data(Brightness.light),
@@ -469,11 +458,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('100 × 80'), findsOneWidget);
 
-    expect(tester.widget<CopyConfirmIcon>(find.byType(CopyConfirmIcon)).trigger, 0);
+    expect(
+      tester.widget<CopyConfirmIcon>(find.byType(CopyConfirmIcon)).trigger,
+      0,
+    );
     await tester.tap(find.byTooltip('复制图片'));
     await tester.pump();
     expect(find.byType(NativeGlassBanner), findsNothing);
-    expect(tester.widget<CopyConfirmIcon>(find.byType(CopyConfirmIcon)).trigger, 1);
+    expect(
+      tester.widget<CopyConfirmIcon>(find.byType(CopyConfirmIcon)).trigger,
+      1,
+    );
     expect(tester.takeException(), isNull);
   });
 }

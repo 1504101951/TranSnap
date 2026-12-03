@@ -92,11 +92,8 @@ final class PinPanel: NSPanel {
             defer: false
         )
         isFloatingPanel = true
-        level = .statusBar
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        isOpaque = false
-        backgroundColor = .clear
-        hasShadow = true
+        OverlayWindowStyle.apply(self,
+            level: .statusBar, collectionBehavior: [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle], hasShadow: true)
         hidesOnDeactivate = false
         becomesKeyOnlyIfNeeded = false
         isMovableByWindowBackground = true
@@ -212,10 +209,6 @@ final class PinPanel: NSPanel {
     var imageViewForTesting: DraggablePinImageView { imageView }
 
     var closeButtonForTesting: NSButton { closeButton }
-
-    func applyScaleForTesting(_ newScale: CGFloat) {
-        applyScale(newScale)
-    }
 
     var pinnedImagePixelSizeForTesting: NSSize {
         guard let image = imageView.image else { return .zero }

@@ -14,6 +14,7 @@ import 'package:transnap/src/screenshot/editor/edit_document.dart';
 import 'package:transnap/src/screenshot/screenshot_app.dart';
 
 import '../support/capture_pixels.dart';
+import '../support/mock_channel.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -78,7 +79,10 @@ void main() {
       final left = mark.left.toInt();
       expect(pixels(left + 1, 32), color);
       expect(pixels(left + 4, 32), [255, 255, 255]);
-      expect(_inside(mark, pixels).any((p) => listEquals(p.rgb, color)), isTrue);
+      expect(
+        _inside(mark, pixels).any((p) => listEquals(p.rgb, color)),
+        isTrue,
+      );
     }
 
     for (var i = 2; i < 99; i++) {
@@ -277,9 +281,7 @@ Future<_Editor> _pumpEditor(WidgetTester tester, String name) async {
   final capture = await tester.runAsync(() => capturePixels(png!));
   final channel = MethodChannel(name);
   final copies = <Uint8List>[];
-  final messenger =
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-  messenger.setMockMethodCallHandler(channel, (call) async {
+  mockChannel(channel, (call) async {
     if (call.method == MethodNames.getScreenshot) {
       return {
         'id': 'annotate',
@@ -294,7 +296,6 @@ Future<_Editor> _pumpEditor(WidgetTester tester, String name) async {
     }
     return null;
   });
-  addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
   await tester.pumpWidget(ScreenshotApp(channel: channel));
   await awaitCaptureSource(tester);
   await tester.pumpAndSettle();
@@ -377,4 +378,3 @@ void _expectNear(List<int> actual, List<int> expected) {
     );
   }
 }
-

@@ -23,7 +23,7 @@ extension _ScreenshotPages on _SettingsPageState {
               NativeGlassSurface(
                 material: true,
                 child: TextButton(
-                  onPressed: _chooseScreenshotDirectory,
+                  onPressed: _session.chooseScreenshotDirectory,
                   child: const Text('选择路径'),
                 ),
               ),
@@ -33,13 +33,13 @@ extension _ScreenshotPages on _SettingsPageState {
         NativeGlassSwitchTile(
           leading: const NativeGlassRowIcon(icon: LucideIcons.history),
           title: '记录截图历史',
-          value: _screenshotHistoryRecording ?? false,
-          busy: _savingScreenshotHistoryRecording,
+          value: _session.screenshotHistoryRecording ?? false,
+          busy: _session.savingScreenshotHistoryRecording,
           onChanged:
-              _screenshotHistoryRecording == null ||
-                  _savingScreenshotHistoryRecording
+              _session.screenshotHistoryRecording == null ||
+                  _session.savingScreenshotHistoryRecording
               ? null
-              : _setScreenshotHistoryRecording,
+              : _session.setScreenshotHistoryRecording,
         ),
       ],
     ),
@@ -51,7 +51,8 @@ extension _ScreenshotPages on _SettingsPageState {
           leading: const NativeGlassRowIcon(icon: LucideIcons.film),
           value: settings.gifFramesPerSecond,
           items: {for (var fps = 1; fps <= 30; fps++) fps: '$fps fps'},
-          onChanged: (fps) => _edit(() => settings.gifFramesPerSecond = fps),
+          onChanged: (fps) =>
+              _session.edit(() => settings.gifFramesPerSecond = fps),
         ),
         Padding(
           padding: const EdgeInsets.only(top: GlassMetrics.space12),
@@ -63,7 +64,7 @@ extension _ScreenshotPages on _SettingsPageState {
               controller: _gifMaximumWidth,
               keyboardType: TextInputType.number,
               decoration: const InputDecoration(hintText: '不限制'),
-              onChanged: (text) => _edit(
+              onChanged: (text) => _session.edit(
                 () => settings.gifMaximumWidth = text.trim().isEmpty
                     ? null
                     : int.tryParse(text) ?? 0,
@@ -93,7 +94,7 @@ extension _ScreenshotPages on _SettingsPageState {
             ScreenshotConfirmAction.copyAndSave: '复制并保存',
           },
           onChanged: (action) =>
-              _edit(() => settings.screenshotConfirmAction = action),
+              _session.edit(() => settings.screenshotConfirmAction = action),
         ),
         NativeGlassDropdown<ScrollCaptureMode>(
           label: '滚动方式',
@@ -103,7 +104,8 @@ extension _ScreenshotPages on _SettingsPageState {
             ScrollCaptureMode.manual: '手动滚动',
             ScrollCaptureMode.automatic: '自动滚动',
           },
-          onChanged: (mode) => _edit(() => settings.scrollCaptureMode = mode),
+          onChanged: (mode) =>
+              _session.edit(() => settings.scrollCaptureMode = mode),
         ),
       ],
     ),
@@ -131,9 +133,9 @@ extension _ScreenshotPages on _SettingsPageState {
                 for (final sticker in settings.stickers)
                   _StickerThumbnail(
                     key: ValueKey('sticker-${sticker.id}'),
-                    path: _stickerDirectory == null
+                    path: _session.stickerDirectory == null
                         ? null
-                        : '$_stickerDirectory/${sticker.id}.png',
+                        : '${_session.stickerDirectory}/${sticker.id}.png',
                     onDelete: () => _confirmRemoveSticker(sticker),
                   ),
               ],
@@ -150,9 +152,9 @@ extension _ScreenshotPages on _SettingsPageState {
         ScreenshotToolbarEditor(
           value: settings.screenshotToolbar,
           onChanged: (value) =>
-              _edit(() => _settings!.screenshotToolbar = value),
+              _session.edit(() => settings.screenshotToolbar = value),
           reserved: settings.globalShortcutSlots,
-          systemSlots: _systemShortcutSlots,
+          systemSlots: _session.systemShortcutSlots,
         ),
       ],
     ),

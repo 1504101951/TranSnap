@@ -13,6 +13,7 @@ import 'package:transnap/src/common/fonts/font_state.dart';
 import 'package:transnap/src/settings/settings_app.dart';
 
 import '../support/settings_pages.dart';
+import '../support/mock_channel.dart';
 
 void main() {
   late List<MethodCall> calls;
@@ -21,9 +22,7 @@ void main() {
   PlatformException? failure;
 
   Future<void> pumpPersonalization(WidgetTester tester) async {
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(
+    mockChannel(
       const MethodChannel(ChannelNames.appearance),
       (_) async => {
         PreferenceKeys.glassAppearance: AppearanceModes.light,
@@ -33,36 +32,27 @@ void main() {
         AppearanceKeys.fontState: fonts.toMap(),
       },
     );
-    messenger.setMockMethodCallHandler(
-      const MethodChannel(ChannelNames.settings),
-      (call) async {
-        calls.add(call);
-        switch (call.method) {
-          case MethodNames.checkSystemTranslation:
-            return languagePackInstalledStatus;
-          case MethodNames.systemStatus:
-            return {'accessibility': true, 'screenAccess': true};
-          case MethodNames.getSettings:
-            return saved;
-          case MethodNames.saveSettings:
-            saved = Map<String, Object?>.from(call.arguments as Map)
-              ..remove('credentials')
-              ..['revision'] = (saved['revision'] as int) + 1;
-            return saved;
-          case MethodNames.downloadFontSet:
-          case MethodNames.uninstallFontSet:
-            if (failure case final error?) throw error;
-            return true;
-        }
-        return null;
-      },
-    );
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(
-        const MethodChannel(ChannelNames.settings),
-        null,
-      ),
-    );
+    mockChannel(const MethodChannel(ChannelNames.settings), (call) async {
+      calls.add(call);
+      switch (call.method) {
+        case MethodNames.checkSystemTranslation:
+          return languagePackInstalledStatus;
+        case MethodNames.systemStatus:
+          return {'accessibility': true, 'screenAccess': true};
+        case MethodNames.getSettings:
+          return saved;
+        case MethodNames.saveSettings:
+          saved = Map<String, Object?>.from(call.arguments as Map)
+            ..remove('credentials')
+            ..['revision'] = (saved['revision'] as int) + 1;
+          return saved;
+        case MethodNames.downloadFontSet:
+        case MethodNames.uninstallFontSet:
+          if (failure case final error?) throw error;
+          return true;
+      }
+      return null;
+    });
     await tester.pumpWidget(
       SettingsApp(capabilities: PlatformCapability.values.toSet()),
     );

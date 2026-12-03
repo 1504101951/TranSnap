@@ -13,6 +13,8 @@ import 'package:transnap/src/platform/settings_platform.dart';
 import 'package:transnap/src/common/preferences/app_settings.dart';
 import 'package:transnap/src/settings/settings_controller.dart';
 
+import '../support/mock_channel.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory directory;
@@ -235,11 +237,9 @@ void main() {
 
   group('Apple 系统翻译语言包检查', () {
     const methods = MethodChannel(ChannelNames.platform);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
     void nativeStatuses(Map<String, String> statuses) {
-      messenger.setMockMethodCallHandler(methods, (call) async {
+      mockChannel(methods, (call) async {
         final pairs = (call.arguments as Map)['pairs'] as List;
         return [
           for (final pair in pairs)
@@ -258,8 +258,6 @@ void main() {
           capabilities: PlatformCapability.values.toSet(),
           onSaved: (_) {},
         ).handle(const MethodCall(MethodNames.checkSystemTranslation));
-
-    tearDown(() => messenger.setMockMethodCallHandler(methods, null));
 
     test('设置次要语言时检查双向，只列出未安装的语言对并给出下载位置', () async {
       nativeStatuses({'en>zh-CN': 'supported'});

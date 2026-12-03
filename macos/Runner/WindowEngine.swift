@@ -168,19 +168,17 @@ enum WindowEngine {
     }
 
     static func reportStartFailure(_ name: String) {
-        let alert = NativeGlassFactory.applyAppearance(to: NSAlert())
-        alert.alertStyle = .warning
-        alert.messageText = "\(name)启动失败"
         let supportURL = AppConstants.applicationSupportURL
-        alert.informativeText = """
-        无法在 \(Int(AppConstants.windowStartupTimeout)) 秒内完成\(name)初始化。
+        let response = AlertPresenter.present(
+            title: "\(name)启动失败",
+            info: """
+            无法在 \(Int(AppConstants.windowStartupTimeout)) 秒内完成\(name)初始化。
 
-        请退出并重新打开 TranSnap；若问题反复出现，可打开数据目录查看日志：
-        \(supportURL.path)
-        """
-        alert.addButton(withTitle: "好")
-        alert.addButton(withTitle: "打开数据目录")
-        if AppFonts.prepare(alert).runModal() == .alertSecondButtonReturn {
+            请退出并重新打开 TranSnap；若问题反复出现，可打开数据目录查看日志：
+            \(supportURL.path)
+            """,
+            buttons: ["好", "打开数据目录"])
+        if response == .alertSecondButtonReturn {
             let target = FileManager.default.fileExists(atPath: supportURL.path)
                 ? supportURL
                 : supportURL.deletingLastPathComponent()

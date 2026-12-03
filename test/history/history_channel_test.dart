@@ -10,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:transnap/main.dart' as app;
 import 'package:transnap/src/translation/selection/selection_translation_app.dart';
 
+import '../support/mock_channel.dart';
+
 void main() {
   testWidgets('截图翻译与设置提交等待期间，历史分页和关闭记录可独立完成', (tester) async {
     final detection = Completer<Map<String, Object?>>();
@@ -23,7 +25,7 @@ void main() {
     const codec = StandardMethodCodec();
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(methods, (call) async {
+    mockChannel(methods, (call) async {
       switch (call.method) {
         case MethodNames.capabilities:
           return [for (final c in PlatformCapability.values) c.name];
@@ -46,7 +48,7 @@ void main() {
           return null;
       }
     });
-    messenger.setMockMethodCallHandler(events, (_) async => null);
+    mockChannel(events, (_) async => null);
     await app.main();
     await tester.pump();
     final history = tester
@@ -55,8 +57,6 @@ void main() {
     addTearDown(() {
       history.database.close();
       directory.deleteSync(recursive: true);
-      messenger.setMockMethodCallHandler(methods, null);
-      messenger.setMockMethodCallHandler(events, null);
       methods.setMethodCallHandler(null);
     });
 

@@ -11,7 +11,8 @@ extension _PersonalizationPage on _SettingsPageState {
           child: NativeGlassSegments<String>(
             value: settings.glassAppearance,
             options: AppearanceModes.labels,
-            onChanged: (value) => _edit(() => settings.glassAppearance = value),
+            onChanged: (value) =>
+                _session.edit(() => settings.glassAppearance = value),
           ),
         ),
         NativeGlassSettingRow(
@@ -33,8 +34,9 @@ extension _PersonalizationPage on _SettingsPageState {
             ],
             value: settings.accentColor,
             customColors: (value) => AccentColors.pairOf(value)!,
-            onChanged: (value) => _edit(() => settings.accentColor = value),
-            onPreview: (value) => _previewAppearance(
+            onChanged: (value) =>
+                _session.edit(() => settings.accentColor = value),
+            onPreview: (value) => _session.previewAppearance(
               value == null ? null : {PreferenceKeys.accentColor: value},
             ),
           ),
@@ -75,8 +77,8 @@ extension _PersonalizationPage on _SettingsPageState {
               return (light: color, dark: color);
             },
             onChanged: (value) =>
-                _edit(() => settings.accentForeground = value),
-            onPreview: (value) => _previewAppearance(
+                _session.edit(() => settings.accentForeground = value),
+            onPreview: (value) => _session.previewAppearance(
               value == null ? null : {PreferenceKeys.accentForeground: value},
             ),
           ),
@@ -101,20 +103,17 @@ extension _PersonalizationPage on _SettingsPageState {
                   max: 0.8,
                   divisions: 80,
                   onChanged: (value) {
-                    _edit(
+                    _session.edit(
                       () => settings.glassOpacity =
                           (100 - (value * 100).round()) / 100,
                       submit: false,
                     );
-                    _previewAppearance({
+                    _session.previewAppearance({
                       PreferenceKeys.glassOpacity: settings.glassOpacity,
                     });
                   },
-                  onChangeStart: (_) => _adjustingOpacity = true,
-                  onChangeEnd: (_) {
-                    _adjustingOpacity = false;
-                    _save();
-                  },
+                  onChangeStart: (_) => _session.startAdjusting(),
+                  onChangeEnd: (_) => _session.finishAdjusting(),
                 ),
               ),
               const SizedBox(width: GlassMetrics.space8),
@@ -136,14 +135,13 @@ extension _PersonalizationPage on _SettingsPageState {
           builder: (context, fonts, _) => FontSetPicker(
             value: settings.fontSet,
             state: fonts,
-            onSelect: (set) => _edit(() => settings.fontSet = set),
+            onSelect: (set) => _session.edit(() => settings.fontSet = set),
             onDownload: (set) =>
-                _fontRequest(MethodNames.downloadFontSet, set.name),
-            onCancel: () => _SettingsPageState._channel.invokeMethod<void>(
-              MethodNames.cancelFontDownload,
-            ),
+                _session.fontRequest(MethodNames.downloadFontSet, set.name),
+            onCancel: () =>
+                _session.openSystemPane(MethodNames.cancelFontDownload),
             onUninstall: (set) =>
-                _fontRequest(MethodNames.uninstallFontSet, set.name),
+                _session.fontRequest(MethodNames.uninstallFontSet, set.name),
           ),
         ),
       ],
@@ -247,11 +245,10 @@ class _SwatchPickerState extends State<_SwatchPicker> {
               child: ColorPicker(
                 initial: (color: initial, gradient: null),
                 allowGradient: false,
-                onPreview: (color) =>
-                    widget.onPreview(AccentColors.customValue(color)),
+                onPreview: (color) => widget.onPreview(colorHex(color)),
                 onApply: (fill) {
                   setState(() => _editing = false);
-                  widget.onChanged(AccentColors.customValue(fill.color));
+                  widget.onChanged(colorHex(fill.color));
                 },
                 onCancel: () {
                   setState(() => _editing = false);

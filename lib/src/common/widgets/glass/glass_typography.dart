@@ -96,29 +96,17 @@ abstract final class GlassTextStyles {
         ),
       );
 
-  static TextStyle reading(
-    BuildContext context, {
-    String? language,
-    TextStyle? base,
-  }) {
-    final fontStyle = GlassFonts.resolve(context).bodyFor(language);
-    return (base ?? body(context)).copyWith(
-      fontFamily: fontStyle.fontFamily,
-      fontFamilyFallback: fontStyle.fontFamilyFallback ?? const [],
-      locale: fontStyle.locale,
-    );
-  }
-
-  static TextStyle of(BuildContext context, GlassTextRole role) => switch (role) {
-    GlassTextRole.pageTitle => pageTitle(context),
-    GlassTextRole.dialogTitle => dialogTitle(context),
-    GlassTextRole.cardHeader => cardHeader(context),
-    GlassTextRole.sectionTitle => sectionTitle(context),
-    GlassTextRole.body => body(context),
-    GlassTextRole.fieldLabel => fieldLabel(context),
-    GlassTextRole.caption => caption(context),
-    GlassTextRole.eyebrow => eyebrow(context),
-  };
+  static TextStyle of(BuildContext context, GlassTextRole role) =>
+      switch (role) {
+        GlassTextRole.pageTitle => pageTitle(context),
+        GlassTextRole.dialogTitle => dialogTitle(context),
+        GlassTextRole.cardHeader => cardHeader(context),
+        GlassTextRole.sectionTitle => sectionTitle(context),
+        GlassTextRole.body => body(context),
+        GlassTextRole.fieldLabel => fieldLabel(context),
+        GlassTextRole.caption => caption(context),
+        GlassTextRole.eyebrow => eyebrow(context),
+      };
 }
 
 class GlassText extends StatelessWidget {

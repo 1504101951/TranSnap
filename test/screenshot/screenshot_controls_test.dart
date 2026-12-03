@@ -20,11 +20,11 @@ import 'package:transnap/src/screenshot/editor/edit_document.dart';
 import 'package:transnap/src/screenshot/screenshot_app.dart';
 import 'package:transnap/src/common/widgets/motion/app_motion.dart';
 import 'package:transnap/src/common/widgets/glass/native_glass.dart';
-import 'package:transnap/src/screenshot/editor/native_resize_cursor.dart';
+import 'package:transnap/src/screenshot/editor/native_cursor.dart';
 import 'package:transnap/src/screenshot/editor/screenshot_editor_layout.dart';
 
 import '../support/capture_pixels.dart';
-
+import '../support/mock_channel.dart';
 
 void main() {
   test('工具栏依次使用下、上、右、左侧空白，完整位于窗口且不与选区相交', () {
@@ -171,9 +171,7 @@ void main() {
     final png = await tester.runAsync(() => _image(width: 960, height: 740));
     final capture = await tester.runAsync(() => capturePixels(png!));
     const channel = MethodChannel('test/crop-cursor');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
         return {
           'id': 'cursor',
@@ -188,7 +186,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
@@ -203,22 +200,22 @@ void main() {
     await tester.dragFrom(const Offset(280, 220), const Offset(240, 180));
     await tester.pumpAndSettle();
     final cases = <Offset, MouseCursor>{
-      const Offset(280, 220): const NativeResizeCursor(
+      const Offset(280, 220): NativeCursor.resize(
         ResizeCursorAxes.northWestSouthEast,
         channel: channel,
       ),
       const Offset(400, 220): SystemMouseCursors.resizeUpDown,
-      const Offset(520, 220): const NativeResizeCursor(
+      const Offset(520, 220): NativeCursor.resize(
         ResizeCursorAxes.northEastSouthWest,
         channel: channel,
       ),
       const Offset(520, 310): SystemMouseCursors.resizeLeftRight,
-      const Offset(520, 400): const NativeResizeCursor(
+      const Offset(520, 400): NativeCursor.resize(
         ResizeCursorAxes.northWestSouthEast,
         channel: channel,
       ),
       const Offset(400, 400): SystemMouseCursors.resizeUpDown,
-      const Offset(280, 400): const NativeResizeCursor(
+      const Offset(280, 400): NativeCursor.resize(
         ResizeCursorAxes.northEastSouthWest,
         channel: channel,
       ),
@@ -250,9 +247,7 @@ void main() {
     final png = await tester.runAsync(() => _image(width: 960, height: 740));
     final capture = await tester.runAsync(() => capturePixels(png!));
     const channel = MethodChannel('test/crop-selected');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
         return {
           'id': 'selected',
@@ -268,7 +263,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
@@ -281,7 +275,7 @@ void main() {
       return RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1);
     }
 
-    const resize = NativeResizeCursor(
+    final resize = NativeCursor.resize(
       ResizeCursorAxes.northWestSouthEast,
       channel: channel,
     );
@@ -593,10 +587,8 @@ void main() {
     final png = await tester.runAsync(() => _image(width: 960, height: 740));
     final capture = await tester.runAsync(() => capturePixels(png!));
     const channel = MethodChannel('test/unified-cursor');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     Uint8List? copied;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
         return {
           'id': 'unified',
@@ -614,7 +606,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
@@ -634,7 +625,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1),
-      const NativeResizeCursor(
+      NativeCursor.resize(
         ResizeCursorAxes.northWestSouthEast,
         channel: channel,
       ),
@@ -679,7 +670,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1),
-        NativeResizeCursor(corner.value, channel: channel),
+        NativeCursor.resize(corner.value, channel: channel),
       );
     }
     await textMouse.moveTo(const Offset(40, 40));
@@ -733,9 +724,7 @@ void main() {
       },
     );
     const channel = MethodChannel('test/toolbar-grid');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
         return {
           'id': 'grid',
@@ -751,7 +740,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
@@ -792,9 +780,7 @@ void main() {
     final png = await tester.runAsync(_image);
     final capture = await tester.runAsync(() => capturePixels(png!));
     const channel = MethodChannel('test/toolbar-lines');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
         return {
           'id': 'lines',
@@ -811,7 +797,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
@@ -890,9 +875,7 @@ void main() {
     final png = await tester.runAsync(_image);
     final capture = await tester.runAsync(() => capturePixels(png!));
     const channel = MethodChannel('test/toolbar-liquid');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
         return {
           'id': 'liquid',
@@ -909,7 +892,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
@@ -943,9 +925,7 @@ void main() {
     final png = await tester.runAsync(_image);
     final capture = await tester.runAsync(() => capturePixels(png!));
     const channel = MethodChannel('test/toolbar-switch-parent');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
         return {
           'id': 'switch-parent',
@@ -962,7 +942,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
@@ -1018,9 +997,7 @@ void main() {
     final png = await tester.runAsync(_image);
     final capture = await tester.runAsync(() => capturePixels(png!));
     const channel = MethodChannel('test/toolbar-drag-no-replay');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
         return {
           'id': 'drag-no-replay',
@@ -1037,7 +1014,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
@@ -1069,9 +1045,7 @@ void main() {
     final png = await tester.runAsync(_image);
     final capture = await tester.runAsync(() => capturePixels(png!));
     const channel = MethodChannel('test/toolbar-fast-interrupt');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
         return {
           'id': 'fast-interrupt',
@@ -1088,7 +1062,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
@@ -1173,9 +1146,7 @@ void main() {
     final png = await tester.runAsync(_image);
     final capture = await tester.runAsync(() => capturePixels(png!));
     const channel = MethodChannel('test/toolbar-reverse-interrupt');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
         return {
           'id': 'reverse-interrupt',
@@ -1192,7 +1163,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
@@ -1244,7 +1214,7 @@ void main() {
     const channel = MethodChannel('test/toolbar-beautify-isolation');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
         return {
           'id': 'beautify-isolation',
@@ -1261,7 +1231,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
@@ -1390,7 +1359,7 @@ void main() {
     const channel = MethodChannel('test/toolbar-config');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
         return {
           'id': 'tool-test',
@@ -1402,7 +1371,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
@@ -1500,7 +1468,7 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     Uint8List? clipboard;
     var ended = Completer<void>();
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.getScreenshot:
           return {
@@ -1530,7 +1498,6 @@ void main() {
           return null;
       }
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     for (final key in [
       LogicalKeyboardKey.enter,
       LogicalKeyboardKey.numpadEnter,
@@ -1665,14 +1632,13 @@ void main() {
       'cropHeight': 240,
     };
     Uint8List? clipboard;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getScreenshot) return snapshot;
       if (call.method == MethodNames.copyScreenshot) {
         clipboard = (call.arguments as Map)['bytes'] as Uint8List;
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
@@ -1761,14 +1727,13 @@ void main() {
       'capturedAt': 0,
     };
     Uint8List? clipboard;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getScreenshot) return snapshot;
       if (call.method == MethodNames.copyScreenshot) {
         clipboard = (call.arguments as Map)['bytes'] as Uint8List;
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
@@ -1878,7 +1843,7 @@ void main() {
       'height': 240,
       'capturedAt': 0,
     };
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getScreenshot) return snapshot;
       if (call.method == MethodNames.recognizeText) {
         return {'text': 'Hello', 'codes': <Object>[]};
@@ -1890,7 +1855,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
@@ -1982,8 +1946,6 @@ void main() {
     final bytes = await tester.runAsync(_image);
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-error-feedback');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final snapshot = <String, Object?>{
       'id': 'err-shot',
       ...capture!,
@@ -1991,14 +1953,13 @@ void main() {
       'height': 240,
       'capturedAt': 0,
     };
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getScreenshot) return snapshot;
       if (call.method == MethodNames.copyScreenshot) {
         throw PlatformException(code: 'copy_failed', message: '写入剪贴板失败');
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
@@ -2059,8 +2020,6 @@ void main() {
     final bytes = await tester.runAsync(() => _image(width: 520, height: 420));
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/recognition-isolation');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final calls = <String>[];
     final snapshot = <String, Object?>{
       'id': 'rec-iso',
@@ -2069,7 +2028,7 @@ void main() {
       'height': 420,
       'capturedAt': 0,
     };
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       calls.add(call.method);
       if (call.method == MethodNames.getScreenshot) return snapshot;
       if (call.method == MethodNames.recognizeText) {
@@ -2077,7 +2036,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
@@ -2175,87 +2133,95 @@ void main() {
     );
   });
 
-  testWidgets('唤起时只显示常用工具栏，展开后常用块仍在首位接修饰键分组，双击拖动区域或连按两次 Tab 切换，带修饰键的键位直接展开（#1、#67）', (
-    tester,
-  ) async {
-    final channel = (await _pumpSelectedCrop(
-      tester,
-      'test/toolbar-favorites',
-    )).channel;
-    final favorites = find.byKey(const Key('screenshot-favorites-group'));
-    final fullGroup = find.byKey(const Key('screenshot-grid-group-0'));
-    expect(favorites, findsOneWidget);
-    expect(fullGroup, findsNothing);
-    for (final id in ScreenshotActions.defaultFavorites) {
-      expect(
-        find.descendant(of: favorites, matching: find.byKey(Key(id))),
-        findsOneWidget,
-      );
-    }
-    expect(find.byKey(const Key(ScreenshotActions.arrow)), findsNothing);
-    expect(find.byTooltip('拖动移动工具栏，双击图标或连按两次 Tab 展开完整工具栏'), findsOneWidget);
-
-    final handle = find.byKey(const Key('toolbar-drag-handle'));
-    expect(find.byKey(const Key('toolbar-drag-grip')), findsNothing);
-    final mouse = await tester.createGesture(kind: ui.PointerDeviceKind.mouse);
-    await mouse.addPointer(location: Offset.zero);
-    await mouse.moveTo(tester.getCenter(handle));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('toolbar-drag-grip')), findsOneWidget);
-    await mouse.moveTo(Offset.zero);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('toolbar-drag-grip')), findsNothing);
-    await mouse.removePointer();
-
-    final collapsedFavorites = tester.getRect(favorites);
-    await showFullToolbar(tester);
-    expect(favorites, findsOneWidget);
-    expect(fullGroup, findsOneWidget);
-    expect(tester.getRect(favorites).top, collapsedFavorites.top);
-    expect(tester.getRect(favorites).right, lessThan(tester.getRect(fullGroup).left));
-    expect(find.byKey(const Key(ScreenshotActions.arrow)), findsOneWidget);
-    expect(find.byTooltip('拖动移动工具栏，双击图标或连按两次 Tab 收起为常用工具栏'), findsOneWidget);
-
-    Future<void> nativeTab() => tester.binding.defaultBinaryMessenger
-        .handlePlatformMessage(
-          channel.name,
-          channel.codec.encodeMethodCall(
-            const MethodCall(MethodNames.screenshotToolbarTab, {'id': 'crop'}),
-          ),
-          (_) {},
+  testWidgets(
+    '唤起时只显示常用工具栏，展开后常用块仍在首位接修饰键分组，双击拖动区域或连按两次 Tab 切换，带修饰键的键位直接展开（#1、#67）',
+    (tester) async {
+      final channel = (await _pumpSelectedCrop(
+        tester,
+        'test/toolbar-favorites',
+      )).channel;
+      final favorites = find.byKey(const Key('screenshot-favorites-group'));
+      final fullGroup = find.byKey(const Key('screenshot-grid-group-0'));
+      expect(favorites, findsOneWidget);
+      expect(fullGroup, findsNothing);
+      for (final id in ScreenshotActions.defaultFavorites) {
+        expect(
+          find.descendant(of: favorites, matching: find.byKey(Key(id))),
+          findsOneWidget,
         );
-    await nativeTab();
-    await tester.pumpAndSettle();
-    expect(fullGroup, findsOneWidget);
-    await nativeTab();
-    await tester.pumpAndSettle();
-    expect(favorites, findsOneWidget);
-    expect(fullGroup, findsNothing);
+      }
+      expect(find.byKey(const Key(ScreenshotActions.arrow)), findsNothing);
+      expect(find.byTooltip('拖动移动工具栏，双击图标或连按两次 Tab 展开完整工具栏'), findsOneWidget);
 
-    await _arrow(tester, LogicalKeyboardKey.arrowRight);
-    expect(favorites, findsOneWidget);
+      final handle = find.byKey(const Key('toolbar-drag-handle'));
+      expect(find.byKey(const Key('toolbar-drag-grip')), findsNothing);
+      final mouse = await tester.createGesture(
+        kind: ui.PointerDeviceKind.mouse,
+      );
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(handle));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('toolbar-drag-grip')), findsOneWidget);
+      await mouse.moveTo(Offset.zero);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('toolbar-drag-grip')), findsNothing);
+      await mouse.removePointer();
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await tester.pumpAndSettle();
-    expect(favorites, findsOneWidget);
-    expect(fullGroup, findsOneWidget);
-    expect(
-      tester
-          .widget<Semantics>(
-            find
-                .ancestor(
-                  of: find.byKey(const Key(ScreenshotActions.arrow)),
-                  matching: find.byType(Semantics),
-                )
-                .first,
-          )
-          .properties
-          .selected,
-      isTrue,
-    );
-  });
+      final collapsedFavorites = tester.getRect(favorites);
+      await showFullToolbar(tester);
+      expect(favorites, findsOneWidget);
+      expect(fullGroup, findsOneWidget);
+      expect(tester.getRect(favorites).top, collapsedFavorites.top);
+      expect(
+        tester.getRect(favorites).right,
+        lessThan(tester.getRect(fullGroup).left),
+      );
+      expect(find.byKey(const Key(ScreenshotActions.arrow)), findsOneWidget);
+      expect(find.byTooltip('拖动移动工具栏，双击图标或连按两次 Tab 收起为常用工具栏'), findsOneWidget);
+
+      Future<void> nativeTab() =>
+          tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+            channel.name,
+            channel.codec.encodeMethodCall(
+              const MethodCall(MethodNames.screenshotToolbarTab, {
+                'id': 'crop',
+              }),
+            ),
+            (_) {},
+          );
+      await nativeTab();
+      await tester.pumpAndSettle();
+      expect(fullGroup, findsOneWidget);
+      await nativeTab();
+      await tester.pumpAndSettle();
+      expect(favorites, findsOneWidget);
+      expect(fullGroup, findsNothing);
+
+      await _arrow(tester, LogicalKeyboardKey.arrowRight);
+      expect(favorites, findsOneWidget);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pumpAndSettle();
+      expect(favorites, findsOneWidget);
+      expect(fullGroup, findsOneWidget);
+      expect(
+        tester
+            .widget<Semantics>(
+              find
+                  .ancestor(
+                    of: find.byKey(const Key(ScreenshotActions.arrow)),
+                    matching: find.byType(Semantics),
+                  )
+                  .first,
+            )
+            .properties
+            .selected,
+        isTrue,
+      );
+    },
+  );
 
   testWidgets('再点已选工具或再按它的键位回到光标；新截图时第一次点「截图」只展开子菜单，之后再点才回到光标；工具栏不再有光标按钮（#1）', (
     tester,
@@ -2322,61 +2288,66 @@ void main() {
     );
   });
 
-  testWidgets('液态分裂：展开时分区块从常用块位置分裂出来并带透明度过渡，结束落位；收起时常用块滑回居中与分组残影汇合同时进行；重新排版不重播（#67）', (
-    tester,
-  ) async {
-    await _pumpSelectedCrop(tester, 'test/toolbar-liquid-split');
-    final favorites = find.byKey(const Key('screenshot-favorites-group'));
-    final group = find.byKey(const Key('screenshot-grid-group-0'));
-    double opacity() => tester
-        .widget<Opacity>(
-          find.ancestor(of: group, matching: find.byType(Opacity)).first,
-        )
-        .opacity;
-    final handle = find.byKey(const Key('toolbar-drag-handle'));
+  testWidgets(
+    '液态分裂：展开时分区块从常用块位置分裂出来并带透明度过渡，结束落位；收起时常用块滑回居中与分组残影汇合同时进行；重新排版不重播（#67）',
+    (tester) async {
+      await _pumpSelectedCrop(tester, 'test/toolbar-liquid-split');
+      final favorites = find.byKey(const Key('screenshot-favorites-group'));
+      final group = find.byKey(const Key('screenshot-grid-group-0'));
+      double opacity() => tester
+          .widget<Opacity>(
+            find.ancestor(of: group, matching: find.byType(Opacity)).first,
+          )
+          .opacity;
+      final handle = find.byKey(const Key('toolbar-drag-handle'));
 
-    await tester.tap(handle);
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.tap(handle);
-    await tester.pump();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 16));
-    final start = tester.getRect(group);
-    final origin = tester.getRect(favorites);
-    expect(opacity(), lessThan(0.5));
-    expect((start.center.dx - origin.center.dx).abs(), lessThan(40));
-    await tester.pumpAndSettle();
-    final settled = tester.getRect(group);
-    expect(opacity(), 1.0);
-    expect(settled.left, greaterThan(tester.getRect(favorites).right));
+      await tester.tap(handle);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(handle);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      final start = tester.getRect(group);
+      final origin = tester.getRect(favorites);
+      expect(opacity(), lessThan(0.5));
+      expect((start.center.dx - origin.center.dx).abs(), lessThan(40));
+      await tester.pumpAndSettle();
+      final settled = tester.getRect(group);
+      expect(opacity(), 1.0);
+      expect(settled.left, greaterThan(tester.getRect(favorites).right));
 
-    tester.view.physicalSize = const Size(700, 740);
-    await tester.pump();
-    expect(opacity(), 1.0);
-    tester.view.physicalSize = const Size(960, 740);
-    await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(700, 740);
+      await tester.pump();
+      expect(opacity(), 1.0);
+      tester.view.physicalSize = const Size(960, 740);
+      await tester.pumpAndSettle();
 
-    final toolbar = find.byKey(const Key('screenshot-toolbar'));
-    final expandedToolbar = tester.getSize(toolbar);
-    await tester.tap(handle);
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.tap(handle);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 120));
-    final midToolbar = tester.getSize(toolbar);
-    expect(group, findsOneWidget);
-    expect(opacity(), lessThan(1.0));
-    expect(
-      tester.widget<IgnorePointer>(
-        find.ancestor(of: group, matching: find.byType(IgnorePointer)).first,
-      ).ignoring,
-      isTrue,
-    );
-    await tester.pumpAndSettle();
-    expect(group, findsNothing);
-    expect(midToolbar, tester.getSize(toolbar));
-    expect(midToolbar, isNot(expandedToolbar));
-  });
+      final toolbar = find.byKey(const Key('screenshot-toolbar'));
+      final expandedToolbar = tester.getSize(toolbar);
+      await tester.tap(handle);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(handle);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      final midToolbar = tester.getSize(toolbar);
+      expect(group, findsOneWidget);
+      expect(opacity(), lessThan(1.0));
+      expect(
+        tester
+            .widget<IgnorePointer>(
+              find
+                  .ancestor(of: group, matching: find.byType(IgnorePointer))
+                  .first,
+            )
+            .ignoring,
+        isTrue,
+      );
+      await tester.pumpAndSettle();
+      expect(group, findsNothing);
+      expect(midToolbar, tester.getSize(toolbar));
+      expect(midToolbar, isNot(expandedToolbar));
+    },
+  );
 
   testWidgets('液态分裂：减少动态效果时直接切换，无分裂过程（#67）', (tester) async {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
@@ -2434,7 +2405,6 @@ void main() {
   });
 }
 
-
 Future<Uint8List> _image({int width = 320, int height = 240}) async {
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
@@ -2477,13 +2447,10 @@ _pumpSelectedCrop(WidgetTester tester, String name) async {
     'cropHeight': 300,
     'cropSelected': true,
   };
-  final messenger =
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-  messenger.setMockMethodCallHandler(channel, (call) async {
+  mockChannel(channel, (call) async {
     calls.add(call);
     return call.method == MethodNames.getScreenshot ? snapshot : null;
   });
-  addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
   await tester.pumpWidget(ScreenshotApp(channel: channel));
   await awaitCaptureSource(tester);
   await tester.pumpAndSettle();

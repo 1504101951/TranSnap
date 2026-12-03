@@ -1,4 +1,5 @@
 import 'package:transnap/src/common/constants/protocol/platform_capabilities.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -19,6 +20,8 @@ import '../../support/settings_pages.dart';
 
 import 'package:transnap/src/common/preferences/glossary.dart';
 import 'package:transnap/src/translation/glossary/glossary_file.dart';
+
+import '../../support/mock_channel.dart';
 
 Future<void> openPreview(
   WidgetTester tester, {
@@ -152,9 +155,7 @@ void main() {
       'revision': 0,
     };
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
@@ -183,8 +184,9 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
@@ -225,9 +227,7 @@ void main() {
       'revision': 0,
     };
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
@@ -255,8 +255,9 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
@@ -322,9 +323,7 @@ void main() {
       ),
       const GlossaryEntry(term: 'Swift', translation: '', language: 'sv'),
     ];
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
@@ -334,7 +333,6 @@ void main() {
       file.writeAsStringSync(arguments['text']!, encoding: utf8);
       return file.path;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(
       NativeGlassApp(
         home: GlossaryManager(
@@ -373,15 +371,12 @@ void main() {
 
   testWidgets('术语表导入与确认保存等待期间仅对应按钮显示进度环，完成后关闭（#142）', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final picking = Completer<Map<String, String>?>();
     final saving = Completer<void>();
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.openGlossaryFile) return picking.future;
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await tester.pumpWidget(
       NativeGlassApp(

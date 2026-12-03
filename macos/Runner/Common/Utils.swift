@@ -333,3 +333,69 @@ enum StickerImage {
         return scaled
     }
 }
+
+enum AXAttribute {
+    static func copy(_ element: AXUIElement, _ name: String) -> (error: AXError, value: CFTypeRef?) {
+        var value: CFTypeRef?
+        let error = AXUIElementCopyAttributeValue(element, name as CFString, &value)
+        return (error, value)
+    }
+
+    static func value(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+        let result = copy(element, name)
+        return result.error == .success ? result.value : nil
+    }
+
+    static func string(_ element: AXUIElement, _ name: String) -> String? {
+        value(element, name) as? String
+    }
+
+    static func element(_ element: AXUIElement, _ name: String) -> AXUIElement? {
+        guard let value = value(element, name) else { return nil }
+        return asElement(value)
+    }
+
+    static func elements(_ element: AXUIElement, _ name: String) -> [AXUIElement] {
+        guard let array = value(element, name) as? [AnyObject] else { return [] }
+        return array.compactMap(asElement)
+    }
+
+    private static func asElement(_ value: AnyObject) -> AXUIElement? {
+        guard CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        return (value as! AXUIElement)
+    }
+}
+
+enum AlertPresenter {
+    @discardableResult
+    static func present(
+        style: NSAlert.Style = .warning,
+        title: String,
+        info: String? = nil,
+        buttons: [String] = []
+    ) -> NSApplication.ModalResponse {
+        let alert = NativeGlassFactory.applyAppearance(to: NSAlert())
+        alert.alertStyle = style
+        alert.messageText = title
+        if let info { alert.informativeText = info }
+        buttons.forEach { alert.addButton(withTitle: $0) }
+        return AppFonts.prepare(alert).runModal()
+    }
+}
+
+enum OverlayWindowStyle {
+    static func apply(
+        _ window: NSWindow,
+        level: NSWindow.Level,
+        collectionBehavior: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary],
+        hasShadow: Bool = false,
+        ignoresMouseEvents: Bool = false
+    ) {
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hasShadow = hasShadow
+        window.ignoresMouseEvents = ignoresMouseEvents
+        window.level = level
+        window.collectionBehavior = collectionBehavior
+    }
+}

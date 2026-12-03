@@ -1,18 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../common/utils/color_hex.dart';
 import '../../common/widgets/icon/line_icon.dart';
 import '../../common/constants/style/drawing_metrics.dart';
 import '../../common/constants/style/glass_metrics.dart';
 import '../../common/constants/screenshot/screenshot_enums.dart';
 import '../../common/widgets/glass/native_glass.dart';
 import '../../common/preferences/drawing_style.dart';
-
-Color? parseDrawingColor(String text) {
-  final hex = text.trim().replaceFirst(RegExp(r'^#'), '');
-  if (!RegExp(r'^[0-9a-fA-F]{6}$').hasMatch(hex)) return null;
-  return Color(0xFF000000 | int.parse(hex, radix: 16));
-}
 
 class ColorPicker extends StatefulWidget {
   const ColorPicker({
@@ -51,10 +46,7 @@ class _ColorPickerState extends State<ColorPicker> {
 
   HSVColor get _hsv => _gradient && _editingEnd ? _end : _start;
 
-  String _hexString(Color color) => (color.toARGB32() & 0xFFFFFF)
-      .toRadixString(16)
-      .padLeft(6, '0')
-      .toUpperCase();
+  String _hexString(Color color) => colorHex(color).substring(1);
 
   void _setColor(HSVColor value) {
     setState(() {
@@ -440,7 +432,7 @@ class _ColorPickerState extends State<ColorPicker> {
                     ),
                   ),
                   onChanged: (text) {
-                    final color = parseDrawingColor(text);
+                    final color = parseColorHex(text);
                     setState(() {
                       _invalid = color == null;
                       if (color == null) return;

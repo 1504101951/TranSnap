@@ -140,31 +140,23 @@ final class AutoScrollTarget {
         guard AXUIElementCopyElementAtPosition(AXUIElementCreateApplication(pid), Float(point.x), Float(point.y), &hit) == .success,
               var current = hit else { return nil }
         for _ in 0..<30 {
-            if Self.attribute(current, kAXRoleAttribute) as? String == kAXScrollAreaRole as String,
-               let found = Self.attribute(current, kAXVerticalScrollBarAttribute),
-               CFGetTypeID(found) == AXUIElementGetTypeID() {
-                let bar = unsafeBitCast(found, to: AXUIElement.self)
+            if AXAttribute.string(current, kAXRoleAttribute) == kAXScrollAreaRole as String,
+               let bar = AXAttribute.element(current, kAXVerticalScrollBarAttribute) {
                 var settable = DarwinBoolean(false)
                 guard AXUIElementIsAttributeSettable(bar, kAXValueAttribute as CFString, &settable) == .success,
                       settable.boolValue else { return nil }
                 self.bar = bar
                 return
             }
-            guard let parent = Self.attribute(current, kAXParentAttribute),
-                  CFGetTypeID(parent) == AXUIElementGetTypeID() else { return nil }
-            current = unsafeBitCast(parent, to: AXUIElement.self)
+            guard let parent = AXAttribute.element(current, kAXParentAttribute) else { return nil }
+            current = parent
         }
         return nil
     }
 
-    var value: Double? { (Self.attribute(bar, kAXValueAttribute) as? NSNumber)?.doubleValue }
+    var value: Double? { (AXAttribute.value(bar, kAXValueAttribute) as? NSNumber)?.doubleValue }
 
     func set(_ value: Double) -> Bool {
         AXUIElementSetAttributeValue(bar, kAXValueAttribute as CFString, NSNumber(value: min(1, max(0, value)))) == .success
-    }
-
-    private static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
-        var value: CFTypeRef?
-        return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
     }
 }

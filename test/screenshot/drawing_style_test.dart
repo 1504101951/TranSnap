@@ -18,6 +18,7 @@ import 'package:transnap/src/common/preferences/drawing_style.dart';
 import 'package:transnap/src/screenshot/editor/edit_document.dart';
 
 import '../support/capture_pixels.dart';
+import '../support/mock_channel.dart';
 
 Future<Uint8List> fixture() async {
   final recorder = ui.PictureRecorder();
@@ -389,10 +390,8 @@ void main() {
     final source = await tester.runAsync(fixture);
     final capture = await tester.runAsync(() => capturePixels(source!));
     const channel = MethodChannel('test/tool-properties');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     Map<Object?, Object?>? saved;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
         return {
           'id': 'properties',
@@ -407,7 +406,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     Future<void> tap(String id) async {
       final finder = find.byKey(Key(id));
       await tester.ensureVisible(finder);
@@ -549,10 +547,8 @@ void main() {
     });
     final capture = await tester.runAsync(() => capturePixels(png!));
     const channel = MethodChannel('test/drawing-integration');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     Uint8List? exported;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
         return {'id': 'drawing', ...capture!};
       }
@@ -562,7 +558,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const ScreenshotApp(channel: channel));
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();

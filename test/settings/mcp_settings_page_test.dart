@@ -1,4 +1,5 @@
 import 'package:transnap/src/common/constants/protocol/platform_capabilities.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -14,8 +15,10 @@ import 'package:transnap/src/common/widgets/glass/native_glass.dart';
 import 'package:transnap/src/settings/mcp/mcp_platforms.dart';
 import 'package:transnap/src/settings/mcp/mcp_settings_page.dart';
 import 'package:transnap/src/settings/settings_app.dart';
+import 'package:transnap/src/settings/settings_session.dart';
 
 import '../support/settings_pages.dart';
+import '../support/mock_channel.dart';
 
 class _FakeMcpService extends McpPlatformService {
   _FakeMcpService(String helperPath) : super(helperPath: helperPath, home: '/');
@@ -49,8 +52,7 @@ class _FakeMcpService extends McpPlatformService {
 }
 
 void main() {
-  const helperPath =
-      '/Applications/TranSnap.app/Contents/MacOS/transnap-mcp';
+  const helperPath = '/Applications/TranSnap.app/Contents/MacOS/transnap-mcp';
   const channel = MethodChannel(ChannelNames.settings);
 
   Future<void> open(
@@ -61,10 +63,8 @@ void main() {
     _FakeMcpService? service,
     Size windowSize = const Size(800, 2400),
   }) async {
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var revision = 0;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
@@ -82,21 +82,20 @@ void main() {
       }
       return null;
     });
-    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    mockChannel(SystemChannels.platform, (call) async {
       if (call.method == 'Clipboard.setData') {
         clipboard?.add((call.arguments as Map)['text'] as String);
       }
       return null;
     });
-    addTearDown(() {
-      messenger.setMockMethodCallHandler(channel, null);
-      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
-    });
     tester.view.physicalSize = windowSize;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      SettingsApp(capabilities: PlatformCapability.values.toSet(), createMcpService: (path) => service ?? _FakeMcpService(path)),
+      SettingsApp(
+        capabilities: PlatformCapability.values.toSet(),
+        createMcpService: (path) => service ?? _FakeMcpService(path),
+      ),
     );
     await tester.pumpAndSettle();
     await openSettingsPage(tester, section);
@@ -227,10 +226,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('mcp-remove-codex')));
     await tester.pumpAndSettle();
-    expect(
-      find.text('从 Codex（CLI 与桌面 App 共用） 删除 TranSnap？'),
-      findsOneWidget,
-    );
+    expect(find.text('从 Codex（CLI 与桌面 App 共用） 删除 TranSnap？'), findsOneWidget);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(rowText('codex', '路径已变化'), findsOneWidget);
@@ -251,7 +247,10 @@ void main() {
 
     BusyRing ringFor(String key) => tester.widget<BusyRing>(
       find
-          .ancestor(of: find.byKey(ValueKey(key)), matching: find.byType(BusyRing))
+          .ancestor(
+            of: find.byKey(ValueKey(key)),
+            matching: find.byType(BusyRing),
+          )
           .first,
     );
 
@@ -272,19 +271,19 @@ void main() {
 
   testWidgets('helper 路径读取失败时显示错误横幅并支持重试恢复（#144）', (tester) async {
     const pageChannel = MethodChannel('test/mcp-helper-retry');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var failHelper = true;
-    messenger.setMockMethodCallHandler(pageChannel, (call) async {
+    mockChannel(pageChannel, (call) async {
       if (call.method == MethodNames.mcpHelperPath) {
         if (failHelper) {
-          throw PlatformException(code: 'helper_missing', message: '未找到 MCP 组件');
+          throw PlatformException(
+            code: 'helper_missing',
+            message: '未找到 MCP 组件',
+          );
         }
         return helperPath;
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(pageChannel, null));
 
     await tester.pumpWidget(
       NativeGlassApp(

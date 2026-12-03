@@ -1,0 +1,295 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../common/constants/protocol/method_names.dart';
+import '../../common/constants/protocol/preference_keys.dart';
+import '../../common/constants/screenshot/screenshot_actions.dart';
+import '../../common/constants/screenshot/screenshot_enums.dart';
+import '../../common/constants/screenshot/toolbar_grid.dart';
+import '../../common/constants/protocol/shortcut_keys.dart';
+import '../../common/constants/style/drawing_metrics.dart';
+import '../../common/preferences/drawing_preferences.dart';
+import '../../common/preferences/drawing_style.dart';
+import '../../common/preferences/screenshot_toolbar_preferences.dart';
+import '../../common/preferences/stickers.dart';
+import '../../common/utils/color_hex.dart';
+import '../../common/utils/geometry.dart';
+import '../../common/utils/screenshot_filename.dart';
+import '../../common/widgets/feedback/toolbar_feedback.dart';
+import '../drawing/draft_annotations.dart';
+import '../editor/annotation_hits.dart';
+import '../editor/beautify.dart';
+import '../editor/box_transform.dart';
+import '../editor/crop_rules.dart';
+import '../editor/edit_document.dart';
+import '../editor/editor_surface.dart';
+import '../editor/text_box_rules.dart';
+import '../recognition/recognized_text_panel.dart';
+import '../recording/recording_rules.dart';
+import '../stickers/sticker_panel.dart';
+import '../stickers/sticker_placement.dart';
+import '../toolbar/toolbar_feedback_rules.dart';
+import '../toolbar/toolbar_layout.dart';
+import '../toolbar/toolbar_rules.dart';
+
+part 'export.dart';
+part 'gestures.dart';
+part 'load.dart';
+part 'recording.dart';
+part 'style.dart';
+part 'text.dart';
+part 'toolbar.dart';
+
+typedef ScreenshotRecognition = ({String text, List<RecognizedCode> codes});
+
+typedef ScreenshotViewHooks = ({
+  VoidCallback focusText,
+  VoidCallback focusEditor,
+  VoidCallback closeDialog,
+  VoidCallback resetToolbarMotion,
+  ValueChanged<bool> prepareToolbarMotion,
+  ValueChanged<bool> editDrawingStyle,
+  VoidCallback openStickerPanel,
+});
+
+typedef DrawingStyleEdit = ({
+  Object? captureId,
+  bool editingText,
+  EditAnnotation? selected,
+  ScreenshotTool tool,
+  ColorFill initialFill,
+  double initialWidth,
+});
+
+typedef BeautifyEdit = ({
+  Object? captureId,
+  BeautifyStyle? current,
+  ColorFill initial,
+  bool shadow,
+});
+
+class ScreenshotSession extends ChangeNotifier {
+  ScreenshotSession({
+    required this.channel,
+    required this.textController,
+    required this.hooks,
+  }) {
+    document.addListener(_changed);
+    HardwareKeyboard.instance.addHandler(_onModifierKey);
+    channel.setMethodCallHandler(_handleCall);
+    unawaited(_load());
+    textController.addListener(_fitEditingText);
+  }
+
+  static const _toolbarTabInterval = Duration(milliseconds: 300);
+
+  final MethodChannel channel;
+  final TextEditingController textController;
+  final ScreenshotViewHooks hooks;
+  final EditDocument document = EditDocument();
+  final ValueNotifier<Offset?> picker = ValueNotifier(null);
+  final ValueNotifier<Offset> recognizedOffset = ValueNotifier(Offset.zero);
+  double pixelRatio = 1;
+  bool _disposed = false;
+
+  Map<Object?, Object?> _capture = {};
+  ToolbarExpandedRow? _expandedRow;
+  bool _liveTranslation = false;
+  double? _cropRatio;
+  BeautifyStyle? _beautify;
+  CaptureTarget _recordingTarget = CaptureTarget.region;
+  RecordingApplication? _recordingApplication;
+  List<RecordingApplication> _recordingApplications = [];
+  bool _loadingApplications = false;
+  int _applicationRequest = 0;
+  int _recordingDelay = 0;
+  bool _recordingClickEffectEnabled = false;
+  List<StickerEntry> _stickers = const [];
+  String? _stickerDirectory;
+  bool _childrenRevealed = false;
+  bool _toolbarExpanded = false;
+  bool _toolbarLifted = false;
+  DateTime? _lastToolbarTab;
+  ToolbarTrays _trays = (closing: null, open: null, lastActiveId: null);
+  int _heldModifiers = 0;
+  ScreenshotToolbarPreferences _toolbar = ScreenshotToolbarPreferences();
+  ScreenshotConfirmAction _confirmAction = ScreenshotConfirmAction.copy;
+  DrawingPreferences _drawing = DrawingPreferences();
+  Future<void> _drawingSave = Future.value();
+  ScreenshotTool _tool = ScreenshotTool.crop;
+  bool _busy = false;
+  String? _busyId;
+  ToolbarFeedbackState _feedback = ToolbarFeedbackState.hidden;
+  Timer? _feedbackTimer;
+  bool _textInputOpen = false;
+  bool _dialogOpen = false;
+  String? _savedPath;
+  List<OcrOverlay> _ocrOverlays = [];
+  Offset _translationOrigin = Offset.zero;
+  ScreenshotRecognition? _recognition;
+  ({Offset start, Offset end})? _ruler;
+  ByteData? _sourcePixels;
+  Future<void>? _pixelLoad;
+  Offset? _dragStart;
+  Offset? _dragCurrent;
+  EditAnnotation? _previewAnnotation;
+  Rect? _previewCrop;
+  BoxHandle? _resizeHandle;
+  ({BoxHandle handle, BoxFrame start})? _stickerDrag;
+  final List<Offset> _strokePoints = [];
+  Rect _strokeBounds = Rect.zero;
+  DrawingStyle _textStyle = const DrawingStyle();
+  double _fontSize = ScreenshotDefaults.fontSize;
+  String? _selectedTextId;
+  String? _selectedShapeId;
+  String? _editingTextId;
+  String? _lastTextTapId;
+  DateTime _lastTextTapAt = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _shapeSelecting = false;
+  bool _cropSelected = false;
+
+  Map<Object?, Object?> get capture => _capture;
+  bool get isOpenedImage =>
+      _capture['canCaptureMedia'] != true && _capture['imageScale'] != null;
+  ToolbarExpandedRow? get expandedRow => _expandedRow;
+  bool get recordingExpanded => _expandedRow == ToolbarExpandedRow.recording;
+  bool get beautifyExpanded => _expandedRow == ToolbarExpandedRow.beautify;
+  bool get liveTranslation => _liveTranslation;
+  bool get liveExpanded => recordingExpanded && _liveTranslation;
+  bool get recordingPreview =>
+      recordingExpanded && _recordingTarget != CaptureTarget.region;
+  double? get cropRatio => _cropRatio;
+  BeautifyStyle? get beautify => _beautify;
+  CaptureTarget get recordingTarget => _recordingTarget;
+  RecordingApplication? get recordingApplication => _recordingApplication;
+  List<RecordingApplication> get recordingApplications =>
+      _recordingApplications;
+  bool get loadingApplications => _loadingApplications;
+  int get recordingDelay => _recordingDelay;
+  bool get recordingClickEffectEnabled => _recordingClickEffectEnabled;
+  bool get canStartRecording => RecordingRules.canStart(
+    target: _recordingTarget,
+    application: _recordingApplication,
+    loadingApplications: _loadingApplications,
+  );
+  List<StickerEntry> get stickers => _stickers;
+  String? get stickerDirectory => _stickerDirectory;
+  bool get toolbarExpanded => _toolbarExpanded;
+  bool get toolbarLifted => _toolbarLifted;
+  ToolbarTray? get closingTray => _trays.closing;
+  int get heldModifiers => _heldModifiers;
+  ScreenshotToolbarPreferences get toolbar => _toolbar;
+  DrawingPreferences get drawing => _drawing;
+  ShapeMode get shapeMode => _drawing.brushMode;
+  ScreenshotTool get tool => _tool;
+  bool get busy => _busy;
+  String? get busyId => _busyId;
+  ToolbarFeedbackState get feedback => _feedback;
+  bool get textInputOpen => _textInputOpen;
+  bool get dialogOpen => _dialogOpen;
+  List<OcrOverlay> get ocrOverlays => _ocrOverlays;
+  ScreenshotRecognition? get recognition => _recognition;
+  ({Offset start, Offset end})? get ruler => _ruler;
+  Offset? get dragStart => _dragStart;
+  Offset? get dragCurrent => _dragCurrent;
+  EditAnnotation? get previewAnnotation => _previewAnnotation;
+  Rect? get previewCrop => _previewCrop;
+  BoxHandle? get resizeHandle => _resizeHandle;
+  String? get selectedShapeId => _selectedShapeId;
+  bool get cropSelected => _cropSelected;
+
+  String get activeId => ToolbarRules.activeId(_expandedRow, _tool);
+  String? get group => ToolbarRules.group(_toolbar, activeId);
+  List<String> get _visibleChildren => _childrenRevealed
+      ? ToolbarRules.visibleChildrenOf(_toolbar, group)
+      : const [];
+
+  EditAnnotation? get styleSelection => document.annotations
+      .where((a) => a.id == (_selectedShapeId ?? _selectedTextId))
+      .firstOrNull;
+  EditAnnotation? get selectedText =>
+      document.annotations.where((a) => a.id == _selectedTextId).firstOrNull;
+  ScreenshotTool get styleTool {
+    final selected = styleSelection;
+    if (selected == null) return _tool;
+    return switch (selected.kind) {
+      AnnotationKind.rectangle => ScreenshotTool.rect,
+      AnnotationKind.arrow => ScreenshotTool.arrow,
+      AnnotationKind.stroke => ScreenshotTool.brush,
+      AnnotationKind.text => ScreenshotTool.text,
+      AnnotationKind.mask => ScreenshotTool.rect,
+      AnnotationKind.step => ScreenshotTool.step,
+      AnnotationKind.sticker => ScreenshotTool.cursor,
+    };
+  }
+
+  ShapeVariant get styleShape => styleSelection?.shape ?? _drawing.shape;
+  ShapeMode get styleBrushMode => styleSelection?.shapeMode ?? shapeMode;
+  DrawingStyle get _nextStyle => _drawing.styleFor(styleTool);
+  set _nextStyle(DrawingStyle value) =>
+      _drawing = _drawing.copyWith(tool: styleTool, style: value);
+
+  List<Rect>? get recordingWindows =>
+      !recordingExpanded ||
+          _recordingTarget != CaptureTarget.application ||
+          _recordingApplication == null
+      ? null
+      : RecordingRules.windows(_capture, _recordingApplication!);
+
+  Map<String, ToolbarStrip> get strips => ToolbarRules.strips(
+    row: _expandedRow,
+    tool: _tool,
+    recordingTarget: _recordingTarget,
+    applicationCount: _recordingApplications.length,
+  );
+
+  void _changed() {
+    if (!_disposed) notifyListeners();
+  }
+
+  bool _isCurrent(Object? id) => !_disposed && _capture['id'] == id;
+
+  bool _onModifierKey(KeyEvent event) {
+    final held = ToolbarModifiers.pressed() & ~ShortcutModifiers.shift;
+    if (held != _heldModifiers && !_disposed) {
+      _heldModifiers = held;
+      _changed();
+    }
+    return false;
+  }
+
+  bool _acceptsKey(Object? id) =>
+      _capture['id'] != null && _capture['id'] == id && !_textInputOpen;
+
+  void _fitEditingText() {
+    final preview = _previewAnnotation;
+    if (!_textInputOpen || preview == null) return;
+    final bounds = TextBoxRules.withTextHeight(
+      preview.bounds,
+      textController.text,
+      preview.fontSize,
+    );
+    if (bounds.height == preview.bounds.height) return;
+    _previewAnnotation = preview.copyWith(bounds: bounds);
+    _changed();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    HardwareKeyboard.instance.removeHandler(_onModifierKey);
+    _feedbackTimer?.cancel();
+    textController.removeListener(_fitEditingText);
+    channel.setMethodCallHandler(null);
+    document.removeListener(_changed);
+    document.dispose();
+    picker.dispose();
+    recognizedOffset.dispose();
+    super.dispose();
+  }
+}

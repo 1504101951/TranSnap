@@ -17,8 +17,7 @@ struct InputAnchor {
   std::optional<Rect> window;
 };
 
-Rect Frame(double width, double height, const Rect& anchor, const Rect& screen, bool prefer_above,
-           double scale);
+Rect Frame(double width, double height, const Rect& anchor, const Rect& screen, double scale);
 
 Rect AvailableArea(const Rect& visible, const Rect* window);
 

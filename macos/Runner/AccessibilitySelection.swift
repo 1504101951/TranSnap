@@ -84,10 +84,10 @@ enum AccessibilitySelection {
         if isUsable(readOnce(app: app).text) { return true }
         guard let selectionElement else { return nil }
         if let text = selectedTextMarker(from: selectionElement) { return isUsable(text) }
-        if let text = stringAttribute(selectionElement, kAXSelectedTextAttribute as CFString) {
+        if let text = AXAttribute.string(selectionElement, kAXSelectedTextAttribute) {
             return isUsable(text)
         }
-        if let value = attribute(selectionElement, kAXSelectedTextRangeAttribute as CFString),
+        if let value = AXAttribute.value(selectionElement, kAXSelectedTextRangeAttribute),
            CFGetTypeID(value) == AXValueGetTypeID() {
             var range = CFRange()
             if AXValueGetValue(value as! AXValue, .cfRange, &range), range.length == 0 { return false }
@@ -115,7 +115,7 @@ enum AccessibilitySelection {
             candidates.append(systemFocused)
         }
 
-        if let window = axElement(attribute(app, kAXFocusedWindowAttribute as CFString)) {
+        if let window = AXAttribute.element(app, kAXFocusedWindowAttribute) {
             candidates.append(window)
         }
         for element in candidates {
@@ -140,23 +140,18 @@ enum AccessibilitySelection {
     }
 
     static func focusedElement(from app: AXUIElement) -> AXUIElement? {
-        axElement(attribute(app, kAXFocusedUIElementAttribute as CFString))
+        AXAttribute.element(app, kAXFocusedUIElementAttribute)
     }
 
     private static func systemFocusedElement() -> AXUIElement? {
-        axElement(attribute(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute as CFString))
-    }
-
-    private static func axElement(_ value: AnyObject?) -> AXUIElement? {
-        guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return unsafeBitCast(value, to: AXUIElement.self)
+        AXAttribute.element(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute)
     }
 
     private static func selection(from element: AXUIElement) -> String? {
         if let text = selectedTextMarker(from: element), isUsable(text) {
             return text
         }
-        if let text = stringAttribute(element, kAXSelectedTextAttribute as CFString), isUsable(text) {
+        if let text = AXAttribute.string(element, kAXSelectedTextAttribute), isUsable(text) {
             return text
         }
         if let text = selectedTextFromValue(element), isUsable(text) {
@@ -166,7 +161,7 @@ enum AccessibilitySelection {
     }
 
     private static func selectedTextMarker(from element: AXUIElement) -> String? {
-        guard let marker = attribute(element, kAXSelectedTextMarkerRangeAttribute as CFString),
+        guard let marker = AXAttribute.value(element, kAXSelectedTextMarkerRangeAttribute),
               CFGetTypeID(marker) == AXTextMarkerRangeGetTypeID() else { return nil }
         var value: CFTypeRef?
         let status = AXUIElementCopyParameterizedAttributeValue(element, kAXStringForTextMarkerRangeParameterizedAttribute as CFString, marker, &value)
@@ -175,8 +170,8 @@ enum AccessibilitySelection {
     }
 
     private static func selectedTextFromValue(_ element: AXUIElement) -> String? {
-        guard let value = stringAttribute(element, kAXValueAttribute as CFString) else { return nil }
-        guard let rangeValue = attribute(element, kAXSelectedTextRangeAttribute as CFString),
+        guard let value = AXAttribute.string(element, kAXValueAttribute) else { return nil }
+        guard let rangeValue = AXAttribute.value(element, kAXSelectedTextRangeAttribute),
               CFGetTypeID(rangeValue) == AXValueGetTypeID() else { return nil }
         var range = CFRange()
         guard AXValueGetValue(unsafeBitCast(rangeValue, to: AXValue.self), .cfRange, &range) else { return nil }
@@ -205,13 +200,11 @@ enum AccessibilitySelection {
     }
 
     private static func children(of element: AXUIElement) -> [AXUIElement] {
-        guard let value = attribute(element, kAXChildrenAttribute as CFString) else { return [] }
-        guard let array = value as? [AnyObject] else { return [] }
-        return array.compactMap(axElement)
+        AXAttribute.elements(element, kAXChildrenAttribute)
     }
 
     private static func role(of element: AXUIElement) -> String? {
-        stringAttribute(element, kAXRoleAttribute as CFString)
+        AXAttribute.string(element, kAXRoleAttribute)
     }
 
     private static func ancestorContext(of element: AXUIElement) -> [TextSelectionContext.Kind] {
@@ -220,7 +213,7 @@ enum AccessibilitySelection {
         var steps = 0
         while let node = current, steps < 64 {
             if let role = role(of: node) { context.append(TextSelectionContext.kind(ofRole: role)) }
-            current = axElement(attribute(node, kAXParentAttribute as CFString))
+            current = AXAttribute.element(node, kAXParentAttribute)
             steps += 1
         }
         return context
@@ -233,7 +226,7 @@ enum AccessibilitySelection {
     private static func isSecure(_ element: AXUIElement?) -> Bool {
         guard let element else { return false }
         let role = role(of: element)
-        let subrole = stringAttribute(element, kAXSubroleAttribute as CFString)
+        let subrole = AXAttribute.string(element, kAXSubroleAttribute)
         return role == "AXSecureTextField" || subrole == "AXSecureTextField"
     }
 
@@ -242,16 +235,6 @@ enum AccessibilitySelection {
         return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private static func attribute(_ element: AXUIElement, _ name: CFString) -> AnyObject? {
-        var value: CFTypeRef?
-        let status = AXUIElementCopyAttributeValue(element, name, &value)
-        guard status == .success else { return nil }
-        return value
-    }
-
-    private static func stringAttribute(_ element: AXUIElement, _ name: CFString) -> String? {
-        attribute(element, name) as? String
-    }
 
     @MainActor
     static func readByCopyingSelection(pasteboard: NSPasteboard, copy: @escaping () -> Void) async -> CopiedSelection {
@@ -315,7 +298,7 @@ enum AccessibilitySelection {
 
     static func inputAnchor(sourcePID: pid_t, selectionElement: AXUIElement?) -> InputAnchor {
         let app = AXUIElementCreateApplication(sourcePID)
-        let window = axElement(attribute(app, kAXFocusedWindowAttribute as CFString)).flatMap(elementRect)
+        let window = AXAttribute.element(app, kAXFocusedWindowAttribute).flatMap(elementRect)
         let focused = focusedElement(from: app)
         let selection = (selectionElement ?? focused).flatMap { textRangeRect(of: $0) ?? elementRect($0) }
             ?? focused.flatMap(elementRect)
@@ -325,13 +308,13 @@ enum AccessibilitySelection {
     }
 
     private static func textRangeRect(of element: AXUIElement) -> NSRect? {
-        let candidates: [(range: CFString, bounds: CFString)] = [
-            (AppConstants.axSelectedTextMarkerRangeAttribute as CFString, AppConstants.axBoundsForTextMarkerRangeAttribute as CFString),
-            (kAXSelectedTextRangeAttribute as CFString, kAXBoundsForRangeParameterizedAttribute as CFString),
+        let candidates: [(range: String, bounds: CFString)] = [
+            (AppConstants.axSelectedTextMarkerRangeAttribute, AppConstants.axBoundsForTextMarkerRangeAttribute as CFString),
+            (kAXSelectedTextRangeAttribute, kAXBoundsForRangeParameterizedAttribute as CFString),
         ]
         for candidate in candidates {
             var bounds: CFTypeRef?
-            if let range = attribute(element, candidate.range),
+            if let range = AXAttribute.value(element, candidate.range),
                AXUIElementCopyParameterizedAttributeValue(element, candidate.bounds, range, &bounds) == .success,
                let rect = axRect(bounds), !rect.isEmpty {
                 return CaptureGeometry.appKitRect(fromCGWindowBounds: rect)
@@ -343,10 +326,10 @@ enum AccessibilitySelection {
     private static func elementRect(_ element: AXUIElement) -> NSRect? {
         var position = CGPoint.zero
         var size = CGSize.zero
-        guard let positionValue = attribute(element, kAXPositionAttribute as CFString),
+        guard let positionValue = AXAttribute.value(element, kAXPositionAttribute),
               CFGetTypeID(positionValue) == AXValueGetTypeID(),
               AXValueGetValue(unsafeBitCast(positionValue, to: AXValue.self), .cgPoint, &position),
-              let sizeValue = attribute(element, kAXSizeAttribute as CFString),
+              let sizeValue = AXAttribute.value(element, kAXSizeAttribute),
               CFGetTypeID(sizeValue) == AXValueGetTypeID(),
               AXValueGetValue(unsafeBitCast(sizeValue, to: AXValue.self), .cgSize, &size),
               size.width > 0, size.height > 0 else { return nil }
@@ -371,7 +354,7 @@ enum AccessibilitySelection {
         let action = await MacPlatformBridge.Shared.instance?.requestApplication(AppConstants.pasteTargetMethod, arguments: facts) as? String
         if action == AppConstants.pasteTargetPaste { return true }
         guard action == AppConstants.pasteTargetSearch,
-              let window = axElement(attribute(app, kAXFocusedWindowAttribute as CFString)) else { return false }
+              let window = AXAttribute.element(app, kAXFocusedWindowAttribute) else { return false }
         var queue: [(element: AXUIElement, depth: Int)] = [(window, 0)]
         var index = 0
         var found: [AXUIElement] = []
@@ -381,9 +364,8 @@ enum AccessibilitySelection {
             let (element, depth) = queue[index]
             index += 1
             if isWritableInput(element) { found.append(element); continue }
-            guard depth < AppConstants.inputTargetSearchMaxDepth,
-                  let children = attribute(element, kAXChildrenAttribute as CFString) as? [AXUIElement] else { continue }
-            queue.append(contentsOf: children.map { ($0, depth + 1) })
+            guard depth < AppConstants.inputTargetSearchMaxDepth else { continue }
+            queue.append(contentsOf: AXAttribute.elements(element, kAXChildrenAttribute).map { ($0, depth + 1) })
         }
         let choice = await MacPlatformBridge.Shared.instance?.requestApplication(
             AppConstants.pasteTargetMethod, arguments: facts.merging(["candidates": found.count]) { _, new in new }

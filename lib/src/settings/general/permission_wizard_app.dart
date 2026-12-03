@@ -7,7 +7,6 @@ import '../../common/widgets/glass/native_glass.dart';
 
 import '../../common/constants/protocol/channel_names.dart';
 import '../../common/constants/protocol/method_names.dart';
-import '../../common/utils/permission_utils.dart';
 
 class PermissionWizardApp extends StatefulWidget {
   const PermissionWizardApp({
@@ -33,10 +32,7 @@ class _PermissionWizardAppState extends State<PermissionWizardApp>
 
   String? _message;
 
-  bool get _canEnter => canEnterApp(
-    accessibilityGranted: _accessibility,
-    screenRecordingGranted: _screenAccess,
-  );
+  bool get _canEnter => _accessibility && _screenAccess;
 
   @override
   void initState() {

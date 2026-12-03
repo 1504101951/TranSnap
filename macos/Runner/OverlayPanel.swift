@@ -56,11 +56,8 @@ final class OverlayPanelController: NSObject {
             defer: false
         )
         panel.isFloatingPanel = true
-        panel.level = .screenSaver
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
+        OverlayWindowStyle.apply(panel,
+            level: .screenSaver, collectionBehavior: [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle], hasShadow: true)
         panel.hidesOnDeactivate = false
         panel.becomesKeyOnlyIfNeeded = false
         panel.acceptsMouseMovedEvents = true
@@ -208,7 +205,7 @@ final class OverlayPanelController: NSObject {
         panel.performDrag(with: event)
     }
 
-    func showTooltip(sessionId: String, message: String, anchor: NSRect, preferAbove: Bool) {
+    func showTooltip(sessionId: String, message: String, anchor: NSRect) {
         guard currentSessionId == sessionId, panel.isVisible else { return }
         let screenAnchor = NSRect(
             x: panel.frame.minX + anchor.origin.x,
@@ -218,7 +215,7 @@ final class OverlayPanelController: NSObject {
         )
         let screenRect = (panel.screen ?? NSScreen.screens.first { $0.frame.intersects(panel.frame) } ?? NSScreen.main)?.visibleFrame
             ?? screenAnchor
-        tooltip.show(message: message, anchor: screenAnchor, screen: screenRect, preferAbove: preferAbove)
+        tooltip.show(message: message, anchor: screenAnchor, screen: screenRect)
     }
 
     func hideTooltip() {
@@ -249,18 +246,16 @@ final class OverlayTooltipBubble {
             defer: true
         )
         panel.isFloatingPanel = true
-        panel.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
+        OverlayWindowStyle.apply(panel,
+            level: NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1),
+            collectionBehavior: [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle],
+            hasShadow: true, ignoresMouseEvents: true)
         panel.hidesOnDeactivate = false
-        panel.ignoresMouseEvents = true
         panel.contentView = bubble
         return panel
     }()
 
-    func show(message: String, anchor: NSRect, screen: NSRect, preferAbove: Bool) {
+    func show(message: String, anchor: NSRect, screen: NSRect) {
         NativeGlassFactory.applyAppearance(to: panel)
         let dark = panel.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         bubble.layer?.backgroundColor = (dark ? NSColor(srgbRed: 0.898, green: 0.898, blue: 0.918, alpha: 1) : NSColor(srgbRed: 0.173, green: 0.173, blue: 0.180, alpha: 1)).cgColor
@@ -276,7 +271,7 @@ final class OverlayTooltipBubble {
             x: ((size.width - label.frame.width) / 2).rounded(),
             y: ((size.height - label.frame.height) / 2).rounded()
         )
-        panel.setFrame(Self.frame(size: size, anchor: anchor, screen: screen, preferAbove: preferAbove), display: true)
+        panel.setFrame(Self.frame(size: size, anchor: anchor, screen: screen), display: true)
         panel.orderFrontRegardless()
     }
 
@@ -285,21 +280,14 @@ final class OverlayTooltipBubble {
         panel.orderOut(nil)
     }
 
-    nonisolated static func frame(size: NSSize, anchor: NSRect, screen: NSRect, preferAbove: Bool) -> NSRect {
+    nonisolated static func frame(size: NSSize, anchor: NSRect, screen: NSRect) -> NSRect {
         let area = screen.insetBy(dx: 6, dy: 6)
         let gap: CGFloat = 6
         let above = anchor.maxY + gap
         let below = anchor.minY - gap - size.height
-        let y: CGFloat
-        if preferAbove {
-            y = above + size.height <= area.maxY
-                ? above
-                : max(area.minY, below)
-        } else {
-            y = below >= area.minY
-                ? below
-                : min(area.maxY - size.height, above)
-        }
+        let y = above + size.height <= area.maxY
+            ? above
+            : max(area.minY, below)
         let centeredX = anchor.midX - size.width / 2
         let maxX = max(area.minX, area.maxX - size.width)
         let x = min(max(centeredX, area.minX), maxX)
@@ -468,12 +456,10 @@ final class InputStatusBubble {
         let area = Self.availableArea(visible: screen.visibleFrame, window: anchor.window)
         let frame = Self.frame(size: size, anchor: anchor.selection, area: area)
         let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.level = .statusBar
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
+        OverlayWindowStyle.apply(panel,
+            level: .statusBar, collectionBehavior: [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle],
+            ignoresMouseEvents: ignoresMouse)
         panel.hidesOnDeactivate = false
-        panel.ignoresMouseEvents = ignoresMouse
         NativeGlassFactory.applyAppearance(to: panel)
         let radius = kind == .progress ? AppConstants.inputProgressRadius : AppConstants.inputFailureRadius
         let container = NativeGlassFactory.makeGlassContainer(content: content, size: size, cornerRadius: radius)

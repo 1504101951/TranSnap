@@ -3,7 +3,7 @@
 **TranSnap** 采用 **Flutter/Dart + 平台原生宿主** 双层架构，macOS 宿主为 Swift，Windows 宿主为 C++/WinRT：
 - **Dart 层**：承载多窗口 UI、翻译编排、历史/生词本、截图标注与编辑文档状态，以及设置事务与校验。
 - **Swift 原生层**：负责 macOS 系统权限、全局事件监控、非激活悬浮面板、ScreenCaptureKit 采集与编码、Vision OCR / 条码识别、系统离线翻译 / 语音朗读，以及液态玻璃材料桥接。
-- **Windows 原生层**：负责托盘、设置与历史窗口、低级钩子与 UI Automation 选区读取、非激活浮层、全局快捷键、输入替换、凭据管理器与朗读；启动时上报能力清单，Dart 按清单隐藏未提供的入口。模块清单见 [windows/runner](../windows/runner/index.md)。
+- **Windows 原生层**：负责托盘、设置与历史窗口、低级钩子与 UI Automation 选区读取、非激活浮层、全局快捷键、输入替换、凭据管理器与朗读；启动时上报能力清单，Dart 按清单隐藏未提供的入口。模块清单见 [windows/runner](../windows/runner/)。
 
 > 协议约束：跨模块通道名、方法名、偏好键、错误码与枚举在 Dart 端集中定义于 `lib/src/common/constants/`，在 Swift 端统一定义于 `macos/Runner/Common/Constants.swift`，在 Windows 端统一定义于 `windows/runner/protocol.h`，各端字面量保持严格一致。
 
@@ -72,7 +72,7 @@
 ### 1. 编辑文档与渲染一致（`EditDocument`）
 - **矢量标注与撤销栈**：图形（矩形/椭圆/箭头/直线）、普通/荧光/马赛克画笔、序号、文本、贴纸与渐变美化样式均使用同一条基于命令历史的 `EditDocument`；拖动预览层与 `Export` 使用统一 `paintAnnotation`、`paintBeautifyBackdrop`（渐变背景 + 外圆角阴影）和 `ratioRect`（`lib/src/common/utils/geometry.dart`）。
 - **性能隔离**：画布绘制使用 `RepaintBoundary` 隔离，马赛克针对每张源图仅做一次 12px 对齐整图栅格化缓存；取色器基于缓存非预乘 RGBA 读取像素，标尺与取色悬停状态不进入撤销历史。
-- **对角光标桥接**：斜向缩放命中由 `NativeResizeCursor` 通知 Swift 通过 `NSCursor.frameResize` 渲染原生双向光标。
+- **对角光标桥接**：斜向缩放命中由 `NativeCursor.resize` 通知 Swift 通过 `NSCursor.frameResize` 渲染原生双向光标。
 
 ### 2. 工具栏网格与多级托盘
 - 工具动作登记在 `ScreenshotActions.composable`，通过 `hostsChildren` 区分父级能力（默认「截图」挂接「录制」「滚动长截图」）。

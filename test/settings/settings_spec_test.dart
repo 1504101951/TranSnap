@@ -1,4 +1,5 @@
 import 'package:transnap/src/common/constants/protocol/platform_capabilities.dart';
+
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -16,6 +17,7 @@ import 'package:transnap/src/common/preferences/service_config.dart';
 
 import '../support/settings_pages.dart';
 import '../support/line_icons.dart';
+import '../support/mock_channel.dart';
 
 void main() {
   testWidgets('侧边栏滚动后仍固定，权限仅在通用，新建服务为四类且不含 Apple', (tester) async {
@@ -24,9 +26,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getSettings) return {'revision': 0};
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
@@ -36,8 +36,9 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
     await tester.pumpAndSettle();
     final sidebar = find.byKey(const ValueKey('settings-sidebar'));
     final before = tester.getRect(sidebar);
@@ -238,9 +239,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.systemStatus) return <String, Object?>{};
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
@@ -261,15 +260,22 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
     await tester.pumpAndSettle();
     await openSettingsPage(tester, '服务列表');
     final edit = tester.getRect(
-      find.ancestor(of: findLineIcon(LucideIcons.pencil), matching: find.byType(IconButton)),
+      find.ancestor(
+        of: findLineIcon(LucideIcons.pencil),
+        matching: find.byType(IconButton),
+      ),
     );
     final delete = tester.getRect(
-      find.ancestor(of: findLineIcon(LucideIcons.trash2), matching: find.byType(IconButton)),
+      find.ancestor(
+        of: findLineIcon(LucideIcons.trash2),
+        matching: find.byType(IconButton),
+      ),
     );
     expect(edit.size, const Size(28, 28));
     expect(delete.left - edit.right, 4);

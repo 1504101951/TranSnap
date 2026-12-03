@@ -1,4 +1,5 @@
 import 'package:transnap/src/common/constants/protocol/platform_capabilities.dart';
+
 import 'dart:async';
 import 'dart:ui';
 
@@ -18,9 +19,13 @@ import 'package:transnap/src/history/history_list_card.dart';
 import 'package:transnap/src/history/history_requests.dart';
 import 'package:transnap/src/history/translation/translation_history.dart';
 import 'package:transnap/src/history/vocabulary/vocabulary_page.dart';
+
 import '../support/line_icons.dart';
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:transnap/src/common/constants/style/glass_metrics.dart';
+
+import '../support/mock_channel.dart';
 
 Future<TestGesture> _startMouse(WidgetTester tester) async {
   final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -61,21 +66,18 @@ void main() {
         );
       },
     );
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, (call) async {
-          try {
-            return handleHistoryRequest(store, call);
-          } on SqliteException catch (error) {
-            throw PlatformException(
-              code: 'history_storage',
-              message: error.message,
-            );
-          }
-        });
+    mockChannel(channel, (call) async {
+      try {
+        return handleHistoryRequest(store, call);
+      } on SqliteException catch (error) {
+        throw PlatformException(
+          code: 'history_storage',
+          message: error.message,
+        );
+      }
+    });
   });
   tearDown(() {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, null);
     database.close();
   });
 
@@ -116,7 +118,12 @@ void main() {
       completedAt: completedAt,
       sourceLabel: 'Safari',
     );
-    await tester.pumpWidget(HistoryApp(capabilities: PlatformCapability.values.toSet(), channel: channel));
+    await tester.pumpWidget(
+      HistoryApp(
+        capabilities: PlatformCapability.values.toSet(),
+        channel: channel,
+      ),
+    );
     await tester.pumpAndSettle();
     expect(
       find.byWidgetPredicate((widget) => widget is NativeGlassSegments),
@@ -160,12 +167,11 @@ void main() {
 
   testWidgets('分段在 38pt 标题栏带内居中，空白处拖动转给原生窗口（#67）', (tester) async {
     final calls = <String>[];
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, (call) async {
-          calls.add(call.method);
-          if (call.method == MethodNames.startWindowDrag) return null;
-          return handleHistoryRequest(store, call);
-        });
+    mockChannel(channel, (call) async {
+      calls.add(call.method);
+      if (call.method == MethodNames.startWindowDrag) return null;
+      return handleHistoryRequest(store, call);
+    });
     tester.view.physicalSize = const Size(520, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -179,12 +185,20 @@ void main() {
       completedAt: 1,
       sourceLabel: 'Notes',
     );
-    await tester.pumpWidget(HistoryApp(capabilities: PlatformCapability.values.toSet(), channel: channel));
+    await tester.pumpWidget(
+      HistoryApp(
+        capabilities: PlatformCapability.values.toSet(),
+        channel: channel,
+      ),
+    );
     await tester.pumpAndSettle();
     final segments = find.byWidgetPredicate(
       (widget) => widget is NativeGlassSegments,
     );
-    expect(tester.getCenter(segments).dy, GlassMetrics.compactTitlebarHeight / 2);
+    expect(
+      tester.getCenter(segments).dy,
+      GlassMetrics.compactTitlebarHeight / 2,
+    );
     expect(tester.getCenter(segments).dx, 260);
     expect(find.byType(NativeGlassSwitch), findsNothing);
 
@@ -201,10 +215,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester.getSize(
-        find.ancestor(
-          of: findLineIcon(LucideIcons.x),
-          matching: find.byType(InkWell),
-        ).first,
+        find
+            .ancestor(
+              of: findLineIcon(LucideIcons.x),
+              matching: find.byType(InkWell),
+            )
+            .first,
       ),
       const Size.square(GlassMetrics.minTouchTarget),
     );
@@ -227,7 +243,12 @@ void main() {
         sourceLabel: i == 22 ? '截图' : 'Safari',
       );
     }
-    await tester.pumpWidget(HistoryApp(capabilities: PlatformCapability.values.toSet(), channel: channel));
+    await tester.pumpWidget(
+      HistoryApp(
+        capabilities: PlatformCapability.values.toSet(),
+        channel: channel,
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('2026-09-19'), findsOneWidget);
     expect(find.byType(HistoryGroupCard), findsOneWidget);
@@ -272,7 +293,12 @@ void main() {
       providerId: 'google',
       completedAt: 1000,
     );
-    await tester.pumpWidget(HistoryApp(capabilities: PlatformCapability.values.toSet(), channel: channel));
+    await tester.pumpWidget(
+      HistoryApp(
+        capabilities: PlatformCapability.values.toSet(),
+        channel: channel,
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.textContaining('未记录来源 · '), findsOneWidget);
     expect(find.text('完整译文\n保留换行'), findsOneWidget);
@@ -289,7 +315,12 @@ void main() {
       providerId: 'test',
       completedAt: 1,
     );
-    await tester.pumpWidget(HistoryApp(capabilities: PlatformCapability.values.toSet(), channel: channel));
+    await tester.pumpWidget(
+      HistoryApp(
+        capabilities: PlatformCapability.values.toSet(),
+        channel: channel,
+      ),
+    );
     await tester.pumpAndSettle();
     database.execute(
       'ALTER TABLE translation_history RENAME TO unavailable_history',
@@ -333,7 +364,12 @@ void main() {
       completedAt: 100,
       sourceLabel: 'Notes',
     );
-    await tester.pumpWidget(HistoryApp(capabilities: PlatformCapability.values.toSet(), channel: channel));
+    await tester.pumpWidget(
+      HistoryApp(
+        capabilities: PlatformCapability.values.toSet(),
+        channel: channel,
+      ),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('history-filter-button')));
@@ -401,7 +437,12 @@ void main() {
         completedAt: index + 1,
       );
     }
-    await tester.pumpWidget(HistoryApp(capabilities: PlatformCapability.values.toSet(), channel: channel));
+    await tester.pumpWidget(
+      HistoryApp(
+        capabilities: PlatformCapability.values.toSet(),
+        channel: channel,
+      ),
+    );
     await tester.pumpAndSettle();
     database.execute(
       'ALTER TABLE translation_history RENAME TO unavailable_history',
@@ -434,7 +475,12 @@ void main() {
     );
     database.execute("DELETE FROM history_meta WHERE key LIKE 'retention_%'");
     store = TranslationHistoryStore(database, now: () => DateTime(2026, 11, 3));
-    await tester.pumpWidget(HistoryApp(capabilities: PlatformCapability.values.toSet(), channel: channel));
+    await tester.pumpWidget(
+      HistoryApp(
+        capabilities: PlatformCapability.values.toSet(),
+        channel: channel,
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.textContaining('将清理 1 条记录'), findsOneWidget);
     await tester.tap(find.text('取消'));
@@ -474,7 +520,12 @@ void main() {
       completedAt: 1000,
       sourceLabel: 'Notes',
     );
-    await tester.pumpWidget(HistoryApp(capabilities: PlatformCapability.values.toSet(), channel: channel));
+    await tester.pumpWidget(
+      HistoryApp(
+        capabilities: PlatformCapability.values.toSet(),
+        channel: channel,
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('history-search-clear')), findsNothing);
 
@@ -497,10 +548,8 @@ void main() {
   });
 
   testWidgets('全局翻译快捷键未设置时空状态说明划词并提供打开设置，重新获得焦点后改为键帽说明', (tester) async {
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     Map<String, Object>? shortcut;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getSettings) {
         return {PreferenceKeys.shortcut: ?shortcut};
       }
@@ -528,28 +577,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('打开设置'), findsNothing);
     expect(
-      tester
-          .widget<NativeGlassKeycaps>(find.byType(NativeGlassKeycaps))
-          .tokens,
+      tester.widget<NativeGlassKeycaps>(find.byType(NativeGlassKeycaps)).tokens,
       ['⌃', '⌥', 'T'],
     );
   });
 
   testWidgets('分段切换同步窗口标题、延迟加载并保持搜索状态，支持悬停复制、键帽空状态与日期选择器', (tester) async {
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final clipboard = <String>[];
     final windowTitles = <String>[];
-    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    mockChannel(SystemChannels.platform, (call) async {
       if (call.method == 'Clipboard.setData') {
         clipboard.add((call.arguments as Map)['text'] as String);
       }
       return null;
     });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-    );
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.setWindowTitle) {
         windowTitles.add((call.arguments as Map)['title'] as String);
         return null;
@@ -594,7 +636,12 @@ void main() {
       sourceLabel: 'Safari',
     );
     final itemId = store.page(limit: 1).single.id;
-    await tester.pumpWidget(HistoryApp(capabilities: PlatformCapability.values.toSet(), channel: channel));
+    await tester.pumpWidget(
+      HistoryApp(
+        capabilities: PlatformCapability.values.toSet(),
+        channel: channel,
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(VocabularyPage), findsNothing);
 
@@ -641,14 +688,18 @@ void main() {
     expect(tester.widget<AnimatedOpacity>(rowOpacity).opacity, 1);
 
     expect(
-      tester.widget<CopyConfirmIcon>(find.byType(CopyConfirmIcon).first).trigger,
+      tester
+          .widget<CopyConfirmIcon>(find.byType(CopyConfirmIcon).first)
+          .trigger,
       0,
     );
     await tester.tap(find.byTooltip('复制译文').first);
     await tester.pumpAndSettle();
     expect(clipboard, ['保持筛选结果']);
     expect(
-      tester.widget<CopyConfirmIcon>(find.byType(CopyConfirmIcon).first).trigger,
+      tester
+          .widget<CopyConfirmIcon>(find.byType(CopyConfirmIcon).first)
+          .trigger,
       1,
     );
 
@@ -663,15 +714,12 @@ void main() {
 
   testWidgets('双击历史窗口顶部拖动区触发原生窗口缩放', (tester) async {
     const zoomChannel = MethodChannel('test/history-zoom');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final methods = <String>[];
-    messenger.setMockMethodCallHandler(zoomChannel, (call) async {
+    mockChannel(zoomChannel, (call) async {
       methods.add(call.method);
       if (call.method == MethodNames.zoomWindow) return null;
       return handleHistoryRequest(store, call);
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(zoomChannel, null));
 
     await tester.pumpWidget(
       HistoryApp(

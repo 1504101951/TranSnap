@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:ui' show Color;
 
 import 'package:transnap/src/common/constants/style/appearance_modes.dart';
+import 'package:transnap/src/common/utils/color_hex.dart';
 import 'package:transnap/src/common/preferences/service_config.dart';
 import 'package:transnap/src/common/constants/protocol/preference_keys.dart';
 import 'package:transnap/src/common/constants/protocol/shortcut_keys.dart';
@@ -14,7 +15,8 @@ import 'package:transnap/src/common/preferences/app_settings.dart';
 import 'package:transnap/src/translation/selection/selection_session.dart';
 import 'package:transnap/src/common/preferences/language_direction.dart';
 
-import '../translation/selection/selection_session_test.dart' show RecordingProvider;
+import '../translation/selection/selection_session_test.dart'
+    show RecordingProvider;
 
 void main() {
   test('普通设置不读取密钥，凭据修改只合并对应服务，删除保留删除标记', () async {
@@ -217,9 +219,7 @@ void main() {
       [complete.shortcut, complete.inputShortcut, complete.screenshotShortcut],
       [translate, input, screenshot],
     );
-    final cleared = AppSettings.fromMap(
-      (complete..shortcut = null).toMap(),
-    );
+    final cleared = AppSettings.fromMap((complete..shortcut = null).toMap());
     expect(cleared.validate, returnsNormally);
     expect(cleared.shortcut, isNull);
     expect(cleared.inputShortcut, input);
@@ -473,6 +473,6 @@ void main() {
       AccentColors.swatches[AccentColors.blue],
     );
     expect(AccentColors.pairOf(AccentColors.system), isNull);
-    expect(AccentColors.customValue(const Color(0xFF2EA3D6)), '#2EA3D6');
+    expect(colorHex(const Color(0xFF2EA3D6)), '#2EA3D6');
   });
 }

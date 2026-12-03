@@ -10,7 +10,7 @@ import '../../history/translation/translation_history.dart';
 import '../../history/vocabulary/vocabulary.dart';
 import '../overlay/translation_overlay.dart';
 import '../../platform/platform_event.dart';
-import '../../platform/platform_ports.dart';
+import '../../platform/channel_platform_bridge.dart';
 import '../../common/preferences/language_direction.dart';
 import '../providers/provider_selection.dart';
 import '../engine/translation_types.dart';
@@ -19,19 +19,13 @@ import 'selection_session.dart';
 class TranSnapApp extends StatefulWidget {
   const TranSnapApp({
     super.key,
-    required this.selection,
-    required this.overlay,
-    required this.speech,
-    required this.perf,
+    required this.bridge,
     required this.session,
     required this.history,
     required this.vocabulary,
   });
 
-  final SelectionPort selection;
-  final OverlayHost overlay;
-  final SpeechPort speech;
-  final PerformanceMarks perf;
+  final ChannelPlatformBridge bridge;
   final SelectionSession session;
   final TranslationHistoryStore history;
   final VocabularyStore vocabulary;
@@ -56,7 +50,7 @@ class _TranSnapAppState extends State<TranSnapApp> {
   @override
   void initState() {
     super.initState();
-    _bridgeSubscription = widget.selection.events.listen(_onBridgeEvent);
+    _bridgeSubscription = widget.bridge.events.listen(_onBridgeEvent);
     widget.session.addListener(_syncOverlaySize);
   }
 
@@ -101,7 +95,7 @@ class _TranSnapAppState extends State<TranSnapApp> {
               explicit,
         );
         if (widget.session.snapshot.phase != TranslationPhase.trigger) {
-          widget.overlay.hideOverlay(sessionId: sessionId);
+          widget.bridge.hideOverlay(sessionId: sessionId);
           return;
         }
         final size = explicit ? _resultSize() : _triggerSize;
@@ -111,7 +105,7 @@ class _TranSnapAppState extends State<TranSnapApp> {
           unawaited(_activate(readSelection: needsRead));
         }
         if (_replaceSessionId == sessionId) return;
-        widget.overlay.showOverlay(
+        widget.bridge.showOverlay(
           sessionId: sessionId,
           x: x,
           y: y,
@@ -139,16 +133,15 @@ class _TranSnapAppState extends State<TranSnapApp> {
     if (id == null || id == _replaceSessionId) return;
     final phase = widget.session.snapshot.phase;
     if (phase == TranslationPhase.idle) {
-      widget.overlay.hideOverlay(sessionId: id);
+      widget.bridge.hideOverlay(sessionId: id);
       return;
     }
-    final size =
-        phase == TranslationPhase.trigger || widget.session.isCollapsed
+    final size = phase == TranslationPhase.trigger || widget.session.isCollapsed
         ? _triggerSize
         : _resultSize();
     if (_sizedOverlay == (id, size)) return;
     _sizedOverlay = (id, size);
-    widget.overlay.setOverlaySize(
+    widget.bridge.setOverlaySize(
       sessionId: id,
       width: size.width,
       height: size.height,
@@ -162,7 +155,7 @@ class _TranSnapAppState extends State<TranSnapApp> {
         (!retry && widget.session.snapshot.phase != TranslationPhase.trigger)) {
       return;
     }
-    await widget.overlay.retainOverlay(sessionId: id);
+    await widget.bridge.retainOverlay(sessionId: id);
     if (widget.session.sessionId != id ||
         (retry
             ? !widget.session.canRetry
@@ -184,7 +177,7 @@ class _TranSnapAppState extends State<TranSnapApp> {
     void markFirstToken() {
       if (widget.session.snapshot.translatedText.isEmpty) return;
       widget.session.removeListener(markFirstToken);
-      unawaited(widget.perf.perfMark('input-first-token', watch!));
+      unawaited(widget.bridge.perfMark('input-first-token', watch!));
     }
 
     if (watch != null) widget.session.addListener(markFirstToken);
@@ -193,7 +186,7 @@ class _TranSnapAppState extends State<TranSnapApp> {
     } else {
       await widget.session.activate(
         readSelection: readSelection
-            ? () => widget.selection.readSelectionForTranslation(sessionId: id)
+            ? () => widget.bridge.readSelectionForTranslation(sessionId: id)
             : null,
       );
     }
@@ -201,7 +194,7 @@ class _TranSnapAppState extends State<TranSnapApp> {
       widget.session.removeListener(markFirstToken);
       if (widget.session.sessionId == id &&
           widget.session.snapshot.phase == TranslationPhase.completed) {
-        unawaited(widget.perf.perfMark('input-complete', watch));
+        unawaited(widget.bridge.perfMark('input-complete', watch));
       }
     }
     _record(id, activeProvider, activeLanguage, sourceLabel);
@@ -214,17 +207,17 @@ class _TranSnapAppState extends State<TranSnapApp> {
     final String? failure;
     if (snapshot.phase == TranslationPhase.completed) {
       final replace = Stopwatch()..start();
-      failure = await widget.selection.replaceSelection(
+      failure = await widget.bridge.replaceSelection(
         sessionId: id,
         text: snapshot.translatedText,
       );
-      unawaited(widget.perf.perfMark('input-replace', replace));
+      unawaited(widget.bridge.perfMark('input-replace', replace));
     } else {
       failure = snapshot.message ?? '翻译失败';
     }
     if (widget.session.sessionId != id) return;
     if (failure != null) {
-      await widget.selection.showInputFailure(sessionId: id, message: failure);
+      await widget.bridge.showInputFailure(sessionId: id, message: failure);
     }
     _dismiss();
   }
@@ -250,7 +243,7 @@ class _TranSnapAppState extends State<TranSnapApp> {
 
   void _resetSpeech({bool rebuild = true}) {
     _speechRequest++;
-    unawaited(widget.speech.stopSpeech());
+    unawaited(widget.bridge.stopSpeech());
     if (_speakingSource == null) return;
     if (rebuild && mounted) {
       setState(() => _speakingSource = null);
@@ -269,7 +262,7 @@ class _TranSnapAppState extends State<TranSnapApp> {
     final optimistic = _speakingSource == source ? null : source;
     setState(() => _speakingSource = optimistic);
     try {
-      final active = await widget.speech.toggleSpeech(
+      final active = await widget.bridge.toggleSpeech(
         text: source ? snapshot.sourceText : snapshot.translatedText,
         language: language,
       );
@@ -356,12 +349,12 @@ class _TranSnapAppState extends State<TranSnapApp> {
 
   void _dismiss() {
     Tooltip.dismissAllToolTips();
-    unawaited(widget.overlay.hideOverlayTooltip());
+    unawaited(widget.bridge.hideOverlayTooltip());
     final id = widget.session.sessionId;
     _resetSpeech(rebuild: false);
     widget.session.dismiss();
     if (id != null) {
-      widget.overlay.hideOverlay(sessionId: id);
+      widget.bridge.hideOverlay(sessionId: id);
     }
   }
 
@@ -370,22 +363,21 @@ class _TranSnapAppState extends State<TranSnapApp> {
     return NativeGlassApp(
       title: 'TranSnap',
       home: AppTooltipScope(
-        onShow: (message, anchor, preferAbove) {
+        onShow: (message, anchor) {
           final id = widget.session.sessionId;
           if (id == null) return;
           unawaited(
-            widget.overlay.showOverlayTooltip(
+            widget.bridge.showOverlayTooltip(
               sessionId: id,
               message: message,
               x: anchor.left,
               y: anchor.top,
               width: anchor.width,
               height: anchor.height,
-              preferAbove: preferAbove,
             ),
           );
         },
-        onHide: () => unawaited(widget.overlay.hideOverlayTooltip()),
+        onHide: () => unawaited(widget.bridge.hideOverlayTooltip()),
         child: TranslationOverlay(
           session: widget.session,
           speakingSource: _speakingSource,
@@ -401,7 +393,7 @@ class _TranSnapAppState extends State<TranSnapApp> {
           onAddVocabulary: _addVocabulary,
           onDrag: () {
             final id = widget.session.sessionId;
-            if (id != null) widget.overlay.dragOverlay(sessionId: id);
+            if (id != null) widget.bridge.dragOverlay(sessionId: id);
           },
         ),
       ),

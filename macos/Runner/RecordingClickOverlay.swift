@@ -62,14 +62,12 @@ final class RecordingClickOverlay {
             defer: false
         )
         overlay.isReleasedWhenClosed = false
-        overlay.isOpaque = false
-        overlay.backgroundColor = .clear
-        overlay.hasShadow = false
-        overlay.ignoresMouseEvents = true
         overlay.hidesOnDeactivate = false
         overlay.becomesKeyOnlyIfNeeded = false
-        overlay.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
-        overlay.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        OverlayWindowStyle.apply(overlay,
+            level: NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1),
+            collectionBehavior: [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle],
+            ignoresMouseEvents: true)
 
         let view = NSView(frame: NSRect(origin: .zero, size: frame.size))
         view.wantsLayer = true

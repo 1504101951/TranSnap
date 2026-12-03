@@ -241,11 +241,6 @@ Read ReadSelection(unsigned long process) {
   return result;
 }
 
-bool FocusIsSecure(unsigned long process) {
-  ComPtr<IUIAutomation> automation = Automation();
-  return automation && IsPassword(FocusedElement(automation.Get(), process).Get());
-}
-
 bool PermitsKeyboardTrigger(unsigned long process) {
   ComPtr<IUIAutomation> automation = Automation();
   if (!automation || ForegroundProcess() != process) {

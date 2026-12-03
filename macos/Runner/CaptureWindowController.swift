@@ -37,7 +37,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
     private let tooltip = OverlayTooltipBubble()
 
     var canStop: Bool {
-        liveControlID != nil || service.isCountingDown || [.recording, .scrolling, .paused].contains(service.phase)
+        CapturePresentation.canStop(live: liveControlID != nil, countingDown: service.isCountingDown, phase: service.phase)
     }
 
     func cancelCountdown() {
@@ -46,7 +46,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
         Task { @MainActor in await discard() }
     }
 
-    var hasPendingCapture: Bool { discarding || ![.idle, .failed].contains(service.phase) }
+    var hasPendingCapture: Bool { CapturePresentation.hasPendingCapture(discarding: discarding, phase: service.phase) }
 
     init(screenshot: ScreenshotWindowController) {
         self.screenshot = screenshot
@@ -56,8 +56,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
             let started = ContinuousClock.now
             let transition = self.service.phase != self.lastPhase
             let phase = self.service.phase
-            let preparationFinished = [.recording, .scrolling, .failed].contains(self.service.phase)
-                || (self.service.phase == .idle && self.lastPhase == .preparing)
+            let preparationFinished = CapturePresentation.preparationFinished(phase: phase, previous: self.lastPhase)
             if self.preparingScreenshot && preparationFinished {
                 self.preparingScreenshot = false
                 if [.recording, .scrolling].contains(self.service.phase) { self.screenshot.closeForCapture() }
@@ -214,26 +213,9 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
         return window
     }
 
-    static func resultFrame(pixels: NSSize, scale: CGFloat, visible: NSRect) -> NSRect {
-        let logical = NSSize(width: pixels.width / scale, height: pixels.height / scale)
-        let available = NSWindow.contentRect(forFrameRect: visible, styleMask: AppConstants.captureResultWindowStyle).size
-        let reservedWidth = AppConstants.resultWindowCanvasPadding * 2
-        let reservedHeight = AppConstants.resultWindowCanvasPadding * 2 + AppConstants.resultWindowBarHeight
-        let fit = min(1, min((available.width - reservedWidth) / logical.width,
-                             (available.height - reservedHeight) / logical.height))
-        let contentSize = NSSize(
-            width: min(available.width, max(logical.width * fit + reservedWidth, AppConstants.recordingResultMinimumSize.width)),
-            height: min(available.height, max(logical.height * fit + reservedHeight, AppConstants.recordingResultMinimumSize.height)))
-        let frame = NSWindow.frameRect(forContentRect: NSRect(origin: .zero, size: contentSize),
-            styleMask: AppConstants.captureResultWindowStyle)
-        let size = NSSize(width: min(visible.width, frame.width), height: min(visible.height, frame.height))
-        return NSRect(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2,
-                      width: size.width, height: size.height)
-    }
-
     private func captureState() -> [String: Any] {
         if let liveControlID {
-            let recording = [.preparing, .recording, .pausing, .paused].contains(service.phase)
+            let recording = CapturePresentation.liveRecording(phase: service.phase)
             return [
                 "id": liveControlID,
                 "phase": livePaused ? CapturePhase.paused.rawValue : CapturePhase.recording.rawValue,
@@ -246,7 +228,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
         }
         var state = service.snapshot()
         state["previewScale"] = originScreen?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 1
-        if [.videoReady, .converting].contains(service.phase) {
+        if CapturePresentation.playbackPhases.contains(service.phase) {
             state["playing"] = player?.timeControlStatus == .playing
             state["position"] = currentPlaybackPosition()
         }
@@ -291,9 +273,9 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
         let previous = lastPhase
         let live = liveControlID != nil
         if !(live && service.phase == .failed) { lastPhase = service.phase }
-        let showingResult = !live && [.videoReady, .converting, .imageReady].contains(service.phase)
+        let showingResult = CapturePresentation.showsResult(live: live, phase: service.phase)
         if !showingResult { updateCaptureShades() }
-        if !live, [.idle, .failed].contains(service.phase) {
+        if CapturePresentation.hidden(live: live, phase: service.phase) {
             tooltip.hide()
             window?.orderOut(nil)
             compactPresentation = nil
@@ -310,7 +292,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
         }
         createPanel()
         guard pendingStartup == nil else { return }
-        let compact = live || [.preparing, .recording, .scrolling, .pausing, .paused, .finalizing].contains(service.phase)
+        let compact = CapturePresentation.compact(live: live, phase: service.phase)
         if let old = window, old.styleMask.contains(.nonactivatingPanel) != compact {
             let content = old.contentViewController
             old.contentViewController = nil
@@ -344,7 +326,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
                 let visible = screen.visibleFrame
                 let frame = service.phase == .imageReady
                     ? ScreenshotWindowController.imageResultFrame(pixels: pixels, scale: screen.backingScaleFactor, visible: visible)
-                    : Self.resultFrame(pixels: pixels, scale: screen.backingScaleFactor, visible: visible)
+                    : CaptureLayout.resultFrame(pixels: pixels, scale: screen.backingScaleFactor, visible: visible)
                 window.setFrame(frame, display: true)
             }
         }
@@ -367,32 +349,14 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
     private func applyResultChrome(to window: NSWindow) {
         let state = service.snapshot()
         let image = service.phase == .imageReady
-        if let width = state["width"] as? Int, let height = state["height"] as? Int {
-            if image {
-                window.title = "长截图 · \(width) × \(height)"
-            } else {
-                let duration = (state["duration"] as? Double) ?? 0
-                window.title = "录制 · \(Self.formattedDuration(duration)) · \(width) × \(height)"
-            }
-        } else {
-            window.title = image ? "长截图结果" : "录制结果"
-        }
-        window.contentMinSize = image ? AppConstants.longScreenshotResultMinimumSize : AppConstants.recordingResultMinimumSize
-    }
-
-    private static func formattedDuration(_ seconds: Double) -> String {
-        let total = Int(floor(max(0, seconds.isFinite ? seconds : 0)))
-        return String(format: "%d:%02d", total / 60, total % 60)
+        window.title = CaptureLayout.resultTitle(image: image, width: state["width"] as? Int,
+            height: state["height"] as? Int, duration: state["duration"] as? Double)
+        window.contentMinSize = CaptureLayout.resultMinimumSize(image: image)
     }
 
     private func placeControls() {
         guard let window, let screen = originScreen ?? NSScreen.main else { return }
-        window.setFrameOrigin(Self.controlOrigin(visible: screen.visibleFrame, size: window.frame.size))
-    }
-
-    static func controlOrigin(visible: NSRect, size: NSSize) -> NSPoint {
-        NSPoint(x: max(visible.minX, visible.maxX - size.width - AppConstants.captureControlGap),
-                y: visible.minY + AppConstants.captureControlGap)
+        window.setFrameOrigin(CaptureLayout.controlOrigin(visible: screen.visibleFrame, size: window.frame.size))
     }
 
     private func showScrollHintIfNeeded() {
@@ -414,41 +378,30 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
     }
 
     private func showScrollPreview(_ preview: ScrollStitcher.Preview, scale: CGFloat) {
-        guard [.scrolling, .pausing, .paused].contains(service.phase),
+        guard CapturePresentation.scrollPhases.contains(service.phase),
               let screen = originScreen ?? NSScreen.main else { return }
         let panel: NSPanel
         if let current = scrollPreviewWindow { panel = current } else {
             panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             panel.identifier = AppConstants.captureControlWindowIdentifier
             panel.isReleasedWhenClosed = false
-            panel.isOpaque = false
-            panel.backgroundColor = .clear
-            panel.hasShadow = false
-            panel.ignoresMouseEvents = true
-            panel.level = .statusBar
-            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+            OverlayWindowStyle.apply(panel, level: .statusBar, ignoresMouseEvents: true)
             panel.contentView = ScrollPreviewView()
             NativeGlassFactory.applyAppearance(to: panel)
             scrollPreviewWindow = panel
         }
         guard let view = panel.contentView as? ScrollPreviewView else { return }
         let size = view.update(preview, scale: scale)
-        let control = window?.frame ?? NSRect(origin: Self.controlOrigin(visible: screen.visibleFrame, size: AppConstants.captureControlSize),
+        let control = window?.frame ?? NSRect(origin: CaptureLayout.controlOrigin(visible: screen.visibleFrame, size: AppConstants.captureControlSize),
                                               size: AppConstants.captureControlSize)
-        panel.setFrame(Self.scrollPreviewFrame(size: size, control: control, visible: screen.visibleFrame), display: true)
+        panel.setFrame(CaptureLayout.scrollPreviewFrame(size: size, control: control, visible: screen.visibleFrame), display: true)
         panel.orderFrontRegardless()
     }
 
-    static func scrollPreviewFrame(size: NSSize, control: NSRect, visible: NSRect) -> NSRect {
-        let x = min(max(control.maxX - size.width, visible.minX), visible.maxX - size.width)
-        let y = min(control.maxY + AppConstants.captureControlGap, visible.maxY - size.height)
-        return NSRect(x: x, y: y, width: size.width, height: size.height)
-    }
-
     private func updateCaptureShades() {
-        let mediaFrame = !shuttingDown && [.preparing, .recording, .scrolling, .pausing, .paused].contains(service.phase)
+        let mediaFrame = CapturePresentation.showsMediaShade(shuttingDown: shuttingDown, phase: service.phase)
             ? service.captureFrame : nil
-        if shuttingDown || ![.scrolling, .pausing, .paused].contains(service.phase) {
+        if !CapturePresentation.keepsScrollPreview(shuttingDown: shuttingDown, phase: service.phase) {
             scrollPreviewWindow?.close()
             scrollPreviewWindow = nil
         }
@@ -468,12 +421,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
                 shade = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
                 shade.identifier = AppConstants.captureControlWindowIdentifier
                 shade.isReleasedWhenClosed = false
-                shade.isOpaque = false
-                shade.backgroundColor = .clear
-                shade.hasShadow = false
-                shade.ignoresMouseEvents = true
-                shade.level = .floating
-                shade.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+                OverlayWindowStyle.apply(shade, level: .floating, ignoresMouseEvents: true)
                 shade.contentView = CaptureShadeView(frame: NSRect(origin: .zero, size: screen.frame.size))
                 NativeGlassFactory.applyAppearance(to: shade)
                 captureShades[displayID] = shade
@@ -484,10 +432,9 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
             let view = shade.contentView as! CaptureShadeView
             view.selection = frame.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY)
                 .intersection(NSRect(origin: .zero, size: screen.frame.size))
-            view.flowsBorder = liveShadeFrame == nil
-                && service.isRegionRecording
-                && [.recording, .pausing, .paused].contains(service.phase)
-            view.flowPaused = [.pausing, .paused].contains(service.phase)
+            view.flowsBorder = CapturePresentation.flowsBorder(liveShade: liveShadeFrame != nil,
+                regionRecording: service.isRegionRecording, phase: service.phase)
+            view.flowPaused = CapturePresentation.flowPaused(phase: service.phase)
         }
         for displayID in Set(captureShades.keys).subtracting(active) {
             captureShades.removeValue(forKey: displayID)?.close()
@@ -535,11 +482,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
 
     private func showError(_ error: Error) {
         guard !shuttingDown else { return }
-        let alert = NativeGlassFactory.applyAppearance(to: NSAlert())
-        alert.alertStyle = .warning
-        alert.messageText = "无法完成采集操作"
-        alert.informativeText = error.localizedDescription
-        AppFonts.prepare(alert).runModal()
+        AlertPresenter.present(title: "无法完成采集操作", info: error.localizedDescription)
     }
 
     private func releasePlayer() {
@@ -562,8 +505,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
 
     private func currentPlaybackPosition() -> Double {
         guard let player else { return 0 }
-        let seconds = player.currentTime().seconds
-        return seconds.isFinite && seconds > 0 ? seconds : 0
+        return RecordingPlayback.position(player.currentTime().seconds)
     }
 
     private func installPlayerObservers(on target: AVPlayer) {
@@ -574,14 +516,14 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.player === target, self.playerSession == sessionId,
-                      [.videoReady, .converting].contains(self.service.phase) else { return }
+                      CapturePresentation.playbackPhases.contains(self.service.phase) else { return }
                 self.channel?.invokeMethod(AppConstants.captureStateChangedMethod, arguments: self.captureState())
             }
         }
         playerStatusObservation = target.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
             Task { @MainActor in
                 guard let self, self.player === target, self.playerSession == sessionId,
-                      [.videoReady, .converting].contains(self.service.phase) else { return }
+                      CapturePresentation.playbackPhases.contains(self.service.phase) else { return }
                 self.channel?.invokeMethod(AppConstants.captureStateChangedMethod, arguments: self.captureState())
             }
         }
@@ -593,7 +535,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
             MainActor.assumeIsolated {
                 guard let self, self.player === target, self.playerSession == sessionId,
                       let item = notification.object as? AVPlayerItem, item === target.currentItem,
-                      [.videoReady, .converting].contains(self.service.phase) else { return }
+                      CapturePresentation.playbackPhases.contains(self.service.phase) else { return }
                 target.pause()
                 self.channel?.invokeMethod(AppConstants.captureStateChangedMethod, arguments: self.captureState())
             }
@@ -624,7 +566,6 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
                     result(nil)
                     return
                 }
-                let preferAbove = args["preferAbove"] as? Bool ?? true
                 let anchor = NSRect(
                     x: window.frame.minX + x,
                     y: window.frame.maxY - y - height,
@@ -633,7 +574,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
                 )
                 let screenRect = (window.screen ?? NSScreen.screens.first { $0.frame.intersects(window.frame) } ?? NSScreen.main)?.visibleFrame
                     ?? anchor
-                tooltip.show(message: message, anchor: anchor, screen: screenRect, preferAbove: preferAbove)
+                tooltip.show(message: message, anchor: anchor, screen: screenRect)
                 result(nil)
                 return
             }
@@ -687,8 +628,6 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
                     try service.saveVideo(to: target)
                 case AppConstants.copyRecordingMethod:
                     try await copyRecording()
-                case AppConstants.previewRecordingMethod:
-                    try await preview()
                 case AppConstants.toggleRecordingPlaybackMethod:
                     try await togglePlayback()
                 case AppConstants.seekRecordingMethod:
@@ -749,17 +688,13 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
         let directory = try ScreenshotStorage.datedDirectory(
             basePath: AppPreferences.store.string(forKey: AppConstants.screenshotSaveDirectoryKey),
             category: ScreenshotStorage.Category(kind), date: date)
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
-        return directory.appendingPathComponent("录屏-\(formatter.string(from: date)).\(kind.fileExtension)")
+        return directory.appendingPathComponent(RecordingFiles.outputName(kind, date: date))
     }
 
     fileprivate func makePreview(id: String) -> NSView {
         let view = AVPlayerView()
         view.controlsStyle = .none
-        guard id == service.id, [.videoReady, .converting].contains(service.phase) else { return view }
+        guard id == service.id, CapturePresentation.playbackPhases.contains(service.phase) else { return view }
         do {
             let url = try service.previewURL()
             if playerSession != id {
@@ -773,28 +708,6 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
             playerView = view
         } catch { showError(error) }
         return view
-    }
-
-    private func preview() async throws {
-        let token = service.id
-        let url = try service.recordingURL()
-        let info = try await GIFExporter.metadata(url)
-        guard token == service.id else { throw GIFExporter.ExportError(message: "录制会话已失效。") }
-        let range = service.trim ?? CMTimeRange(start: .zero, duration: CMTime(seconds: info.duration, preferredTimescale: 60000))
-        let item = AVPlayerItem(url: url)
-        item.reversePlaybackEndTime = range.start
-        item.forwardPlaybackEndTime = range.end
-        if player == nil {
-            let nextPlayer = AVPlayer()
-            player = nextPlayer
-            playerSession = token
-            installPlayerObservers(on: nextPlayer)
-        }
-        player?.replaceCurrentItem(with: item)
-        playerView?.player = player
-        await player?.seek(to: range.start, toleranceBefore: .zero, toleranceAfter: .zero)
-        guard token == service.id else { return }
-        player?.play()
     }
 
     private func togglePlayback() async throws {
@@ -815,7 +728,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
             player.pause()
             return
         }
-        let range = service.trim ?? CMTimeRange(start: .zero, duration: CMTime(seconds: info.duration, preferredTimescale: 60000))
+        let range = RecordingPlayback.range(trim: service.trim, duration: info.duration)
         if player.currentItem == nil {
             let item = AVPlayerItem(url: url)
             item.reversePlaybackEndTime = range.start
@@ -825,10 +738,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
             player.currentItem?.reversePlaybackEndTime = range.start
             player.currentItem?.forwardPlaybackEndTime = range.end
         }
-        let current = currentPlaybackPosition()
-        let startSec = range.start.seconds.isFinite ? max(0, range.start.seconds) : 0
-        let endSec = range.end.seconds.isFinite ? max(startSec, range.end.seconds) : info.duration
-        if current < startSec - 0.05 || current >= endSec - 0.05 {
+        if RecordingPlayback.restartsFromStart(current: currentPlaybackPosition(), range: range, duration: info.duration) {
             await player.seek(to: range.start, toleranceBefore: .zero, toleranceAfter: .zero)
         }
         guard token == service.id else { return }
@@ -848,7 +758,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
             playerView?.player = nextPlayer
             installPlayerObservers(on: nextPlayer)
         }
-        let clamped = min(max(0, seconds.isFinite ? seconds : 0), max(0, info.duration))
+        let clamped = RecordingPlayback.clampedSeek(seconds, duration: info.duration)
         await player?.seek(to: CMTime(seconds: clamped, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
@@ -868,40 +778,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
         guard token == service.id, result == .okButton else { return }
         let start = item.reversePlaybackEndTime.isValid ? item.reversePlaybackEndTime : .zero
         let end = item.forwardPlaybackEndTime.isValid ? item.forwardPlaybackEndTime : item.duration
-        try service.setTrim(start <= .zero && end >= item.duration ? nil : CMTimeRange(start: start, end: end))
-    }
-
-    nonisolated static func recordingClipboardDirectory() -> URL {
-        URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-            .appendingPathComponent(AppConstants.recordingClipboardDirectoryName, isDirectory: true)
-    }
-
-    nonisolated static func clearRecordingClipboardDirectory(at directory: URL = recordingClipboardDirectory()) {
-        let fileManager = FileManager.default
-        guard let entries = try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else {
-            return
-        }
-        for entry in entries {
-            try? fileManager.removeItem(at: entry)
-        }
-    }
-
-    nonisolated static func clipboardVideoURL(date: Date, in directory: URL = recordingClipboardDirectory()) throws -> URL {
-        let fileManager = FileManager.default
-        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
-        let stem = "录屏-\(formatter.string(from: date))"
-        let first = directory.appendingPathComponent("\(stem).mp4")
-        if !fileManager.fileExists(atPath: first.path) { return first }
-        var index = 2
-        while true {
-            let candidate = directory.appendingPathComponent("\(stem)-\(index).mp4")
-            if !fileManager.fileExists(atPath: candidate.path) { return candidate }
-            index += 1
-        }
+        try service.setTrim(RecordingPlayback.trimmedRange(start: start, end: end, duration: item.duration))
     }
 
     private func copyRecording() async throws {
@@ -909,7 +786,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
         let source = try service.recordingURL()
         let range = service.trim
         let target = try await Task.detached {
-            let destination = try Self.clipboardVideoURL(date: Date())
+            let destination = try RecordingFiles.clipboardVideoURL(date: Date())
             do {
                 if let range {
                     try await MediaCaptureService.trimVideo(source: source, range: range, destination: destination) { _ in }
@@ -1096,7 +973,7 @@ final class CaptureShadeView: NSView {
             height: max(inside.height, iconSize) + padding.height * 2
         )
 
-        let frame = Self.hintFrame(outside: outsideSize, inside: insideSize, selection: selection, visible: effectiveVisible, avoiding: avoiding)
+        let frame = CaptureLayout.hintFrame(outside: outsideSize, inside: insideSize, selection: selection, visible: effectiveVisible, avoiding: avoiding)
         let textSize = NSSize(
             width: max(1, frame.width - padding.width * 2 - iconExtra),
             height: max(18, frame.height - padding.height * 2)
@@ -1151,35 +1028,6 @@ final class CaptureShadeView: NSView {
             self.hintView?.removeFromSuperview()
             self.hintView = nil
         }
-    }
-
-    static func hintFrame(outside: NSSize, inside: NSSize, selection: NSRect, visible: NSRect, avoiding: [NSRect]) -> NSRect {
-        let gap = AppConstants.captureControlGap
-        let width = outside.width
-        let height = outside.height
-        func clamp(_ value: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat { min(max(value, low), high) }
-        let candidates = [
-            NSRect(x: clamp(selection.midX - width / 2, visible.minX, visible.maxX - width), y: selection.maxY + gap,
-                   width: width, height: height),
-            NSRect(x: clamp(selection.midX - width / 2, visible.minX, visible.maxX - width), y: selection.minY - gap - height,
-                   width: width, height: height),
-            NSRect(x: selection.minX - gap - width, y: clamp(selection.midY - height / 2, visible.minY, visible.maxY - height),
-                   width: width, height: height),
-            NSRect(x: selection.maxX + gap, y: clamp(selection.midY - height / 2, visible.minY, visible.maxY - height),
-                   width: width, height: height),
-        ]
-        for candidate in candidates.map({ NSRect(x: $0.minX.rounded(), y: $0.minY.rounded(), width: $0.width, height: $0.height) }) where visible.contains(candidate)
-            && !avoiding.contains(where: { $0.intersects(candidate) }) {
-            return candidate
-        }
-        let maxX = max(visible.minX, visible.maxX - inside.width)
-        let maxY = max(visible.minY, visible.maxY - inside.height)
-        return NSRect(
-            x: min(max((selection.midX - inside.width / 2).rounded(), visible.minX), maxX),
-            y: min(max((selection.midY - inside.height / 2).rounded(), visible.minY), maxY),
-            width: inside.width,
-            height: inside.height
-        )
     }
 
     static func hintText(_ text: String, isError: Bool) -> NSAttributedString {

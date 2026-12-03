@@ -9,6 +9,7 @@ import 'package:transnap/src/common/constants/screenshot/screenshot_actions.dart
 import 'package:transnap/src/screenshot/screenshot_app.dart';
 
 import '../support/capture_pixels.dart';
+import '../support/mock_channel.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -146,9 +147,7 @@ Future<_Editor> _pumpEditor(
   final calls = <String>[];
   final copies = <Uint8List>[];
   final texts = <String>[];
-  final messenger =
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-  messenger.setMockMethodCallHandler(channel, (call) async {
+  mockChannel(channel, (call) async {
     calls.add(call.method);
     final arguments = call.arguments as Map?;
     switch (call.method) {
@@ -164,14 +163,15 @@ Future<_Editor> _pumpEditor(
       case MethodNames.copyScreenshot:
         copies.add(arguments!['bytes'] as Uint8List);
       case MethodNames.saveScreenshot:
-        if (arguments!['copy'] == true) copies.add(arguments['bytes'] as Uint8List);
+        if (arguments!['copy'] == true) {
+          copies.add(arguments['bytes'] as Uint8List);
+        }
         return '/tmp/截图.png';
       case MethodNames.copyText:
         texts.add(arguments!['text'] as String);
     }
     return null;
   });
-  addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
   await tester.pumpWidget(ScreenshotApp(channel: channel));
   await awaitCaptureSource(tester);
   await tester.pumpAndSettle();
@@ -205,4 +205,3 @@ Future<Uint8List> _png() async {
   picture.dispose();
   return bytes!.buffer.asUint8List();
 }
-

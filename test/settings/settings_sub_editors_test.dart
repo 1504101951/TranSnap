@@ -17,16 +17,15 @@ import 'package:transnap/src/settings/translation/service_editor.dart';
 import 'package:transnap/src/settings/screenshot/sticker_upload_dialog.dart';
 import 'package:transnap/src/common/preferences/glossary.dart';
 
+import '../support/mock_channel.dart';
+
 void main() {
   testWidgets('PromptEditor 消除重复标题、报错内联归属，恢复默认需二次确认（#144）', (tester) async {
     await tester.pumpWidget(
       NativeGlassApp(
         home: Scaffold(
           body: PromptEditor(
-            prompts: {
-              ...defaultPrompts,
-              TextMode.polish: '自定义润色提示词',
-            },
+            prompts: {...defaultPrompts, TextMode.polish: '自定义润色提示词'},
             thinking: {for (final mode in TextMode.values) mode: false},
           ),
         ),
@@ -135,64 +134,64 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('StickerUploadDialog 480pt 矮窗可滚动无溢出、24pt 手柄命中区且支持滑块缩放与深色棋盘格（#144）', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(700, 480);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    GlassAppearance.current.value = const GlassAppearance(
-      mode: AppearanceModes.dark,
-    );
-    addTearDown(() {
-      GlassAppearance.current.value = const GlassAppearance();
-    });
+  testWidgets(
+    'StickerUploadDialog 480pt 矮窗可滚动无溢出、24pt 手柄命中区且支持滑块缩放与深色棋盘格（#144）',
+    (tester) async {
+      tester.view.physicalSize = const Size(700, 480);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      GlassAppearance.current.value = const GlassAppearance(
+        mode: AppearanceModes.dark,
+      );
+      addTearDown(() {
+        GlassAppearance.current.value = const GlassAppearance();
+      });
 
-    final pixel = base64Decode(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
-    );
-    await tester.pumpWidget(
-      NativeGlassApp(
-        home: Scaffold(
-          body: StickerUploadDialog(
-            bytes: Uint8List.fromList(pixel),
-            pixelWidth: 200,
-            pixelHeight: 100,
+      final pixel = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+      );
+      await tester.pumpWidget(
+        NativeGlassApp(
+          home: Scaffold(
+            body: StickerUploadDialog(
+              bytes: Uint8List.fromList(pixel),
+              pixelWidth: 200,
+              pixelHeight: 100,
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
 
-    final handleSize = tester.getSize(
-      find.byKey(const ValueKey('sticker-handle-0')),
-    );
-    expect(handleSize.width, greaterThanOrEqualTo(24));
-    expect(handleSize.height, greaterThanOrEqualTo(24));
+      final handleSize = tester.getSize(
+        find.byKey(const ValueKey('sticker-handle-0')),
+      );
+      expect(handleSize.width, greaterThanOrEqualTo(24));
+      expect(handleSize.height, greaterThanOrEqualTo(24));
 
-    final slider = tester.widget<Slider>(find.byType(Slider));
-    slider.onChanged!(100);
-    await tester.pumpAndSettle();
-    expect(find.text('默认大小 100 × 50 pt'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      final slider = tester.widget<Slider>(find.byType(Slider));
+      slider.onChanged!(100);
+      await tester.pumpAndSettle();
+      expect(find.text('默认大小 100 × 50 pt'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('ServiceEditor 保留自定义名称、支持密钥显隐切换及测试连接忙碌态与横幅展示（#144）', (
     tester,
   ) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final pendingTest = Completer<String>();
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.testService) return pendingTest.future;
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
-    await tester.pumpWidget(const NativeGlassApp(home: Scaffold(body: ServiceEditor())));
+    await tester.pumpWidget(
+      const NativeGlassApp(home: Scaffold(body: ServiceEditor())),
+    );
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byKey(const ValueKey('配置名称')), '自建名称');
@@ -203,7 +202,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      tester.widget<TextField>(find.byKey(const ValueKey('配置名称'))).controller!.text,
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('配置名称')))
+          .controller!
+          .text,
       '自建名称',
     );
     expect(
@@ -215,13 +217,17 @@ void main() {
     );
 
     expect(
-      tester.widget<TextField>(find.byKey(const ValueKey('API Key'))).obscureText,
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('API Key')))
+          .obscureText,
       isTrue,
     );
     await tester.tap(find.byTooltip('显示密钥'));
     await tester.pump();
     expect(
-      tester.widget<TextField>(find.byKey(const ValueKey('API Key'))).obscureText,
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('API Key')))
+          .obscureText,
       isFalse,
     );
 
@@ -231,7 +237,9 @@ void main() {
     await tester.pump();
 
     final busyRing = tester.widget<BusyRing>(
-      find.ancestor(of: find.text('正在测试…'), matching: find.byType(BusyRing)).first,
+      find
+          .ancestor(of: find.text('正在测试…'), matching: find.byType(BusyRing))
+          .first,
     );
     expect(busyRing.active, isTrue);
 
@@ -251,11 +259,7 @@ void main() {
         home: Scaffold(
           body: GlossaryManager(
             glossary: const [
-              GlossaryEntry(
-                term: 'API',
-                translation: '接口',
-                language: 'zh-CN',
-              ),
+              GlossaryEntry(term: 'API', translation: '接口', language: 'zh-CN'),
             ],
             defaultLanguage: 'zh-CN',
             channel: channel,

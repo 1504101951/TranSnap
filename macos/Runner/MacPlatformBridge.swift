@@ -182,12 +182,10 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
                 result(Self.badArguments("Overlay Tooltip 坐标与尺寸必须有限且有效"))
                 return
             }
-            let preferAbove = args["preferAbove"] as? Bool ?? true
             overlay.showTooltip(
                 sessionId: sessionId,
                 message: message,
-                anchor: NSRect(x: x, y: y, width: width, height: height),
-                preferAbove: preferAbove
+                anchor: NSRect(x: x, y: y, width: width, height: height)
             )
             result(nil)
         case AppConstants.hideOverlayTooltipMethod:
@@ -593,12 +591,9 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
         case AppConstants.appStartFailedMethod:
             result(nil)
             NSApp.activate(ignoringOtherApps: true)
-            let alert = NativeGlassFactory.applyAppearance(to: NSAlert())
-            alert.alertStyle = .warning
-            alert.messageText = "TranSnap 无法启动"
-            alert.informativeText = "主程序初始化失败：\(args["message"] as! String)"
-            alert.addButton(withTitle: "退出")
-            AppFonts.prepare(alert).runModal()
+            AlertPresenter.present(
+                title: "TranSnap 无法启动",
+                info: "主程序初始化失败：\(args["message"] as! String)", buttons: ["退出"])
             NSApp.terminate(nil)
         default:
             result(FlutterMethodNotImplemented)

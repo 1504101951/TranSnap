@@ -45,12 +45,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
             let panel = NSWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
             panel.identifier = AppConstants.captureControlWindowIdentifier
             panel.isReleasedWhenClosed = false
-            panel.isOpaque = false
-            panel.backgroundColor = .clear
-            panel.hasShadow = false
-            panel.ignoresMouseEvents = true
-            panel.level = .statusBar
-            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+            OverlayWindowStyle.apply(panel, level: .statusBar, ignoresMouseEvents: true)
             let shade = CaptureShadeView(frame: NSRect(origin: .zero, size: screen.frame.size))
             shade.selection = shade.bounds
             let display = CGDisplayBounds(id)
@@ -118,12 +113,8 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
         guard !capturing, window?.attachedSheet == nil else { return }
         guard let source = (pasteboard.readObjects(forClasses: [NSImage.self]) as? [NSImage])?.first,
               let data = source.tiffRepresentation else {
-            let alert = NativeGlassFactory.applyAppearance(to: NSAlert())
-            alert.alertStyle = .informational
-            alert.messageText = "剪贴板中没有可读取的图片"
-            alert.informativeText = "请先复制图片，再从剪贴板打开。"
             NSApp.activate()
-            AppFonts.prepare(alert).runModal()
+            AlertPresenter.present(style: .informational, title: "剪贴板中没有可读取的图片", info: "请先复制图片，再从剪贴板打开。")
             return
         }
         loadImage { data }
@@ -776,22 +767,22 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
         panel.title = overlay ? "" : (pixels.width > 0 && pixels.height > 0
             ? "图片 · \(Int(pixels.width)) × \(Int(pixels.height))" : "图片")
         panel.isFloatingPanel = overlay
-        panel.level = overlay ? .statusBar : .normal
-        panel.collectionBehavior = overlay ? [.canJoinAllSpaces, .fullScreenAuxiliary] : [.moveToActiveSpace, .fullScreenAuxiliary]
         panel.animationBehavior = .none
         panel.hidesOnDeactivate = false
-        panel.isOpaque = !overlay
         if overlay {
-            panel.backgroundColor = .clear
+            OverlayWindowStyle.apply(panel, level: .statusBar)
         } else {
+            panel.level = .normal
+            panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+            panel.isOpaque = true
+            panel.hasShadow = true
             panel.backgroundColor = NSColor(name: nil) { appearance in
                 let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
                 let value: CGFloat = dark ? 28.0 / 255.0 : 233.0 / 255.0
                 return NSColor(srgbRed: value, green: value, blue: value, alpha: 1)
             }
+            panel.contentMinSize = AppConstants.longScreenshotResultMinimumSize
         }
-        panel.hasShadow = !overlay
-        if !overlay { panel.contentMinSize = AppConstants.longScreenshotResultMinimumSize }
         panel.isReleasedWhenClosed = false
         panel.delegate = self
         panel.contentViewController = content

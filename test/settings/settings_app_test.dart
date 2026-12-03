@@ -1,4 +1,5 @@
 import 'package:transnap/src/common/constants/protocol/platform_capabilities.dart';
+
 import 'dart:async';
 import 'dart:ui' as ui;
 
@@ -19,6 +20,7 @@ import 'package:transnap/src/settings/screenshot/sticker_upload_dialog.dart';
 import 'package:flutter/gestures.dart';
 
 import '../support/settings_pages.dart';
+import '../support/mock_channel.dart';
 
 void main() {
   testWidgets('菜单更新不会覆盖未保存编辑，显式重新加载才替换表单', (tester) async {
@@ -28,7 +30,7 @@ void main() {
     final pending = Completer<void>();
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
@@ -55,8 +57,9 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
     await tester.pumpAndSettle();
     await openSettingsPage(tester, '快捷键');
     await tester.tap(
@@ -109,9 +112,7 @@ void main() {
   testWidgets('录制数字组合后显示真实快捷键，取消保留当前组合', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
     var cancel = false;
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
@@ -134,8 +135,9 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
     await tester.pumpAndSettle();
     await openSettingsPage(tester, '快捷键');
     await tester.scrollUntilVisible(
@@ -163,19 +165,14 @@ void main() {
   });
   testWidgets('没有预设快捷键的平台：未录制显示「未设置」，录制后可清除，有预设的平台不提供清除', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var saved = <String, Object?>{'revision': 0};
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.getSettings:
           return saved;
         case MethodNames.saveSettings:
           final draft = Map<String, Object?>.from(call.arguments as Map);
-          return saved = {
-            ...draft,
-            'revision': (draft['revision'] as int) + 1,
-          };
+          return saved = {...draft, 'revision': (draft['revision'] as int) + 1};
         case MethodNames.recordShortcut:
           return {
             'key': 'KeyR',
@@ -189,7 +186,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     const global = ValueKey('全局翻译快捷键');
     const input = ValueKey('输入翻译快捷键');
     final clearInput = find.byKey(const ValueKey('清除输入翻译快捷键'));
@@ -243,11 +239,9 @@ void main() {
 
   testWidgets('添加服务、测试草稿、默认切换和删除通过保存形成实际状态', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var state = <String, Object?>{'revision': 0};
     var credentialIds = <String>[];
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
@@ -280,8 +274,9 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
     await tester.pumpAndSettle();
     await openSettingsPage(tester, '服务列表');
     await tester.tap(find.text('添加服务'));
@@ -338,13 +333,13 @@ void main() {
     expect(state[PreferenceKeys.defaultServiceId], ServiceConfig.systemId);
   });
 
-  testWidgets('侧边栏底部「在 GitHub 点星」打开仓库且不切换子页，打不开或被拒绝时提示「无法打开链接」', (tester) async {
+  testWidgets('侧边栏底部「在 GitHub 点星」打开仓库且不切换子页，打不开或被拒绝时提示「无法打开链接」', (
+    tester,
+  ) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     Object? outcome = true;
     Object? opened;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.openLink) {
         opened = call.arguments;
         if (outcome case final PlatformException error) throw error;
@@ -359,7 +354,6 @@ void main() {
       if (call.method == MethodNames.getSettings) return {'revision': 0};
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     tester.view.physicalSize = const Size(680, 480);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -398,9 +392,7 @@ void main() {
 
   testWidgets('侧边栏：点选二级行切换子页并显示标题，一级标签不切换，切换保留未保存草稿', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
@@ -424,9 +416,10 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
-    await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('权限与启动'), findsNWidgets(2));
@@ -524,10 +517,8 @@ void main() {
 
   testWidgets('截图子页保存GIF帧率与最大宽度，留空恢复原宽且非法值不保存', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var settings = <String, Object?>{'revision': 0};
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
@@ -544,8 +535,9 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
     await tester.pumpAndSettle();
     await openSettingsPage(tester, '保存与导出');
     expect(find.text('截图目录'), findsOneWidget);
@@ -583,7 +575,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(settings.containsKey(PreferenceKeys.gifMaximumWidth), isFalse);
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
     await tester.pumpAndSettle();
     await openSettingsPage(tester, '保存与导出');
     expect(find.text('15 fps'), findsOneWidget);
@@ -599,12 +593,10 @@ void main() {
           .asUint8List();
     });
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var settings = <String, Object?>{'revision': 0};
     final saved = <String>[];
     final deleted = <String>[];
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
@@ -629,12 +621,13 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     tester.view.physicalSize = const Size(900, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
     await tester.pumpAndSettle();
     await openSettingsPage(tester, '贴纸');
     expect(find.text('还没有贴纸'), findsOneWidget);
@@ -681,14 +674,12 @@ void main() {
 
   testWidgets('翻译语言分段：切到输入翻译只修改输入翻译的一组语言，全局不变（#99）', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var settings = <String, Object?>{
       'revision': 0,
       PreferenceKeys.primaryLanguage: 'zh-CN',
       PreferenceKeys.secondaryLanguage: 'en',
     };
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
@@ -704,8 +695,9 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
     await tester.pumpAndSettle();
     await openSettingsPage(tester, '语言与服务');
     await tester.tap(find.text('输入翻译').first);
@@ -721,13 +713,11 @@ void main() {
   });
   testWidgets('提示词：四个字段、恢复默认、空提示词不能保存，保存后自动提交提示词与思考开关', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var settings = <String, Object?>{
       'revision': 0,
       PreferenceKeys.prompts[TextMode.polish]!: '自定义润色',
     };
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
@@ -743,12 +733,13 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     tester.view.physicalSize = const Size(900, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
     await tester.pumpAndSettle();
     await openSettingsPage(tester, '语言与服务');
     await tester.ensureVisible(find.text('编辑提示词'));
@@ -809,10 +800,8 @@ void main() {
   });
   testWidgets('截图子页确认动作：下拉只提供复制图片与复制并保存，选择后自动保存（#111）', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var settings = <String, Object?>{'revision': 0};
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
@@ -828,8 +817,9 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
     await tester.pumpAndSettle();
     await openSettingsPage(tester, '操作');
     final scrollable = settingsContentScrollable();
@@ -849,13 +839,11 @@ void main() {
   });
   testWidgets('术语表：管理弹窗内添加、编辑与删除即时自动保存，同一目标语言下重复时留在编辑弹窗提示', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var state = <String, Object?>{
       'revision': 0,
       PreferenceKeys.primaryLanguage: 'zh-CN',
     };
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
@@ -873,8 +861,9 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
     await tester.pumpAndSettle();
     await openSettingsPage(tester, '语言与服务');
     await tester.tap(find.text('管理术语（0）'));
@@ -943,10 +932,8 @@ void main() {
   });
   testWidgets('截图子页「长截图 → 滚动方式」默认手动滚动，选自动滚动后自动保存到偏好（#112）', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var state = <String, Object?>{'revision': 0};
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
@@ -964,8 +951,9 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
     await tester.pumpAndSettle();
     await openSettingsPage(tester, '操作');
     await tester.scrollUntilVisible(
@@ -981,91 +969,95 @@ void main() {
     expect(state[PreferenceKeys.scrollCaptureMode], 'automatic');
     expect(tester.takeException(), isNull);
   });
-  testWidgets('截图录制页：指针开关默认关闭，「录制包含点击特效」默认关闭可自动保存，同页下方 6 种样式可选并保存，个性化页不再出现（#105、#143）', (
-    tester,
-  ) async {
-    const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    var state = <String, Object?>{'revision': 0};
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == MethodNames.checkSystemTranslation) {
-        return languagePackInstalledStatus;
-      }
-      if (call.method == MethodNames.systemStatus) {
-        return {'accessibility': true};
-      }
-      if (call.method == MethodNames.getSettings) {
-        return {...state, MethodNames.credentialIds: <String>[]};
-      }
-      if (call.method == MethodNames.saveSettings) {
-        final draft = Map<String, Object?>.from(call.arguments as Map)
-          ..remove('credentials');
-        state = {...draft, 'revision': (state['revision'] as int) + 1};
-        return {...state, MethodNames.credentialIds: <String>[]};
-      }
-      return null;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
-    await tester.pumpAndSettle();
-    await openSettingsPage(tester, '录制');
+  testWidgets(
+    '截图录制页：指针开关默认关闭，「录制包含点击特效」默认关闭可自动保存，同页下方 6 种样式可选并保存，个性化页不再出现（#105、#143）',
+    (tester) async {
+      const channel = MethodChannel(ChannelNames.settings);
+      var state = <String, Object?>{'revision': 0};
+      mockChannel(channel, (call) async {
+        if (call.method == MethodNames.checkSystemTranslation) {
+          return languagePackInstalledStatus;
+        }
+        if (call.method == MethodNames.systemStatus) {
+          return {'accessibility': true};
+        }
+        if (call.method == MethodNames.getSettings) {
+          return {...state, MethodNames.credentialIds: <String>[]};
+        }
+        if (call.method == MethodNames.saveSettings) {
+          final draft = Map<String, Object?>.from(call.arguments as Map)
+            ..remove('credentials');
+          state = {...draft, 'revision': (state['revision'] as int) + 1};
+          return {...state, MethodNames.credentialIds: <String>[]};
+        }
+        return null;
+      });
+      await tester.pumpWidget(
+        SettingsApp(capabilities: PlatformCapability.values.toSet()),
+      );
+      await tester.pumpAndSettle();
+      await openSettingsPage(tester, '录制');
 
-    final cursorTile = find.byWidgetPredicate(
-      (w) => w is NativeGlassSwitchTile && w.title == '截图包含鼠标指针',
-    );
-    await tester.scrollUntilVisible(
-      cursorTile,
-      200,
-      scrollable: settingsContentScrollable(),
-    );
-    expect(tester.widget<NativeGlassSwitchTile>(cursorTile).value, isFalse);
-    await tester.tap(
-      find.descendant(of: cursorTile, matching: find.byType(NativeGlassSwitch)),
-    );
-    await tester.pumpAndSettle();
-    expect(state[PreferenceKeys.screenshotIncludesCursor], isTrue);
+      final cursorTile = find.byWidgetPredicate(
+        (w) => w is NativeGlassSwitchTile && w.title == '截图包含鼠标指针',
+      );
+      await tester.scrollUntilVisible(
+        cursorTile,
+        200,
+        scrollable: settingsContentScrollable(),
+      );
+      expect(tester.widget<NativeGlassSwitchTile>(cursorTile).value, isFalse);
+      await tester.tap(
+        find.descendant(
+          of: cursorTile,
+          matching: find.byType(NativeGlassSwitch),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(state[PreferenceKeys.screenshotIncludesCursor], isTrue);
 
-    final effectTile = find.byWidgetPredicate(
-      (w) => w is NativeGlassSwitchTile && w.title == '录制包含点击特效',
-    );
-    await tester.scrollUntilVisible(
-      effectTile,
-      200,
-      scrollable: settingsContentScrollable(),
-    );
-    expect(tester.widget<NativeGlassSwitchTile>(effectTile).value, isFalse);
-    expect(find.text('区分右键与拖动轨迹'), findsNothing);
-    await tester.tap(
-      find.descendant(of: effectTile, matching: find.byType(NativeGlassSwitch)),
-    );
-    await tester.pumpAndSettle();
-    expect(state[PreferenceKeys.recordingClickEffectEnabled], isTrue);
+      final effectTile = find.byWidgetPredicate(
+        (w) => w is NativeGlassSwitchTile && w.title == '录制包含点击特效',
+      );
+      await tester.scrollUntilVisible(
+        effectTile,
+        200,
+        scrollable: settingsContentScrollable(),
+      );
+      expect(tester.widget<NativeGlassSwitchTile>(effectTile).value, isFalse);
+      expect(find.text('区分右键与拖动轨迹'), findsNothing);
+      await tester.tap(
+        find.descendant(
+          of: effectTile,
+          matching: find.byType(NativeGlassSwitch),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(state[PreferenceKeys.recordingClickEffectEnabled], isTrue);
 
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('click-effect-liquid')),
-      200,
-      scrollable: settingsContentScrollable(),
-    );
-    expect(find.text('录制点击特效'), findsOneWidget);
-    expect(find.text('关闭'), findsNothing);
-    for (final effect in RecordingClickEffect.values) {
-      expect(find.byKey(Key('click-effect-${effect.name}')), findsOneWidget);
-    }
-    await tester.tap(find.byKey(const Key('click-effect-liquid')));
-    await tester.pumpAndSettle();
-    expect(state[PreferenceKeys.recordingClickEffect], 'liquid');
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('click-effect-liquid')),
+        200,
+        scrollable: settingsContentScrollable(),
+      );
+      expect(find.text('录制点击特效'), findsOneWidget);
+      expect(find.text('关闭'), findsNothing);
+      for (final effect in RecordingClickEffect.values) {
+        expect(find.byKey(Key('click-effect-${effect.name}')), findsOneWidget);
+      }
+      await tester.tap(find.byKey(const Key('click-effect-liquid')));
+      await tester.pumpAndSettle();
+      expect(state[PreferenceKeys.recordingClickEffect], 'liquid');
 
-    await openSettingsPage(tester, '个性化');
-    expect(find.text('录制点击特效'), findsNothing);
-  });
+      await openSettingsPage(tester, '个性化');
+      expect(find.text('录制点击特效'), findsNothing);
+    },
+  );
 
   testWidgets(
     '默认翻译服务下拉固定先列 Apple 系统翻译与谷歌翻译，缺省为 Apple，切换可保存对应内置 ID，服务列表不出现 Apple',
     (tester) async {
       const channel = MethodChannel(ChannelNames.settings);
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       var state = <String, Object?>{
         'revision': 0,
         PreferenceKeys.services: [
@@ -1078,7 +1070,7 @@ void main() {
           ).toMap(),
         ],
       };
-      messenger.setMockMethodCallHandler(channel, (call) async {
+      mockChannel(channel, (call) async {
         switch (call.method) {
           case MethodNames.checkSystemTranslation:
             return languagePackInstalledStatus;
@@ -1100,8 +1092,9 @@ void main() {
         }
         return null;
       });
-      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-      await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
+      await tester.pumpWidget(
+        SettingsApp(capabilities: PlatformCapability.values.toSet()),
+      );
       await tester.pumpAndSettle();
 
       await openSettingsPage(tester, '语言与服务');
@@ -1141,10 +1134,8 @@ void main() {
 
   testWidgets('通用子页显示语言包状态：查询中为检查中，成功显示说明，失败显示异常说明', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var reply = Completer<String>();
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.checkSystemTranslation:
           return reply.future;
@@ -1155,8 +1146,9 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
     await tester.pump();
     await tester.pump();
     expect(find.text('正在检查语言包…'), findsOneWidget);
@@ -1185,10 +1177,8 @@ void main() {
 
   testWidgets('设置窗口重新获得焦点时复查语言包，复查期间保留原状态；停在其他子页时不复查', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var reply = Completer<String>()..complete('英语 → 简体中文 语言包未安装');
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.checkSystemTranslation:
           return reply.future;
@@ -1199,7 +1189,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(
       SettingsApp(capabilities: PlatformCapability.values.toSet()),
     );
@@ -1232,11 +1221,9 @@ void main() {
 
   testWidgets('全局与输入快捷键录制状态隔离，切页取消录制且不阻塞非快捷键按钮（#144）', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final pendingShortcut = Completer<Map<String, Object>?>();
     var saved = false;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.checkSystemTranslation:
           return languagePackInstalledStatus;
@@ -1252,9 +1239,10 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
-    await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
     await tester.pumpAndSettle();
     await openSettingsPage(tester, '快捷键');
 
@@ -1291,10 +1279,8 @@ void main() {
 
   testWidgets('服务与排除应用空态提示、录屏特效联动禁用及 GIF 最大宽度就地校验（#144）', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var state = <String, Object?>{'revision': 0};
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.checkSystemTranslation:
           return languagePackInstalledStatus;
@@ -1310,9 +1296,10 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
-    await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
     await tester.pumpAndSettle();
 
     await openSettingsPage(tester, '服务列表');
@@ -1339,9 +1326,7 @@ void main() {
 
   testWidgets('快捷键按钮在字符宽度不同时保持统一最小宽度与左右对齐（#67）', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.checkSystemTranslation:
           return languagePackInstalledStatus;
@@ -1364,9 +1349,10 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
-    await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
     await tester.pumpAndSettle();
     await openSettingsPage(tester, '快捷键');
 
@@ -1387,11 +1373,9 @@ void main() {
 
   testWidgets('翻译历史与截图历史记录开关在设置页加载并可切换', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var translationHistoryRecording = true;
     var screenshotHistoryRecording = false;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.checkSystemTranslation:
           return languagePackInstalledStatus;
@@ -1402,19 +1386,22 @@ void main() {
         case MethodNames.historyRecording:
           return translationHistoryRecording;
         case MethodNames.setHistoryRecording:
-          translationHistoryRecording = (call.arguments as Map)['enabled'] as bool;
+          translationHistoryRecording =
+              (call.arguments as Map)['enabled'] as bool;
           return null;
         case MethodNames.screenshotHistoryRecording:
           return screenshotHistoryRecording;
         case MethodNames.setScreenshotHistoryRecording:
-          screenshotHistoryRecording = (call.arguments as Map)['enabled'] as bool;
+          screenshotHistoryRecording =
+              (call.arguments as Map)['enabled'] as bool;
           return null;
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
-    await tester.pumpWidget(SettingsApp(capabilities: PlatformCapability.values.toSet()));
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
     await tester.pumpAndSettle();
 
     await openSettingsPage(tester, '语言与服务');
@@ -1436,7 +1423,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(translationHistoryRecording, isFalse);
-    expect(tester.widget<NativeGlassSwitchTile>(translationTile).value, isFalse);
+    expect(
+      tester.widget<NativeGlassSwitchTile>(translationTile).value,
+      isFalse,
+    );
 
     await openSettingsPage(tester, '保存与导出');
     final screenshotTile = find.byWidgetPredicate(

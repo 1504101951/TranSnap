@@ -21,6 +21,7 @@ import 'package:transnap/src/common/constants/screenshot/toolbar_grid.dart';
 
 import '../support/capture_pixels.dart';
 import '../support/line_icons.dart';
+import '../support/mock_channel.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -43,7 +44,7 @@ void main() {
 
   setUp(() {
     state = {'id': 'session', 'phase': 'idle'};
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.setCapturePaused) {
         final paused = (call.arguments as Map)['paused'] == true;
         state = {...state, 'phase': paused ? 'paused' : state['kind']};
@@ -57,15 +58,7 @@ void main() {
       }
       return state;
     });
-    messenger.setMockMethodCallHandler(
-      SystemChannels.platform_views,
-      (_) async => null,
-    );
-  });
-
-  tearDown(() {
-    messenger.setMockMethodCallHandler(channel, null);
-    messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
+    mockChannel(SystemChannels.platform_views, (_) async => null);
   });
 
   testWidgets('实时翻译同时录制时状态气泡完整显示「录制：时长 · 识别状态」，不截断（#67）', (tester) async {
@@ -103,7 +96,7 @@ void main() {
     for (final kind in ['recording', 'scrolling']) {
       await tester.pumpWidget(const SizedBox.shrink());
       final tooltipCalls = <MethodCall>[];
-      messenger.setMockMethodCallHandler(channel, (call) async {
+      mockChannel(channel, (call) async {
         if (call.method == MethodNames.showOverlayTooltip ||
             call.method == MethodNames.hideOverlayTooltip) {
           tooltipCalls.add(call);
@@ -134,11 +127,6 @@ void main() {
       expect(find.byType(IconButton), findsNWidgets(3));
       final label = kind == 'recording' ? '录制：1:05' : '长截图：512 像素';
       expect(find.byType(AppKitView), findsNWidgets(4));
-      for (final tooltip in tester.widgetList<AppTooltip>(
-        find.byType(AppTooltip),
-      )) {
-        expect(tooltip.preferAbove, isTrue);
-      }
       expect(find.text(label), findsOneWidget);
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: Offset.zero);
@@ -148,8 +136,7 @@ void main() {
         tooltipCalls.where(
           (call) =>
               call.method == MethodNames.showOverlayTooltip &&
-              (call.arguments as Map)['message'] == '暂停' &&
-              (call.arguments as Map)['preferAbove'] == true,
+              (call.arguments as Map)['message'] == '暂停',
         ),
         hasLength(1),
       );
@@ -223,7 +210,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final invoked = <(String, Object?)>[];
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       invoked.add((call.method, call.arguments));
       return state;
     });
@@ -277,7 +264,9 @@ void main() {
     expect(find.text('0:09'), findsOneWidget);
     expect(
       tester.getRect(find.byKey(const Key('result-discard'))).right,
-      lessThan(tester.getRect(find.byKey(const Key('result-play-toggle'))).left),
+      lessThan(
+        tester.getRect(find.byKey(const Key('result-play-toggle'))).left,
+      ),
     );
     expect(
       tester.getRect(find.byKey(const Key('result-trim'))).right,
@@ -402,7 +391,7 @@ void main() {
       'width': 640,
       'height': 480,
     };
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.saveRecording) {
         state = {...state, 'phase': 'converting', 'exporting': 'mp4'};
       }
@@ -426,7 +415,9 @@ void main() {
     expect(find.textContaining('%'), findsNothing);
     expect(find.byKey(const Key('result-save')), findsNothing);
     expect(
-      tester.widget<IconButton>(find.byKey(const Key('result-play-toggle'))).onPressed,
+      tester
+          .widget<IconButton>(find.byKey(const Key('result-play-toggle')))
+          .onPressed,
       isNull,
     );
     for (final key in [
@@ -437,7 +428,9 @@ void main() {
       expect(tester.widget<TextButton>(find.byKey(key)).onPressed, isNull);
     }
     expect(
-      tester.widget<TextButton>(find.byKey(const Key('result-discard'))).onPressed,
+      tester
+          .widget<TextButton>(find.byKey(const Key('result-discard')))
+          .onPressed,
       isNotNull,
     );
     await tester.tap(find.byKey(const Key('result-cancel-save')));
@@ -471,7 +464,7 @@ void main() {
       'width': 640,
       'height': 480,
     };
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.exportRecordingGIF) {
         state = {
           ...state,
@@ -527,7 +520,10 @@ void main() {
     );
     await tester.pump(const Duration(seconds: 1));
     expect(bubble, findsNothing);
-    expect(find.byKey(const Key('result-play-toggle')).hitTestable(), findsOneWidget);
+    expect(
+      find.byKey(const Key('result-play-toggle')).hitTestable(),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -563,7 +559,7 @@ void main() {
         '已保存 WebM',
       ),
     ];
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.trimRecording) await trimming.future;
       for (final (method, exporting, _, _, _, _) in exports) {
         if (call.method != method) continue;
@@ -623,11 +619,15 @@ void main() {
         isTrue,
       );
       expect(
-        tester.widget<TextButton>(find.byKey(const Key('result-save'))).onPressed,
+        tester
+            .widget<TextButton>(find.byKey(const Key('result-save')))
+            .onPressed,
         isNull,
       );
       expect(
-        tester.widget<TextButton>(find.byKey(const Key('result-discard'))).onPressed,
+        tester
+            .widget<TextButton>(find.byKey(const Key('result-discard')))
+            .onPressed,
         isNotNull,
       );
       await notify(tester, {
@@ -653,7 +653,7 @@ void main() {
     final capture = await tester.runAsync(() => capturePixels(png!));
     const selectionChannel = MethodChannel('test/toolbar-capture');
     Map? selected;
-    messenger.setMockMethodCallHandler(selectionChannel, (call) async {
+    mockChannel(selectionChannel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
         return {
           'id': 'toolbar-selection',
@@ -681,9 +681,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(selectionChannel, null),
-    );
     for (final scrolling in [false, true]) {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(const ScreenshotApp(channel: selectionChannel));
@@ -771,7 +768,7 @@ void main() {
     const sourceChannel = MethodChannel('test/application-toolbar');
     final semantics = tester.ensureSemantics();
     Map? submitted;
-    messenger.setMockMethodCallHandler(sourceChannel, (call) async {
+    mockChannel(sourceChannel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
         return {
           'id': 'apps',
@@ -807,7 +804,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(sourceChannel, null));
     await tester.pumpWidget(const ScreenshotApp(channel: sourceChannel));
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
@@ -909,7 +905,7 @@ void main() {
     );
     String? copiedId;
     String? savedName;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.getCaptureState) return state;
       if (call.method == MethodNames.copyScreenshot) {
         copiedId = (call.arguments as Map)['id'] as String;
@@ -986,7 +982,7 @@ void main() {
     final png = await tester.runAsync(_selectionImage);
     final capture = await tester.runAsync(() => capturePixels(png!));
     const selectionChannel = MethodChannel('test/image-capture-boundary');
-    messenger.setMockMethodCallHandler(selectionChannel, (call) async {
+    mockChannel(selectionChannel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
         return {
           'id': 'image-result',
@@ -998,9 +994,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(selectionChannel, null),
-    );
     await tester.pumpWidget(const ScreenshotApp(channel: selectionChannel));
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
@@ -1083,7 +1076,7 @@ void main() {
     const selectionChannel = MethodChannel('test/recording-options');
     Map? saved;
     Map? started;
-    messenger.setMockMethodCallHandler(selectionChannel, (call) async {
+    mockChannel(selectionChannel, (call) async {
       switch (call.method) {
         case MethodNames.getScreenshot:
           return {
@@ -1105,9 +1098,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(selectionChannel, null),
-    );
     await tester.pumpWidget(const ScreenshotApp(channel: selectionChannel));
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
@@ -1156,91 +1146,91 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('实时翻译是录制目标行的开关：打开后开始按钮改为开始实时翻译并提交 live，录制选项照常可用且只在展开时选中（#1、#67）', (
-    tester,
-  ) async {
-    final png = await tester.runAsync(_selectionImage);
-    final capture = await tester.runAsync(() => capturePixels(png!));
-    const selectionChannel = MethodChannel('test/live-toggle');
-    Map? started;
-    final previews = <String>[];
-    messenger.setMockMethodCallHandler(selectionChannel, (call) async {
-      if (call.method == MethodNames.getScreenshot) {
-        return {
-          'id': 'selection',
-          ...capture!,
-          'width': 320,
-          'height': 240,
-          'canCaptureMedia': true,
-          'cropActive': true,
-          PreferenceKeys.recordingDelay: 3,
-          PreferenceKeys.recordingClickEffectEnabled: true,
-        };
-      }
-      if (call.method == MethodNames.previewLiveRegion ||
-          call.method == MethodNames.cancelLivePreview) {
-        previews.add(call.method);
-      }
-      if (call.method == MethodNames.prepareCapture) {
-        started = call.arguments as Map;
-      }
-      return null;
-    });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(selectionChannel, null),
-    );
-    await tester.pumpWidget(const ScreenshotApp(channel: selectionChannel));
-    await awaitCaptureSource(tester);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('screenshot-live')), findsNothing);
-    await tester.tap(find.byKey(const Key(ScreenshotActions.record)));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('recording-targets-row')), findsOneWidget);
-    expect(find.byTooltip('开始录制'), findsOneWidget);
-    IconButton button(String tooltip) => tester.widget<IconButton>(
-      find.descendant(
-        of: find.byTooltip(tooltip),
-        matching: find.byType(IconButton),
-      ).first,
-    );
-    bool optionsSelected() => tester
-        .widget<Semantics>(
-          find
-              .ancestor(
-                of: find.byTooltip('录制选项：延时 3 秒'),
-                matching: find.byWidgetPredicate(
-                  (widget) =>
-                      widget is Semantics &&
-                      widget.properties.label == '录制选项：延时 3 秒',
-                ),
-              )
-              .first,
-        )
-        .properties
-        .selected!;
-    expect(button('录制选项：延时 3 秒').onPressed, isNotNull);
-    expect(optionsSelected(), isFalse);
-    await tester.tap(find.byTooltip('录制选项：延时 3 秒'));
-    await tester.pumpAndSettle();
-    expect(find.text('不延时'), findsOneWidget);
-    expect(optionsSelected(), isTrue);
-    await tester.tap(find.byTooltip('录制选项：延时 3 秒'));
-    await tester.pumpAndSettle();
-    expect(find.text('不延时'), findsNothing);
-    expect(optionsSelected(), isFalse);
+  testWidgets(
+    '实时翻译是录制目标行的开关：打开后开始按钮改为开始实时翻译并提交 live，录制选项照常可用且只在展开时选中（#1、#67）',
+    (tester) async {
+      final png = await tester.runAsync(_selectionImage);
+      final capture = await tester.runAsync(() => capturePixels(png!));
+      const selectionChannel = MethodChannel('test/live-toggle');
+      Map? started;
+      final previews = <String>[];
+      mockChannel(selectionChannel, (call) async {
+        if (call.method == MethodNames.getScreenshot) {
+          return {
+            'id': 'selection',
+            ...capture!,
+            'width': 320,
+            'height': 240,
+            'canCaptureMedia': true,
+            'cropActive': true,
+            PreferenceKeys.recordingDelay: 3,
+            PreferenceKeys.recordingClickEffectEnabled: true,
+          };
+        }
+        if (call.method == MethodNames.previewLiveRegion ||
+            call.method == MethodNames.cancelLivePreview) {
+          previews.add(call.method);
+        }
+        if (call.method == MethodNames.prepareCapture) {
+          started = call.arguments as Map;
+        }
+        return null;
+      });
+      await tester.pumpWidget(const ScreenshotApp(channel: selectionChannel));
+      await awaitCaptureSource(tester);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('screenshot-live')), findsNothing);
+      await tester.tap(find.byKey(const Key(ScreenshotActions.record)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('recording-targets-row')), findsOneWidget);
+      expect(find.byTooltip('开始录制'), findsOneWidget);
+      IconButton button(String tooltip) => tester.widget<IconButton>(
+        find
+            .descendant(
+              of: find.byTooltip(tooltip),
+              matching: find.byType(IconButton),
+            )
+            .first,
+      );
+      bool optionsSelected() => tester
+          .widget<Semantics>(
+            find
+                .ancestor(
+                  of: find.byTooltip('录制选项：延时 3 秒'),
+                  matching: find.byWidgetPredicate(
+                    (widget) =>
+                        widget is Semantics &&
+                        widget.properties.label == '录制选项：延时 3 秒',
+                  ),
+                )
+                .first,
+          )
+          .properties
+          .selected!;
+      expect(button('录制选项：延时 3 秒').onPressed, isNotNull);
+      expect(optionsSelected(), isFalse);
+      await tester.tap(find.byTooltip('录制选项：延时 3 秒'));
+      await tester.pumpAndSettle();
+      expect(find.text('不延时'), findsOneWidget);
+      expect(optionsSelected(), isTrue);
+      await tester.tap(find.byTooltip('录制选项：延时 3 秒'));
+      await tester.pumpAndSettle();
+      expect(find.text('不延时'), findsNothing);
+      expect(optionsSelected(), isFalse);
 
-    previews.clear();
-    await tester.tap(find.byTooltip('实时翻译'));
-    await tester.pumpAndSettle();
-    expect(previews, [MethodNames.previewLiveRegion]);
-    expect(find.byTooltip('开始录制'), findsNothing);
-    expect(find.byTooltip('取消实时翻译'), findsOneWidget);
-    expect(button('录制选项：延时 3 秒').onPressed, isNotNull);
-    await tester.tap(find.byTooltip('开始实时翻译'));
-    await tester.pumpAndSettle();
-    expect(started, containsPair('live', true));
-    expect(started!.containsKey('delay'), isFalse);
-  });
+      previews.clear();
+      await tester.tap(find.byTooltip('实时翻译'));
+      await tester.pumpAndSettle();
+      expect(previews, [MethodNames.previewLiveRegion]);
+      expect(find.byTooltip('开始录制'), findsNothing);
+      expect(find.byTooltip('取消实时翻译'), findsOneWidget);
+      expect(button('录制选项：延时 3 秒').onPressed, isNotNull);
+      await tester.tap(find.byTooltip('开始实时翻译'));
+      await tester.pumpAndSettle();
+      expect(started, containsPair('live', true));
+      expect(started!.containsKey('delay'), isFalse);
+    },
+  );
 
   testWidgets('工具栏按用户拼接的父子结构显示子级，一级的录制直接展开目标选择', (tester) async {
     final png = await tester.runAsync(_selectionImage);
@@ -1264,7 +1254,7 @@ void main() {
       },
       favorites: const [],
     );
-    messenger.setMockMethodCallHandler(selectionChannel, (call) async {
+    mockChannel(selectionChannel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
         return {
           'id': 'selection',
@@ -1278,9 +1268,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(selectionChannel, null),
-    );
     await tester.pumpWidget(const ScreenshotApp(channel: selectionChannel));
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
@@ -1316,7 +1303,7 @@ void main() {
     const selectionChannel = MethodChannel('test/capture-selection');
     final completion = Completer<void>();
     Map? selected;
-    messenger.setMockMethodCallHandler(selectionChannel, (call) async {
+    mockChannel(selectionChannel, (call) async {
       if (call.method == MethodNames.getScreenshot) {
         return {
           'id': 'selection',
@@ -1336,9 +1323,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(selectionChannel, null),
-    );
     await tester.pumpWidget(const ScreenshotApp(channel: selectionChannel));
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
@@ -1405,7 +1389,7 @@ void main() {
     var copyCalls = 0;
     Completer<void>? pendingCopy;
     String? copyError;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.copyRecording) {
         copyCalls += 1;
         expect(call.arguments, {'id': 'copy-video-session'});
@@ -1544,7 +1528,7 @@ void main() {
       'previewScale': 1.0,
       'duration': 2.0,
     };
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       invoked.add(call.method);
       if (call.method == MethodNames.saveRecording) {
         return pendingSave.future;

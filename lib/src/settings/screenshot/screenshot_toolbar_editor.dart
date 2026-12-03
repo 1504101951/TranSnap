@@ -9,6 +9,7 @@ import '../../common/constants/screenshot/toolbar_grid.dart';
 import '../../common/widgets/feedback/app_tooltip.dart';
 import '../../common/widgets/glass/glass_icon_button.dart';
 import '../../common/widgets/glass/native_glass.dart';
+import '../../common/preferences/screenshot_toolbar_edits.dart';
 import '../../common/preferences/screenshot_toolbar_preferences.dart';
 import '../../common/constants/style/app_colors.dart';
 
@@ -47,7 +48,8 @@ class ScreenshotToolbarEditor extends StatefulWidget {
 
   static const childRowHeight = 40.0;
 
-  static Color conflictColor(BuildContext context) => AppColors.shortcutConflict;
+  static Color conflictColor(BuildContext context) =>
+      AppColors.shortcutConflict;
 
   static const hairline = 0.5;
   static const cellRadius = 9.0;
@@ -64,8 +66,6 @@ class ScreenshotToolbarEditor extends StatefulWidget {
   State<ScreenshotToolbarEditor> createState() =>
       _ScreenshotToolbarEditorState();
 }
-
-typedef _Slot = ({int column, int slot});
 
 class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
   late ScreenshotToolbarPreferences _value = widget.value;
@@ -104,156 +104,42 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
     }
   }
 
-  _Slot? _slotOf(String id) {
-    for (final (column, value) in _value.columns.indexed) {
-      final slot = value.slots.indexOf(id);
-      if (slot >= 0) return (column: column, slot: slot);
-    }
-    return null;
-  }
-
-  Map<String, List<String>> _childrenCopy() => {
-    for (final entry in _value.children.entries) entry.key: [...entry.value],
-  };
-
-  bool _canBeChild(String id) => (_value.children[id] ?? const []).isEmpty;
-
-  ScreenshotToolbarPreferences? _placeInSlot(String id, _Slot target) {
-    final columns = [..._value.columns];
-    final children = _childrenCopy();
-    final favorites = [..._value.favorites];
-    final occupant = columns[target.column].slots[target.slot];
-    if (occupant == id) return null;
-    final from = _slotOf(id);
-    final parent = _value.parentOf(id);
-    final favorite = favorites.indexOf(id);
-    if (from != null) {
-      columns[from.column] = columns[from.column].withSlot(from.slot, occupant);
-    } else if (favorite >= 0) {
-      if (occupant == null) {
-        favorites.removeAt(favorite);
-      } else {
-        favorites[favorite] = occupant;
-      }
-    } else {
-      final siblings = children[parent]!;
-      final index = siblings.indexOf(id);
-      siblings.removeAt(index);
-      if (occupant != null) {
-        if (occupant == parent || !_canBeChild(occupant)) return null;
-        siblings.insert(index, occupant);
-      }
-      if (siblings.isEmpty) children.remove(parent);
-    }
-    columns[target.column] = columns[target.column].withSlot(target.slot, id);
-    return _value.copyWith(
-      columns: columns,
-      children: children,
-      favorites: favorites,
-    );
-  }
-
-  ScreenshotToolbarPreferences? _placeAsChild(
-    String id,
-    String parent,
-    int index,
-  ) {
-    if (id == parent || !_canBeChild(id)) return null;
-    final columns = [..._value.columns];
-    final children = _childrenCopy();
-    final favorites = [..._value.favorites];
-    final from = _slotOf(id);
-    var position = index;
-    if (from != null) {
-      columns[from.column] = columns[from.column].withSlot(from.slot, null);
-    } else if (favorites.contains(id)) {
-      favorites.remove(id);
-    } else {
-      final siblings = children[_value.parentOf(id)]!;
-      final old = siblings.indexOf(id);
-      siblings.removeAt(old);
-      if (_value.parentOf(id) == parent && old < position) position -= 1;
-      if (siblings.isEmpty) children.remove(_value.parentOf(id));
-    }
-    final list = children[parent] ??= [];
-    list.insert(position.clamp(0, list.length), id);
-    return _value.copyWith(
-      columns: columns,
-      children: children,
-      favorites: favorites,
-    );
-  }
+  void _focusLater(String id) => WidgetsBinding.instance.addPostFrameCallback(
+    (_) => _handles[id]?.requestFocus(),
+  );
 
   void _moveByKey(String id, int dColumn, int dSlot) {
-    final from = _slotOf(id)!;
-    final column = from.column + dColumn;
-    final slot = from.slot + dSlot;
-    if (column < 0 ||
-        column >= _value.columns.length ||
-        slot < 0 ||
-        slot >= ToolbarGrid.slots) {
+    final target = ToolbarEdits.keyTarget(_value, id, dColumn, dSlot);
+    if (target == null) return;
+    final owner = widget.reserved[ToolbarEdits.shortcutOf(_value, target)];
+    if (owner != null) {
+      setState(() => _error = '该格位已被全局快捷键“$owner”占用，无法移入。');
       return;
     }
-    final targetSlot = (
-      modifiers: _value.columns[column].modifiers,
-      digit: slot + 1,
-    );
-    if (widget.reserved.containsKey(targetSlot)) {
-      setState(
-        () => _error = '该格位已被全局快捷键“${widget.reserved[targetSlot]}”占用，无法移入。',
-      );
-      return;
-    }
-    final next = _placeInSlot(id, (column: column, slot: slot));
+    final next = ToolbarEdits.placeInSlot(_value, id, target);
     if (next == null) return;
     _submit(next);
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _handles[id]?.requestFocus(),
-    );
+    _focusLater(id);
   }
 
   void _shiftChild(String id, int delta) {
-    final parent = _value.parentOf(id)!;
-    final siblings = [..._value.children[parent]!];
-    final index = siblings.indexOf(id) + delta;
-    if (index < 0 || index >= siblings.length) return;
-    siblings
-      ..remove(id)
-      ..insert(index, id);
-    _submit(_value.copyWith(children: _childrenCopy()..[parent] = siblings));
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _handles[id]?.requestFocus(),
-    );
-  }
-
-  _Slot? _firstAvailableSlot() {
-    for (final (columnIndex, column) in _value.columns.indexed) {
-      for (var slot = 0; slot < ToolbarGrid.slots; slot++) {
-        final key = (modifiers: column.modifiers, digit: slot + 1);
-        if (column.slots[slot] == null && !widget.reserved.containsKey(key)) {
-          return (column: columnIndex, slot: slot);
-        }
-      }
-    }
-    return null;
+    final next = ToolbarEdits.shiftChild(_value, id, delta);
+    if (next == null) return;
+    _submit(next);
+    _focusLater(id);
   }
 
   void _promoteChild(String id) {
-    final target = _firstAvailableSlot();
+    final target = ToolbarEdits.firstAvailableSlot(_value, widget.reserved);
     if (target == null) {
       setState(() => _error = '当前网格没有可用的非保留空格位，请先添加组或腾出格位。');
       return;
     }
-    final next = _placeInSlot(id, target);
+    final next = ToolbarEdits.placeInSlot(_value, id, target);
     if (next != null) _submit(next);
   }
 
-  void _demoteToChild(String id, String parent) {
-    final next = _placeAsChild(
-      id,
-      parent,
-      (_value.children[parent] ?? const []).length,
-    );
+  void _submitIfChanged(ScreenshotToolbarPreferences? next) {
     if (next != null) _submit(next);
   }
 
@@ -299,83 +185,8 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
         ],
       ),
     );
-    if (chosen != null && mounted) _demoteToChild(chosen, parent);
-  }
-
-  bool get _isDefault {
-    final defaults = ScreenshotToolbarPreferences();
-    if (_value.columns.length != defaults.columns.length) return false;
-    for (var i = 0; i < _value.columns.length; i++) {
-      final current = _value.columns[i];
-      final baseline = defaults.columns[i];
-      if (current.modifiers != baseline.modifiers) return false;
-      for (var s = 0; s < ToolbarGrid.slots; s++) {
-        if (current.slots[s] != baseline.slots[s]) return false;
-      }
-    }
-    if (_value.children.length != defaults.children.length) return false;
-    for (final entry in defaults.children.entries) {
-      final currentList = _value.children[entry.key];
-      if (currentList == null || currentList.length != entry.value.length) {
-        return false;
-      }
-      for (var i = 0; i < entry.value.length; i++) {
-        if (currentList[i] != entry.value[i]) return false;
-      }
-    }
-    return _value.hidden.length == defaults.hidden.length &&
-        _value.hidden.containsAll(defaults.hidden) &&
-        _value.favorites.length == defaults.favorites.length &&
-        [
-          for (var i = 0; i < defaults.favorites.length; i++)
-            _value.favorites[i] == defaults.favorites[i],
-        ].every((same) => same);
-  }
-
-  ScreenshotToolbarPreferences? _placeFavorite(String id, int index) {
-    final favorites = [..._value.favorites];
-    final columns = [..._value.columns];
-    final children = _childrenCopy();
-    final occupant = favorites.elementAtOrNull(index);
-    if (occupant == id) return null;
-    final from = favorites.indexOf(id);
-    final slot = _slotOf(id);
-    final parent = _value.parentOf(id);
-    if (from >= 0) {
-      if (occupant == null) {
-        favorites
-          ..removeAt(from)
-          ..add(id);
-      } else {
-        favorites[from] = occupant;
-        favorites[index] = id;
-      }
-      return _value.copyWith(favorites: favorites);
-    }
-    if (slot != null) {
-      columns[slot.column] = columns[slot.column].withSlot(slot.slot, occupant);
-    } else if (parent != null) {
-      if (occupant != null) return null;
-      final siblings = children[parent]!..remove(id);
-      if (siblings.isEmpty) children.remove(parent);
-    }
-    if (occupant == null) {
-      favorites.add(id);
-    } else {
-      favorites[index] = id;
-    }
-    return _value.copyWith(
-      columns: columns,
-      children: children,
-      favorites: favorites,
-    );
-  }
-
-  void _moveFavorite(String id, int delta) {
-    final index = _value.favorites.indexOf(id) + delta;
-    if (index < 0 || index >= _value.favorites.length) return;
-    final next = _placeFavorite(id, index);
-    if (next != null) _submit(next);
+    if (chosen == null || !mounted) return;
+    _submitIfChanged(ToolbarEdits.appendChild(_value, chosen, parent));
   }
 
   Widget _digitsRow(BuildContext context, Key key) => Row(
@@ -420,10 +231,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: ScreenshotToolbarEditor.rowGap,
       children: [
-        _digitsRow(
-          context,
-          const ValueKey('toolbar-favorite-digits'),
-        ),
+        _digitsRow(context, const ValueKey('toolbar-favorite-digits')),
         Row(
           children: [
             SizedBox(
@@ -478,9 +286,9 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
     return DragTarget<String>(
       key: ValueKey('toolbar-favorite-$index'),
       onWillAcceptWithDetails: (details) =>
-          _placeFavorite(details.data, index) != null,
+          ToolbarEdits.placeFavorite(_value, details.data, index) != null,
       onAcceptWithDetails: (details) {
-        final next = _placeFavorite(details.data, index);
+        final next = ToolbarEdits.placeFavorite(_value, details.data, index);
         if (next != null) _submit(next);
       },
       builder: (context, candidates, rejected) {
@@ -505,7 +313,9 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
           decoration: ShapeDecoration(
             color: id == null ? null : cellColors.fill,
             shape: RoundedSuperellipseBorder(
-              borderRadius: BorderRadius.circular(ScreenshotToolbarEditor.cellRadius),
+              borderRadius: BorderRadius.circular(
+                ScreenshotToolbarEditor.cellRadius,
+              ),
               side: side,
             ),
           ),
@@ -541,11 +351,14 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
             onKeyEvent: (node, event) {
               if (event is! KeyDownEvent) return KeyEventResult.ignored;
               final action = switch (event.logicalKey) {
-                LogicalKeyboardKey.arrowLeft => () => _moveFavorite(id, -1),
-                LogicalKeyboardKey.arrowRight => () => _moveFavorite(id, 1),
-                LogicalKeyboardKey.enter || LogicalKeyboardKey.space
-                    when hostsChildren =>
-                  toggleChildren,
+                LogicalKeyboardKey.arrowLeft => () => _submitIfChanged(
+                  ToolbarEdits.moveFavorite(_value, id, -1),
+                ),
+                LogicalKeyboardKey.arrowRight => () => _submitIfChanged(
+                  ToolbarEdits.moveFavorite(_value, id, 1),
+                ),
+                LogicalKeyboardKey.enter ||
+                LogicalKeyboardKey.space when hostsChildren => toggleChildren,
                 _ => null,
               };
               if (action == null) return KeyEventResult.ignored;
@@ -593,101 +406,44 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
       destructive: true,
     );
     if (!confirmed || !mounted) return;
-    final defaults = ScreenshotToolbarPreferences();
-    for (final column in defaults.columns) {
-      for (var slot = 0; slot < ToolbarGrid.slots; slot++) {
-        if (column.slots[slot] == null) continue;
-        final owner =
-            widget.reserved[(modifiers: column.modifiers, digit: slot + 1)];
-        if (owner != null) {
-          setState(() => _error = '默认布局中的部分格位已被全局快捷键“$owner”占用，无法直接恢复默认。');
-          return;
-        }
-      }
+    final owner = ToolbarEdits.defaultsConflict(widget.reserved);
+    if (owner != null) {
+      setState(() => _error = '默认布局中的部分格位已被全局快捷键“$owner”占用，无法直接恢复默认。');
+      return;
     }
-    _submit(defaults);
+    _submit(ScreenshotToolbarPreferences());
     setState(() => _selected = null);
   }
 
-  void _addColumn() {
-    final used = {for (final column in _value.columns) column.modifiers};
-    final modifiers = ToolbarModifiers.allowed.firstWhere(
-      (value) => !used.contains(value),
-    );
-    _submit(
-      _value.copyWith(
-        columns: [
-          ..._value.columns,
-          ToolbarColumn(
-            modifiers,
-            List<String?>.filled(ToolbarGrid.slots, null),
-          ),
-        ],
-      ),
-    );
-  }
-
   void _moveColumn(int from, int to) {
-    if (from == to || to < 0 || to >= _value.columns.length) return;
+    final next = ToolbarEdits.moveColumn(_value, from, to);
+    if (next == null) return;
     final modifiers = _value.columns[from].modifiers;
-    final columns = [..._value.columns];
-    columns.insert(to, columns.removeAt(from));
-    _submit(_value.copyWith(columns: columns));
+    _submit(next);
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _columnHandles[modifiers]?.requestFocus(),
     );
   }
 
-  void _removeColumn(int column) {
-    _submit(_value.copyWith(columns: [..._value.columns]..removeAt(column)));
-  }
-
   void _setModifiers(int column, int modifiers) {
-    for (var slot = 0; slot < ToolbarGrid.slots; slot++) {
-      if (_value.columns[column].slots[slot] == null) continue;
-      final owner = widget.reserved[(modifiers: modifiers, digit: slot + 1)];
-      if (owner != null) {
-        setState(() => _error = '切换到该修饰键会与全局快捷键“$owner”冲突，请先腾出对应格位。');
-        return;
-      }
+    final owner = ToolbarEdits.modifiersConflict(
+      _value,
+      column,
+      modifiers,
+      widget.reserved,
+    );
+    if (owner != null) {
+      setState(() => _error = '切换到该修饰键会与全局快捷键“$owner”冲突，请先腾出对应格位。');
+      return;
     }
-    final columns = [..._value.columns];
-    columns[column] = ToolbarColumn(modifiers, columns[column].slots);
-    _submit(_value.copyWith(columns: columns));
-  }
-
-  void _toggleVisible(String id) {
-    final visible = !_value.hidden.contains(id);
-    _submit(
-      _value.copyWith(
-        hidden: visible
-            ? {..._value.hidden, id}
-            : ({..._value.hidden}..remove(id)),
-      ),
-    );
-  }
-
-  bool _columnHidden(ToolbarColumn column) {
-    final ids = column.slots.nonNulls;
-    return ids.isNotEmpty && ids.every(_value.hidden.contains);
-  }
-
-  void _toggleColumnVisible(ToolbarColumn column) {
-    final ids = column.slots.nonNulls.toSet();
-    _submit(
-      _value.copyWith(
-        hidden: _columnHidden(column)
-            ? _value.hidden.difference(ids)
-            : {..._value.hidden, ...ids},
-      ),
-    );
+    _submit(ToolbarEdits.withModifiers(_value, column, modifiers));
   }
 
   @override
   Widget build(BuildContext context) {
     final selected =
         _selected != null &&
-            (_slotOf(_selected!) != null ||
+            (ToolbarEdits.slotOf(_value, _selected!) != null ||
                 _value.favorites.contains(_selected))
         ? _selected
         : null;
@@ -732,7 +488,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
                 material: true,
                 child: TextButton(
                   key: const ValueKey('toolbar-add-column'),
-                  onPressed: _addColumn,
+                  onPressed: () => _submit(ToolbarEdits.addColumn(_value)),
                   child: const Text('添加组'),
                 ),
               ),
@@ -740,7 +496,9 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
               material: true,
               child: TextButton(
                 key: const ValueKey('toolbar-reset-default'),
-                onPressed: _isDefault ? null : _confirmReset,
+                onPressed: ToolbarEdits.isDefault(_value)
+                    ? null
+                    : _confirmReset,
                 child: const Text('恢复默认'),
               ),
             ),
@@ -894,14 +652,17 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
               if (!empty)
                 GlassIconButton(
                   key: ValueKey('toolbar-hide-column-$index'),
-                  tooltip: _columnHidden(column) ? '显示$label' : '隐藏$label',
+                  tooltip: ToolbarEdits.columnHidden(_value, column)
+                      ? '显示$label'
+                      : '隐藏$label',
                   iconSize: GlassMetrics.icon,
                   icon: LineIcon(
-                    _columnHidden(column)
+                    ToolbarEdits.columnHidden(_value, column)
                         ? LucideIcons.eyeOff
                         : LucideIcons.eye,
                   ),
-                  onPressed: () => _toggleColumnVisible(column),
+                  onPressed: () =>
+                      _submit(ToolbarEdits.toggleColumnVisible(_value, column)),
                 ),
               if (empty)
                 GlassIconButton(
@@ -909,7 +670,8 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
                   tooltip: '删除组',
                   iconSize: GlassMetrics.icon,
                   icon: const LineIcon(LucideIcons.x),
-                  onPressed: () => _removeColumn(index),
+                  onPressed: () =>
+                      _submit(ToolbarEdits.removeColumn(_value, index)),
                 ),
             ],
           ),
@@ -940,22 +702,30 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
     );
   }
 
-  Widget _cell(BuildContext context, _Slot at, int modifiers, String? id) {
+  Widget _cell(
+    BuildContext context,
+    ToolbarSlotRef at,
+    int modifiers,
+    String? id,
+  ) {
     final slot = (modifiers: modifiers, digit: at.slot + 1);
     final reservedFor = widget.reserved[slot];
     final systemConflict = id != null && widget.systemSlots.contains(slot);
     return DragTarget<String>(
       key: ValueKey('toolbar-slot-${at.column}-${at.slot}'),
       onWillAcceptWithDetails: (details) =>
-          reservedFor == null && _placeInSlot(details.data, at) != null,
+          reservedFor == null &&
+          ToolbarEdits.placeInSlot(_value, details.data, at) != null,
       onAcceptWithDetails: (details) {
-        final next = _placeInSlot(details.data, at);
+        final next = ToolbarEdits.placeInSlot(_value, details.data, at);
         if (next != null) _submit(next);
       },
       builder: (context, candidates, rejected) {
         final colors = Theme.of(context).colorScheme;
         final shape = RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(ScreenshotToolbarEditor.cellRadius),
+          borderRadius: BorderRadius.circular(
+            ScreenshotToolbarEditor.cellRadius,
+          ),
           side: candidates.isNotEmpty
               ? BorderSide(
                   color: NativeGlassTheme.accentOf(context),
@@ -994,8 +764,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
                             style: TextStyle(
                               fontSize: ScreenshotToolbarEditor.noteFont,
                               color: AppColors.onSurfaceTertiary(
-                                Theme.of(context).brightness ==
-                                    Brightness.dark,
+                                Theme.of(context).brightness == Brightness.dark,
                               ),
                             ),
                           ),
@@ -1104,10 +873,11 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
     final title = '${ScreenshotActions.labels[parent]}的子级';
     final movable = <String>[
       for (final id in _value.favorites)
-        if (id != parent && _canBeChild(id)) id,
+        if (id != parent && ToolbarEdits.canBeChild(_value, id)) id,
       for (final column in _value.columns)
         for (final id in column.slots)
-          if (id != null && id != parent && _canBeChild(id)) id,
+          if (id != null && id != parent && ToolbarEdits.canBeChild(_value, id))
+            id,
     ];
     return Column(
       key: ValueKey('toolbar-children-$parent'),
@@ -1139,9 +909,20 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
         DragTarget<String>(
           key: ValueKey('toolbar-children-end-$parent'),
           onWillAcceptWithDetails: (details) =>
-              _placeAsChild(details.data, parent, children.length) != null,
+              ToolbarEdits.placeAsChild(
+                _value,
+                details.data,
+                parent,
+                children.length,
+              ) !=
+              null,
           onAcceptWithDetails: (details) {
-            final next = _placeAsChild(details.data, parent, children.length);
+            final next = ToolbarEdits.placeAsChild(
+              _value,
+              details.data,
+              parent,
+              children.length,
+            );
             if (next != null) _submit(next);
           },
           builder: (context, candidates, rejected) => Container(
@@ -1173,9 +954,15 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
     return DragTarget<String>(
       key: ValueKey('toolbar-child-$id'),
       onWillAcceptWithDetails: (details) =>
-          _placeAsChild(details.data, parent, index) != null,
+          ToolbarEdits.placeAsChild(_value, details.data, parent, index) !=
+          null,
       onAcceptWithDetails: (details) {
-        final next = _placeAsChild(details.data, parent, index);
+        final next = ToolbarEdits.placeAsChild(
+          _value,
+          details.data,
+          parent,
+          index,
+        );
         if (next != null) _submit(next);
       },
       builder: (context, candidates, rejected) => Container(
@@ -1247,7 +1034,9 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
           height: child == null ? GlassMetrics.hitSize : null,
           decoration: ShapeDecoration(
             shape: RoundedSuperellipseBorder(
-              borderRadius: BorderRadius.circular(ScreenshotToolbarEditor.cellRadius),
+              borderRadius: BorderRadius.circular(
+                ScreenshotToolbarEditor.cellRadius,
+              ),
               side: focused
                   ? BorderSide(
                       color: Theme.of(context).colorScheme.primary,
@@ -1257,7 +1046,11 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
             ),
           ),
           child:
-              child ?? const LineIcon(LucideIcons.gripHorizontal, size: GlassMetrics.icon),
+              child ??
+              const LineIcon(
+                LucideIcons.gripHorizontal,
+                size: GlassMetrics.icon,
+              ),
         );
       },
     );
@@ -1330,7 +1123,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
           visible ? LucideIcons.eye : LucideIcons.eyeOff,
           size: size,
         ),
-        onPressed: () => _toggleVisible(id),
+        onPressed: () => _submit(ToolbarEdits.toggleVisible(_value, id)),
       ),
     ),
   );

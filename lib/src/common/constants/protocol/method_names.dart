@@ -18,8 +18,6 @@ abstract final class MethodNames {
 
   static const copyRecording = 'copyRecording';
 
-  static const previewRecording = 'previewRecording';
-
   static const toggleRecordingPlayback = 'toggleRecordingPlayback';
 
   static const seekRecording = 'seekRecording';

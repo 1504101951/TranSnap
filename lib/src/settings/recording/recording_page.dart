@@ -9,20 +9,21 @@ extension _RecordingPage on _SettingsPageState {
           leading: const NativeGlassRowIcon(icon: LucideIcons.circleDot),
           title: '实时翻译时同时录制',
           value: settings.liveRecording,
-          onChanged: (v) => _edit(() => settings.liveRecording = v),
+          onChanged: (v) => _session.edit(() => settings.liveRecording = v),
         ),
         NativeGlassSwitchTile(
           leading: const NativeGlassRowIcon(icon: LucideIcons.mouse),
           title: '截图包含鼠标指针',
           value: settings.screenshotIncludesCursor,
-          onChanged: (v) => _edit(() => settings.screenshotIncludesCursor = v),
+          onChanged: (v) =>
+              _session.edit(() => settings.screenshotIncludesCursor = v),
         ),
         NativeGlassSwitchTile(
           leading: const NativeGlassRowIcon(icon: LucideIcons.hand),
           title: '录制包含点击特效',
           value: settings.recordingClickEffectEnabled,
           onChanged: (v) =>
-              _edit(() => settings.recordingClickEffectEnabled = v),
+              _session.edit(() => settings.recordingClickEffectEnabled = v),
         ),
       ],
     ),
@@ -36,7 +37,7 @@ extension _RecordingPage on _SettingsPageState {
               child: ClickEffectPlayer(
                 effect: settings.recordingClickEffect,
                 onChanged: (v) =>
-                    _edit(() => settings.recordingClickEffect = v),
+                    _session.edit(() => settings.recordingClickEffect = v),
               ),
             ),
           ),

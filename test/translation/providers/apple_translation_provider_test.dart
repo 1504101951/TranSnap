@@ -9,15 +9,15 @@ import 'package:transnap/src/common/constants/protocol/method_names.dart';
 import 'package:transnap/src/translation/providers/apple_translation_provider.dart';
 import 'package:transnap/src/translation/engine/translation_types.dart';
 
+import '../../support/mock_channel.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const methods = MethodChannel(ChannelNames.platform);
-  final messenger =
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   late AppleTranslationProvider provider;
 
   void nativeTranslate(Future<Object?> Function(List<String> texts) handler) {
-    messenger.setMockMethodCallHandler(methods, (call) async {
+    mockChannel(methods, (call) async {
       if (call.method == MethodNames.cancelSystemTranslation) return null;
       final arguments = Map<Object?, Object?>.from(call.arguments as Map);
       return handler(List<String>.from(arguments['texts'] as List));
@@ -25,7 +25,6 @@ void main() {
   }
 
   setUp(() => provider = AppleTranslationProvider());
-  tearDown(() => messenger.setMockMethodCallHandler(methods, null));
 
   test('多段原文按下标配对，译文保留原文的空行与首尾空白', () async {
     const source = '  Hello world.\n\nSecond line.  \n';
@@ -120,7 +119,7 @@ void main() {
     final source = ['P0.', 'P1 ${'x' * 400}', 'P2 ${'y' * 400}'].join('\n');
     final cancelled = <String>[];
     final pending = <String, Completer<List<String>>>{};
-    messenger.setMockMethodCallHandler(methods, (call) async {
+    mockChannel(methods, (call) async {
       final arguments = Map<Object?, Object?>.from(call.arguments as Map);
       if (call.method == MethodNames.cancelSystemTranslation) {
         cancelled.add(arguments['requestId'] as String);

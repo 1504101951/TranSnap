@@ -3,7 +3,7 @@ import FlutterMacOS
 
 @main
 class AppDelegate: FlutterAppDelegate {
-    private let settingsWindow = SettingsWindowController()
+    private let settingsWindow = AuxiliaryWindowController.settings()
     private let permissionWizard = AuxiliaryWindowController(
         engineName: AppConstants.permissionWizardEngineName,
         entrypoint: AppConstants.permissionWizardEntrypoint,
@@ -21,7 +21,8 @@ class AppDelegate: FlutterAppDelegate {
         minSize: AppConstants.historyWindowMinSize,
         autosaveName: AppConstants.historyWindowAutosaveName,
         refreshMethod: AppConstants.historyChangedMethod,
-        compactTitlebar: true
+        fullSizeTitlebar: true,
+        compactToolbar: true
     )
     private var launchedAtLogin = false
     private var historyObserver: NSObjectProtocol?
@@ -77,7 +78,7 @@ class AppDelegate: FlutterAppDelegate {
         }
         selectionMonitor.start()
         Task.detached(priority: .utility) {
-            CaptureWindowController.clearRecordingClipboardDirectory()
+            RecordingFiles.clearClipboardDirectory()
         }
         bridge.mcp.start(path: MCPSocket.defaultURL.path)
     }
@@ -89,12 +90,10 @@ class AppDelegate: FlutterAppDelegate {
     override func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let capture = MacPlatformBridge.Shared.instance?.capture else { return .terminateNow }
         if capture.hasPendingCapture {
-            let alert = NativeGlassFactory.applyAppearance(to: NSAlert())
-            alert.messageText = "退出并丢弃当前采集？"
-            alert.informativeText = "未保存的录制或长图将被删除。已经保存的文件会保留。"
-            alert.addButton(withTitle: "返回采集")
-            alert.addButton(withTitle: "退出并丢弃")
-            guard AppFonts.prepare(alert).runModal() == .alertSecondButtonReturn else {
+            let response = AlertPresenter.present(
+                title: "退出并丢弃当前采集？", info: "未保存的录制或长图将被删除。已经保存的文件会保留。",
+                buttons: ["返回采集", "退出并丢弃"])
+            guard response == .alertSecondButtonReturn else {
                 capture.present(force: true)
                 return .terminateCancel
             }

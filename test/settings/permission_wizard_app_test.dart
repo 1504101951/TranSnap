@@ -9,16 +9,16 @@ import 'package:transnap/src/common/widgets/motion/app_motion.dart';
 import 'package:transnap/src/common/widgets/glass/native_glass.dart';
 import 'package:transnap/src/settings/general/permission_wizard_app.dart';
 
+import '../support/mock_channel.dart';
+
 void main() {
   testWidgets('同一页两个授权按钮，都成功后进入应用才可点', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var accessibility = false;
     var screen = false;
     var finished = false;
     var closed = false;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.permissionWizardStatus:
           return {
@@ -41,7 +41,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await tester.pumpWidget(const PermissionWizardApp());
     await tester.pump();
@@ -81,6 +80,30 @@ void main() {
     expect(closed, isTrue);
   });
 
+  testWidgets('只授权录屏、未授权辅助功能时进入应用不可点', (tester) async {
+    const channel = MethodChannel(ChannelNames.settings);
+    mockChannel(channel, (call) async {
+      if (call.method == MethodNames.permissionWizardStatus) {
+        return {
+          'accessibility': false,
+          'screenAccess': true,
+          'finishedOrSkipped': false,
+        };
+      }
+      return null;
+    });
+
+    await tester.pumpWidget(const PermissionWizardApp());
+    await tester.pump();
+    expect(find.text('授权辅助功能'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, '进入应用'))
+          .onPressed,
+      isNull,
+    );
+  });
+
   testWidgets('稍后可结束向导；系统回调授权后进入应用变可点但不自动关窗', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
     final messenger =
@@ -89,7 +112,7 @@ void main() {
     var screen = false;
     var finished = false;
     var closed = false;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.permissionWizardStatus:
           return {
@@ -106,7 +129,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await tester.pumpWidget(const PermissionWizardApp());
     await tester.pump();
@@ -138,11 +160,9 @@ void main() {
 
   testWidgets('申请权限等待期间仅对应按钮显示进度环，完成后收起（#142）', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final pending = Completer<void>();
     var screen = false;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.permissionWizardStatus:
           return {
@@ -157,7 +177,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await tester.pumpWidget(const PermissionWizardApp());
     await tester.pumpAndSettle();
@@ -185,11 +204,9 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     const channel = MethodChannel(ChannelNames.settings);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var accessibility = false;
     var failOpen = true;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.permissionWizardStatus:
           return {
@@ -206,7 +223,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await tester.pumpWidget(const PermissionWizardApp());
     await tester.pumpAndSettle();

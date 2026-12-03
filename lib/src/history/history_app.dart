@@ -1,16 +1,10 @@
-import 'dart:async';
-
 import '../common/widgets/icon/line_icon.dart';
 import '../common/constants/protocol/channel_names.dart';
 import '../common/constants/style/app_colors.dart';
 import '../common/constants/style/glass_metrics.dart';
 import '../common/widgets/glass/glass_icon_button.dart';
-import '../common/constants/protocol/method_names.dart';
 import '../common/constants/protocol/platform_capabilities.dart';
-import '../common/constants/protocol/preference_keys.dart';
-import '../common/constants/protocol/shortcut_keys.dart';
 import '../common/utils/date_text.dart';
-import '../common/utils/shortcut_tokens.dart';
 import '../common/widgets/motion/app_motion.dart';
 import '../common/widgets/feedback/app_tooltip.dart';
 import '../common/widgets/window/window_drag_area.dart';
@@ -23,11 +17,11 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../common/widgets/glass/glass_empty_state.dart';
 import 'history_list_card.dart';
+import 'history_rules.dart';
+import 'history_session.dart';
 import 'screenshot/screenshot_history_page.dart';
 import 'translation/translation_history.dart';
 import 'vocabulary/vocabulary_page.dart';
-
-enum _HistorySection { history, vocabulary, screenshots }
 
 class HistoryApp extends StatefulWidget {
   const HistoryApp({
@@ -43,341 +37,72 @@ class HistoryApp extends StatefulWidget {
   State<HistoryApp> createState() => _HistoryAppState();
 }
 
-class _DateRecordGroup {
-  const _DateRecordGroup({required this.label, required this.records});
-
-  final String label;
-  final List<TranslationRecord> records;
-}
-
 class _HistoryAppState extends State<HistoryApp> {
-  final _items = <TranslationRecord>[];
-
-  bool _loading = false;
-  int _requestVersion = 0;
-  bool _done = false;
-  String? _pageError;
-  bool _failedReset = false;
   final _search = TextEditingController();
   final _pageKey = GlobalKey();
   final _filterMenu = MenuController();
   final _moreMenu = MenuController();
-  String _source = '';
-  List<String> _sources = [];
-  DateTime? _from;
-  DateTime? _to;
-  int? _retentionDays;
-  bool _retentionConfirmed = true;
-  bool _managing = false;
-  String? _managementError;
-
-  ({List<String> translate, List<String> screenshot})? _shortcutTokens;
   late final AppLifecycleListener _lifecycle;
-
-  _HistorySection _section = _HistorySection.history;
-
-  final Set<_HistorySection> _visited = {_HistorySection.history};
-
-  Timer? _searchDebounce;
-
-  final Map<int, int> _copyTriggers = {};
-
-  int _changeVersion = 0;
-
-  static String _sectionTitle(_HistorySection section) => switch (section) {
-    _HistorySection.history => '翻译历史',
-    _HistorySection.vocabulary => '生词本',
-    _HistorySection.screenshots => '截图历史',
-  };
-
-  bool get _hasActiveFilters =>
-      _search.text.trim().isNotEmpty ||
-      _source.isNotEmpty ||
-      _from != null ||
-      _to != null;
+  late final HistorySession _session;
 
   @override
   void initState() {
     super.initState();
-    widget.channel.setMethodCallHandler((call) async {
-      if (call.method != MethodNames.historyChanged) return;
-      setState(() => _changeVersion += 1);
-      await _refresh();
-    });
-    _loadMore();
-    _loadManagement(prompt: true);
-    _lifecycle = AppLifecycleListener(onResume: _loadShortcuts);
-    _loadShortcuts();
+    _session = HistorySession(
+      channel: widget.channel,
+      search: _search,
+      confirm: _confirm,
+    )..addListener(_rebuild);
+    _lifecycle = AppLifecycleListener(onResume: _session.loadShortcuts);
   }
 
-  Future<void> _loadShortcuts() async {
-    try {
-      final settings = await widget.channel.invokeMapMethod<Object?, Object?>(
-        MethodNames.getSettings,
-      );
-      if (!mounted || settings == null) return;
-      List<String> tokens(String key) =>
-          switch (ShortcutKeys.parse(settings[key] as Map?)) {
-            final shortcut? => shortcutTokens(shortcut),
-            null => const [],
-          };
-      setState(
-        () => _shortcutTokens = (
-          translate: tokens(PreferenceKeys.shortcut),
-          screenshot: tokens(PreferenceKeys.screenshotShortcut),
-        ),
-      );
-    } on MissingPluginException catch (_) {
-    } on PlatformException catch (_) {}
+  void _rebuild() {
+    if (mounted) setState(() {});
   }
 
-  Future<void> _syncWindowTitle(String title) async {
-    try {
-      await widget.channel.invokeMethod<void>(MethodNames.setWindowTitle, {
-        'title': title,
-      });
-    } on MissingPluginException catch (_) {
-    } on PlatformException catch (_) {}
-  }
-
-  void _selectSection(_HistorySection section) {
-    setState(() {
-      _section = section;
-      _visited.add(section);
-    });
-    unawaited(_syncWindowTitle(_sectionTitle(section)));
-  }
-
-  Future<void> _loadMore({bool reset = false}) async {
-    if (!reset && (_loading || _done)) return;
-    final version = reset ? ++_requestVersion : _requestVersion;
-    setState(() {
-      _loading = true;
-      _pageError = null;
-    });
-    try {
-      final last = reset ? null : _items.lastOrNull;
-      final page = await widget.channel.invokeListMethod<Map<Object?, Object?>>(
-        MethodNames.historyPage,
-        {
-          'limit': 10,
-          'query': _search.text.trim(),
-          'source': _source,
-          if (_from != null) 'from': _from!.millisecondsSinceEpoch,
-          if (_to != null)
-            'to': DateTime(
-              _to!.year,
-              _to!.month,
-              _to!.day + 1,
-            ).millisecondsSinceEpoch,
-          if (last != null)
-            'before': {'completedAt': last.completedAt, 'id': last.id},
-        },
-      );
-      if (!mounted || version != _requestVersion) return;
-      final records = page!.map(TranslationRecord.fromMap).toList();
-      setState(() {
-        if (reset) _items.clear();
-        _items.addAll(records);
-        _done = records.length < 10;
-      });
-    } on PlatformException catch (error) {
-      if (!mounted || version != _requestVersion) return;
-      setState(() {
-        _failedReset = reset;
-        _pageError = error.message ?? '无法读取翻译历史';
-      });
-    } finally {
-      if (mounted && version == _requestVersion) {
-        setState(() => _loading = false);
-      }
-    }
-  }
-
-  Future<void> _refresh() async {
-    await Future.wait([_loadMore(reset: true), _loadManagement()]);
-  }
-
-  Future<void> _loadManagement({bool prompt = false}) async {
-    try {
-      final results = await Future.wait<Object?>([
-        widget.channel.invokeListMethod<String>(MethodNames.historySources),
-        widget.channel.invokeMapMethod<String, Object?>(
-          MethodNames.historyRetention,
-        ),
-      ]);
-      final sources = results[0] as List<String>?;
-      final retention = results[1] as Map<String, Object?>?;
-      if (!mounted) return;
-      setState(() {
-        _sources = sources!;
-        _retentionDays = retention!['days'] as int;
-        _retentionConfirmed = retention['confirmed'] as bool;
-        _managementError = null;
-      });
-      if (prompt && !_retentionConfirmed) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          final context = _pageKey.currentContext;
-          if (context != null && mounted) {
-            _changeRetention(context, _retentionDays!);
-          }
-        });
-      }
-    } on PlatformException catch (error) {
-      if (mounted) {
-        setState(() => _managementError = error.message ?? '无法读取历史管理设置');
-      }
-    }
-  }
-
-  Future<bool> _confirm(
-    BuildContext context,
-    String title,
-    String message, {
-    String confirmLabel = '确认',
+  Future<bool> _confirm({
+    required String title,
+    required String message,
     bool destructive = false,
   }) => NativeGlassDialog.confirm(
-    context: context,
+    context: _pageKey.currentContext!,
     title: title,
     message: message,
-    confirmLabel: confirmLabel,
+    confirmLabel: '确认',
     destructive: destructive,
   );
 
-  Future<void> _changeRetention(BuildContext context, int days) async {
-    setState(() => _managing = true);
-    try {
-      final preview = await widget.channel.invokeMapMethod<String, Object?>(
-        MethodNames.historyRetention,
-        {'days': days},
-      );
-      if (!context.mounted) return;
-      final count = preview!['expiredCount'] as int;
-      if (days != 0 &&
-          !await _confirm(
-            context,
-            '设置历史保留期限',
-            '保留最近 $days 天的翻译历史，将清理 $count 条记录。确认后持续自动清理。',
-          )) {
-        return;
-      }
-      await widget.channel.invokeMethod<void>(MethodNames.setHistoryRetention, {
-        'days': days,
-      });
-      if (mounted) await _refresh();
-    } on PlatformException catch (error) {
-      if (mounted) {
-        setState(() => _managementError = error.message ?? '无法保存历史保留期限');
-      }
-    } finally {
-      if (mounted) setState(() => _managing = false);
-    }
-  }
-
-  Future<void> _deleteHistory(BuildContext context, {int? id}) async {
-    final confirmed = await _confirm(
-      context,
-      id == null ? '清空全部翻译历史' : '删除翻译记录',
-      id == null ? '清空全部翻译历史，不受当前筛选范围限制。此操作无法撤销。' : '删除这条翻译记录？此操作无法撤销。',
-      destructive: true,
-    );
-    if (!confirmed || !mounted) return;
-    setState(() => _managing = true);
-    try {
-      await widget.channel.invokeMethod<void>(
-        id == null ? MethodNames.clearHistory : MethodNames.deleteHistory,
-        id == null ? null : {'id': id},
-      );
-      if (!mounted) return;
-      if (id == null) {
-        _searchDebounce?.cancel();
-        setState(() {
-          _search.clear();
-          _source = '';
-          _from = null;
-          _to = null;
-        });
-      }
-      await _refresh();
-    } on PlatformException catch (error) {
-      if (mounted) {
-        setState(() => _managementError = error.message ?? '无法删除翻译历史');
-      }
-    } finally {
-      if (mounted) setState(() => _managing = false);
-    }
-  }
-
-  void _onSearchChanged(String value) {
-    setState(() {});
-    _searchDebounce?.cancel();
-    _searchDebounce = Timer(const Duration(milliseconds: 200), () {
-      if (mounted) _loadMore(reset: true);
-    });
-  }
-
-  void _clearFilters() {
-    _searchDebounce?.cancel();
-    setState(() {
-      _search.clear();
-      _source = '';
-      _from = null;
-      _to = null;
-    });
-    _loadMore(reset: true);
-  }
-
-  Future<void> _copyItem(TranslationRecord item) async {
-    await Clipboard.setData(ClipboardData(text: item.translatedText));
-    if (!mounted) return;
-    setState(() {
-      _copyTriggers[item.id] = (_copyTriggers[item.id] ?? 0) + 1;
-    });
-  }
-
   Future<void> _pickDate(BuildContext context, {required bool start}) async {
-    final first = start ? DateTime(1970) : _from ?? DateTime(1970);
-    final last = start ? _to ?? DateTime(2100) : DateTime(2100);
-    final chosen = start ? _from : _to;
-    final today = DateTime.now();
-    final initial =
-        chosen ??
-        (today.isBefore(first)
-            ? first
-            : today.isAfter(last)
-            ? last
-            : today);
+    final range = HistoryRules.pickerRange(
+      start: start,
+      from: _session.from,
+      to: _session.to,
+      today: DateTime.now(),
+    );
     final date = await showDatePicker(
       context: context,
-      initialDate: initial,
-      firstDate: first,
-      lastDate: last,
+      initialDate: range.initial,
+      firstDate: range.first,
+      lastDate: range.last,
     );
     if (date == null || !mounted) return;
-    setState(() {
-      if (start) {
-        _from = date;
-      } else {
-        _to = date;
-      }
-    });
-    await _loadMore(reset: true);
+    await _session.setDate(start: start, date: date);
   }
 
   Widget _buildHeader(BuildContext context) {
     final capabilities = widget.capabilities;
     final options = {
-      _HistorySection.history: '翻译历史',
+      HistorySection.history: '翻译历史',
       if (capabilities.contains(PlatformCapability.dictionary))
-        _HistorySection.vocabulary: '生词本',
+        HistorySection.vocabulary: '生词本',
       if (capabilities.contains(PlatformCapability.screenshot))
-        _HistorySection.screenshots: '截图历史',
+        HistorySection.screenshots: '截图历史',
     };
     final segments = options.length > 1
-        ? NativeGlassSegments<_HistorySection>(
-            value: _section,
+        ? NativeGlassSegments<HistorySection>(
+            value: _session.section,
             options: options,
-            onChanged: _selectSection,
+            onChanged: _session.selectSection,
           )
         : null;
     return SizedBox(
@@ -398,8 +123,8 @@ class _HistoryAppState extends State<HistoryApp> {
   }
 
   Widget _buildFilterMenu(BuildContext context) {
-    final hasFilterChoices = _source.isNotEmpty || _from != null || _to != null;
-    final sources = {..._sources, if (_source.isNotEmpty) _source};
+    final hasFilterChoices = _session.hasChoiceFilters;
+    final sources = _session.sourceOptions;
     return MenuAnchor(
       controller: _filterMenu,
       style: NativeGlassMenuPanel.anchorStyle,
@@ -412,21 +137,14 @@ class _HistoryAppState extends State<HistoryApp> {
             ),
             NativeGlassMenuItem(
               label: '全部来源',
-              checked: _source.isEmpty,
-              onPressed: () {
-                if (_source.isEmpty) return;
-                setState(() => _source = '');
-                _loadMore(reset: true);
-              },
+              checked: _session.source.isEmpty,
+              onPressed: _session.selectAllSources,
             ),
             for (final source in sources)
               NativeGlassMenuItem(
                 label: source,
-                checked: _source == source,
-                onPressed: () {
-                  setState(() => _source = _source == source ? '' : source);
-                  _loadMore(reset: true);
-                },
+                checked: _session.source == source,
+                onPressed: () => _session.toggleSource(source),
               ),
             const NativeGlassMenuDivider(),
             const Padding(
@@ -434,16 +152,23 @@ class _HistoryAppState extends State<HistoryApp> {
               child: GlassText.eyebrow('日期范围'),
             ),
             NativeGlassMenuItem(
-              label: _from == null ? '起始日期' : '起始：${dateText(_from!)}',
+              label: _session.from == null
+                  ? '起始日期'
+                  : '起始：${dateText(_session.from!)}',
               onPressed: () => _pickDate(context, start: true),
             ),
             NativeGlassMenuItem(
-              label: _to == null ? '结束日期' : '结束：${dateText(_to!)}',
+              label: _session.to == null
+                  ? '结束日期'
+                  : '结束：${dateText(_session.to!)}',
               onPressed: () => _pickDate(context, start: false),
             ),
             if (hasFilterChoices) ...[
               const NativeGlassMenuDivider(),
-              NativeGlassMenuItem(label: '清除筛选', onPressed: _clearFilters),
+              NativeGlassMenuItem(
+                label: '清除筛选',
+                onPressed: _session.clearFilters,
+              ),
             ],
           ],
         ),
@@ -471,7 +196,7 @@ class _HistoryAppState extends State<HistoryApp> {
 
   Widget _buildMoreMenu(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final retentionTitle = _retentionConfirmed ? '保留期限' : '保留期限（未确认）';
+    final retentionTitle = _session.retentionConfirmed ? '保留期限' : '保留期限（未确认）';
     return MenuAnchor(
       controller: _moreMenu,
       style: NativeGlassMenuPanel.anchorStyle,
@@ -480,33 +205,34 @@ class _HistoryAppState extends State<HistoryApp> {
           children: [
             NativeGlassMenuItem(
               label: '刷新',
-              onPressed: _loading ? null : _refresh,
+              onPressed: _session.loading ? null : _session.refresh,
             ),
             const NativeGlassMenuDivider(),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               child: GlassText.eyebrow(
                 retentionTitle,
-                color: _retentionConfirmed ? null : colors.primary,
+                color: _session.retentionConfirmed ? null : colors.primary,
               ),
             ),
             for (final option
                 in TranslationHistoryStore.retentionOptions.entries)
               NativeGlassMenuItem(
                 label:
-                    !_retentionConfirmed && option.key == (_retentionDays ?? 30)
+                    !_session.retentionConfirmed &&
+                        option.key == (_session.retentionDays ?? 30)
                     ? '${option.value}（未确认）'
                     : option.value,
-                checked: (_retentionDays ?? 30) == option.key,
-                onPressed: _retentionDays == null || _managing
+                checked: (_session.retentionDays ?? 30) == option.key,
+                onPressed: _session.retentionDays == null || _session.managing
                     ? null
-                    : () => _changeRetention(context, option.key),
+                    : () => _session.changeRetention(option.key),
               ),
             const NativeGlassMenuDivider(),
             NativeGlassMenuItem(
               label: '清空全部',
               destructive: true,
-              onPressed: _managing ? null : () => _deleteHistory(context),
+              onPressed: _session.managing ? null : _session.deleteHistory,
             ),
           ],
         ),
@@ -514,7 +240,7 @@ class _HistoryAppState extends State<HistoryApp> {
       builder: (context, controller, _) => GlassIconButton(
         buttonKey: const ValueKey('history-more-button'),
         tooltip: '更多操作',
-        busy: _loading && _items.isNotEmpty,
+        busy: _session.loading && _session.items.isNotEmpty,
         onPressed: () =>
             controller.isOpen ? controller.close() : controller.open(),
         icon: const LineIcon(LucideIcons.ellipsis),
@@ -577,7 +303,7 @@ class _HistoryAppState extends State<HistoryApp> {
   }
 
   Widget _buildManagement(BuildContext context) {
-    final hasChipFilters = _source.isNotEmpty || _from != null || _to != null;
+    final hasChipFilters = _session.hasChoiceFilters;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         GlassMetrics.pagePadding,
@@ -632,15 +358,11 @@ class _HistoryAppState extends State<HistoryApp> {
                                     LucideIcons.x,
                                     size: GlassMetrics.icon,
                                   ),
-                                  onPressed: () {
-                                    _searchDebounce?.cancel();
-                                    setState(_search.clear);
-                                    _loadMore(reset: true);
-                                  },
+                                  onPressed: _session.clearSearch,
                                 ),
                               ),
                       ),
-                      onChanged: _onSearchChanged,
+                      onChanged: (_) => _session.searchChanged(),
                     ),
                   ),
                 ),
@@ -657,70 +379,38 @@ class _HistoryAppState extends State<HistoryApp> {
               spacing: GlassMetrics.space8,
               runSpacing: GlassMetrics.space8,
               children: [
-                if (_source.isNotEmpty)
+                if (_session.source.isNotEmpty)
                   _buildFilterChip(
                     context,
-                    label: '来源：$_source',
-                    onRemove: () {
-                      setState(() => _source = '');
-                      _loadMore(reset: true);
-                    },
+                    label: '来源：${_session.source}',
+                    onRemove: _session.clearSource,
                   ),
-                if (_from != null)
+                if (_session.from != null)
                   _buildFilterChip(
                     context,
-                    label: '自 ${dateText(_from!)}',
-                    onRemove: () {
-                      setState(() => _from = null);
-                      _loadMore(reset: true);
-                    },
+                    label: '自 ${dateText(_session.from!)}',
+                    onRemove: _session.clearFrom,
                   ),
-                if (_to != null)
+                if (_session.to != null)
                   _buildFilterChip(
                     context,
-                    label: '至 ${dateText(_to!)}',
-                    onRemove: () {
-                      setState(() => _to = null);
-                      _loadMore(reset: true);
-                    },
+                    label: '至 ${dateText(_session.to!)}',
+                    onRemove: _session.clearTo,
                   ),
               ],
             ),
           ],
-          if (_managementError != null) ...[
+          if (_session.managementError != null) ...[
             const SizedBox(height: GlassMetrics.space8),
             NativeGlassBanner(
-              message: _managementError!,
+              message: _session.managementError!,
               actionLabel: '重新读取管理设置',
-              onAction: _loadManagement,
+              onAction: _session.loadManagement,
             ),
           ],
         ],
       ),
     );
-  }
-
-  List<_DateRecordGroup> _groupByDate(List<TranslationRecord> items) {
-    final now = DateTime.now();
-    final groups =
-        <({String key, String label, List<TranslationRecord> items})>[];
-    for (final item in items) {
-      final dt = DateTime.fromMillisecondsSinceEpoch(item.completedAt);
-      final key = dateText(dt);
-      if (groups.isNotEmpty && groups.last.key == key) {
-        groups.last.items.add(item);
-      } else {
-        groups.add((
-          key: key,
-          label: dateGroupLabel(dt, now: now),
-          items: [item],
-        ));
-      }
-    }
-    return [
-      for (final group in groups)
-        _DateRecordGroup(label: group.label, records: group.items),
-    ];
   }
 
   Widget _buildRecordRow(BuildContext context, TranslationRecord item) {
@@ -792,18 +482,18 @@ class _HistoryAppState extends State<HistoryApp> {
                     HistoryHoverIconButton(
                       tooltip: '复制译文',
                       semanticsLabel: '复制 $timestamp 的译文',
-                      onPressed: () => _copyItem(item),
+                      onPressed: () => _session.copy(item),
                       icon: CopyConfirmIcon(
-                        trigger: _copyTriggers[item.id] ?? 0,
+                        trigger: _session.copyTrigger(item.id),
                         size: GlassMetrics.iconButtonIcon,
                       ),
                     ),
                     HistoryHoverIconButton(
                       tooltip: '删除翻译记录',
                       semanticsLabel: '删除 $timestamp 的翻译记录',
-                      onPressed: _managing
+                      onPressed: _session.managing
                           ? null
-                          : () => _deleteHistory(context, id: item.id),
+                          : () => _session.deleteHistory(id: item.id),
                       icon: const LineIcon(LucideIcons.trash2),
                     ),
                   ],
@@ -818,15 +508,16 @@ class _HistoryAppState extends State<HistoryApp> {
 
   @override
   void dispose() {
-    _searchDebounce?.cancel();
-    widget.channel.setMethodCallHandler(null);
     _lifecycle.dispose();
+    _session
+      ..removeListener(_rebuild)
+      ..dispose();
     _search.dispose();
     super.dispose();
   }
 
   Widget _buildFooter() {
-    if (_loading) {
+    if (_session.loading) {
       return Row(
         key: const ValueKey('history-loading-more'),
         mainAxisSize: MainAxisSize.min,
@@ -840,27 +531,30 @@ class _HistoryAppState extends State<HistoryApp> {
         ],
       );
     }
-    if (_pageError != null) {
+    if (_session.pageError != null) {
       return NativeGlassBanner(
-        message: _pageError!,
+        message: _session.pageError!,
         actionLabel: '重试加载',
-        onAction: () => _loadMore(reset: _failedReset),
+        onAction: _session.retryPage,
       );
     }
-    if (_items.isEmpty) return const SizedBox.shrink();
-    if (_done) return const GlassText.caption('已显示全部历史');
+    if (_session.items.isEmpty) return const SizedBox.shrink();
+    if (_session.done) return const GlassText.caption('已显示全部历史');
     return NativeGlassSurface(
       material: true,
-      child: TextButton(onPressed: _loadMore, child: const Text('加载更多')),
+      child: TextButton(
+        onPressed: _session.loadMore,
+        child: const Text('加载更多'),
+      ),
     );
   }
 
   Widget _buildHistoryBody(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    if (_items.isEmpty && _loading) {
+    if (_session.items.isEmpty && _session.loading) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (_items.isEmpty && _pageError != null) {
+    if (_session.items.isEmpty && _session.pageError != null) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(GlassMetrics.pagePadding),
@@ -871,8 +565,8 @@ class _HistoryAppState extends State<HistoryApp> {
         ),
       );
     }
-    if (_items.isEmpty) {
-      if (_hasActiveFilters) {
+    if (_session.items.isEmpty) {
+      if (_session.hasActiveFilters) {
         return Center(
           child: Padding(
             padding: const EdgeInsets.all(GlassMetrics.pagePadding),
@@ -884,7 +578,7 @@ class _HistoryAppState extends State<HistoryApp> {
                 NativeGlassSurface(
                   material: true,
                   child: TextButton(
-                    onPressed: _clearFilters,
+                    onPressed: _session.clearFilters,
                     child: const Text('清除筛选'),
                   ),
                 ),
@@ -893,7 +587,7 @@ class _HistoryAppState extends State<HistoryApp> {
           ),
         );
       }
-      return switch (_shortcutTokens?.translate) {
+      return switch (_session.shortcuts?.translate) {
         null => const GlassEmptyState(
           icon: LucideIcons.languages,
           title: '还没有翻译记录',
@@ -907,8 +601,7 @@ class _HistoryAppState extends State<HistoryApp> {
           action: NativeGlassSurface(
             material: true,
             child: TextButton(
-              onPressed: () =>
-                  widget.channel.invokeMethod<void>(MethodNames.openSettings),
+              onPressed: () => _session.openSettings(),
               child: const Text('打开设置'),
             ),
           ),
@@ -923,13 +616,13 @@ class _HistoryAppState extends State<HistoryApp> {
       };
     }
 
-    final groups = _groupByDate(_items);
+    final groups = HistoryRules.groupByDate(_session.items, DateTime.now());
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
         if (notification.depth == 0 &&
             notification.metrics.extentAfter < 160 &&
-            _pageError == null) {
-          _loadMore();
+            _session.pageError == null) {
+          _session.loadMore();
         }
         return false;
       },
@@ -986,7 +679,7 @@ class _HistoryAppState extends State<HistoryApp> {
   @override
   Widget build(BuildContext context) {
     return NativeGlassApp(
-      title: _sectionTitle(_section),
+      title: HistorySession.sectionTitle(_session.section),
       home: Builder(key: _pageKey, builder: _buildPage),
     );
   }
@@ -999,7 +692,7 @@ class _HistoryAppState extends State<HistoryApp> {
             _buildHeader(context),
             Expanded(
               child: IndexedStack(
-                index: _section.index,
+                index: _session.section.index,
                 children: [
                   Column(
                     children: [
@@ -1007,19 +700,19 @@ class _HistoryAppState extends State<HistoryApp> {
                       Expanded(child: _buildHistoryBody(context)),
                     ],
                   ),
-                  if (_visited.contains(_HistorySection.vocabulary))
+                  if (_session.visited(HistorySection.vocabulary))
                     VocabularyPage(
                       channel: widget.channel,
-                      version: _changeVersion,
+                      version: _session.changeVersion,
                     )
                   else
                     const SizedBox.shrink(),
-                  if (_visited.contains(_HistorySection.screenshots))
+                  if (_session.visited(HistorySection.screenshots))
                     ScreenshotHistoryPage(
                       channel: widget.channel,
-                      version: _changeVersion,
+                      version: _session.changeVersion,
                       screenshotShortcutTokens:
-                          _shortcutTokens?.screenshot ?? const [],
+                          _session.shortcuts?.screenshot ?? const [],
                     )
                   else
                     const SizedBox.shrink(),

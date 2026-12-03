@@ -11,6 +11,8 @@ import 'package:transnap/src/common/widgets/glass/glass_empty_state.dart';
 import 'package:transnap/src/history/history_list_card.dart';
 import 'package:transnap/src/history/vocabulary/vocabulary_page.dart';
 
+import '../support/mock_channel.dart';
+
 Future<TestGesture> _startMouse(WidgetTester tester) async {
   final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
   await gesture.addPointer(location: Offset.zero);
@@ -30,8 +32,6 @@ Future<void> _hoverRow(
 void main() {
   testWidgets('生词条目共用分组卡片且悬停显示复制删除，删除需确认后消失，导出成功不弹非错误横幅', (tester) async {
     const channel = MethodChannel('test/vocabulary-page');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final rows = <Map<String, Object>>[
       {
         'word': 'serendipity',
@@ -46,7 +46,7 @@ void main() {
         'addedAt': 1,
       },
     ];
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.vocabularyList:
           return rows;
@@ -62,7 +62,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(body: VocabularyPage(channel: channel, version: 0)),
@@ -111,7 +110,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(NativeGlassBanner), findsNothing);
 
-    await _hoverRow(tester, mouse, find.byKey(const ValueKey('vocabulary-pear')));
+    await _hoverRow(
+      tester,
+      mouse,
+      find.byKey(const ValueKey('vocabulary-pear')),
+    );
     await tester.tap(find.byTooltip('删除生词'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '删除'));
@@ -129,10 +132,8 @@ void main() {
 
   testWidgets('生词本导出等待期间按钮显示进度环，完成后收起（#142）', (tester) async {
     const channel = MethodChannel('test/vocabulary-busy');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final pending = Completer<String?>();
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.vocabularyList:
           return [
@@ -150,7 +151,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(body: VocabularyPage(channel: channel, version: 0)),
@@ -177,10 +177,8 @@ void main() {
 
   testWidgets('生词本首次加载失败展示错误横幅与重试按钮，恢复后正常加载', (tester) async {
     const channel = MethodChannel('test/vocabulary-load-error');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var failLoad = true;
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       if (call.method == MethodNames.vocabularyList) {
         if (failLoad) {
           throw PlatformException(code: 'db_error', message: '生词库连接失败');
@@ -196,7 +194,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(body: VocabularyPage(channel: channel, version: 0)),
@@ -216,16 +213,14 @@ void main() {
 
   testWidgets('生词本结构化释义渲染、快捷复制按钮与删除失败提示正常', (tester) async {
     const channel = MethodChannel('test/vocabulary-copy-delete-err');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final clipboard = <String>[];
-    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    mockChannel(SystemChannels.platform, (call) async {
       if (call.method == 'Clipboard.setData') {
         clipboard.add((call.arguments as Map)['text'] as String);
       }
       return null;
     });
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.vocabularyList:
           return [
@@ -241,10 +236,6 @@ void main() {
       }
       return null;
     });
-    addTearDown(() {
-      messenger.setMockMethodCallHandler(channel, null);
-      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
-    });
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(body: VocabularyPage(channel: channel, version: 0)),
@@ -257,12 +248,22 @@ void main() {
     expect(find.text('sweet pear'), findsOneWidget);
 
     final mouse = await _startMouse(tester);
-    await _hoverRow(tester, mouse, find.byKey(const ValueKey('vocabulary-pear')));
-    expect(tester.widget<CopyConfirmIcon>(find.byType(CopyConfirmIcon)).trigger, 0);
+    await _hoverRow(
+      tester,
+      mouse,
+      find.byKey(const ValueKey('vocabulary-pear')),
+    );
+    expect(
+      tester.widget<CopyConfirmIcon>(find.byType(CopyConfirmIcon)).trigger,
+      0,
+    );
     await tester.tap(find.byTooltip('复制生词'));
     await tester.pumpAndSettle();
     expect(clipboard, ['pear\n梨\npear | pɛr | A. noun ① 梨子 ▸ sweet pear']);
-    expect(tester.widget<CopyConfirmIcon>(find.byType(CopyConfirmIcon)).trigger, 1);
+    expect(
+      tester.widget<CopyConfirmIcon>(find.byType(CopyConfirmIcon)).trigger,
+      1,
+    );
 
     await tester.tap(find.byTooltip('删除生词'));
     await tester.pumpAndSettle();

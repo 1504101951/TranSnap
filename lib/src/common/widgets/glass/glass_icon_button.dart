@@ -18,7 +18,6 @@ class GlassIconButton extends StatelessWidget {
     this.iconSize = GlassMetrics.iconButtonIcon,
     this.material = false,
     this.busy = false,
-    this.tooltipAbove = true,
   });
 
   final Key? buttonKey;
@@ -30,7 +29,6 @@ class GlassIconButton extends StatelessWidget {
   final double iconSize;
   final bool material;
   final bool busy;
-  final bool tooltipAbove;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +38,6 @@ class GlassIconButton extends StatelessWidget {
       enabled: onPressed != null,
       child: AppTooltip(
         message: tooltip,
-        preferAbove: tooltipAbove,
         child: IconButton(
           key: buttonKey,
           onPressed: onPressed,
