@@ -153,14 +153,14 @@ Setup:
 
 ## Getting Started
 
-1. Download `TranSnap.zip` from GitHub Releases, unzip it, and move `TranSnap.app` to `/Applications/TranSnap.app`, or build and install it with `./scripts/package-and-install-macos.sh`.
-2. Launch `/Applications/TranSnap.app` and grant **Accessibility** and **Screen Recording** permissions in **Settings → General → Permissions & Startup**.
+1. Run the following command in Terminal to install or update to the latest release (Apple silicon, macOS 26 or later; quit TranSnap first). It verifies the download and its signature, installs to `/Applications/TranSnap.app`, and opens the app. Permissions you have granted stay in effect after updates.
 
 ```bash
-open /Applications/TranSnap.app
+curl -fsSL https://raw.githubusercontent.com/1504101951/TranSnap/main/scripts/install.sh | bash
 ```
 
-3. Release builds are signed with a local certificate and are not notarized by Apple, so macOS blocks the first launch. Click **Done**, open **System Settings → Privacy & Security**, click **Open Anyway** next to TranSnap under **Security**, enter your login password, and click **Open Anyway** again. Alternatively, remove the download quarantine flag in Terminal and launch the app directly:
+2. Alternatively, download `TranSnap.zip` from GitHub Releases, unzip it, and move `TranSnap.app` to `/Applications/TranSnap.app`, or build and install it with `./scripts/package-and-install-macos.sh`. Grant **Accessibility** and **Screen Recording** permissions in **Settings → General → Permissions & Startup**.
+3. Release builds downloaded in a browser are signed with a local certificate and are not notarized by Apple, so macOS blocks the first launch. Click **Done**, open **System Settings → Privacy & Security**, click **Open Anyway** next to TranSnap under **Security**, enter your login password, and click **Open Anyway** again. Alternatively, remove the download quarantine flag in Terminal and launch the app directly:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/TranSnap.app

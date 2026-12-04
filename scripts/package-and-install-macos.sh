@@ -14,6 +14,15 @@ candidate_file=""
 normalized_file=""
 ordered_file=""
 build_pid=""
+package_only=0
+case "${1:-}" in
+  "") ;;
+  --package-only) package_only=1 ;;
+  *)
+    echo "未知参数：$1（仅支持 --package-only）" >&2
+    exit 1
+    ;;
+esac
 if [[ "$identity" == "-" ]]; then
   echo "禁止ad-hoc交付；请配置固定代码签名证书。" >&2
   exit 1
@@ -285,7 +294,7 @@ quit_running_apps() {
   done
 }
 
-quit_running_apps
+[[ "$package_only" == 1 ]] || quit_running_apps
 trap cleanup_on_exit EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -296,7 +305,7 @@ mkdir -p dist
 package_stage="$(mktemp -d dist/package.XXXXXX)"
 flutter build macos --release &
 build_pid=$!
-remove_existing_copies external
+[[ "$package_only" == 1 ]] || remove_existing_copies external
 build_status=0
 wait "$build_pid" || build_status=$?
 build_pid=""
@@ -333,7 +342,9 @@ if /usr/bin/grep -q 'designated.*cdhash' <<< "$requirement"; then
 fi
 ditto -c -k --sequesterRsrc --keepParent "$package_stage/TranSnap.app" "$package_stage/TranSnap.zip"
 mv -f "$package_stage/TranSnap.zip" "$archive"
+(cd dist && shasum -a 256 TranSnap.zip > SHA256SUMS.txt)
 echo "Archive: $PWD/$archive"
+[[ "$package_only" == 0 ]] || exit 0
 
 quit_running_apps
 install_stage="$(mktemp -d "${TMPDIR:-/tmp}/transnap-install.XXXXXX")"

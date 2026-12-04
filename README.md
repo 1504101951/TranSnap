@@ -154,14 +154,14 @@ TranSnap 内置 MCP 服务，让 Claude Code、Claude 桌面、Codex、Grok 等�
 ## 快速开始
 
 ### 安装与运行
-1. 从 GitHub Releases 下载 `TranSnap.zip`，解压后将 `TranSnap.app` 移到固定路径 `/Applications/TranSnap.app`；也可以自行通过打包脚本完成签名安装。
-2. 直接打开或从终端启动：
+1. 在终端执行以下命令，安装或更新到最新版本（需要 Apple 芯片、macOS 26 及以上；执行前先退出 TranSnap）。命令会校验下载文件与签名，安装到 `/Applications/TranSnap.app` 后自动打开，已授予的权限在更新后继续有效：
 
 ```bash
-open /Applications/TranSnap.app
+curl -fsSL https://raw.githubusercontent.com/1504101951/TranSnap/main/scripts/install.sh | bash
 ```
 
-3. Releases 中的应用使用本地证书签名，未经 Apple 公证，首次打开会被系统拦截。点「完成」关闭提示，打开「系统设置 → 隐私与安全性」，在「安全性」一栏点 TranSnap 旁的「仍要打开」，输入登录密码后再点「仍要打开」。也可以在终端移除下载隔离标记后直接打开：
+2. 也可以从 GitHub Releases 下载 `TranSnap.zip`，解压后将 `TranSnap.app` 移到固定路径 `/Applications/TranSnap.app`，或自行通过打包脚本完成签名安装。
+3. 用浏览器下载的应用使用本地证书签名，未经 Apple 公证，首次打开会被系统拦截。点「完成」关闭提示，打开「系统设置 → 隐私与安全性」，在「安全性」一栏点 TranSnap 旁的「仍要打开」，输入登录密码后再点「仍要打开」。也可以在终端移除下载隔离标记后直接打开：
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/TranSnap.app

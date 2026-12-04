@@ -21,6 +21,29 @@ TRANSNAP_SIGN_IDENTITY='Developer ID Application: YOUR NAME (TEAMID)' ./scripts/
 
 4. **只构建 Apple 芯片**：项目级 `macos/Runner/Configs/Debug.xcconfig` 与 `Release.xcconfig` 设置 `EXCLUDED_ARCHS = x86_64`，App、MCP helper 与测试目标都只包含 arm64，不支持 Intel Mac。
 5. **签名前移除原签名**：Flutter 构建产物自带签名，脚本对每个库、Framework、helper 与 App 先移除原签名再用固定身份签名。
+6. **只打包不安装**：`./scripts/package-and-install-macos.sh --package-only` 只执行 Release 构建、签名、验签并生成 `dist/TranSnap.zip` 与 `dist/SHA256SUMS.txt`，不结束 TranSnap、不清理本机其他副本、不安装。CI 发布使用该模式。
+
+### 发布 Release
+
+推送 `v*` 附注标签后，`.github/workflows/release.yml` 在 CI 中打包并创建 Release：
+
+```bash
+git tag -a v1.0.6 -m "发布说明" && git push origin v1.0.6
+```
+
+1. 标签版本须与 `pubspec.yaml` 的版本号（不含 `+` 后的构建号）一致，否则发布失败。
+2. CI 从仓库密钥导入 `TranSnap Local Signing` 证书与私钥：`MACOS_SIGNING_P12` 为 base64 编码的 p12，`MACOS_SIGNING_P12_PASSWORD` 为导出 p12 时设置的密码。在「钥匙串访问 → 登录 → 我的证书」中右键该证书导出为 `.p12`，然后执行：
+
+```bash
+base64 -i ~/TranSnap-signing.p12 | gh secret set MACOS_SIGNING_P12
+```
+
+```bash
+gh secret set MACOS_SIGNING_P12_PASSWORD
+```
+
+3. Release 标题为版本号，说明取自标签附注，附件为 `TranSnap.zip` 与 `SHA256SUMS.txt`。
+4. 用户通过 `scripts/install.sh` 在线安装或更新最新 Release，用法见 README「安装与运行」。
 
 ### 允许保留的工具提示
 
