@@ -10,6 +10,51 @@
 
 ![TranSnap 功能演示](docs/media/transnap-intro.gif)
 
+## 目录
+
+- [快速开始](#快速开始)
+  - [安装与运行](#安装与运行)
+  - [默认全局快捷键](#默认全局快捷键)
+- [功能介绍](#功能介绍)
+- [核心能力](#核心能力)
+  - [全局选区翻译与写作助手](#1-全局选区翻译与写作助手)
+  - [屏幕采集、标注与实时翻译](#2-屏幕采集标注与实时翻译)
+  - [本地 MCP 服务](#3-本地-mcp-服务)
+- [从源码构建与打包](#从源码构建与打包)
+- [文档导航](#文档导航)
+- [开源许可](#开源许可)
+
+---
+
+## 快速开始
+
+### 安装与运行
+1. 在终端执行以下命令，安装或更新到最新版本（需要 Apple 芯片、macOS 26 及以上；执行前先退出 TranSnap）。命令会校验下载文件与签名，安装到 `/Applications/TranSnap.app` 后自动打开，已授予的权限在更新后继续有效：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/1504101951/TranSnap/main/scripts/install.sh | bash
+```
+
+2. 也可以从 GitHub Releases 下载 `TranSnap.zip`，解压后将 `TranSnap.app` 移到固定路径 `/Applications/TranSnap.app`，或自行通过打包脚本完成签名安装。
+3. 用浏览器下载的应用使用本地证书签名，未经 Apple 公证，首次打开会被系统拦截。点「完成」关闭提示，打开「系统设置 → 隐私与安全性」，在「安全性」一栏点 TranSnap 旁的「仍要打开」，输入登录密码后再点「仍要打开」。也可以在终端移除下载隔离标记后直接打开：
+
+```bash
+xattr -dr com.apple.quarantine /Applications/TranSnap.app
+```
+
+首次运行请在顶部菜单栏或「设置 → 通用 → 权限与启动」按指引授予**辅助功能**与**屏幕录制**权限。
+
+### 默认全局快捷键
+| 动作 | 默认快捷键 |
+| --- | --- |
+| 翻译当前选区 | `⌃ + ⌥ + T` |
+| 替换选中文本 / 翻译选区内容 | `⌃ + ⌥ + R` |
+| 区域截图与采集 | `⌃ + ⌥ + S` |
+
+所有快捷键均可在「设置 → 翻译 → 快捷键」与工具栏设置中自定义。
+
+---
+
 ## 功能介绍
 
 <table>
@@ -148,35 +193,6 @@ TranSnap 内置 MCP 服务，让 Claude Code、Claude 桌面、Codex、Grok 等�
 1. 在「设置 → MCP」打开「允许操控电脑」（统一控制受控截屏、界面查询与操控；并自动过滤排除应用与系统敏感应用）。
 2. 点击「复制客户端配置」，或在「接入平台」卡片点击对应客户端的「安装」：命令行类客户端通过其官方 CLI 注册 `transnap` 服务；Claude 桌面会备份并更新 `claude_desktop_config.json` 中的 `mcpServers.transnap`。
 3. 移动 App 位置后页面提示「路径已变化」时，点击「重新安装」刷新配置。
-
----
-
-## 快速开始
-
-### 安装与运行
-1. 在终端执行以下命令，安装或更新到最新版本（需要 Apple 芯片、macOS 26 及以上；执行前先退出 TranSnap）。命令会校验下载文件与签名，安装到 `/Applications/TranSnap.app` 后自动打开，已授予的权限在更新后继续有效：
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/1504101951/TranSnap/main/scripts/install.sh | bash
-```
-
-2. 也可以从 GitHub Releases 下载 `TranSnap.zip`，解压后将 `TranSnap.app` 移到固定路径 `/Applications/TranSnap.app`，或自行通过打包脚本完成签名安装。
-3. 用浏览器下载的应用使用本地证书签名，未经 Apple 公证，首次打开会被系统拦截。点「完成」关闭提示，打开「系统设置 → 隐私与安全性」，在「安全性」一栏点 TranSnap 旁的「仍要打开」，输入登录密码后再点「仍要打开」。也可以在终端移除下载隔离标记后直接打开：
-
-```bash
-xattr -dr com.apple.quarantine /Applications/TranSnap.app
-```
-
-首次运行请在顶部菜单栏或「设置 → 通用 → 权限与启动」按指引授予**辅助功能**与**屏幕录制**权限。
-
-### 默认全局快捷键
-| 动作 | 默认快捷键 |
-| --- | --- |
-| 翻译当前选区 | `⌃ + ⌥ + T` |
-| 替换选中文本 / 翻译选区内容 | `⌃ + ⌥ + R` |
-| 区域截图与采集 | `⌃ + ⌥ + S` |
-
-所有快捷键均可在「设置 → 翻译 → 快捷键」与工具栏设置中自定义。
 
 ---
 

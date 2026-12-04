@@ -10,6 +10,47 @@
 
 ![TranSnap Demo](docs/media/transnap-intro.gif)
 
+## Contents
+
+- [Getting Started](#getting-started)
+  - [Install & Run](#install--run)
+  - [Default Shortcuts](#default-shortcuts)
+- [See It in Action](#see-it-in-action)
+- [Key Features](#key-features)
+  - [Global Selection Translation & Writing Tools](#1-global-selection-translation--writing-tools)
+  - [Screen Capture, Editing & Live Translation](#2-screen-capture-editing--live-translation)
+  - [Local MCP Server](#3-local-mcp-server)
+- [Development & Packaging](#development--packaging)
+- [Documentation](#documentation)
+- [License](#license)
+
+---
+
+## Getting Started
+
+### Install & Run
+1. Run the following command in Terminal to install or update to the latest release (Apple silicon, macOS 26 or later; quit TranSnap first). It verifies the download and its signature, installs to `/Applications/TranSnap.app`, and opens the app. Permissions you have granted stay in effect after updates.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/1504101951/TranSnap/main/scripts/install.sh | bash
+```
+
+2. Alternatively, download `TranSnap.zip` from GitHub Releases, unzip it, and move `TranSnap.app` to `/Applications/TranSnap.app`, or build and install it with `./scripts/package-and-install-macos.sh`. Grant **Accessibility** and **Screen Recording** permissions in **Settings → General → Permissions & Startup**.
+3. Release builds downloaded in a browser are signed with a local certificate and are not notarized by Apple, so macOS blocks the first launch. Click **Done**, open **System Settings → Privacy & Security**, click **Open Anyway** next to TranSnap under **Security**, enter your login password, and click **Open Anyway** again. Alternatively, remove the download quarantine flag in Terminal and launch the app directly:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/TranSnap.app
+```
+
+### Default Shortcuts
+| Action | Shortcut |
+| --- | --- |
+| Translate selection | `⌃ + ⌥ + T` |
+| Replace input / Translate selection | `⌃ + ⌥ + R` |
+| Region capture & recording | `⌃ + ⌥ + S` |
+
+---
+
 ## See It in Action
 
 <table>
@@ -148,30 +189,6 @@ Setup:
 1. In **Settings → MCP**, turn on **允许操控电脑** (allow computer control) to enable controlled screen capture, UI inspection, and UI automation (excluded and sensitive apps are filtered automatically).
 2. Click **复制客户端配置** (copy client config), or click **安装** (install) for your client on the **接入平台** (platforms) card. CLI clients register the `transnap` server through their official CLI; Claude Desktop backs up and updates `mcpServers.transnap` in `claude_desktop_config.json`.
 3. If the page shows **路径已变化** (path changed) after you move the app, click **重新安装** (reinstall) to refresh the config.
-
----
-
-## Getting Started
-
-1. Run the following command in Terminal to install or update to the latest release (Apple silicon, macOS 26 or later; quit TranSnap first). It verifies the download and its signature, installs to `/Applications/TranSnap.app`, and opens the app. Permissions you have granted stay in effect after updates.
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/1504101951/TranSnap/main/scripts/install.sh | bash
-```
-
-2. Alternatively, download `TranSnap.zip` from GitHub Releases, unzip it, and move `TranSnap.app` to `/Applications/TranSnap.app`, or build and install it with `./scripts/package-and-install-macos.sh`. Grant **Accessibility** and **Screen Recording** permissions in **Settings → General → Permissions & Startup**.
-3. Release builds downloaded in a browser are signed with a local certificate and are not notarized by Apple, so macOS blocks the first launch. Click **Done**, open **System Settings → Privacy & Security**, click **Open Anyway** next to TranSnap under **Security**, enter your login password, and click **Open Anyway** again. Alternatively, remove the download quarantine flag in Terminal and launch the app directly:
-
-```bash
-xattr -dr com.apple.quarantine /Applications/TranSnap.app
-```
-
-### Default Shortcuts
-| Action | Shortcut |
-| --- | --- |
-| Translate selection | `⌃ + ⌥ + T` |
-| Replace input / Translate selection | `⌃ + ⌥ + R` |
-| Region capture & recording | `⌃ + ⌥ + S` |
 
 ---
 
