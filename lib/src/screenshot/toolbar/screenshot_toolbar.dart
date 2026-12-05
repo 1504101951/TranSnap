@@ -153,9 +153,15 @@ extension _ScreenshotToolbar on _ScreenshotAppState {
         radius: radius + MotionMetrics.busyRingOutset,
         child: face,
       );
+      final highlighted = InviteCue(
+        active: _session.highlightedActions.contains(id),
+        radius: radius,
+        color: NativeGlassTheme.accentOf(context),
+        child: ring,
+      );
       final anchored = id == ScreenshotActions.sticker
-          ? KeyedSubtree(key: _stickerAnchor, child: ring)
-          : ring;
+          ? KeyedSubtree(key: _stickerAnchor, child: highlighted)
+          : highlighted;
       return KeyedSubtree(
         key: _buttonKeys.putIfAbsent(id, GlobalKey.new),
         child: anchored,
@@ -590,16 +596,30 @@ extension _ScreenshotToolbar on _ScreenshotAppState {
               selected: controller.isOpen,
             ),
           ),
-          captureButton(
-            '实时翻译',
-            const LineIcon(LucideIcons.captions, size: 14),
-            _session.toggleLiveTranslation,
-            selected: _session.liveTranslation,
+          InviteCue(
+            active:
+                _session.highlightedActions.contains(ScreenshotActions.live) &&
+                !_session.liveTranslation,
+            radius: ToolbarGrid.trayButtonRadius,
+            color: NativeGlassTheme.accentOf(context),
+            child: captureButton(
+              '实时翻译',
+              const LineIcon(LucideIcons.captions, size: 14),
+              _session.toggleLiveTranslation,
+              selected: _session.liveTranslation,
+            ),
           ),
-          captureButton(
-            _session.liveExpanded ? '开始实时翻译' : '开始录制',
-            const LineIcon(LucideIcons.circleDot, size: 14),
-            _session.canStartRecording ? _session.startRecording : null,
+          InviteCue(
+            active:
+                _session.highlightedActions.contains(ScreenshotActions.live) &&
+                _session.liveTranslation,
+            radius: ToolbarGrid.trayButtonRadius,
+            color: NativeGlassTheme.accentOf(context),
+            child: captureButton(
+              _session.liveExpanded ? '开始实时翻译' : '开始录制',
+              const LineIcon(LucideIcons.circleDot, size: 14),
+              _session.canStartRecording ? _session.startRecording : null,
+            ),
           ),
           captureButton(
             _session.liveExpanded ? '取消实时翻译' : '取消录制',

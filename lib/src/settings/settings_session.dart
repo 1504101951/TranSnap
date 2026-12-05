@@ -48,6 +48,7 @@ class SettingsSession extends ChangeNotifier {
     required this.channel,
     required this.capabilities,
     required this.gifMaximumWidth,
+    this.onUnhandledCall,
   }) {
     channel.setMethodCallHandler(_handleCall);
     unawaited(load());
@@ -60,6 +61,7 @@ class SettingsSession extends ChangeNotifier {
   final MethodChannel channel;
   final Set<PlatformCapability> capabilities;
   final TextEditingController gifMaximumWidth;
+  final Future<void> Function(MethodCall call)? onUnhandledCall;
   bool _disposed = false;
 
   AppSettings? _settings;
@@ -79,6 +81,7 @@ class SettingsSession extends ChangeNotifier {
   Set<({int modifiers, int digit})> _systemShortcutSlots = const {};
   bool _inputLanguages = false;
   String? _stickerDirectory;
+  String? _systemLanguage;
 
   AppSettings? get settings => _settings;
   Map<Object?, Object?> get status => _status;
@@ -95,6 +98,8 @@ class SettingsSession extends ChangeNotifier {
       _systemShortcutSlots;
   bool get inputLanguages => _inputLanguages;
   String? get stickerDirectory => _stickerDirectory;
+  String get systemLanguage =>
+      (_status['systemLanguage'] as String?) ?? _systemLanguage ?? 'en';
 
   bool has(PlatformCapability capability) => capabilities.contains(capability);
 
@@ -113,7 +118,11 @@ class SettingsSession extends ChangeNotifier {
   }
 
   Future<void> _handleCall(MethodCall call) async {
-    if (call.method == MethodNames.refreshSettings) await load();
+    if (call.method == MethodNames.refreshSettings) {
+      await load();
+      return;
+    }
+    await onUnhandledCall?.call(call);
   }
 
   void openPage(SettingsPage page, String title) {
@@ -160,6 +169,10 @@ class SettingsSession extends ChangeNotifier {
     } on MissingPluginException catch (_) {
     } on PlatformException catch (_) {}
   }
+
+  Future<void> loadSystemShortcuts() => _loadSystemShortcuts();
+
+  Future<void> checkLanguagePacks() => _checkLanguagePacks();
 
   Future<void> _loadSystemShortcuts() async {
     final entries =
@@ -304,6 +317,8 @@ class SettingsSession extends ChangeNotifier {
         error: map['error'] as String?,
       );
       _settings = AppSettings.fromMap(map);
+      _systemLanguage =
+          (map['systemLanguage'] as String?) ?? _systemLanguage;
       gifMaximumWidth.text = _settings!.gifMaximumWidth?.toString() ?? '';
       _credentialIds = Set<String>.from(
         map[MethodNames.credentialIds] as List? ?? [],
@@ -342,9 +357,6 @@ class SettingsSession extends ChangeNotifier {
     try {
       while (AutosaveRules.canSave(_autosave, adjusting: _adjustingOpacity)) {
         _settings!.validate();
-        if (has(PlatformCapability.screenshot)) {
-          _settings!.validateToolbarSlots();
-        }
         final generation = _autosave.editGeneration;
         final preferences = AppSettings.fromMap(_settings!.toMap()).toMap();
         final credentials = _credentials.map(

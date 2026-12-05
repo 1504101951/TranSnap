@@ -2,17 +2,7 @@
 
 ## 一、自动构建
 
-推送到 origin 的 `main` 分支时，GitHub Actions 工作流 `.github/workflows/windows.yml` 在 windows-latest 上依次执行：
-
-1. 以 Flutter 3.47.7 stable 安装依赖。
-2. `flutter analyze` 静态分析。
-3. `flutter test` 运行全部 Dart 测试。
-4. `flutter build windows --release` 构建 Windows 应用。
-5. 以 CMake 编译 `windows/test` 的 GoogleTest 原生单测并由 CTest 运行。
-6. 上传 `build/windows/x64/runner/Release` 目录为构建产物 `TranSnap-windows-x64-<提交>`，解压后运行 `TranSnap.exe` 实测。
-7. 在桌面会话中运行 `scripts/windows-smoke.ps1` 启动冒烟，截图上传为 `TranSnap-windows-smoke-<提交>`。
-
-工作流也可在 GitHub Actions 页面手动运行。
+推送到 `origin/main` 或在 GitHub Actions 手动触发时，由 `.github/workflows/windows.yml` 在 `windows-latest` 上执行构建、Dart 与 C++/GoogleTest 原生单测、产物上传及 `scripts/windows-smoke.ps1` 桌面冒烟测试。
 
 ## 二、本机构建
 

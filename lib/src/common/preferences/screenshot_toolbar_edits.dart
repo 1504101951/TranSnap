@@ -3,8 +3,6 @@ import 'screenshot_toolbar_preferences.dart';
 
 typedef ToolbarSlotRef = ({int column, int slot});
 
-typedef ToolbarReservedSlots = Map<({int modifiers, int digit}), String>;
-
 abstract final class ToolbarEdits {
   static ToolbarSlotRef? slotOf(ScreenshotToolbarPreferences value, String id) {
     for (final (column, entry) in value.columns.indexed) {
@@ -146,12 +144,10 @@ abstract final class ToolbarEdits {
 
   static ToolbarSlotRef? firstAvailableSlot(
     ScreenshotToolbarPreferences value,
-    ToolbarReservedSlots reserved,
   ) {
     for (final (columnIndex, column) in value.columns.indexed) {
       for (var slot = 0; slot < ToolbarGrid.slots; slot++) {
-        final key = (modifiers: column.modifiers, digit: slot + 1);
-        if (column.slots[slot] == null && !reserved.containsKey(key)) {
+        if (column.slots[slot] == null) {
           return (column: columnIndex, slot: slot);
         }
       }
@@ -187,17 +183,6 @@ abstract final class ToolbarEdits {
           for (var i = 0; i < defaults.favorites.length; i++)
             value.favorites[i] == defaults.favorites[i],
         ].every((same) => same);
-  }
-
-  static String? defaultsConflict(ToolbarReservedSlots reserved) {
-    for (final column in ScreenshotToolbarPreferences().columns) {
-      for (var slot = 0; slot < ToolbarGrid.slots; slot++) {
-        if (column.slots[slot] == null) continue;
-        final owner = reserved[(modifiers: column.modifiers, digit: slot + 1)];
-        if (owner != null) return owner;
-      }
-    }
-    return null;
   }
 
   static ScreenshotToolbarPreferences? placeFavorite(
@@ -283,20 +268,6 @@ abstract final class ToolbarEdits {
     ScreenshotToolbarPreferences value,
     int column,
   ) => value.copyWith(columns: [...value.columns]..removeAt(column));
-
-  static String? modifiersConflict(
-    ScreenshotToolbarPreferences value,
-    int column,
-    int modifiers,
-    ToolbarReservedSlots reserved,
-  ) {
-    for (var slot = 0; slot < ToolbarGrid.slots; slot++) {
-      if (value.columns[column].slots[slot] == null) continue;
-      final owner = reserved[(modifiers: modifiers, digit: slot + 1)];
-      if (owner != null) return owner;
-    }
-    return null;
-  }
 
   static ScreenshotToolbarPreferences withModifiers(
     ScreenshotToolbarPreferences value,

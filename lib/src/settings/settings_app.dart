@@ -3,19 +3,14 @@ import 'dart:io';
 
 import '../common/widgets/icon/line_icon.dart';
 import '../common/constants/style/glass_metrics.dart';
-import '../common/constants/style/interaction_metrics.dart';
-import '../common/constants/protocol/preference_keys.dart';
 import '../common/constants/style/drawing_metrics.dart';
-import '../common/constants/style/appearance_modes.dart';
 import '../common/constants/protocol/method_names.dart';
 import '../common/constants/protocol/platform_capabilities.dart';
 import '../common/constants/protocol/shortcut_keys.dart';
-import '../common/fonts/font_state.dart';
-import 'personalization/font_set_picker.dart';
+import 'personalization/personalization_section.dart';
 import '../common/constants/protocol/channel_names.dart';
 import '../common/constants/screenshot/screenshot_enums.dart';
 import '../common/utils/shortcut_tokens.dart';
-import '../common/utils/color_hex.dart';
 
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -34,7 +29,6 @@ import '../common/preferences/app_settings.dart';
 import 'recording/click_effect_player.dart';
 import 'translation/prompt_editor.dart';
 import 'screenshot/sticker_upload_dialog.dart';
-import '../screenshot/drawing/drawing_controls.dart';
 import '../common/preferences/stickers.dart';
 import 'translation/glossary_editor.dart';
 import 'mcp/mcp_platforms.dart';
@@ -43,7 +37,6 @@ import '../common/preferences/service_config.dart';
 import 'screenshot/screenshot_toolbar_editor.dart';
 import 'settings_session.dart';
 import 'translation/service_editor.dart';
-import '../common/constants/style/app_colors.dart';
 
 part 'general/general_page.dart';
 part 'personalization/personalization_page.dart';
@@ -56,10 +49,12 @@ class SettingsApp extends StatelessWidget {
     super.key,
     required this.capabilities,
     this.createMcpService = McpSettingsPage.defaultService,
+    this.extraSidebarFooters = const [],
   });
 
   final Set<PlatformCapability> capabilities;
   final McpPlatformService Function(String helperPath) createMcpService;
+  final List<NativeGlassSidebarFooter> extraSidebarFooters;
 
   static String generalTitle(Set<PlatformCapability> capabilities) =>
       capabilities.contains(PlatformCapability.permissions) ? '权限与启动' : '启动';
@@ -71,6 +66,7 @@ class SettingsApp extends StatelessWidget {
       child: _SettingsPage(
         capabilities: capabilities,
         createMcpService: createMcpService,
+        extraSidebarFooters: extraSidebarFooters,
       ),
     ),
   );
@@ -80,10 +76,12 @@ class _SettingsPage extends StatefulWidget {
   const _SettingsPage({
     required this.capabilities,
     required this.createMcpService,
+    required this.extraSidebarFooters,
   });
 
   final Set<PlatformCapability> capabilities;
   final McpPlatformService Function(String helperPath) createMcpService;
+  final List<NativeGlassSidebarFooter> extraSidebarFooters;
   @override
   State<_SettingsPage> createState() => _SettingsPageState();
 }
@@ -377,11 +375,14 @@ class _SettingsPageState extends State<_SettingsPage>
             sections: _sidebarSections,
             topPadding: GlassMetrics.sidebarTopInset,
             onChanged: _openPage,
-            footer: (
-              label: '在 GitHub 点星',
-              icon: LucideIcons.star,
-              onPressed: _session.openRepository,
-            ),
+            footers: [
+              ...widget.extraSidebarFooters,
+              (
+                label: '在 GitHub 点星',
+                icon: LucideIcons.star,
+                onPressed: _session.openRepository,
+              ),
+            ],
           ),
           Expanded(
             child: Column(

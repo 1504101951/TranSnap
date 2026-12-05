@@ -18,6 +18,22 @@ void main() {
       shortcutTokens((key: 'KeyA', modifiers: ShortcutModifiers.meta, label: '')),
       ['⌘'],
     );
+    expect(
+      shortcutTokens((
+        key: 'Digit2',
+        modifiers: ShortcutModifiers.shift | ShortcutModifiers.meta,
+        label: '@',
+      )),
+      ['⇧', '⌘', '2'],
+    );
+    expect(
+      shortcutTokens((
+        key: 'Digit0',
+        modifiers: ShortcutModifiers.shift | ShortcutModifiers.control,
+        label: ')',
+      )),
+      ['⌃', '⇧', '0'],
+    );
   });
 
   test('Windows 上修饰键按 Ctrl、Alt、Shift、Win 显示，校验说明用同一组名称', () {

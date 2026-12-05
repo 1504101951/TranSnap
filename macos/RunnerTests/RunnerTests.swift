@@ -1,3 +1,4 @@
+import Carbon
 import Cocoa
 import CoreImage
 import ImageIO
@@ -1714,5 +1715,99 @@ final class WindowStartupTests: XCTestCase {
         let clampedAndFlipped = OverlayTooltipBubble.frame(size: size, anchor: topAnchor, screen: screen)
         XCTAssertEqual(clampedAndFlipped.maxY, 754, accuracy: 0.5)
         XCTAssertLessThanOrEqual(clampedAndFlipped.maxX, 994)
+    }
+
+    func testTutorialRoutingDecisionAndActionHighlights() {
+        XCTAssertTrue(TutorialRouting.shouldShowTutorial(accessibility: true, screenAccess: true, finished: false))
+        XCTAssertFalse(TutorialRouting.shouldShowTutorial(accessibility: false, screenAccess: true, finished: false))
+        XCTAssertFalse(TutorialRouting.shouldShowTutorial(accessibility: true, screenAccess: false, finished: false))
+        XCTAssertFalse(TutorialRouting.shouldShowTutorial(accessibility: true, screenAccess: true, finished: true))
+
+        XCTAssertEqual(
+            TutorialRouting.highlightActions(for: "ocr"),
+            [AppConstants.screenshotOcrCopyAction, AppConstants.screenshotOcrTranslateAction]
+        )
+        XCTAssertEqual(
+            TutorialRouting.highlightActions(for: "recording"),
+            [AppConstants.screenshotRecordAction, AppConstants.screenshotLiveAction]
+        )
+        XCTAssertTrue(TutorialRouting.highlightActions(for: "input").isEmpty)
+        XCTAssertTrue(TutorialRouting.highlightActions(for: nil).isEmpty)
+    }
+
+    func testExcludedWindowIDsAndFrontmostCropExcludeOnlyControlWindows() {
+        let entries: [(isVisible: Bool, windowNumber: Int, identifier: NSUserInterfaceItemIdentifier?)] = [
+            (true, 10, nil),
+            (true, 20, AppConstants.captureControlWindowIdentifier),
+            (true, 30, AppConstants.liveOverlayWindowIdentifier),
+            (false, 40, AppConstants.captureControlWindowIdentifier),
+            (true, 0, AppConstants.captureControlWindowIdentifier),
+        ]
+
+        XCTAssertEqual(
+            DisplayCapture.excludedWindowIDs(from: entries, includingLiveOverlay: false),
+            Set([CGWindowID(20)])
+        )
+        XCTAssertEqual(
+            DisplayCapture.excludedWindowIDs(from: entries, includingLiveOverlay: true),
+            Set([CGWindowID(20), CGWindowID(30)])
+        )
+
+        let display = NSRect(x: 0, y: 0, width: 100, height: 100)
+        let primaryMaxY = (NSScreen.screens.first { $0.frame.origin == .zero } ?? NSScreen.main)?.frame.maxY ?? 100
+        let windows: [[String: Any]] = [
+            [
+                kCGWindowNumber as String: NSNumber(value: 20),
+                kCGWindowLayer as String: 0,
+                kCGWindowAlpha as String: 1.0,
+                kCGWindowBounds as String: ["X": CGFloat(0), "Y": primaryMaxY - 90, "Width": CGFloat(80), "Height": CGFloat(80)],
+            ],
+            [
+                kCGWindowNumber as String: NSNumber(value: 10),
+                kCGWindowLayer as String: 0,
+                kCGWindowAlpha as String: 1.0,
+                kCGWindowBounds as String: ["X": CGFloat(20), "Y": primaryMaxY - 70, "Width": CGFloat(50), "Height": CGFloat(50)],
+            ],
+        ]
+        let crop = CaptureGeometry.frontmostWindowPixelCrop(
+            from: windows,
+            displayFrame: display,
+            pixelWidth: 200,
+            pixelHeight: 200,
+            excludedWindowIDs: Set([CGWindowID(20)])
+        )
+        XCTAssertEqual(crop?.origin.x ?? -1, 40, accuracy: 0.5)
+        XCTAssertEqual(crop?.width ?? -1, 100, accuracy: 0.5)
+    }
+
+    func testShortcutRecorderPreservesDigitsWithShiftAndToolbarSlotMapping() {
+        XCTAssertEqual(ShortcutRecorder.label(for: 19, fallback: "@"), "2")
+        XCTAssertEqual(ShortcutRecorder.label(for: 20, fallback: "#"), "3")
+        XCTAssertEqual(ShortcutRecorder.label(for: 29, fallback: ")"), "0")
+        XCTAssertEqual(ShortcutRecorder.label(for: 17, fallback: "t"), "T")
+        XCTAssertEqual(ShortcutRecorder.label(for: 36, fallback: "\r"), "Return")
+
+        let cmd1 = ScreenshotWindowController.toolbarSlot(
+            for: SelectionMonitor.HotKeyBinding(keyCode: 18, modifiers: UInt32(cmdKey))
+        )
+        XCTAssertEqual(cmd1?.modifiers, 8)
+        XCTAssertEqual(cmd1?.digit, 1)
+
+        let ctrlOpt6 = ScreenshotWindowController.toolbarSlot(
+            for: SelectionMonitor.HotKeyBinding(keyCode: 22, modifiers: UInt32(controlKey | optionKey))
+        )
+        XCTAssertEqual(ctrlOpt6?.modifiers, 3)
+        XCTAssertEqual(ctrlOpt6?.digit, 6)
+
+        XCTAssertNil(
+            ScreenshotWindowController.toolbarSlot(
+                for: SelectionMonitor.HotKeyBinding(keyCode: 19, modifiers: UInt32(cmdKey | shiftKey))
+            )
+        )
+        XCTAssertNil(
+            ScreenshotWindowController.toolbarSlot(
+                for: SelectionMonitor.HotKeyBinding(keyCode: 26, modifiers: UInt32(cmdKey))
+            )
+        )
     }
 }

@@ -202,7 +202,6 @@ void main() {
     );
     final unset = AppSettings.fromMap(settings().toMap());
     expect(unset.validate, returnsNormally);
-    expect(unset.globalShortcutSlots, isEmpty);
     expect(
       [unset.shortcut, unset.inputShortcut, unset.screenshotShortcut],
       [null, null, null],

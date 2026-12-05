@@ -427,4 +427,70 @@ void main() {
     expect(span.text, '🚀完成');
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('InviteCue 使用无粗外框底部氛围光浮托，并在减少动态效果下保持静态底光', (
+    tester,
+  ) async {
+    Widget buildCue({required bool active, bool reduced = false}) =>
+        MediaQuery(
+          data: MediaQueryData(disableAnimations: reduced),
+          child: MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: InviteCue(
+                  active: active,
+                  color: const Color(0xFFB85D19),
+                  child: const SizedBox(
+                    key: ValueKey('cue-target'),
+                    width: 48,
+                    height: 28,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+    await tester.pumpWidget(buildCue(active: false));
+    expect(
+      find.descendant(
+        of: find.byType(InviteCue),
+        matching: find.byType(DecoratedBox),
+      ),
+      findsNothing,
+    );
+
+    await tester.pumpWidget(buildCue(active: true));
+    await tester.pump(const Duration(milliseconds: 240));
+    final shapeBoxes = tester
+        .widgetList<DecoratedBox>(
+          find.descendant(
+            of: find.byType(InviteCue),
+            matching: find.byType(DecoratedBox),
+          ),
+        )
+        .toList();
+    expect(shapeBoxes, hasLength(2));
+    final surfaceShape =
+        (shapeBoxes[1].decoration as ShapeDecoration).shape
+            as RoundedSuperellipseBorder;
+    expect(surfaceShape.side, BorderSide.none);
+
+    await tester.pumpWidget(buildCue(active: true, reduced: true));
+    await tester.pump();
+    final reducedBoxes = tester
+        .widgetList<DecoratedBox>(
+          find.descendant(
+            of: find.byType(InviteCue),
+            matching: find.byType(DecoratedBox),
+          ),
+        )
+        .toList();
+    expect(reducedBoxes, hasLength(2));
+    final reducedShape =
+        (reducedBoxes[1].decoration as ShapeDecoration).shape
+            as RoundedSuperellipseBorder;
+    expect(reducedShape.side, BorderSide.none);
+    expect(tester.takeException(), isNull);
+  });
 }

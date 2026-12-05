@@ -106,7 +106,7 @@ void main() {
     expect(controller.current.recordingClickEffectEnabled, isTrue);
   });
 
-  test('快捷键与截图工具栏格位相同：有截图能力时拒绝提交，没有截图能力时允许', () async {
+  test('全局快捷键与截图工具栏格位相同时在所有平台上均允许提交保存', () async {
     final toolbarSlot = {
       ...controller.current.toMap(),
       'revision': 0,
@@ -116,25 +116,31 @@ void main() {
         'label': '1',
       },
     };
-    await expectLater(
-      controller.handle(MethodCall(MethodNames.saveSettings, toolbarSlot)),
-      throwsA(
-        isA<PlatformException>().having(
-          (error) => error.code,
-          'code',
-          ErrorCodes.invalidSettings,
-        ),
-      ),
-    );
+    final savedWithScreenshot =
+        await controller.handle(MethodCall(MethodNames.saveSettings, toolbarSlot))
+            as Map;
+    expect(savedWithScreenshot['revision'], 1);
+    expect(controller.current.shortcut?.key, 'Digit1');
+
     final withoutScreenshot = SettingsController(
       initial: AppSettings(primaryLanguage: 'zh-CN'),
       platform: _FileSettingsPlatform(saved),
       capabilities: const {},
       onSaved: (_) {},
     );
-    final committed = await withoutScreenshot.handle(
-      MethodCall(MethodNames.saveSettings, toolbarSlot),
-    ) as Map;
+    final committed =
+        await withoutScreenshot.handle(
+              MethodCall(MethodNames.saveSettings, {
+                ...withoutScreenshot.current.toMap(),
+                'revision': 0,
+                PreferenceKeys.shortcut: {
+                  'key': 'Digit1',
+                  'modifiers': ['meta'],
+                  'label': '1',
+                },
+              }),
+            )
+            as Map;
     expect(committed['revision'], 1);
     expect(withoutScreenshot.current.shortcut?.key, 'Digit1');
   });

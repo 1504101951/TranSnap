@@ -46,9 +46,6 @@ class SettingsController {
     Map<String, Map<String, String>?> drafts,
   ) async {
     candidate.validate();
-    if (capabilities.contains(PlatformCapability.screenshot)) {
-      candidate.validateToolbarSlots();
-    }
     final credentials = await prepareCredentialChanges(
       previous: _current.services,
       current: candidate.services,

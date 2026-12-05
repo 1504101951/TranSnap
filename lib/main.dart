@@ -27,6 +27,8 @@ import 'src/translation/selection/selection_translation_app.dart';
 import 'src/common/preferences/app_settings.dart';
 import 'src/settings/general/permission_wizard_app.dart';
 import 'src/settings/settings_app.dart';
+import 'src/tutorial/tutorial_app.dart';
+import 'src/tutorial/tutorial_host.dart';
 import 'src/common/preferences/service_config.dart';
 import 'src/settings/settings_controller.dart';
 import 'src/common/utils/language_detection.dart';
@@ -268,6 +270,13 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
         );
         return null;
       default:
+        final handled = await TutorialHost.tryHandle(
+          call,
+          currentSettings: () => settings.current,
+          platform: bridge,
+          detectLanguage: detectLanguage,
+        );
+        if (handled.handled) return handled.result;
         throw MissingPluginException('未知应用操作：${call.method}');
     }
   });
@@ -294,7 +303,13 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
 @pragma('vm:entry-point')
 Future<void> settingsMain() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await _runWindow(SettingsApp(capabilities: await _windowCapabilities()));
+  final capabilities = await _windowCapabilities();
+  await _runWindow(
+    SettingsApp(
+      capabilities: capabilities,
+      extraSidebarFooters: TutorialHost.settingsFooters(capabilities),
+    ),
+  );
 }
 
 @pragma('vm:entry-point')
@@ -310,6 +325,12 @@ Future<void> captureMain() async {
 @pragma('vm:entry-point')
 Future<void> permissionWizardMain() async {
   await _runWindow(const PermissionWizardApp());
+}
+
+@pragma('vm:entry-point')
+Future<void> tutorialMain() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await _runWindow(TutorialApp(capabilities: await _windowCapabilities()));
 }
 
 @pragma('vm:entry-point')

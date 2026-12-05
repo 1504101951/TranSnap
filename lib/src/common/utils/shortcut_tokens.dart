@@ -16,13 +16,21 @@ const _windowsNames = {
   ShortcutModifiers.meta: 'Win',
 };
 
+String _displayLabel(Shortcut shortcut) {
+  if (shortcut.key.length == 6 && shortcut.key.startsWith('Digit')) {
+    return shortcut.key.substring(5);
+  }
+  return shortcut.label;
+}
+
 List<String> shortcutTokens(Shortcut shortcut) {
   final names = defaultTargetPlatform == TargetPlatform.windows
       ? _windowsNames
       : _symbols;
+  final label = _displayLabel(shortcut);
   return [
     for (final MapEntry(key: modifier, value: name) in names.entries)
       if (shortcut.modifiers & modifier != 0) name,
-    if (shortcut.label.isNotEmpty) shortcut.label,
+    if (label.isNotEmpty) label,
   ];
 }

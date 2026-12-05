@@ -118,6 +118,7 @@ class ScreenshotSession extends ChangeNotifier {
   ToolbarTrays _trays = (closing: null, open: null, lastActiveId: null);
   int _heldModifiers = 0;
   ScreenshotToolbarPreferences _toolbar = ScreenshotToolbarPreferences();
+  Set<String> _highlightedActions = const {};
   ScreenshotConfirmAction _confirmAction = ScreenshotConfirmAction.copy;
   DrawingPreferences _drawing = DrawingPreferences();
   Future<void> _drawingSave = Future.value();
@@ -163,6 +164,7 @@ class ScreenshotSession extends ChangeNotifier {
   bool get liveExpanded => recordingExpanded && _liveTranslation;
   bool get recordingPreview =>
       recordingExpanded && _recordingTarget != CaptureTarget.region;
+  Set<String> get highlightedActions => _highlightedActions;
   double? get cropRatio => _cropRatio;
   BeautifyStyle? get beautify => _beautify;
   CaptureTarget get recordingTarget => _recordingTarget;

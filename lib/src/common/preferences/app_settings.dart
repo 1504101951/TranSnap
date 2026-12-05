@@ -2,8 +2,6 @@ import 'drawing_preferences.dart';
 import '../constants/style/appearance_modes.dart';
 import '../constants/style/font_sets.dart';
 import '../constants/protocol/preference_keys.dart';
-import '../constants/screenshot/screenshot_actions.dart';
-import '../constants/screenshot/toolbar_grid.dart';
 import '../constants/screenshot/screenshot_enums.dart';
 import '../constants/protocol/shortcut_keys.dart';
 import '../constants/translation/text_mode.dart';
@@ -45,7 +43,7 @@ class AppSettings {
     Map<TextMode, String>? prompts,
     Map<TextMode, bool>? thinking,
     List<StickerEntry>? stickers,
-    this.defaultServiceId = ServiceConfig.systemId,
+    this.defaultServiceId = ServiceConfig.builtinId,
     List<ServiceConfig>? services,
     ScreenshotToolbarPreferences? screenshotToolbar,
     DrawingPreferences? drawing,
@@ -157,7 +155,7 @@ class AppSettings {
       automatic: map[PreferenceKeys.automatic] as bool? ?? true,
       defaultServiceId:
           map[PreferenceKeys.defaultServiceId] as String? ??
-          ServiceConfig.systemId,
+          ServiceConfig.builtinId,
       services: (map[PreferenceKeys.services] as List? ?? [])
           .map(
             (e) => ServiceConfig.fromMap(Map<Object?, Object?>.from(e as Map)),
@@ -298,29 +296,6 @@ class AppSettings {
       throw const FormatException('翻译、输入翻译与截图快捷键不能相同。');
     }
   }
-
-  void validateToolbarSlots() {
-    for (final MapEntry(key: slot, value: purpose)
-        in globalShortcutSlots.entries) {
-      final action = screenshotToolbar.actionAt(slot.modifiers, slot.digit);
-      if (action != null) {
-        throw FormatException(
-          '$purpose快捷键与截图工具栏「${ScreenshotActions.labels[action]}」'
-          '（${ToolbarModifiers.label(slot.modifiers)}${slot.digit}）相同，请换一个组合或移动该工具。',
-        );
-      }
-    }
-  }
-
-  Map<({int modifiers, int digit}), String> get globalShortcutSlots => {
-    for (final (purpose, shortcut) in [
-      ('全局翻译', shortcut),
-      ('输入翻译', inputShortcut),
-      ('区域截图', screenshotShortcut),
-    ])
-      if (shortcut case (:final key, :final modifiers, label: _))
-        ?ToolbarGrid.slotOf(key, modifiers): purpose,
-  };
 
   Map<String, Object> toMap() => {
     ...screenshotToolbar.toMap(),

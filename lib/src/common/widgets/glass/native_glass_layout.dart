@@ -350,12 +350,12 @@ class NativeGlassSidebar<T> extends StatelessWidget {
     required this.value,
     required this.sections,
     required this.onChanged,
-    this.footer,
+    this.footers = const [],
     this.topPadding = GlassMetrics.sidebarPadding,
   });
   final T value;
   final List<NativeGlassSidebarSection<T>> sections;
-  final NativeGlassSidebarFooter? footer;
+  final List<NativeGlassSidebarFooter> footers;
   final ValueChanged<T> onChanged;
   final double topPadding;
 
@@ -378,7 +378,6 @@ class NativeGlassSidebar<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final footer = this.footer;
     final selection = _selectedGeometry();
     final reduced = AppMotion.reduced(context);
     final rows = Column(
@@ -492,19 +491,25 @@ class NativeGlassSidebar<T> extends StatelessWidget {
                 ],
               ),
             ),
-            if (footer != null)
+            if (footers.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(
                   top: GlassMetrics.space8,
                   bottom: GlassMetrics.sidebarPadding,
                 ),
-                child: _row(
-                  context,
-                  height: GlassMetrics.sidebarItemHeight,
-                  indent: 0,
-                  icon: footer.icon,
-                  label: footer.label,
-                  onPressed: footer.onPressed,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final footer in footers)
+                      _row(
+                        context,
+                        height: GlassMetrics.sidebarItemHeight,
+                        indent: 0,
+                        icon: footer.icon,
+                        label: footer.label,
+                        onPressed: footer.onPressed,
+                      ),
+                  ],
                 ),
               ),
           ],

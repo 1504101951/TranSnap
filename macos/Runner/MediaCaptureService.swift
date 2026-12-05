@@ -122,8 +122,7 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
             if video {
                 filter = SCContentFilter(display: display, excludingWindows: try await DisplayCapture.controlWindows())
             } else {
-                let own = try DisplayCapture.ownApplications(in: content)
-                filter = SCContentFilter(display: display, excludingApplications: own, exceptingWindows: [])
+                filter = SCContentFilter(display: display, excludingWindows: try await DisplayCapture.excludedWindows(includingLiveOverlay: true))
             }
             targetFrame = display.frame
             if kind == CaptureTarget.region.rawValue, let region {
@@ -590,6 +589,19 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
         }
     }
 
+    private static func scrollCaptureFilter(
+        displayID: CGDirectDisplayID
+    ) async throws -> (filter: SCContentFilter, excludedIDs: Set<CGWindowID>) {
+        let excludedIDs = DisplayCapture.excludedWindowIDs(includingLiveOverlay: true)
+        let all = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
+        let display = try DisplayCapture.display(displayID, in: all)
+        let excluded = all.windows.filter { excludedIDs.contains($0.windowID) }
+        guard excluded.count == excludedIDs.count else {
+            throw GIFExporter.ExportError(message: "无法排除采集控制窗口，请重新开始。")
+        }
+        return (SCContentFilter(display: display, excludingWindows: excluded), excludedIDs)
+    }
+
     func startScrolling() async throws {
         try begin()
         let token = id
@@ -597,6 +609,8 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
         do {
             guard let region else { throw GIFExporter.ExportError(message: "请先明确框选长截图区域。") }
             let (filter, config) = try await configuration(["kind": CaptureTarget.region.rawValue], video: false)
+            let initialExcludedIDs = DisplayCapture.excludedWindowIDs(includingLiveOverlay: true)
+            let displayID = region.displayID
             guard token == id else { throw CancellationError() }
             let edges = region.edges
             let pointScale = region.scale
@@ -628,6 +642,8 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
                 var barRejected = false
                 var previewFrames = 0
                 var previewMarked = false
+                var activeFilter = filter
+                var activeExcludedIDs = initialExcludedIDs
                 let clock = ContinuousClock()
                 do {
                     while !Task.isCancelled {
@@ -642,7 +658,15 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
                             continue
                         }
                         let nextCapture = clock.now.advanced(by: .milliseconds(100))
-                        let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+                        let currentExcludedIDs = await MainActor.run {
+                            DisplayCapture.excludedWindowIDs(includingLiveOverlay: true)
+                        }
+                        if currentExcludedIDs != activeExcludedIDs {
+                            let refreshed = try await Self.scrollCaptureFilter(displayID: displayID)
+                            activeFilter = refreshed.filter
+                            activeExcludedIDs = refreshed.excludedIDs
+                        }
+                        let image = try await SCScreenshotManager.captureImage(contentFilter: activeFilter, configuration: config)
                         try Task.checkCancellation()
                         let accept = await MainActor.run { self.id == token && self.phase == .scrolling }
                         if accept {
@@ -689,9 +713,11 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
                             }
                             if state.2, !driving, stitcher.acceptedFrames > 0 {
                                 let trusted = AXIsProcessTrusted()
-                                if target == nil, keys == nil, !barRejected, trusted { target = AutoScrollTarget(point: center) }
+                                if target == nil, keys == nil, !barRejected, trusted {
+                                    target = AutoScrollTarget(point: center, excludedWindowIDs: activeExcludedIDs)
+                                }
                                 if target == nil, keys == nil, trusted,
-                                   let pid = AutoScrollTarget.sourceProcess(at: center) {
+                                   let pid = AutoScrollTarget.sourceProcess(at: center, excludedWindowIDs: activeExcludedIDs) {
                                     keys = AutoScrollKeys(pid: pid)
                                     plan = .keys(height: config.height)
                                 }

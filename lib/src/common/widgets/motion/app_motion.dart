@@ -19,6 +19,7 @@ part 'status_icons.dart';
 part 'progress_icons.dart';
 part 'char_reveal.dart';
 part 'liquid_split.dart';
+part 'invite_cue.dart';
 
 abstract final class AppMotion {
   static bool reduced(BuildContext context) =>

@@ -36,11 +36,3 @@ Source-Spec: #1。Codex-Thread: 01a0a9f5-d737-7871-a14f-c80c1fb51332。
 
 - Dart：`lib/src/common/utils/`
 - Swift：`macos/Runner/Common/Utils.swift`
-
-## 注释
-
-代码不写、不维护注释，规则见 [AGENTS.md](../../AGENTS.md)「注释」。
-
-## 当前协议入口
-
-Dart 的 `ChannelNames`、`MethodNames`、`PreferenceKeys`、`ErrorCodes`、`PlatformViewTypes`、`BridgeEventTypes` 与 `TranslationPhase` 分别保存通道、方法、偏好字段、错误码、平台视图、系统事件和翻译状态；Swift 对应值统一在 `AppConstants`。新协议或偏好字段先定义常量，再在生产调用和真实协议测试中引用。`test/...` 夹具通道属于测试私有输入。

@@ -166,15 +166,42 @@ enum DisplayCapture {
         return display
     }
 
+    static func excludedWindowIDs(
+        from entries: [(isVisible: Bool, windowNumber: Int, identifier: NSUserInterfaceItemIdentifier?)],
+        includingLiveOverlay: Bool
+    ) -> Set<CGWindowID> {
+        Set(entries.compactMap { entry -> CGWindowID? in
+            guard entry.isVisible, entry.windowNumber > 0 else { return nil }
+            if entry.identifier == AppConstants.captureControlWindowIdentifier {
+                return CGWindowID(entry.windowNumber)
+            }
+            if includingLiveOverlay && entry.identifier == AppConstants.liveOverlayWindowIdentifier {
+                return CGWindowID(entry.windowNumber)
+            }
+            return nil
+        })
+    }
+
     @MainActor
-    static func controlWindows() async throws -> [SCWindow] {
-        let ids = Set(NSApp.windows
-            .filter { $0.identifier == AppConstants.captureControlWindowIdentifier && $0.windowNumber > 0 }
-            .map { CGWindowID($0.windowNumber) })
+    static func excludedWindowIDs(includingLiveOverlay: Bool) -> Set<CGWindowID> {
+        excludedWindowIDs(
+            from: NSApp.windows.map { ($0.isVisible, $0.windowNumber, $0.identifier) },
+            includingLiveOverlay: includingLiveOverlay
+        )
+    }
+
+    @MainActor
+    static func excludedWindows(includingLiveOverlay: Bool) async throws -> [SCWindow] {
+        let ids = excludedWindowIDs(includingLiveOverlay: includingLiveOverlay)
         let all = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
         let windows = all.windows.filter { ids.contains($0.windowID) }
         guard windows.count == ids.count else { throw GIFExporter.ExportError(message: "无法排除采集控制窗口，请重新开始。") }
         return windows
+    }
+
+    @MainActor
+    static func controlWindows() async throws -> [SCWindow] {
+        try await excludedWindows(includingLiveOverlay: false)
     }
 
     static func ownApplications(in content: SCShareableContent) throws -> [SCRunningApplication] {
@@ -275,13 +302,33 @@ enum CaptureGeometry {
         )
     }
 
-    static func frontmostWindowPixelCrop(displayFrame: NSRect, pixelWidth: Int, pixelHeight: Int) -> NSRect? {
+    static func frontmostWindowPixelCrop(
+        displayFrame: NSRect,
+        pixelWidth: Int,
+        pixelHeight: Int,
+        excludedWindowIDs: Set<CGWindowID> = []
+    ) -> NSRect? {
         guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
                 as? [[String: Any]] else { return nil }
-        let myPid = getpid()
+        return frontmostWindowPixelCrop(
+            from: info,
+            displayFrame: displayFrame,
+            pixelWidth: pixelWidth,
+            pixelHeight: pixelHeight,
+            excludedWindowIDs: excludedWindowIDs
+        )
+    }
+
+    static func frontmostWindowPixelCrop(
+        from info: [[String: Any]],
+        displayFrame: NSRect,
+        pixelWidth: Int,
+        pixelHeight: Int,
+        excludedWindowIDs: Set<CGWindowID> = []
+    ) -> NSRect? {
         for window in info {
-            let pid = window[kCGWindowOwnerPID as String] as? pid_t ?? 0
-            if pid == myPid { continue }
+            let number = (window[kCGWindowNumber as String] as? NSNumber)?.uint32Value ?? 0
+            if excludedWindowIDs.contains(number) { continue }
             let layer = window[kCGWindowLayer as String] as? Int ?? 0
             if layer != 0 { continue }
             let alpha = window[kCGWindowAlpha as String] as? Double ?? 1

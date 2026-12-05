@@ -5,6 +5,7 @@ private struct LiveCaptureSlice: @unchecked Sendable {
     let filter: SCContentFilter
     let config: SCStreamConfiguration
     let bounds: NSRect
+    let displayID: CGDirectDisplayID
 }
 
 @MainActor
@@ -50,21 +51,45 @@ final class LiveRegionCapture {
         guard let kind = source["kind"] as? String else {
             throw GIFExporter.ExportError(message: "缺少采集方式。")
         }
-        let built = try build(kind: kind, source: source, region: region, content: content)
+        let built = try await build(kind: kind, source: source, region: region, content: content)
         targetDisplayID = built.displayID
         onFrame?(built.shade)
         running = true
         observeSystem()
-        let slices = built.slices
+        let isApplication = kind == CaptureTarget.application.rawValue
+        var slices = built.slices
+        var excludedIDs = built.excludedIDs
+        if !isApplication {
+            let currentExcluded = DisplayCapture.excludedWindowIDs(includingLiveOverlay: true)
+            if currentExcluded != excludedIDs {
+                let refreshed = try await Self.refreshSlices(slices)
+                slices = refreshed.slices
+                excludedIDs = refreshed.excludedIDs
+            }
+        }
+        let initialSlices = slices
+        let initialExcluded = excludedIDs
         captureTask = Task.detached { [weak self] in
+            var activeSlices = initialSlices
+            var activeExcluded = initialExcluded
             let clock = ContinuousClock()
             var recognizedFrames: [Data]?
             while !Task.isCancelled {
                 let started = clock.now
                 let nextCapture = started.advanced(by: .milliseconds(AppConstants.liveCaptureMinIntervalMs))
                 do {
+                    if !isApplication {
+                        let currentExcluded = await MainActor.run {
+                            DisplayCapture.excludedWindowIDs(includingLiveOverlay: true)
+                        }
+                        if currentExcluded != activeExcluded {
+                            let refreshed = try await Self.refreshSlices(activeSlices)
+                            activeSlices = refreshed.slices
+                            activeExcluded = refreshed.excludedIDs
+                        }
+                    }
                     var captured: [(slice: LiveCaptureSlice, image: CGImage)] = []
-                    for slice in slices {
+                    for slice in activeSlices {
                         try Task.checkCancellation()
                         let image = try await SCScreenshotManager.captureImage(
                             contentFilter: slice.filter,
@@ -234,12 +259,36 @@ final class LiveRegionCapture {
         observers.clear()
     }
 
+    @MainActor
+    private static func refreshSlices(
+        _ slices: [LiveCaptureSlice]
+    ) async throws -> (slices: [LiveCaptureSlice], excludedIDs: Set<CGWindowID>) {
+        let excludedIDs = DisplayCapture.excludedWindowIDs(includingLiveOverlay: true)
+        let all = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
+        let excluded = all.windows.filter { excludedIDs.contains($0.windowID) }
+        guard excluded.count == excludedIDs.count else {
+            throw GIFExporter.ExportError(message: "无法排除采集控制窗口，请重新开始。")
+        }
+        var updated: [LiveCaptureSlice] = []
+        for slice in slices {
+            let display = try DisplayCapture.display(slice.displayID, in: all)
+            let filter = SCContentFilter(display: display, excludingWindows: excluded)
+            updated.append(LiveCaptureSlice(
+                filter: filter,
+                config: slice.config,
+                bounds: slice.bounds,
+                displayID: slice.displayID
+            ))
+        }
+        return (updated, excludedIDs)
+    }
+
     private func build(
         kind: String,
         source: [String: Any],
         region: MediaCaptureService.Region?,
         content: SCShareableContent
-    ) throws -> (slices: [LiveCaptureSlice], shade: NSRect, displayID: CGDirectDisplayID) {
+    ) async throws -> (slices: [LiveCaptureSlice], shade: NSRect, displayID: CGDirectDisplayID, excludedIDs: Set<CGWindowID>) {
         if kind == CaptureTarget.application.rawValue {
             guard let applicationID = source["applicationID"] as? String else {
                 throw GIFExporter.ExportError(message: "请选择要翻译的应用。")
@@ -270,19 +319,21 @@ final class LiveRegionCapture {
                     LiveCaptureSlice(
                         filter: filter,
                         config: config,
-                        bounds: CaptureGeometry.appKitRect(fromCGWindowBounds: display.frame)
+                        bounds: CaptureGeometry.appKitRect(fromCGWindowBounds: display.frame),
+                        displayID: display.displayID
                     )
                 )
             }
             let sourceID = (source["sourceID"] as? NSNumber)?.uint32Value ?? filters[0].0.displayID
-            return (slices, CaptureGeometry.appKitRect(fromCGWindowBounds: canvas.bounds), sourceID)
+            return (slices, CaptureGeometry.appKitRect(fromCGWindowBounds: canvas.bounds), sourceID, [])
         }
         let displayID = kind == CaptureTarget.region.rawValue
             ? region?.displayID
             : (source["sourceID"] as? NSNumber)?.uint32Value
         let display = try DisplayCapture.display(displayID, in: content)
-        let own = try DisplayCapture.ownApplications(in: content)
-        let filter = SCContentFilter(display: display, excludingApplications: own, exceptingWindows: [])
+        let excludedIDs = DisplayCapture.excludedWindowIDs(includingLiveOverlay: true)
+        let excluded = try await DisplayCapture.excludedWindows(includingLiveOverlay: true)
+        let filter = SCContentFilter(display: display, excludingWindows: excluded)
         var crop: CGRect?
         if kind == CaptureTarget.region.rawValue, let region {
             crop = try DisplayCapture.crop(region, in: filter)
@@ -300,7 +351,7 @@ final class LiveRegionCapture {
         target.origin.y += actual.minY
         target.size = actual.size
         let bounds = CaptureGeometry.appKitRect(fromCGWindowBounds: target)
-        return ([LiveCaptureSlice(filter: filter, config: config, bounds: bounds)], bounds, display.displayID)
+        return ([LiveCaptureSlice(filter: filter, config: config, bounds: bounds, displayID: display.displayID)], bounds, display.displayID, excludedIDs)
     }
 
     private func baseConfig(width: Int, height: Int) -> SCStreamConfiguration {

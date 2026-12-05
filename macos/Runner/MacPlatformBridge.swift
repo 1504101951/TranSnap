@@ -42,6 +42,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
     private var inputAnchor: InputAnchor?
     private var inputSelection: AXUIElement?
     var closePermissionWizard: (() -> Void)?
+    var requestInterceptor: ((FlutterMethodCall, @escaping FlutterResult) -> Bool)?
     var shortcutRecorder: ((SelectionMonitor.HotKeyBinding) -> Void)?
     private var currentSessionId: String?
     private var sourceProcessIdentifier: pid_t?
@@ -101,6 +102,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
     }
 
     func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        if requestInterceptor?(call, result) == true { return }
         let args = call.arguments as? [String: Any] ?? [:]
         switch call.method {
         case AppConstants.showOverlayMethod:
@@ -485,6 +487,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
                 "accessibility": AccessibilitySelection.isTrusted(prompt: false),
                 "loginNeedsApproval": SMAppService.mainApp.status == .requiresApproval,
                 "screenAccess": ScreenCaptureService.isAuthorized(),
+                "systemLanguage": Locale.preferredLanguages.first ?? "en",
             ])
         case AppConstants.permissionWizardStatusMethod:
             result([

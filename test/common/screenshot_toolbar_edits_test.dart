@@ -83,13 +83,9 @@ void main() {
     expect(ToolbarEdits.moveFavorite(value, 'f', 1), isNull);
   });
 
-  test('首个可用格位跳过被全局快捷键占用的空格位', () {
+  test('首个可用格位返回第一个空白格子', () {
     final value = grid();
-    final reserved = {(modifiers: ToolbarModifiers.allowed[0], digit: 3): '截图'};
-    expect(ToolbarEdits.firstAvailableSlot(value, reserved), (
-      column: 0,
-      slot: 3,
-    ));
+    expect(ToolbarEdits.firstAvailableSlot(value), (column: 0, slot: 2));
   });
 
   test('方向键越过网格边界时没有目标格位', () {
@@ -97,23 +93,6 @@ void main() {
     expect(ToolbarEdits.keyTarget(value, 'a', -1, 0), isNull);
     expect(ToolbarEdits.keyTarget(value, 'a', 0, -1), isNull);
     expect(ToolbarEdits.keyTarget(value, 'a', 1, 0), (column: 1, slot: 0));
-  });
-
-  test('切换修饰键与全局快捷键冲突时返回占用者，只检查已放置按钮的格位', () {
-    final value = grid();
-    final modifiers = ToolbarModifiers.allowed[2];
-    expect(
-      ToolbarEdits.modifiersConflict(value, 1, modifiers, {
-        (modifiers: modifiers, digit: 2): '翻译',
-      }),
-      isNull,
-    );
-    expect(
-      ToolbarEdits.modifiersConflict(value, 1, modifiers, {
-        (modifiers: modifiers, digit: 1): '翻译',
-      }),
-      '翻译',
-    );
   });
 
   test('整列全部隐藏时切换为显示，部分隐藏时切换为全部隐藏；空列不算隐藏', () {

@@ -82,4 +82,6 @@ abstract final class PreferenceKeys {
   static const shortcut = 'shortcut';
 
   static const inputShortcut = 'inputShortcut';
+
+  static const screenshotToolbarHighlighted = 'screenshotToolbarHighlighted';
 }

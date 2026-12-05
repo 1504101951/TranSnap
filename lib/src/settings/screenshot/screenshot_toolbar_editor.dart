@@ -18,13 +18,10 @@ class ScreenshotToolbarEditor extends StatefulWidget {
     super.key,
     required this.value,
     required this.onChanged,
-    this.reserved = const {},
     this.systemSlots = const {},
   });
   final ScreenshotToolbarPreferences value;
   final ValueChanged<ScreenshotToolbarPreferences> onChanged;
-
-  final Map<({int modifiers, int digit}), String> reserved;
 
   final Set<({int modifiers, int digit})> systemSlots;
 
@@ -111,11 +108,6 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
   void _moveByKey(String id, int dColumn, int dSlot) {
     final target = ToolbarEdits.keyTarget(_value, id, dColumn, dSlot);
     if (target == null) return;
-    final owner = widget.reserved[ToolbarEdits.shortcutOf(_value, target)];
-    if (owner != null) {
-      setState(() => _error = '该格位已被全局快捷键“$owner”占用，无法移入。');
-      return;
-    }
     final next = ToolbarEdits.placeInSlot(_value, id, target);
     if (next == null) return;
     _submit(next);
@@ -130,9 +122,9 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
   }
 
   void _promoteChild(String id) {
-    final target = ToolbarEdits.firstAvailableSlot(_value, widget.reserved);
+    final target = ToolbarEdits.firstAvailableSlot(_value);
     if (target == null) {
-      setState(() => _error = '当前网格没有可用的非保留空格位，请先添加组或腾出格位。');
+      setState(() => _error = '当前网格没有可用的空格位，请先添加组或腾出格位。');
       return;
     }
     final next = ToolbarEdits.placeInSlot(_value, id, target);
@@ -406,11 +398,6 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
       destructive: true,
     );
     if (!confirmed || !mounted) return;
-    final owner = ToolbarEdits.defaultsConflict(widget.reserved);
-    if (owner != null) {
-      setState(() => _error = '默认布局中的部分格位已被全局快捷键“$owner”占用，无法直接恢复默认。');
-      return;
-    }
     _submit(ScreenshotToolbarPreferences());
     setState(() => _selected = null);
   }
@@ -426,16 +413,6 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
   }
 
   void _setModifiers(int column, int modifiers) {
-    final owner = ToolbarEdits.modifiersConflict(
-      _value,
-      column,
-      modifiers,
-      widget.reserved,
-    );
-    if (owner != null) {
-      setState(() => _error = '切换到该修饰键会与全局快捷键“$owner”冲突，请先腾出对应格位。');
-      return;
-    }
     _submit(ToolbarEdits.withModifiers(_value, column, modifiers));
   }
 
@@ -709,12 +686,10 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
     String? id,
   ) {
     final slot = (modifiers: modifiers, digit: at.slot + 1);
-    final reservedFor = widget.reserved[slot];
     final systemConflict = id != null && widget.systemSlots.contains(slot);
     return DragTarget<String>(
       key: ValueKey('toolbar-slot-${at.column}-${at.slot}'),
       onWillAcceptWithDetails: (details) =>
-          reservedFor == null &&
           ToolbarEdits.placeInSlot(_value, details.data, at) != null,
       onAcceptWithDetails: (details) {
         final next = ToolbarEdits.placeInSlot(_value, details.data, at);
@@ -751,25 +726,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
         final content = id == null
             ? CustomPaint(
                 painter: _DashedBorder(colors.outlineVariant),
-                child: reservedFor == null
-                    ? const SizedBox.expand()
-                    : Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(2),
-                          child: Text(
-                            '已用于$reservedFor',
-                            textAlign: TextAlign.center,
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: ScreenshotToolbarEditor.noteFont,
-                              color: AppColors.onSurfaceTertiary(
-                                Theme.of(context).brightness == Brightness.dark,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                child: const SizedBox.expand(),
               )
             : _toolCell(context, id, conflict: systemConflict);
         return Container(

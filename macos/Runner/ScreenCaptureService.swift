@@ -86,7 +86,8 @@ enum ScreenCaptureService {
             windowCrop = CaptureGeometry.frontmostWindowPixelCrop(
                 displayFrame: screen.frame,
                 pixelWidth: image.width,
-                pixelHeight: image.height
+                pixelHeight: image.height,
+                excludedWindowIDs: DisplayCapture.excludedWindowIDs(includingLiveOverlay: true)
             )
             PerformanceLog.record("screenshot-window-crop", since: cropStart)
         }

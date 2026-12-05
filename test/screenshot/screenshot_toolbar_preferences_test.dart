@@ -290,33 +290,20 @@ void main() {
     expect(ToolbarGrid.slotOf('Digit1', cmd | ShortcutModifiers.shift), isNull);
   });
 
-  test('全局快捷键落在有工具的格位时拒绝保存，落在空格或网格外时允许', () {
+  test('全局快捷键允许与截图工具栏格位重复且不影响校验', () {
     AppSettings withTranslate(String key, int modifiers) => AppSettings(
       primaryLanguage: 'zh-CN',
       shortcut: (key: key, modifiers: modifiers, label: 'x'),
     );
-    expect(
-      () => withTranslate('Digit1', cmd).validateToolbarSlots(),
-      throwsA(
-        isA<FormatException>().having(
-          (error) => error.message,
-          'message',
-          contains('箭头'),
-        ),
-      ),
-    );
-    expect(withTranslate('Digit5', cmd | opt).validateToolbarSlots, returnsNormally);
-    expect(withTranslate('Digit7', cmd).validateToolbarSlots, returnsNormally);
-    expect(withTranslate('Digit5', cmd | opt).globalShortcutSlots, {
-      (modifiers: cmd | opt, digit: 5): '全局翻译',
-    });
+    expect(withTranslate('Digit1', cmd).validate, returnsNormally);
+    expect(withTranslate('Digit5', cmd | opt).validate, returnsNormally);
+    expect(withTranslate('Digit7', cmd).validate, returnsNormally);
   });
 
   group('网格编辑器', () {
     Future<ScreenshotToolbarPreferences Function()> pumpEditor(
       WidgetTester tester,
       ScreenshotToolbarPreferences value, {
-      Map<({int modifiers, int digit}), String> reserved = const {},
       Set<({int modifiers, int digit})> systemSlots = const {},
     }) async {
       tester.view.physicalSize = const Size(900, 1200);
@@ -332,7 +319,6 @@ void main() {
               child: ScreenshotToolbarEditor(
                 value: value,
                 onChanged: (next) => saved = next,
-                reserved: reserved,
                 systemSlots: systemSlots,
               ),
             ),
@@ -355,20 +341,18 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('全局快捷键占用的空格不可放入并说明用途；与系统快捷键相同的格子标红说明系统优先', (tester) async {
+    testWidgets('空格位支持自由拖入；与系统快捷键相同的格子标红说明系统优先', (tester) async {
       final saved = await pumpEditor(
         tester,
         ScreenshotToolbarPreferences(),
-        reserved: {(modifiers: opt, digit: 6): '全局翻译'},
         systemSlots: {(modifiers: cmd, digit: 1)},
       );
-      expect(find.text('已用于全局翻译'), findsOneWidget);
       await drag(
         tester,
         ScreenshotActions.close,
         find.byKey(const ValueKey('toolbar-slot-1-5')),
       );
-      expect(saved().shortcutLabel(ScreenshotActions.close), '⌥5');
+      expect(saved().shortcutLabel(ScreenshotActions.close), '⌥6');
       expect(
         tester
             .widget<Text>(
@@ -578,7 +562,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('方向键移动与修改组组合在冲突全局快捷键时拒绝保存并展示横幅（#144）', (tester) async {
+    testWidgets('方向键移动工具与切换组修饰键可自由生效（#144）', (tester) async {
       final base = ScreenshotToolbarPreferences();
       final customColumns = [
         ToolbarColumn(cmd, [
@@ -589,14 +573,7 @@ void main() {
         base.columns[1].withSlot(5, ScreenshotActions.step),
       ];
       final custom = base.copyWith(columns: customColumns);
-      final saved = await pumpEditor(
-        tester,
-        custom,
-        reserved: {
-          (modifiers: cmd, digit: 2): '全局截图',
-          (modifiers: ctrl, digit: 1): '全局翻译',
-        },
-      );
+      final saved = await pumpEditor(tester, custom);
 
       await tester.tap(
         find.byKey(const ValueKey('drag-${ScreenshotActions.arrow}')),
@@ -604,28 +581,15 @@ void main() {
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await tester.pumpAndSettle();
-      expect(find.byType(NativeGlassBanner), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(NativeGlassBanner),
-          matching: find.textContaining('全局截图'),
-        ),
-        findsOneWidget,
-      );
-      expect(saved().shortcutLabel(ScreenshotActions.arrow), '⌘1');
+      expect(find.byType(NativeGlassBanner), findsNothing);
+      expect(saved().shortcutLabel(ScreenshotActions.arrow), '⌘2');
 
       await tester.tap(find.byKey(const ValueKey('toolbar-modifiers-0')));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(MenuItemButton, '⌃').last);
       await tester.pumpAndSettle();
-      expect(
-        find.descendant(
-          of: find.byType(NativeGlassBanner),
-          matching: find.textContaining('全局翻译'),
-        ),
-        findsOneWidget,
-      );
-      expect(saved().columns.first.modifiers, cmd);
+      expect(find.byType(NativeGlassBanner), findsNothing);
+      expect(saved().columns.first.modifiers, ctrl);
     });
 
     testWidgets('Enter/Space 展开子级面板、键盘按钮移出与移入子级工作正常（#144）', (tester) async {

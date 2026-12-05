@@ -4,6 +4,7 @@ import FlutterMacOS
 @main
 class AppDelegate: FlutterAppDelegate {
     private let settingsWindow = AuxiliaryWindowController.settings()
+    private var tutorial: TutorialCoordinator?
     private let permissionWizard = AuxiliaryWindowController(
         engineName: AppConstants.permissionWizardEngineName,
         entrypoint: AppConstants.permissionWizardEntrypoint,
@@ -60,6 +61,10 @@ class AppDelegate: FlutterAppDelegate {
         StatusBarController.shared.showHistory = { [weak self] in self?.historyWindow.show() }
         StatusBarController.shared.install()
         bridge.closePermissionWizard = { [weak self] in self?.permissionWizard.close() }
+        tutorial = TutorialCoordinator.install(
+            bridge: bridge,
+            selectionMonitor: selectionMonitor
+        )
         historyObserver = NotificationCenter.default.addObserver(
             forName: AppConstants.historyChangedNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.historyWindow.refresh() }
@@ -71,6 +76,9 @@ class AppDelegate: FlutterAppDelegate {
             let screen = ScreenCaptureService.isAuthorized()
             if access && screen {
                 AppPreferences.store.set(true, forKey: AppConstants.permissionWizardFinishedKey)
+                if self?.tutorial?.presentIfNeeded(accessibility: access, screenAccess: screen) == true {
+                    return
+                }
                 if self?.launchedAtLogin == false { self?.settingsWindow.show() }
                 return
             }
@@ -99,6 +107,7 @@ class AppDelegate: FlutterAppDelegate {
             }
         }
         settingsWindow.shutdown()
+        tutorial?.shutdown()
         permissionWizard.close()
         historyWindow.close()
         Task { @MainActor in

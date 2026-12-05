@@ -77,6 +77,7 @@
 		A140000000000000000000A2 /* MCPAccessibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = A140000000000000000000A1 /* MCPAccessibility.swift */; };
 		A140000000000000000000A4 /* MCPControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = A140000000000000000000A3 /* MCPControl.swift */; };
 		A96M0000000000000000001F /* MCPToolRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A96M0000000000000000001E /* MCPToolRunner.swift */; };
+		A15600000000000000000002 /* TutorialCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15600000000000000000001 /* TutorialCoordinator.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -193,6 +194,7 @@
 		A140000000000000000000A1 /* MCPAccessibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPAccessibility.swift; sourceTree = "<group>"; };
 		A140000000000000000000A3 /* MCPControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPControl.swift; sourceTree = "<group>"; };
 		A96M0000000000000000001E /* MCPToolRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPToolRunner.swift; sourceTree = "<group>"; };
+		A15600000000000000000001 /* TutorialCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TutorialCoordinator.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -336,6 +338,7 @@
 				A13A00000000000000000009 /* TextSelectionContext.swift */,
 				A13A0000000000000000000F /* StatusBarController.swift */,
 				A13A00000000000000000011 /* ShortcutRecorder.swift */,
+				A1560000000000000000000A /* Tutorial */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
 				33E51914231749380026EE4D /* Release.entitlements */,
 				33CC11242044D66E0003C045 /* Resources */,
@@ -363,6 +366,14 @@
 				A140000000000000000000A1 /* MCPAccessibility.swift */,
 			);
 			path = MCP;
+			sourceTree = "<group>";
+		};
+		A1560000000000000000000A /* Tutorial */ = {
+			isa = PBXGroup;
+			children = (
+				A15600000000000000000001 /* TutorialCoordinator.swift */,
+			);
+			path = Tutorial;
 			sourceTree = "<group>";
 		};
 		A96M0000000000000000000B /* TranSnapMCP */ = {
@@ -609,6 +620,7 @@
 				A13A0000000000000000000A /* TextSelectionContext.swift in Sources */,
 				A13A00000000000000000010 /* StatusBarController.swift in Sources */,
 				A13A00000000000000000012 /* ShortcutRecorder.swift in Sources */,
+				A15600000000000000000002 /* TutorialCoordinator.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

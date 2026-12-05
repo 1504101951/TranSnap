@@ -21,10 +21,10 @@ const _withoutApple = {
 };
 
 void main() {
-  test('内置服务按能力列出：有 Apple 系统翻译时排在首位作为默认，没有时只剩谷歌翻译', () {
+  test('内置服务按能力列出：谷歌翻译固定排在首位作为默认，有 Apple 系统翻译时紧随其后', () {
     expect(ServiceConfig.builtins(PlatformCapability.values.toSet()).keys, [
-      ServiceConfig.systemId,
       ServiceConfig.builtinId,
+      ServiceConfig.systemId,
     ]);
     expect(ServiceConfig.builtins(_withoutApple).keys, [
       ServiceConfig.builtinId,

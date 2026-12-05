@@ -1,3 +1,4 @@
+import Carbon
 import Cocoa
 import CoreGraphics
 import FlutterMacOS
@@ -94,6 +95,8 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
     var onCancelLivePreview: (@MainActor () -> Void)?
     var onPrepareCaptureControls: (@MainActor () -> Void)?
     var onCaptureSources: (@MainActor (String?) async throws -> [[String: Any]])?
+    var onActionCompleted: ((String) -> Void)?
+    private var highlightedActionIds: [String] = []
 
     var liveCaptureID: String? { !capturing && displaysFrozenScreen && image != nil ? captureId : nil }
 
@@ -382,7 +385,16 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
     private func toolbarPreferences() -> [String: Any] {
         let preferences = AppPreferences.current
         return preferences.filter { [AppConstants.screenshotToolbarColumnsKey, AppConstants.screenshotToolbarChildrenKey, AppConstants.screenshotToolbarHiddenKey, AppConstants.screenshotToolbarFavoritesKey, AppConstants.screenshotDrawingKey, AppConstants.screenshotConfirmActionKey, AppConstants.recordingDelayKey, AppConstants.recordingClickEffectEnabledKey, AppConstants.stickersKey].contains($0.key) }
-            .merging([AppConstants.stickerDirectoryKey: AppConstants.stickersURL.path]) { current, _ in current }
+            .merging([
+                AppConstants.stickerDirectoryKey: AppConstants.stickersURL.path,
+                AppConstants.screenshotToolbarHighlightedKey: highlightedActionIds,
+            ]) { current, _ in current }
+    }
+
+    func setHighlightedActions(_ ids: [String]) {
+        guard highlightedActionIds != ids else { return }
+        highlightedActionIds = ids
+        toolbarPreferencesChanged()
     }
 
     func toolbarPreferencesChanged() {
@@ -463,6 +475,9 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
                     var source = args
                     source["sourceID"] = selectedDisplayID
                     try await prepare(source, scrolling, kind == CaptureTarget.region.rawValue ? captureRegion(args) : nil)
+                    if args["live"] as? Bool == true {
+                        self.onActionCompleted?(AppConstants.screenshotLiveAction)
+                    }
                     result(nil)
                 } catch {
                     result(FlutterError(code: AppConstants.captureFailedError, message: error.localizedDescription, details: nil))
@@ -545,6 +560,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
                     async let text = ScreenCaptureService.recognizeText(image: image)
                     async let codes = ScreenCaptureService.detectCodes(image: image)
                     result(["text": try await text, "codes": try await codes])
+                    self.onActionCompleted?(AppConstants.screenshotOcrCopyAction)
                 } catch {
                     result(FlutterError(code: AppConstants.ocrFailedError, message: error.localizedDescription, details: nil))
                 }
@@ -583,6 +599,9 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
             ) { reply in
                 let outcome = reply is FlutterError ? "failed" : "accepted"
                 LiveRegionLog.note("screenshot translate \(outcome) ms=\(Self.milliseconds(since: started))")
+                if !(reply is FlutterError) {
+                    Task { @MainActor in self.onActionCompleted?(AppConstants.screenshotOcrTranslateAction) }
+                }
                 result(reply)
             }
         case AppConstants.closeScreenshotMethod:
@@ -853,6 +872,32 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
             return true
         }
         return NSCursor(image: image, hotSpot: NSPoint(x: side / 2, y: side / 2))
+    }
+
+    static func toolbarSlot(for binding: SelectionMonitor.HotKeyBinding) -> (modifiers: Int, digit: Int)? {
+        guard let keyCode = UInt16(exactly: binding.keyCode),
+              let slot = AppConstants.screenshotToolbarSlotKeyCodes.firstIndex(of: keyCode),
+              binding.modifiers & UInt32(shiftKey) == 0 else { return nil }
+        let modifiers = AppConstants.shortcutModifierNames.reduce(0) { total, item in
+            binding.modifiers & item.carbon != 0 ? total | item.bit : total
+        }
+        return (modifiers, slot + 1)
+    }
+
+    func handleGlobalHotKey(_ binding: SelectionMonitor.HotKeyBinding) -> Bool {
+        guard window?.isVisible == true,
+              window?.attachedSheet == nil,
+              displaysFrozenScreen || window?.isKeyWindow == true,
+              !textInputActive,
+              let id = captureId,
+              let slot = Self.toolbarSlot(for: binding) else {
+            return false
+        }
+        channel?.invokeMethod(
+            AppConstants.screenshotToolbarSlotMethod,
+            arguments: ["id": id, "modifiers": slot.modifiers, "digit": slot.digit]
+        )
+        return true
     }
 
     func routeScreenshotKey(_ event: NSEvent) -> Bool {

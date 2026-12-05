@@ -1,14 +1,9 @@
 # Issue 跟踪：GitHub Issues
 
-本仓库的规格与工单放在 GitHub Issues。跟踪操作使用 `gh` CLI。
+本仓库的规格与工单放在 GitHub Issues，通过 `gh` CLI 操作（筛选时请求结构化 JSON）。
 
 ## 约定
 
-- 用 `gh issue create` 创建 Issue。
-- 用 `gh issue view <编号> --comments` 阅读 Issue 和评论。
-- 用 `gh issue list` 列出 Issue；筛选时请求结构化 JSON。
-- 用 `gh issue comment <编号>` 发表评论。
-- 用 `gh issue edit <编号>` 添加或移除标签。
 - 不关闭 Issue；状态规则见 `AGENTS.md`。
 - `<框架名>-Thread` 会话标记规则见 `docs/agents/session.md`。
 - 创建前先搜索同一来源和同一会话的已有 Issue，避免重复。

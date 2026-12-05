@@ -122,11 +122,12 @@ struct AutoScrollKeys {
 final class AutoScrollTarget {
     private let bar: AXUIElement
 
-    static func sourceProcess(at point: CGPoint) -> pid_t? {
+    static func sourceProcess(at point: CGPoint, excludedWindowIDs: Set<CGWindowID> = []) -> pid_t? {
         let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        let own = ProcessInfo.processInfo.processIdentifier
         let owner = windows.first { info in
-            guard info[kCGWindowLayer as String] as? Int == 0, info[kCGWindowOwnerPID as String] as? pid_t != own,
+            let number = (info[kCGWindowNumber as String] as? NSNumber)?.uint32Value ?? 0
+            guard info[kCGWindowLayer as String] as? Int == 0,
+                  !excludedWindowIDs.contains(number),
                   let bounds = info[kCGWindowBounds as String] as? [String: Any],
                   let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { return false }
             return rect.contains(point)
@@ -134,8 +135,8 @@ final class AutoScrollTarget {
         return owner?[kCGWindowOwnerPID as String] as? pid_t
     }
 
-    init?(point: CGPoint) {
-        guard let pid = Self.sourceProcess(at: point) else { return nil }
+    init?(point: CGPoint, excludedWindowIDs: Set<CGWindowID> = []) {
+        guard let pid = Self.sourceProcess(at: point, excludedWindowIDs: excludedWindowIDs) else { return nil }
         var hit: AXUIElement?
         guard AXUIElementCopyElementAtPosition(AXUIElementCreateApplication(pid), Float(point.x), Float(point.y), &hit) == .success,
               var current = hit else { return nil }

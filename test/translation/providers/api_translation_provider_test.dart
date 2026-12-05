@@ -892,16 +892,16 @@ void main() {
     final platform = _SecretPlatform();
     expect(serviceChoices(settings, PlatformCapability.values.toSet()), [
       (
-        id: ServiceConfig.systemId,
-        name: 'Apple 系统翻译',
-        isModel: false,
-        isDefault: true,
-      ),
-      (
         id: ServiceConfig.builtinId,
         name: '谷歌翻译',
         isModel: false,
         isDefault: false,
+      ),
+      (
+        id: ServiceConfig.systemId,
+        name: 'Apple 系统翻译',
+        isModel: false,
+        isDefault: true,
       ),
       (id: 'saved', name: 'OpenAI', isModel: true, isDefault: false),
     ]);

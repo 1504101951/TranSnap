@@ -15,6 +15,30 @@ final class ShortcutRecorder {
         105: "F13", 107: "F14", 113: "F15", 106: "F16", 64: "F17", 79: "F18", 80: "F19", 90: "F20",
     ]
 
+    private static let keyNameLabels: [String: String] = [
+        "Minus": "-", "Equal": "=", "BracketLeft": "[", "BracketRight": "]",
+        "Backslash": "\\", "Semicolon": ";", "Quote": "'", "Comma": ",",
+        "Period": ".", "Slash": "/", "Backquote": "`",
+    ]
+
+    static func label(for keyCode: UInt16, fallback: String?) -> String {
+        if let special = specialKeyLabels[keyCode] {
+            return special
+        }
+        if let name = AppConstants.shortcutKeyNames[keyCode] {
+            if name.hasPrefix("Digit"), name.count == 6 {
+                return String(name.dropFirst(5))
+            }
+            if name.hasPrefix("Key"), name.count == 4 {
+                return String(name.dropFirst(3))
+            }
+            if let symbol = keyNameLabels[name] {
+                return symbol
+            }
+        }
+        return fallback?.uppercased() ?? ""
+    }
+
     func record(isWindowKey: @escaping () -> Bool, result: @escaping FlutterResult) {
         finish(nil)
         pendingResult = result
@@ -37,7 +61,7 @@ final class ShortcutRecorder {
                 | (flags.contains(.control) ? UInt32(controlKey) : 0)
             do {
                 try SelectionMonitor.validateShortcut(keyCode: UInt32(event.keyCode), modifiers: modifiers)
-                let label = Self.specialKeyLabels[event.keyCode] ?? event.charactersIgnoringModifiers?.uppercased() ?? ""
+                let label = Self.label(for: event.keyCode, fallback: event.charactersIgnoringModifiers)
                 self.finish(ShortcutNames.shortcut(
                     SelectionMonitor.HotKeyBinding(keyCode: UInt32(event.keyCode), modifiers: modifiers), label: label))
             } catch {

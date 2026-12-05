@@ -9,6 +9,7 @@ final class SelectionMonitor {
     private var nextHotKeyId: UInt32 = 1
     var isCapturingScreenshot = false
     private var hotKeyHandler: EventHandlerRef?
+    var interceptHotKey: (@MainActor (GlobalHotKey) -> Bool)?
     private var pointerGeneration = 0
     private var keyGeneration = 0
     private var keyEvents: Task<Void, Never>?
@@ -66,12 +67,17 @@ final class SelectionMonitor {
                         recorder(entry.value.binding)
                         return
                     }
+                    if MacPlatformBridge.Shared.instance?.screenshot.handleGlobalHotKey(entry.value.binding) == true {
+                        return
+                    }
                     switch entry.key {
                     case .screenshot:
                         MacPlatformBridge.Shared.instance?.screenshot.capture()
                     case .translate:
+                        if monitor.interceptHotKey?(.translate) == true { return }
                         monitor.capture(gesture: .hotkey)
                     case .input:
+                        if monitor.interceptHotKey?(.input) == true { return }
                         monitor.capture(gesture: .inputHotkey)
                     }
                 }

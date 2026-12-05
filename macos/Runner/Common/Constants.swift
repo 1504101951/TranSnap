@@ -65,6 +65,7 @@ enum AppConstants {
     static let webMEncoderScheme = "transnap-webm"
     static let captureResultWindowStyle: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
     static let captureControlWindowIdentifier = NSUserInterfaceItemIdentifier("captureControl")
+    static let liveOverlayWindowIdentifier = NSUserInterfaceItemIdentifier("liveOverlay")
     static let getCaptureStateMethod = "getCaptureState"
     static let captureStateChangedMethod = "captureStateChanged"
     static let prepareCaptureMethod = "prepareCapture"
@@ -218,6 +219,11 @@ enum AppConstants {
     static let escapePressedMethod = "escapePressed"
     static let excludedAppsKey = "excludedApps"
     static let finishPermissionWizardMethod = "finishPermissionWizard"
+    static let screenshotToolbarHighlightedKey = "screenshotToolbarHighlighted"
+    static let screenshotOcrCopyAction = "screenshot-ocr-copy"
+    static let screenshotOcrTranslateAction = "screenshot-ocr-translate"
+    static let screenshotRecordAction = "screenshot-record"
+    static let screenshotLiveAction = "screenshot-live"
     static let getAppearanceMethod = "getAppearance"
     static let getScreenshotMethod = "getScreenshot"
     static let glassAppearanceKey = "glassAppearance"

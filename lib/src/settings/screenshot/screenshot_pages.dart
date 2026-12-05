@@ -153,7 +153,6 @@ extension _ScreenshotPages on _SettingsPageState {
           value: settings.screenshotToolbar,
           onChanged: (value) =>
               _session.edit(() => settings.screenshotToolbar = value),
-          reserved: settings.globalShortcutSlots,
           systemSlots: _session.systemShortcutSlots,
         ),
       ],

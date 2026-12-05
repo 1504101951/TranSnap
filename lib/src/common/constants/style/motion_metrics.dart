@@ -74,4 +74,8 @@ abstract final class MotionMetrics {
   static const blockSplitStagger = Duration(milliseconds: 30);
   static const blockSplitBlur = 4.0;
   static const blockSplitOpacity = 0.2;
+
+  static const inviteDuration = Duration(milliseconds: 1500);
+  static const invitePeakScale = 1.025;
+  static const inviteLift = 3.0;
 }

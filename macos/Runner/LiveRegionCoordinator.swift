@@ -431,6 +431,7 @@ final class LiveTextOverlay {
             defer: false
         )
         panel.isFloatingPanel = true
+        panel.identifier = AppConstants.liveOverlayWindowIdentifier
         OverlayWindowStyle.apply(panel, level: .floating, ignoresMouseEvents: true)
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false

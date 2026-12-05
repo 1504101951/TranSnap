@@ -48,6 +48,11 @@ extension ScreenshotSessionLoad on ScreenshotSession {
 
   void _readToolbarPreferences(Map<Object?, Object?> map) {
     _toolbar = ScreenshotToolbarPreferences.fromMap(map);
+    _highlightedActions = {
+      for (final item
+          in map[PreferenceKeys.screenshotToolbarHighlighted] as List? ?? [])
+        item as String,
+    };
     _confirmAction = ScreenshotConfirmAction.parse(
       map[PreferenceKeys.screenshotConfirmAction] as String?,
     );

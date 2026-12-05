@@ -30,9 +30,9 @@ class ServiceConfig {
   static const systemName = 'Apple 系统翻译';
 
   static Map<String, String> builtins(Set<PlatformCapability> capabilities) => {
+    builtinId: builtinName,
     if (capabilities.contains(PlatformCapability.appleTranslation))
       systemId: systemName,
-    builtinId: builtinName,
   };
   static const kinds = {
     'baidu': '百度翻译',

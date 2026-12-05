@@ -330,7 +330,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '删除'));
     await tester.pumpAndSettle();
     expect(state[PreferenceKeys.services], isEmpty);
-    expect(state[PreferenceKeys.defaultServiceId], ServiceConfig.systemId);
+    expect(state[PreferenceKeys.defaultServiceId], ServiceConfig.builtinId);
   });
 
   testWidgets('侧边栏底部「在 GitHub 点星」打开仓库且不切换子页，打不开或被拒绝时提示「无法打开链接」', (
@@ -1055,7 +1055,7 @@ void main() {
   );
 
   testWidgets(
-    '默认翻译服务下拉固定先列 Apple 系统翻译与谷歌翻译，缺省为 Apple，切换可保存对应内置 ID，服务列表不出现 Apple',
+    '默认翻译服务下拉固定先列谷歌翻译与 Apple 系统翻译，缺省为谷歌翻译，切换可保存对应内置 ID，服务列表不出现 Apple',
     (tester) async {
       const channel = MethodChannel(ChannelNames.settings);
       var state = <String, Object?>{
@@ -1110,20 +1110,20 @@ void main() {
       expect(items, findsNWidgets(3));
       double top(String label) =>
           tester.getTopLeft(find.widgetWithText(MenuItemButton, label)).dy;
-      expect(top('Apple 系统翻译'), lessThan(top('谷歌翻译')));
-      expect(top('谷歌翻译'), lessThan(top('OpenAI')));
+      expect(top('谷歌翻译'), lessThan(top('Apple 系统翻译')));
+      expect(top('Apple 系统翻译'), lessThan(top('OpenAI')));
       expect(find.widgetWithText(MenuItemButton, 'Apple 系统翻译'), findsOneWidget);
       expect(find.widgetWithText(MenuItemButton, '谷歌翻译'), findsOneWidget);
       expect(find.widgetWithText(MenuItemButton, 'OpenAI'), findsOneWidget);
-      await tester.tap(find.widgetWithText(MenuItemButton, '谷歌翻译'));
-      await tester.pumpAndSettle();
-      expect(state[PreferenceKeys.defaultServiceId], ServiceConfig.builtinId);
-
-      await tester.tap(selector);
-      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(MenuItemButton, 'Apple 系统翻译'));
       await tester.pumpAndSettle();
       expect(state[PreferenceKeys.defaultServiceId], ServiceConfig.systemId);
+
+      await tester.tap(selector);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(MenuItemButton, '谷歌翻译'));
+      await tester.pumpAndSettle();
+      expect(state[PreferenceKeys.defaultServiceId], ServiceConfig.builtinId);
 
       await openSettingsPage(tester, '服务列表');
       expect(find.byTooltip('编辑 OpenAI'), findsOneWidget);

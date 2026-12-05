@@ -19,13 +19,16 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
     private let startFailureName: String
     private let retainsEngineOnClose: Bool
     private let shortcutRecorder: ShortcutRecorder?
+    private let onClose: (() -> Void)?
+
+    var isKeyWindow: Bool { window?.isKeyWindow == true }
 
     init(engineName: String, entrypoint: String, title: String, size: NSSize,
          minSize: NSSize? = nil, autosaveName: NSWindow.FrameAutosaveName? = nil,
          refreshMethod: String? = nil, refreshesOnFocus: Bool = false,
          fullSizeTitlebar: Bool = false, compactToolbar: Bool = false,
          startFailureName: String? = nil, retainsEngineOnClose: Bool = false,
-         shortcutRecorder: ShortcutRecorder? = nil) {
+         shortcutRecorder: ShortcutRecorder? = nil, onClose: (() -> Void)? = nil) {
         self.engineName = engineName
         self.entrypoint = entrypoint
         self.title = title
@@ -39,6 +42,7 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
         self.startFailureName = startFailureName ?? "\(title)窗口"
         self.retainsEngineOnClose = retainsEngineOnClose
         self.shortcutRecorder = shortcutRecorder
+        self.onClose = onClose
         super.init()
     }
 
@@ -101,6 +105,10 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
         channel?.invokeMethod(refreshMethod, arguments: nil)
     }
 
+    func invoke(_ method: String, arguments: Any? = nil) {
+        channel?.invokeMethod(method, arguments: arguments)
+    }
+
     func windowDidBecomeKey(_ notification: Notification) {
         guard refreshesOnFocus else { return }
         refresh()
@@ -118,6 +126,7 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         if let window { DockPresence.leave(window) }
+        onClose?()
         guard !retainsEngineOnClose else { return }
         releaseEngine()
         window = nil
@@ -128,6 +137,7 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
         pendingStartup = nil
         shortcutRecorder?.finish(nil)
         if let window { DockPresence.leave(window) }
+        onClose?()
         window?.delegate = nil
         window?.close()
         window = nil
