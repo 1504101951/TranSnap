@@ -48,6 +48,27 @@ final class CaptureMediaTests: XCTestCase {
         XCTAssertEqual(wide.map(\.text), ["first", "second"])
     }
 
+    func testLiveReadingOrderIsInvariantAcrossAllPermutationsOfNearBaselineBlocks() {
+        let blocks = [
+            ScreenCaptureService.OCRBlock(text: "A", rect: CGRect(x: 0, y: 0, width: 20, height: 10)),
+            ScreenCaptureService.OCRBlock(text: "B", rect: CGRect(x: 1, y: 1, width: 20, height: 10)),
+            ScreenCaptureService.OCRBlock(text: "C", rect: CGRect(x: 2, y: 2, width: 20, height: 10)),
+        ]
+        let permutations = [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ]
+        for indices in permutations {
+            let input = indices.map { blocks[$0] }
+            let ordered = LiveRegionCapture.readingOrder(input)
+            XCTAssertEqual(ordered.map(\.text), ["B", "C", "A"], "permutation=\(indices)")
+        }
+    }
+
     func testScreenshotStorageClassifiesByDateAndKeepsExistingFiles() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
@@ -1807,6 +1828,219 @@ final class CaptureMediaTests: XCTestCase {
         XCTAssertEqual(CaptureLayout.resultTitle(image: true, width: 800, height: 3000, duration: nil), "长截图 · 800 × 3000")
         XCTAssertEqual(CaptureLayout.resultTitle(image: true, width: nil, height: 3000, duration: nil), "长截图结果")
         XCTAssertEqual(CaptureLayout.formattedDuration(-.infinity), "0:00")
+    }
+
+    @MainActor
+    func testLiveCoordinatorPauseDuringCaptureStartDefersRecordingUntilResume() async throws {
+        let harness = LiveCoordinatorHarness(suspendCaptureStart: true)
+        let beginTask = Task { @MainActor in
+            try await harness.begin()
+        }
+        await harness.waitForCaptureStartEntered()
+        await harness.coordinator.pause()
+        harness.finishCaptureStart()
+        try await beginTask.value
+
+        XCTAssertTrue(harness.uiPaused)
+        XCTAssertTrue(harness.screenshotClosed)
+        XCTAssertTrue(harness.setRecordingPausedCalls.isEmpty)
+        XCTAssertEqual(harness.startRecordingCount, 0)
+
+        await harness.coordinator.resume()
+        XCTAssertFalse(harness.uiPaused)
+        XCTAssertEqual(harness.selectRegionCount, 1)
+        XCTAssertEqual(harness.startRecordingCount, 1)
+
+        await harness.coordinator.end()
+        XCTAssertEqual(harness.stopRecordingCount, 1)
+    }
+
+    @MainActor
+    func testLiveCoordinatorPauseDuringRecordingStartupPausesStartedRecorderAndResumes() async throws {
+        let harness = LiveCoordinatorHarness(suspendStartRecording: true)
+        let beginTask = Task { @MainActor in
+            try await harness.begin()
+        }
+        await harness.waitForStartRecordingEntered()
+        await harness.coordinator.pause()
+        harness.finishStartRecording()
+        try await beginTask.value
+
+        XCTAssertTrue(harness.uiPaused)
+        XCTAssertTrue(harness.screenshotClosed)
+        XCTAssertEqual(harness.startRecordingCount, 1)
+        XCTAssertEqual(harness.cancelRecordingCount, 0)
+        XCTAssertEqual(harness.setRecordingPausedCalls, [true])
+
+        await harness.coordinator.resume()
+        XCTAssertFalse(harness.uiPaused)
+        XCTAssertEqual(harness.setRecordingPausedCalls, [true, false])
+
+        await harness.coordinator.end()
+        XCTAssertEqual(harness.stopRecordingCount, 1)
+    }
+
+    @MainActor
+    func testLiveCoordinatorPauseAndResumeDuringRecordingStartupStartsOnceAndRuns() async throws {
+        let harness = LiveCoordinatorHarness(suspendStartRecording: true)
+        let beginTask = Task { @MainActor in
+            try await harness.begin()
+        }
+        await harness.waitForStartRecordingEntered()
+        await harness.coordinator.pause()
+        await harness.coordinator.resume()
+        harness.finishStartRecording()
+        try await beginTask.value
+
+        XCTAssertFalse(harness.uiPaused)
+        XCTAssertTrue(harness.screenshotClosed)
+        XCTAssertEqual(harness.startRecordingCount, 1)
+        XCTAssertTrue(harness.setRecordingPausedCalls.isEmpty)
+
+        await harness.coordinator.end()
+        XCTAssertEqual(harness.stopRecordingCount, 1)
+    }
+
+    @MainActor
+    func testLiveCoordinatorPauseDuringCaptureStartThenEndSkipsRecording() async throws {
+        let harness = LiveCoordinatorHarness(suspendCaptureStart: true)
+        let beginTask = Task { @MainActor in
+            try await harness.begin()
+        }
+        await harness.waitForCaptureStartEntered()
+        await harness.coordinator.pause()
+        harness.finishCaptureStart()
+        try await beginTask.value
+
+        await harness.coordinator.end()
+        XCTAssertEqual(harness.startRecordingCount, 0)
+        XCTAssertEqual(harness.stopRecordingCount, 0)
+        XCTAssertEqual(harness.cancelRecordingCount, 0)
+    }
+}
+
+@MainActor
+private final class LiveCoordinatorHarness {
+    var uiPaused = false
+    var screenshotClosed = false
+    var selectRegionCount = 0
+    var startRecordingCount = 0
+    var setRecordingPausedCalls: [Bool] = []
+    var stopRecordingCount = 0
+    var cancelRecordingCount = 0
+
+    private let suspendCaptureStart: Bool
+    private let suspendStartRecording: Bool
+    private var captureStartEntered = false
+    private var startRecordingEntered = false
+    private var captureStartEntryWaiter: CheckedContinuation<Void, Never>?
+    private var captureStartCompletion: CheckedContinuation<Void, Never>?
+    private var startRecordingEntryWaiter: CheckedContinuation<Void, Never>?
+    private var startRecordingCompletion: CheckedContinuation<Void, Never>?
+    private(set) lazy var coordinator: LiveRegionCoordinator = {
+        let runtime = LiveRegionRuntime(
+            hasPendingCapture: { false },
+            liveRecordingEnabled: { true },
+            preparePreview: {},
+            openOverlay: {},
+            applyOverlay: { _ in },
+            clearOverlay: {},
+            closeOverlay: {},
+            hideScreenshot: {},
+            restoreScreenshot: {},
+            closeScreenshot: { [weak self] in
+                self?.screenshotClosed = true
+            },
+            showControls: { [weak self] _, _ in
+                self?.uiPaused = false
+            },
+            setPaused: { [weak self] paused in
+                self?.uiPaused = paused
+            },
+            setDetail: { _ in },
+            hideControls: {},
+            setShade: { _ in },
+            setLiveAbort: { _, _ in },
+            command: { _, _, _ in },
+            captureStart: { [weak self] _, _, _ in
+                guard let self else { return }
+                self.captureStartEntered = true
+                self.captureStartEntryWaiter?.resume()
+                self.captureStartEntryWaiter = nil
+                if self.suspendCaptureStart {
+                    await withCheckedContinuation { continuation in
+                        self.captureStartCompletion = continuation
+                    }
+                }
+            },
+            capturePause: { _ in },
+            captureResume: { _, _, _ in },
+            captureStop: {},
+            selectRegion: { [weak self] _ in
+                self?.selectRegionCount += 1
+            },
+            startRecording: { [weak self] _, _ in
+                guard let self else { return }
+                self.startRecordingCount += 1
+                self.startRecordingEntered = true
+                self.startRecordingEntryWaiter?.resume()
+                self.startRecordingEntryWaiter = nil
+                if self.suspendStartRecording {
+                    await withCheckedContinuation { continuation in
+                        self.startRecordingCompletion = continuation
+                    }
+                }
+            },
+            setRecordingPaused: { [weak self] paused in
+                self?.setRecordingPausedCalls.append(paused)
+            },
+            stopRecording: { [weak self] in
+                self?.stopRecordingCount += 1
+            },
+            cancelRecording: { [weak self] in
+                self?.cancelRecordingCount += 1
+            }
+        )
+        return LiveRegionCoordinator(runtime: runtime)
+    }()
+
+    init(suspendCaptureStart: Bool = false, suspendStartRecording: Bool = false) {
+        self.suspendCaptureStart = suspendCaptureStart
+        self.suspendStartRecording = suspendStartRecording
+    }
+
+    func begin() async throws {
+        let region = MediaCaptureService.Region(
+            displayID: 1,
+            rect: CGRect(x: 0, y: 0, width: 100, height: 100),
+            scale: 2,
+            edges: ScrollStitcher.Edges(top: 0, bottom: 0, automatic: false)
+        )
+        try await coordinator.begin(source: ["kind": "region", "sourceID": 1], region: region)
+    }
+
+    func waitForCaptureStartEntered() async {
+        guard !captureStartEntered else { return }
+        await withCheckedContinuation { continuation in
+            captureStartEntryWaiter = continuation
+        }
+    }
+
+    func finishCaptureStart() {
+        captureStartCompletion?.resume()
+        captureStartCompletion = nil
+    }
+
+    func waitForStartRecordingEntered() async {
+        guard !startRecordingEntered else { return }
+        await withCheckedContinuation { continuation in
+            startRecordingEntryWaiter = continuation
+        }
+    }
+
+    func finishStartRecording() {
+        startRecordingCompletion?.resume()
+        startRecordingCompletion = nil
     }
 }
 

@@ -72,13 +72,12 @@ List<DefinitionLine> parseDefinition(String definition) {
     final kind = switch (segment) {
       _ when segment.startsWith('▸') => DefinitionLineKind.example,
       _ when RegExp('^[①-⑳]').hasMatch(segment) => DefinitionLineKind.sense,
-      _ when RegExp(r'^[A-Z]\. [a-z]').hasMatch(segment) =>
-        DefinitionLineKind.partOfSpeech,
       _
-          when header != null &&
-              index == 0 &&
-              !_cjk.hasMatch(segment) &&
-              segment.split(' ').length <= 3 =>
+          when RegExp(r'^[A-Z]\. [a-z]').hasMatch(segment) ||
+              (header != null &&
+                  index == 0 &&
+                  !_cjk.hasMatch(segment) &&
+                  segment.split(' ').length <= 3) =>
         DefinitionLineKind.partOfSpeech,
       _ => DefinitionLineKind.plain,
     };

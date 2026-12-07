@@ -120,7 +120,12 @@ void main() {
 
   test('图片被移走时标记缺失仍可删除；清空删除全部历史图片', () async {
     store.recordingEnabled = true;
-    await store.record(captureId: 'a', png: fakePng(1, 1), capturedAt: now, now: now);
+    await store.record(
+      captureId: 'a',
+      png: fakePng(1, 1),
+      capturedAt: now,
+      now: now,
+    );
     await store.record(
       captureId: 'b',
       png: fakePng(1, 1),
@@ -162,5 +167,76 @@ void main() {
     expect(widths, isNot(contains(100)));
     expect(widths, isNot(contains(101)));
     expect(widths.last, 102);
+  });
+
+  test('数据库只读导致新增或覆盖写入失败时不丢失原图也不残留临时文件，恢复可写后覆盖成功', () async {
+    store.recordingEnabled = true;
+
+    store.database.execute('PRAGMA query_only = ON');
+    await expectLater(
+      () => store.record(
+        captureId: 'missing',
+        png: fakePng(12, 24),
+        capturedAt: now,
+        now: now,
+      ),
+      throwsA(isA<SqliteException>()),
+    );
+    store.database.execute('PRAGMA query_only = OFF');
+    expect(store.list(), isEmpty);
+    expect(File('${store.directory.path}/missing.png').existsSync(), isFalse);
+    expect(store.directory.listSync().whereType<File>(), isEmpty);
+
+    await store.record(
+      captureId: 'a',
+      png: fakePng(10, 20),
+      capturedAt: now,
+      now: now,
+    );
+    store.database.execute('PRAGMA query_only = ON');
+    await expectLater(
+      () => store.record(
+        captureId: 'a',
+        png: fakePng(30, 40),
+        capturedAt: now + 1,
+        now: now + 1,
+      ),
+      throwsA(isA<SqliteException>()),
+    );
+    store.database.execute('PRAGMA query_only = OFF');
+
+    final preserved = store.list();
+    expect(preserved, hasLength(1));
+    expect((preserved.single.width, preserved.single.height), (10, 20));
+    expect(preserved.single.exists, isTrue);
+    expect(File(preserved.single.path).readAsBytesSync(), fakePng(10, 20));
+    expect(
+      store.directory
+          .listSync()
+          .whereType<File>()
+          .map((file) => file.path.split('/').last)
+          .toList(),
+      ['a.png'],
+    );
+
+    await store.record(
+      captureId: 'a',
+      png: fakePng(30, 40),
+      capturedAt: now + 2,
+      now: now + 2,
+    );
+    final updated = store.list();
+    expect(updated, hasLength(1));
+    expect((updated.single.width, updated.single.height), (30, 40));
+    expect(updated.single.exists, isTrue);
+    expect(File(updated.single.path).readAsBytesSync(), fakePng(30, 40));
+    expect(
+      store.directory
+          .listSync()
+          .whereType<File>()
+          .map((file) => file.path.split('/').last)
+          .toList(),
+      ['a.png'],
+    );
   });
 }

@@ -220,11 +220,10 @@ class ScreenshotSession extends ChangeNotifier {
     final selected = styleSelection;
     if (selected == null) return _tool;
     return switch (selected.kind) {
-      AnnotationKind.rectangle => ScreenshotTool.rect,
+      AnnotationKind.rectangle || AnnotationKind.mask => ScreenshotTool.rect,
       AnnotationKind.arrow => ScreenshotTool.arrow,
       AnnotationKind.stroke => ScreenshotTool.brush,
       AnnotationKind.text => ScreenshotTool.text,
-      AnnotationKind.mask => ScreenshotTool.rect,
       AnnotationKind.step => ScreenshotTool.step,
       AnnotationKind.sticker => ScreenshotTool.cursor,
     };

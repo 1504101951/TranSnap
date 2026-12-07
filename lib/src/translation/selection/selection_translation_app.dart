@@ -275,12 +275,12 @@ class _TranSnapAppState extends State<TranSnapApp> {
     }
   }
 
-  Future<void> _switchMode(TextMode mode) async {
+  Future<void> _switchAndRecord(Future<void> Function() action) async {
     final id = widget.session.sessionId;
     if (id == null) return;
     _resetSpeech();
     final sourceLabel = _sourceAppName;
-    await widget.session.switchMode(mode);
+    await action();
     _record(
       id,
       widget.session.activeProvider,
@@ -289,33 +289,16 @@ class _TranSnapAppState extends State<TranSnapApp> {
     );
   }
 
-  Future<void> _switchService(String serviceId) async {
-    final id = widget.session.sessionId;
-    if (id == null) return;
-    _resetSpeech();
-    final sourceLabel = _sourceAppName;
-    await widget.session.switchService(serviceId);
-    _record(
-      id,
-      widget.session.activeProvider,
-      widget.session.activeLanguage,
-      sourceLabel,
-    );
-  }
+  Future<void> _switchMode(TextMode mode) =>
+      _switchAndRecord(() => widget.session.switchMode(mode));
 
-  Future<void> _switchLanguages(String? source, String target) async {
-    final id = widget.session.sessionId;
-    if (id == null) return;
-    _resetSpeech();
-    final sourceLabel = _sourceAppName;
-    await widget.session.switchLanguages(source: source, target: target);
-    _record(
-      id,
-      widget.session.activeProvider,
-      widget.session.activeLanguage,
-      sourceLabel,
-    );
-  }
+  Future<void> _switchService(String serviceId) =>
+      _switchAndRecord(() => widget.session.switchService(serviceId));
+
+  Future<void> _switchLanguages(String? source, String target) =>
+      _switchAndRecord(
+        () => widget.session.switchLanguages(source: source, target: target),
+      );
 
   void _record(
     String id,

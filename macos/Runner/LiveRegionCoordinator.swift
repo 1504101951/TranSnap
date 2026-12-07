@@ -424,31 +424,120 @@ final class LiveTextOverlay {
     }
 }
 
+enum LiveRecordingState: Equatable {
+    case disabled
+    case pending
+    case starting
+    case started
+}
+
+@MainActor
+struct LiveRegionRuntime {
+    var hasPendingCapture: () -> Bool
+    var liveRecordingEnabled: () -> Bool
+    var preparePreview: () -> Void
+    var openOverlay: () -> Void
+    var applyOverlay: ([[String: Any]]) -> Void
+    var clearOverlay: () -> Void
+    var closeOverlay: () -> Void
+    var hideScreenshot: () -> Void
+    var restoreScreenshot: () -> Void
+    var closeScreenshot: () -> Void
+    var showControls: (String, NSScreen?) -> Void
+    var setPaused: (Bool) -> Void
+    var setDetail: (String) -> Void
+    var hideControls: () -> Void
+    var setShade: (NSRect?) -> Void
+    var setLiveAbort: (Bool, (() -> Void)?) -> Void
+    var command: (LiveRegionAction, Int, String?) async throws -> Void
+    var captureStart: ([String: Any], MediaCaptureService.Region?, Int) async throws -> Void
+    var capturePause: (Int) async -> Void
+    var captureResume: ([String: Any], MediaCaptureService.Region?, Int) async throws -> Void
+    var captureStop: () async -> Void
+    var selectRegion: (MediaCaptureService.Region) throws -> Void
+    var startRecording: ([String: Any], Int) async throws -> Void
+    var setRecordingPaused: (Bool) async throws -> Void
+    var stopRecording: () async throws -> Void
+    var cancelRecording: () async -> Void
+}
+
 @MainActor
 final class LiveRegionCoordinator {
-    private weak var bridge: MacPlatformBridge?
-    private let controls: CaptureWindowController
-    private let overlay = LiveTextOverlay()
-    private let capture = LiveRegionCapture()
+    private let runtime: LiveRegionRuntime
     private var generation = 0
     private var running = false
     private var ended = false
+    private var paused = false
     private var busy = false
     private var source: [String: Any] = [:]
     private var region: MediaCaptureService.Region?
-    private var recording = false
+    private var recordingState: LiveRecordingState = .disabled
+    private var screenshotPendingClose = false
 
-    init(bridge: MacPlatformBridge, controls: CaptureWindowController) {
-        self.bridge = bridge
-        self.controls = controls
-        capture.onRecognized = { [weak self] generation, blocks, failure in
-            self?.sendOcr(generation: generation, blocks: blocks, failure: failure)
+    init(runtime: LiveRegionRuntime) {
+        self.runtime = runtime
+    }
+
+    convenience init(bridge: MacPlatformBridge, controls: CaptureWindowController) {
+        let overlay = LiveTextOverlay()
+        let capture = LiveRegionCapture()
+        let runtime = LiveRegionRuntime(
+            hasPendingCapture: { controls.hasPendingCapture },
+            liveRecordingEnabled: { AppPreferencesSnapshot.current.liveRecording },
+            preparePreview: { controls.prepareControls() },
+            openOverlay: { overlay.open() },
+            applyOverlay: { overlay.apply($0) },
+            clearOverlay: { overlay.clear() },
+            closeOverlay: { overlay.close() },
+            hideScreenshot: { [weak bridge] in bridge?.screenshot.hideForCapture() },
+            restoreScreenshot: { [weak bridge] in bridge?.screenshot.restoreAfterCapturePreparation() },
+            closeScreenshot: { [weak bridge] in bridge?.screenshot.closeForCapture() },
+            showControls: { id, screen in controls.showLiveControls(id: id, screen: screen) },
+            setPaused: { controls.setLivePaused($0) },
+            setDetail: { controls.setLiveDetail($0) },
+            hideControls: { controls.hideLiveControls() },
+            setShade: { controls.setLiveShade($0) },
+            setLiveAbort: { active, abort in StatusBarController.shared.setLiveAbort(active, abort: abort) },
+            command: { [weak bridge] action, generation, failure in
+                try await Self.sendCommand(bridge: bridge, action: action, generation: generation, failure: failure)
+            },
+            captureStart: { source, region, generation in
+                try await capture.start(source: source, region: region, generation: generation)
+            },
+            capturePause: { generation in
+                await capture.pause(generation: generation)
+            },
+            captureResume: { source, region, generation in
+                try await capture.resume(source: source, region: region, generation: generation)
+            },
+            captureStop: {
+                await capture.stop()
+            },
+            selectRegion: { region in
+                try controls.service.select(region)
+            },
+            startRecording: { source, delay in
+                try await controls.service.startRecording(source, delay: delay)
+            },
+            setRecordingPaused: { paused in
+                try await controls.service.setPaused(paused)
+            },
+            stopRecording: {
+                try await controls.service.stop()
+            },
+            cancelRecording: {
+                await controls.service.cancel()
+            }
+        )
+        self.init(runtime: runtime)
+        capture.onRecognized = { [weak bridge] generation, blocks, failure in
+            Self.sendOcr(bridge: bridge, generation: generation, blocks: blocks, failure: failure)
         }
         capture.onUnavailable = { [weak self] message in
             Task { await self?.unavailable(message) }
         }
-        capture.onFrame = { [weak self] frame in
-            self?.controls.setLiveShade(frame)
+        capture.onFrame = { [weak controls] frame in
+            controls?.setLiveShade(frame)
         }
         controls.onLivePause = { [weak self] paused in
             Task { paused ? await self?.pause() : await self?.resume() }
@@ -462,13 +551,13 @@ final class LiveRegionCoordinator {
     }
 
     func preview(on screen: NSScreen?) {
-        controls.prepareControls()
+        runtime.preparePreview()
     }
 
     func cancelPreview() {}
 
     func begin(source: [String: Any], region: MediaCaptureService.Region?) async throws {
-        guard !running, !controls.hasPendingCapture else {
+        guard !running, !runtime.hasPendingCapture() else {
             throw GIFExporter.ExportError(message: "请先结束或放弃当前采集。")
         }
         self.source = source
@@ -477,97 +566,158 @@ final class LiveRegionCoordinator {
         let token = generation
         running = true
         ended = false
+        paused = false
+        recordingState = runtime.liveRecordingEnabled() ? .pending : .disabled
         let displayID = (source["sourceID"] as? NSNumber)?.uint32Value
         let screen = NSScreen.screens.first { $0.displayID == displayID }
-        let preferences = AppPreferencesSnapshot.current
-        recording = preferences.liveRecording
-        overlay.open()
-        bridge?.screenshot.hideForCapture()
-        controls.showLiveControls(id: "live-\(token)", screen: screen)
-        StatusBarController.shared.setLiveAbort(true) { [weak self] in
+        runtime.openOverlay()
+        runtime.hideScreenshot()
+        screenshotPendingClose = true
+        runtime.showControls("live-\(token)", screen)
+        runtime.setLiveAbort(true) { [weak self] in
             Task { await self?.end() }
         }
         do {
-            try await command(.start, generation: token)
-            guard running, generation == token else { return }
-            try await capture.start(source: source, region: region, generation: token)
-            guard running, generation == token else { return }
-            if recording {
-                if let region { try controls.service.select(region) }
-                guard running, generation == token else { return }
-                try await controls.service.startRecording(source, delay: 0)
-                guard running, generation == token else {
+            try await runtime.command(.start, token, nil)
+            guard running else {
+                finishScreenshotPreparation()
+                return
+            }
+            if paused {
+                finishScreenshotPreparation()
+                return
+            }
+            try await runtime.captureStart(source, region, token)
+            guard running else {
+                await runtime.captureStop()
+                finishScreenshotPreparation()
+                return
+            }
+            if paused {
+                await runtime.capturePause(generation)
+                finishScreenshotPreparation()
+                return
+            }
+            if recordingState == .pending {
+                try await startPendingRecording()
+                guard running else {
                     await cancelRecording()
+                    finishScreenshotPreparation()
+                    return
+                }
+                if paused {
+                    try await runtime.setRecordingPaused(true)
+                    finishScreenshotPreparation()
                     return
                 }
             }
         } catch {
-            guard running, generation == token else {
+            guard running else {
                 await cancelRecording()
+                finishScreenshotPreparation()
                 throw error
             }
             generation += 1
-            await capture.stop()
+            await runtime.captureStop()
             await cancelRecording()
-            if token != generation { try? await command(.discard, generation: generation) }
+            if token != generation {
+                try? await runtime.command(.discard, generation, nil)
+            }
             running = false
-            overlay.close()
-            bridge?.screenshot.restoreAfterCapturePreparation()
-            StatusBarController.shared.setLiveAbort(false)
-            controls.setLiveShade(nil)
-            controls.hideLiveControls()
+            paused = false
+            screenshotPendingClose = false
+            runtime.closeOverlay()
+            runtime.restoreScreenshot()
+            runtime.setLiveAbort(false, nil)
+            runtime.setShade(nil)
+            runtime.hideControls()
             throw error
         }
-        guard running, generation == token else { return }
-        bridge?.screenshot.closeForCapture()
-        controls.showLiveControls(id: "live-\(token)", screen: screen)
+        guard running, !paused else { return }
+        finishScreenshotPreparation()
+        if generation == token {
+            runtime.showControls("live-\(token)", screen)
+        }
     }
 
-    private func pause() async {
-        guard running, !ended, !busy else { return }
+    func pause() async {
+        guard running, !ended else { return }
+        if busy {
+            runtime.setPaused(paused)
+            return
+        }
         busy = true
         defer { busy = false }
+        paused = true
         generation += 1
-        await capture.pause(generation: generation)
-        overlay.clear()
-        await pauseRecording(true)
-        controls.setLivePaused(true)
-        try? await command(.pause, generation: generation)
+        await runtime.capturePause(generation)
+        runtime.clearOverlay()
+        if recordingState == .started {
+            await pauseRecording(true)
+        }
+        runtime.setPaused(true)
+        try? await runtime.command(.pause, generation, nil)
     }
 
-    private func resume() async {
-        guard running, !ended, !busy else { return }
+    func resume() async {
+        guard running, !ended else { return }
+        if busy {
+            runtime.setPaused(paused)
+            return
+        }
         busy = true
         defer { busy = false }
+        paused = false
         generation += 1
         let token = generation
         do {
-            try await command(.resume, generation: token)
-            try await capture.resume(source: source, region: region, generation: token)
-            await pauseRecording(false)
-            controls.setLivePaused(false)
+            try await runtime.command(.resume, token, nil)
+            guard running, !paused, generation == token else { return }
+            try await runtime.captureResume(source, region, token)
+            guard running, !paused, generation == token else { return }
+            switch recordingState {
+            case .disabled, .starting:
+                break
+            case .pending:
+                try await startPendingRecording()
+                guard running, !paused, generation == token else {
+                    if !running {
+                        await cancelRecording()
+                    } else if paused {
+                        try await runtime.setRecordingPaused(true)
+                    }
+                    finishScreenshotPreparation()
+                    return
+                }
+                finishScreenshotPreparation()
+            case .started:
+                try await runtime.setRecordingPaused(false)
+            }
+            runtime.setPaused(false)
         } catch {
             await unavailable(error.localizedDescription)
         }
     }
 
-    private func end() async {
+    func end() async {
         guard running, !ended, !busy else { return }
         busy = true
         defer { busy = false }
         generation += 1
         ended = true
         running = false
-        await capture.stop()
+        paused = false
+        await runtime.captureStop()
         await stopRecording()
-        controls.hideLiveControls()
-        controls.setLiveShade(nil)
-        overlay.close()
-        StatusBarController.shared.setLiveAbort(false)
-        try? await command(.end, generation: generation)
+        finishScreenshotPreparation()
+        runtime.hideControls()
+        runtime.setShade(nil)
+        runtime.closeOverlay()
+        runtime.setLiveAbort(false, nil)
+        try? await runtime.command(.end, generation, nil)
     }
 
-    private func discard() async {
+    func discard() async {
         guard (running || ended || windowVisible), !busy else { return }
         busy = true
         defer { busy = false }
@@ -575,13 +725,15 @@ final class LiveRegionCoordinator {
         let token = generation
         running = false
         ended = false
-        await capture.stop()
+        paused = false
+        await runtime.captureStop()
         await cancelRecording()
-        controls.hideLiveControls()
-        controls.setLiveShade(nil)
-        overlay.close()
-        StatusBarController.shared.setLiveAbort(false)
-        try? await command(.discard, generation: token)
+        finishScreenshotPreparation()
+        runtime.hideControls()
+        runtime.setShade(nil)
+        runtime.closeOverlay()
+        runtime.setLiveAbort(false, nil)
+        try? await runtime.command(.discard, token, nil)
     }
 
     private func unavailable(_ message: String) async {
@@ -589,43 +741,70 @@ final class LiveRegionCoordinator {
         generation += 1
         running = false
         ended = true
-        await capture.stop()
+        paused = false
+        await runtime.captureStop()
         await stopRecording()
-        controls.hideLiveControls()
-        controls.setLiveShade(nil)
-        overlay.close()
-        StatusBarController.shared.setLiveAbort(false)
-        try? await command(.captureFailed, generation: generation, failure: message)
+        finishScreenshotPreparation()
+        runtime.hideControls()
+        runtime.setShade(nil)
+        runtime.closeOverlay()
+        runtime.setLiveAbort(false, nil)
+        try? await runtime.command(.captureFailed, generation, message)
+    }
+
+    private func startPendingRecording() async throws {
+        recordingState = .starting
+        do {
+            if let region { try runtime.selectRegion(region) }
+            try await runtime.startRecording(source, 0)
+            recordingState = .started
+        } catch {
+            recordingState = .disabled
+            throw error
+        }
+    }
+
+    private func finishScreenshotPreparation() {
+        guard screenshotPendingClose else { return }
+        screenshotPendingClose = false
+        runtime.closeScreenshot()
     }
 
     private func pauseRecording(_ paused: Bool) async {
-        guard recording else { return }
+        guard recordingState == .started else { return }
         do {
-            try await controls.service.setPaused(paused)
+            try await runtime.setRecordingPaused(paused)
         } catch {
             LiveRegionLog.note("record pause=\(paused) error=\(error.localizedDescription)")
         }
     }
 
     private func stopRecording() async {
-        guard recording else { return }
-        recording = false
+        let current = recordingState
+        recordingState = .disabled
+        guard current == .started else { return }
         do {
-            try await controls.service.stop()
+            try await runtime.stopRecording()
         } catch {
             LiveRegionLog.note("record stop error=\(error.localizedDescription)")
         }
     }
 
     private func cancelRecording() async {
-        guard recording else { return }
-        recording = false
-        await controls.service.cancel()
+        let current = recordingState
+        recordingState = .disabled
+        guard current == .started || current == .starting else { return }
+        await runtime.cancelRecording()
     }
 
     private var windowVisible: Bool { running || ended }
 
-    private func command(_ action: LiveRegionAction, generation: Int, failure: String? = nil) async throws {
+    private static func sendCommand(
+        bridge: MacPlatformBridge?,
+        action: LiveRegionAction,
+        generation: Int,
+        failure: String?
+    ) async throws {
         guard let bridge else {
             throw GIFExporter.ExportError(message: "实时翻译通道不可用。")
         }
@@ -642,7 +821,12 @@ final class LiveRegionCoordinator {
         }
     }
 
-    private func sendOcr(generation: Int, blocks: [ScreenCaptureService.OCRBlock]?, failure: String?) {
+    private static func sendOcr(
+        bridge: MacPlatformBridge?,
+        generation: Int,
+        blocks: [ScreenCaptureService.OCRBlock]?,
+        failure: String?
+    ) {
         var arguments: [String: Any] = ["generation": generation]
         if let blocks { arguments["blocks"] = blocks.map(\.channelValue) }
         if let failure { arguments["failure"] = failure }
@@ -663,7 +847,7 @@ final class LiveRegionCoordinator {
             LiveRegionLog.note("batch \(fields)")
         }
         let runningNow = phase == .running
-        overlay.apply(runningNow ? overlays : [])
-        controls.setLiveDetail(runningNow ? status : "")
+        runtime.applyOverlay(runningNow ? overlays : [])
+        runtime.setDetail(runningNow ? status : "")
     }
 }

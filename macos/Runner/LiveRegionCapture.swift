@@ -180,9 +180,38 @@ final class LiveRegionCapture {
     }
 
     nonisolated static func readingOrder(_ blocks: [ScreenCaptureService.OCRBlock]) -> [ScreenCaptureService.OCRBlock] {
-        blocks.sorted { lhs, rhs in
-            if abs(lhs.rect.maxY - rhs.rect.maxY) > 1 { return lhs.rect.maxY > rhs.rect.maxY }
-            return lhs.rect.minX < rhs.rect.minX
+        guard blocks.count > 1 else { return blocks }
+        let byTop = blocks.sorted { lhs, rhs in
+            if lhs.rect.maxY != rhs.rect.maxY { return lhs.rect.maxY > rhs.rect.maxY }
+            if lhs.rect.minX != rhs.rect.minX { return lhs.rect.minX < rhs.rect.minX }
+            if lhs.rect.minY != rhs.rect.minY { return lhs.rect.minY > rhs.rect.minY }
+            if lhs.rect.width != rhs.rect.width { return lhs.rect.width < rhs.rect.width }
+            return lhs.text < rhs.text
+        }
+        var lines: [[ScreenCaptureService.OCRBlock]] = []
+        var anchorMaxY = byTop[0].rect.maxY
+        var currentLine: [ScreenCaptureService.OCRBlock] = []
+        for block in byTop {
+            if currentLine.isEmpty {
+                anchorMaxY = block.rect.maxY
+                currentLine.append(block)
+            } else if anchorMaxY - block.rect.maxY <= 1 {
+                currentLine.append(block)
+            } else {
+                lines.append(currentLine)
+                anchorMaxY = block.rect.maxY
+                currentLine = [block]
+            }
+        }
+        if !currentLine.isEmpty { lines.append(currentLine) }
+        return lines.flatMap { line in
+            line.sorted { lhs, rhs in
+                if lhs.rect.minX != rhs.rect.minX { return lhs.rect.minX < rhs.rect.minX }
+                if lhs.rect.maxY != rhs.rect.maxY { return lhs.rect.maxY > rhs.rect.maxY }
+                if lhs.rect.minY != rhs.rect.minY { return lhs.rect.minY > rhs.rect.minY }
+                if lhs.rect.width != rhs.rect.width { return lhs.rect.width < rhs.rect.width }
+                return lhs.text < rhs.text
+            }
         }
     }
 

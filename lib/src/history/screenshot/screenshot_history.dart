@@ -124,21 +124,29 @@ ON CONFLICT(key) DO NOTHING
     final (width, height) = pngSize(png);
     await directory.create(recursive: true);
     final fileName = '$captureId.png';
-    final temporary = await File(
-      '${directory.path}/.$fileName.tmp',
-    ).writeAsBytes(png, flush: true);
-    await temporary.rename('${directory.path}/$fileName');
+    final temporary = await File('${directory.path}/.$fileName.tmp')
+        .writeAsBytes(png, flush: true);
+    var inTransaction = false;
     try {
+      database.execute('BEGIN IMMEDIATE');
+      inTransaction = true;
       database.execute(
         '''INSERT INTO screenshot_history(capture_id, file_name, width, height, captured_at) VALUES (?, ?, ?, ?, ?)
            ON CONFLICT(capture_id) DO UPDATE SET width = excluded.width, height = excluded.height''',
         [captureId, fileName, width, height, capturedAt],
       );
+      await temporary.rename('${directory.path}/$fileName');
+      database.execute('COMMIT');
+      inTransaction = false;
     } catch (error) {
-      final savedFile = File('${directory.path}/$fileName');
-      if (await savedFile.exists()) {
+      if (inTransaction) {
         try {
-          await savedFile.delete();
+          database.execute('ROLLBACK');
+        } catch (_) {}
+      }
+      if (await temporary.exists()) {
+        try {
+          await temporary.delete();
         } on FileSystemException catch (cleanupError) {
           debugPrint('回滚删除截图文件失败: $cleanupError');
         }
