@@ -21,6 +21,14 @@ class ToolbarColumn {
     'slots': [for (final slot in slots) slot ?? ''],
   };
 
+  factory ToolbarColumn.unused(List<ToolbarColumn> columns, {String? first}) {
+    final used = {for (final column in columns) column.modifiers};
+    return ToolbarColumn(
+      ToolbarModifiers.allowed.firstWhere((value) => !used.contains(value)),
+      [first, ...List<String?>.filled(ToolbarGrid.slots - 1, null)],
+    );
+  }
+
   ToolbarColumn withSlot(int index, String? id) =>
       ToolbarColumn(modifiers, [...slots]..[index] = id);
 }
@@ -159,16 +167,7 @@ class ScreenshotToolbarPreferences {
         return;
       }
     }
-    final used = {for (final column in columns) column.modifiers};
-    final modifiers = ToolbarModifiers.allowed.firstWhere(
-      (value) => !used.contains(value),
-    );
-    columns.add(
-      ToolbarColumn(modifiers, [
-        id,
-        ...List<String?>.filled(ToolbarGrid.slots - 1, null),
-      ]),
-    );
+    columns.add(ToolbarColumn.unused(columns, first: id));
   }
 
   Map<String, Object> toMap() => {

@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../constants/screenshot/toolbar_grid.dart';
 import 'screenshot_toolbar_preferences.dart';
 
@@ -157,32 +159,18 @@ abstract final class ToolbarEdits {
 
   static bool isDefault(ScreenshotToolbarPreferences value) {
     final defaults = ScreenshotToolbarPreferences();
-    if (value.columns.length != defaults.columns.length) return false;
-    for (var i = 0; i < value.columns.length; i++) {
-      final current = value.columns[i];
-      final baseline = defaults.columns[i];
-      if (current.modifiers != baseline.modifiers) return false;
-      for (var s = 0; s < ToolbarGrid.slots; s++) {
-        if (current.slots[s] != baseline.slots[s]) return false;
-      }
-    }
-    if (value.children.length != defaults.children.length) return false;
-    for (final entry in defaults.children.entries) {
-      final currentList = value.children[entry.key];
-      if (currentList == null || currentList.length != entry.value.length) {
-        return false;
-      }
-      for (var i = 0; i < entry.value.length; i++) {
-        if (currentList[i] != entry.value[i]) return false;
-      }
-    }
-    return value.hidden.length == defaults.hidden.length &&
-        value.hidden.containsAll(defaults.hidden) &&
-        value.favorites.length == defaults.favorites.length &&
-        [
-          for (var i = 0; i < defaults.favorites.length; i++)
-            value.favorites[i] == defaults.favorites[i],
-        ].every((same) => same);
+    return value.columns.length == defaults.columns.length &&
+        value.columns.indexed.every(
+          (entry) =>
+              entry.$2.modifiers == defaults.columns[entry.$1].modifiers &&
+              listEquals(entry.$2.slots, defaults.columns[entry.$1].slots),
+        ) &&
+        value.children.length == defaults.children.length &&
+        defaults.children.entries.every(
+          (entry) => listEquals(value.children[entry.key], entry.value),
+        ) &&
+        setEquals(value.hidden, defaults.hidden) &&
+        listEquals(value.favorites, defaults.favorites);
   }
 
   static ScreenshotToolbarPreferences? placeFavorite(
@@ -241,15 +229,8 @@ abstract final class ToolbarEdits {
   static ScreenshotToolbarPreferences addColumn(
     ScreenshotToolbarPreferences value,
   ) {
-    final used = {for (final column in value.columns) column.modifiers};
-    final modifiers = ToolbarModifiers.allowed.firstWhere(
-      (candidate) => !used.contains(candidate),
-    );
     return value.copyWith(
-      columns: [
-        ...value.columns,
-        ToolbarColumn(modifiers, List<String?>.filled(ToolbarGrid.slots, null)),
-      ],
+      columns: [...value.columns, ToolbarColumn.unused(value.columns)],
     );
   }
 
