@@ -29,7 +29,7 @@
 ## Getting Started
 
 ### Install & Run
-1. Run the following command in Terminal to install or update to the latest release (Apple silicon, macOS 26 or later; quit TranSnap first). It verifies the download and its signature, installs to `/Applications/TranSnap.app`, and opens the app. Permissions you have granted stay in effect after updates.
+1. Run the following command in Terminal to install or update to the latest release (Apple silicon, macOS 26 or later). It verifies the download and its signature, closes any running TranSnap (save in-progress recordings or long screenshots first), installs to `/Applications/TranSnap.app`, and opens the app. Permissions you have granted stay in effect after updates.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/1504101951/TranSnap/main/scripts/install.sh | bash

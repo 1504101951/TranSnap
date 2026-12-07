@@ -29,7 +29,7 @@
 ## 快速开始
 
 ### 安装与运行
-1. 在终端执行以下命令，安装或更新到最新版本（需要 Apple 芯片、macOS 26 及以上；执行前先退出 TranSnap）。命令会校验下载文件与签名，安装到 `/Applications/TranSnap.app` 后自动打开，已授予的权限在更新后继续有效：
+1. 在终端执行以下命令，安装或更新到最新版本（需要 Apple 芯片、macOS 26 及以上）。命令会校验下载文件与签名，自动关闭正在运行的 TranSnap（如有未保存的录屏或长截图请先保存），安装到 `/Applications/TranSnap.app` 后自动打开，已授予的权限在更新后继续有效：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/1504101951/TranSnap/main/scripts/install.sh | bash
