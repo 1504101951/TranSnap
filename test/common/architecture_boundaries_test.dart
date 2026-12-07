@@ -3,12 +3,21 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  const businessModules = {
-    'settings',
-    'translation',
-    'history',
-    'screenshot',
-    'capture',
+  const allowedTargets = {
+    'common': <String>{},
+    'platform': {'common'},
+    'capture': {'common'},
+    'screenshot': {'common'},
+    'history': {'common'},
+    'translation': {'common', 'platform', 'history'},
+    'settings': {
+      'common',
+      'platform',
+      'capture',
+      'screenshot',
+      'history',
+      'translation',
+    },
   };
   final directivePattern = RegExp(
     r'''^\s*(?:import|export)\s+['"]([^'"]+)['"]''',
@@ -34,7 +43,7 @@ void main() {
         .first;
   }
 
-  test('五个业务模块之间禁止横向直接导入且非 tutorial 模块禁止反向依赖 tutorial', () {
+  test('各模块只引用允许的模块，非 tutorial 模块不引用 tutorial，lib/src 下没有未登记的模块', () {
     final srcRoot = Directory('lib/src');
     expect(srcRoot.existsSync(), isTrue);
 
@@ -55,6 +64,10 @@ void main() {
         markerIndex + marker.length,
       );
       final ownerModule = relativeToSrc.split('/').first;
+      if (ownerModule != 'tutorial' &&
+          !allowedTargets.containsKey(ownerModule)) {
+        violations.add('$relativeToSrc (unregistered module $ownerModule)');
+      }
       final source = file.readAsStringSync();
 
       for (final match in directivePattern.allMatches(source)) {
@@ -63,13 +76,18 @@ void main() {
         if (targetModule == null) continue;
 
         if (ownerModule != 'tutorial' && targetModule == 'tutorial') {
-          violations.add('$relativeToSrc -> $uriText (forbidden tutorial import)');
+          violations.add(
+            '$relativeToSrc -> $uriText (forbidden tutorial import)',
+          );
         }
-        if (businessModules.contains(ownerModule) &&
+        final allowed = allowedTargets[ownerModule];
+        if (allowed != null &&
             targetModule != ownerModule &&
-            targetModule != 'common' &&
-            targetModule != 'platform') {
-          violations.add('$relativeToSrc -> $uriText (cross-module $targetModule)');
+            targetModule != 'tutorial' &&
+            !allowed.contains(targetModule)) {
+          violations.add(
+            '$relativeToSrc -> $uriText (forbidden $targetModule)',
+          );
         }
       }
     }
