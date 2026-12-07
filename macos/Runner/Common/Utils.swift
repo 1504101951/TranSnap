@@ -7,6 +7,14 @@ import OSLog
 import ScreenCaptureKit
 import UniformTypeIdentifiers
 
+extension FlutterMethodCall {
+    var argumentsDictionary: [String: Any] { arguments as? [String: Any] ?? [:] }
+
+    static func badArgs(_ message: String) -> FlutterError {
+        FlutterError(code: AppConstants.badArgsError, message: message, details: nil)
+    }
+}
+
 enum DockPresence {
     private static var holders = Set<ObjectIdentifier>()
 
@@ -188,6 +196,19 @@ enum DisplayCapture {
             from: NSApp.windows.map { ($0.isVisible, $0.windowNumber, $0.identifier) },
             includingLiveOverlay: includingLiveOverlay
         )
+    }
+
+    @MainActor
+    static func displayFilter(
+        displayID: CGDirectDisplayID,
+        includingLiveOverlay: Bool
+    ) async throws -> (filter: SCContentFilter, excludedIDs: Set<CGWindowID>) {
+        let excludedIDs = excludedWindowIDs(includingLiveOverlay: includingLiveOverlay)
+        let all = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
+        let display = try display(displayID, in: all)
+        let excluded = all.windows.filter { excludedIDs.contains($0.windowID) }
+        guard excluded.count == excludedIDs.count else { throw GIFExporter.ExportError(message: "无法排除采集控制窗口，请重新开始。") }
+        return (SCContentFilter(display: display, excludingWindows: excluded), excludedIDs)
     }
 
     @MainActor

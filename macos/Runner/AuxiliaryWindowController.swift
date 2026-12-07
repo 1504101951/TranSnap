@@ -2,10 +2,8 @@ import Cocoa
 import FlutterMacOS
 
 final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
-    private var engine: FlutterEngine?
+    private let host = EngineWindowHost()
     private var window: NSWindow?
-    private var channel: FlutterMethodChannel?
-    private var pendingStartup: WindowEngine.Startup?
     private let engineName: String
     private let entrypoint: String
     private let title: String
@@ -18,8 +16,9 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
     private let compactToolbar: Bool
     private let startFailureName: String
     private let retainsEngineOnClose: Bool
-    private let shortcutRecorder: ShortcutRecorder?
+    let shortcutRecorder: ShortcutRecorder?
     private let onClose: (() -> Void)?
+    var routeRequest: ((FlutterMethodCall, @escaping FlutterResult) -> Void)?
 
     var isKeyWindow: Bool { window?.isKeyWindow == true }
 
@@ -52,14 +51,13 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
             WindowEngine.present(window)
             return
         }
-        guard pendingStartup == nil else { return }
-        pendingStartup = WindowEngine.start(
-            name: engineName, entrypoint: entrypoint, channel: AppConstants.settingsChannel,
+        guard !host.isStarting else { return }
+        host.start(
+            name: engineName, entrypoint: entrypoint, channelName: AppConstants.settingsChannel,
             handler: { [weak self] call, result in
                 if call.method == AppConstants.setWindowTitleMethod {
-                    guard let arguments = call.arguments as? [String: Any],
-                          let title = arguments["title"] as? String else {
-                        result(FlutterError(code: AppConstants.badArgsError, message: "缺少窗口标题", details: nil))
+                    guard let title = call.argumentsDictionary["title"] as? String else {
+                        result(FlutterMethodCall.badArgs("缺少窗口标题"))
                         return
                     }
                     self?.window?.title = title
@@ -80,17 +78,17 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
                     result(nil)
                     return
                 }
-                let bridge = MacPlatformBridge.Shared.instance!
-                bridge.routeWindowRequest(call, result: result)
+                if let routeRequest = self?.routeRequest {
+                    routeRequest(call, result)
+                    return
+                }
+                result(FlutterMethodNotImplemented)
             }, completion: { [weak self] started in
                 guard let self else { return }
-                self.pendingStartup = nil
                 guard let started else {
                     WindowEngine.reportStartFailure(self.startFailureName)
                     return
                 }
-                self.engine = started.engine
-                self.channel = started.channel
                 let window = WindowEngine.makeWindow(
                     flutter: started.flutter, title: self.title, size: self.size,
                     minSize: self.minSize, delegate: self, autosaveName: self.autosaveName,
@@ -102,11 +100,11 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
 
     func refresh() {
         guard let refreshMethod else { return }
-        channel?.invokeMethod(refreshMethod, arguments: nil)
+        host.invoke(refreshMethod, arguments: nil)
     }
 
     func invoke(_ method: String, arguments: Any? = nil) {
-        channel?.invokeMethod(method, arguments: arguments)
+        host.invoke(method, arguments: arguments)
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
@@ -119,8 +117,7 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
     }
 
     func close() {
-        pendingStartup?.cancel()
-        pendingStartup = nil
+        host.cancelPending()
         window?.close()
     }
 
@@ -128,29 +125,19 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
         if let window { DockPresence.leave(window) }
         onClose?()
         guard !retainsEngineOnClose else { return }
-        releaseEngine()
+        host.release()
         window = nil
     }
 
     func shutdown() {
-        pendingStartup?.cancel()
-        pendingStartup = nil
+        host.cancelPending()
         shortcutRecorder?.finish(nil)
         if let window { DockPresence.leave(window) }
         onClose?()
         window?.delegate = nil
         window?.close()
         window = nil
-        releaseEngine()
-    }
-
-    private func releaseEngine() {
-        pendingStartup?.cancel()
-        pendingStartup = nil
-        channel?.setMethodCallHandler(nil)
-        WindowEngine.shutDown(engine)
-        engine = nil
-        channel = nil
+        host.release()
     }
 
     deinit { shutdown() }

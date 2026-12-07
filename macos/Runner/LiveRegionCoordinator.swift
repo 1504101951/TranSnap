@@ -288,26 +288,28 @@ final class LiveFitTextView: NSView {
 @MainActor
 final class LiveTextOverlay {
     private var panels: [(screen: NSRect, panel: NSPanel)] = []
-    private var appearanceObserver: NSObjectProtocol?
-
-    deinit {
-        if let observer = appearanceObserver {
-            NotificationCenter.default.removeObserver(observer)
-        }
-    }
+    private var appearanceObserver: AppearanceObserver?
 
     func open() {
         close()
         for screen in NSScreen.screens {
-            let panel = makePanel(frame: screen.frame)
+            let panel = FloatingOverlayPanel.makePanel(
+                frame: screen.frame,
+                level: .floating,
+                ignoresMouseEvents: true,
+                identifier: AppConstants.liveOverlayWindowIdentifier
+            )
+            panel.contentView = NSView(frame: NSRect(origin: .zero, size: frameSize(screen.frame)))
             panel.orderFrontRegardless()
             panels.append((screen.frame, panel))
         }
-        appearanceObserver = NotificationCenter.default.addObserver(
-            forName: AppConstants.appearanceChangedNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.syncAppearance() }
+        appearanceObserver = AppearanceObserver { [weak self] in
+            self?.syncAppearance()
         }
+    }
+
+    private func frameSize(_ frame: NSRect) -> NSSize {
+        NSSize(width: frame.width, height: frame.height)
     }
 
     private func syncAppearance() {
@@ -410,10 +412,8 @@ final class LiveTextOverlay {
     }
 
     func close() {
-        if let observer = appearanceObserver {
-            NotificationCenter.default.removeObserver(observer)
-            appearanceObserver = nil
-        }
+        appearanceObserver?.stop()
+        appearanceObserver = nil
         for item in panels {
             for case let label as LiveFitTextView in item.panel.contentView?.subviews ?? [] {
                 label.reset()
@@ -421,23 +421,6 @@ final class LiveTextOverlay {
             item.panel.orderOut(nil)
         }
         panels = []
-    }
-
-    private func makePanel(frame: NSRect) -> NSPanel {
-        let panel = NSPanel(
-            contentRect: frame,
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        panel.isFloatingPanel = true
-        panel.identifier = AppConstants.liveOverlayWindowIdentifier
-        OverlayWindowStyle.apply(panel, level: .floating, ignoresMouseEvents: true)
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.contentView = NSView(frame: NSRect(origin: .zero, size: frame.size))
-        NativeGlassFactory.applyAppearance(to: panel)
-        return panel
     }
 }
 
@@ -496,8 +479,8 @@ final class LiveRegionCoordinator {
         ended = false
         let displayID = (source["sourceID"] as? NSNumber)?.uint32Value
         let screen = NSScreen.screens.first { $0.displayID == displayID }
-        let preferences = AppPreferences.current
-        recording = preferences[AppConstants.liveRecordingKey] as? Bool == true
+        let preferences = AppPreferencesSnapshot.current
+        recording = preferences.liveRecording
         overlay.open()
         bridge?.screenshot.hideForCapture()
         controls.showLiveControls(id: "live-\(token)", screen: screen)
@@ -506,12 +489,23 @@ final class LiveRegionCoordinator {
         }
         do {
             try await command(.start, generation: token)
+            guard running, generation == token else { return }
             try await capture.start(source: source, region: region, generation: token)
+            guard running, generation == token else { return }
             if recording {
                 if let region { try controls.service.select(region) }
+                guard running, generation == token else { return }
                 try await controls.service.startRecording(source, delay: 0)
+                guard running, generation == token else {
+                    await cancelRecording()
+                    return
+                }
             }
         } catch {
+            guard running, generation == token else {
+                await cancelRecording()
+                throw error
+            }
             generation += 1
             await capture.stop()
             await cancelRecording()

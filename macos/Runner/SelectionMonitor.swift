@@ -3,6 +3,7 @@ import Carbon
 import ApplicationServices
 
 final class SelectionMonitor {
+    weak var bridge: MacPlatformBridge?
     private(set) var automatic = false
     private var excludedApps: Set<String> = []
     private var hotKeys: [GlobalHotKey: RegisteredHotKey] = [:]
@@ -10,6 +11,9 @@ final class SelectionMonitor {
     var isCapturingScreenshot = false
     private var hotKeyHandler: EventHandlerRef?
     var interceptHotKey: (@MainActor (GlobalHotKey) -> Bool)?
+    var onRecordHotKey: (@MainActor (HotKeyBinding) -> Bool)?
+    var onRouteScreenshotHotKey: (@MainActor (HotKeyBinding) -> Bool)?
+    var onScreenshotHotKey: (@MainActor () -> Void)?
     private var pointerGeneration = 0
     private var keyGeneration = 0
     private var keyEvents: Task<Void, Never>?
@@ -63,16 +67,15 @@ final class SelectionMonitor {
                 let monitor = Unmanaged<SelectionMonitor>.fromOpaque(context).takeUnretainedValue()
                 Task { @MainActor in
                     guard let entry = monitor.hotKeys.first(where: { $0.value.id == identifier.id }) else { return }
-                    if let recorder = MacPlatformBridge.Shared.instance?.shortcutRecorder {
-                        recorder(entry.value.binding)
+                    if monitor.onRecordHotKey?(entry.value.binding) == true {
                         return
                     }
-                    if MacPlatformBridge.Shared.instance?.screenshot.handleGlobalHotKey(entry.value.binding) == true {
+                    if monitor.onRouteScreenshotHotKey?(entry.value.binding) == true {
                         return
                     }
                     switch entry.key {
                     case .screenshot:
-                        MacPlatformBridge.Shared.instance?.screenshot.capture()
+                        monitor.onScreenshotHotKey?()
                     case .translate:
                         if monitor.interceptHotKey?(.translate) == true { return }
                         monitor.capture(gesture: .hotkey)
@@ -118,7 +121,7 @@ final class SelectionMonitor {
         clearPendingKey()
         captureTask?.cancel()
         stopObservingSelection()
-        MacPlatformBridge.Shared.instance?.invalidateSelection()
+        bridge?.invalidateSelection()
     }
 
     static func validateShortcut(keyCode: UInt32, modifiers: UInt32) throws {
@@ -193,7 +196,7 @@ final class SelectionMonitor {
                 self?.captureTask?.cancel()
                 self?.clearPendingKey()
                 self?.stopObservingSelection()
-                MacPlatformBridge.Shared.instance?.sourceApplicationChanged(to: app?.processIdentifier)
+                self?.bridge?.sourceApplicationChanged(to: app?.processIdentifier)
             }
         }
     }
@@ -226,7 +229,7 @@ final class SelectionMonitor {
     @MainActor
     private func consumeMouse(type: NSEvent.EventType, clickCount: Int, location: NSPoint) {
         guard !isCapturingScreenshot else { return }
-        let bridge = MacPlatformBridge.Shared.instance
+        let bridge = self.bridge
         if type == .leftMouseDown {
             clearPendingKey()
             ignoreMouseGesture = bridge?.overlayContains(location) == true
@@ -263,7 +266,7 @@ final class SelectionMonitor {
     @MainActor
     private func consumeKey(type: NSEvent.EventType, keyCode: UInt16, modifiers: NSEvent.ModifierFlags) {
         guard !isCapturingScreenshot else { return }
-        let bridge = MacPlatformBridge.Shared.instance
+        let bridge = self.bridge
         if keyCode == AppConstants.escapeKeyCode, type == .keyDown {
             clearPendingKey()
             captureTask?.cancel()
@@ -303,7 +306,7 @@ final class SelectionMonitor {
     @MainActor
     private func capture(gesture: SelectionGesture) {
         guard !isCapturingScreenshot else { return }
-        guard gesture.isExplicit || MacPlatformBridge.Shared.instance?.retainsResult != true else { return }
+        guard gesture.isExplicit || bridge?.retainsResult != true else { return }
         captureTask?.cancel()
         guard let app = NSWorkspace.shared.frontmostApplication,
               app.processIdentifier != getpid(),
@@ -313,7 +316,7 @@ final class SelectionMonitor {
         if gesture == .hotkey {
             stopObservingSelection()
             let anchor = NSEvent.mouseLocation
-            MacPlatformBridge.Shared.instance?.emitSelectionCaptured(
+            bridge?.emitSelectionCaptured(
                 text: "", gesture: gesture.rawValue, readFailure: nil, x: anchor.x, y: anchor.y,
                 sourcePID: pid, sourceAppName: sourceAppName, inputAnchor: nil, inputSelection: nil
             )
@@ -324,14 +327,21 @@ final class SelectionMonitor {
             if !gesture.isExplicit {
                 do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
             }
-            var selection = await AccessibilitySelection.readFrontmostSelection(sourcePID: pid, allowCopy: gesture.isExplicit)
+            let requestApplication: @MainActor (String, Any?) async -> Any? = { [weak self] method, args in
+                await self?.bridge?.requestApplication(method, arguments: args)
+            }
+            var selection = await AccessibilitySelection.readFrontmostSelection(
+                sourcePID: pid, allowCopy: gesture.isExplicit, requestApplication: requestApplication
+            )
             if gesture == .inputHotkey, (selection.text ?? "").isEmpty, !Task.isCancelled,
                await AccessibilitySelection.selectAllInFocusedTextInput(sourcePID: pid) {
                 do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
-                selection = await AccessibilitySelection.readFrontmostSelection(sourcePID: pid, allowCopy: true)
+                selection = await AccessibilitySelection.readFrontmostSelection(
+                    sourcePID: pid, allowCopy: true, requestApplication: requestApplication
+                )
             }
             guard self?.isCapturingScreenshot != true, !Task.isCancelled, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
-                  gesture.isExplicit || MacPlatformBridge.Shared.instance?.retainsResult != true else { return }
+                  gesture.isExplicit || self?.bridge?.retainsResult != true else { return }
             let text = selection.text ?? ""
             var readFailure: SelectionReadFailure?
             if gesture.isExplicit, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -342,11 +352,11 @@ final class SelectionMonitor {
                 ? await AccessibilitySelection.permitsKeyboardTrigger(sourcePID: pid) : false
             guard !Task.isCancelled else { return }
             guard gesture.isExplicit || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || keyboardCandidate else {
-                MacPlatformBridge.Shared.instance?.invalidateSelection()
+                self?.bridge?.invalidateSelection()
                 return
             }
             let anchor = NSEvent.mouseLocation
-            MacPlatformBridge.Shared.instance?.emitSelectionCaptured(
+            self?.bridge?.emitSelectionCaptured(
                 text: text, gesture: gesture.rawValue, readFailure: readFailure, x: anchor.x, y: anchor.y, sourcePID: pid, sourceAppName: sourceAppName,
                 inputAnchor: gesture == .inputHotkey ? AccessibilitySelection.inputAnchor(sourcePID: pid, selectionElement: selection.element) : nil,
                 inputSelection: gesture == .inputHotkey ? selection.element : nil
@@ -391,7 +401,7 @@ final class SelectionMonitor {
             let readable = await AccessibilitySelection.hasReadableSelection(sourcePID: pid, selectionElement: self.selectionElement)
             guard !Task.isCancelled, self.observedPID == pid else { return }
             if readable == false {
-                MacPlatformBridge.Shared.instance?.invalidateSelection()
+                self.bridge?.invalidateSelection()
                 self.stopObservingSelection()
             }
         }

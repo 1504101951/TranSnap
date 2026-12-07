@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:transnap/main.dart' as app;
+import 'package:transnap/src/history/translation/translation_history.dart';
 import 'package:transnap/src/translation/selection/selection_translation_app.dart';
 
 import '../support/mock_channel.dart';
@@ -51,9 +52,9 @@ void main() {
     mockChannel(events, (_) async => null);
     await app.main();
     await tester.pump();
-    final history = tester
-        .widget<TranSnapApp>(find.byType(TranSnapApp))
-        .history;
+    final history =
+        tester.widget<TranSnapApp>(find.byType(TranSnapApp)).history
+            as TranslationHistoryStore;
     addTearDown(() {
       history.database.close();
       directory.deleteSync(recursive: true);

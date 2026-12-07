@@ -20,12 +20,9 @@ extension _ScreenshotPages on _SettingsPageState {
           trailing: Wrap(
             spacing: 4,
             children: [
-              NativeGlassSurface(
-                material: true,
-                child: TextButton(
-                  onPressed: _session.chooseScreenshotDirectory,
-                  child: const Text('选择路径'),
-                ),
+              GlassButton.text(
+                onPressed: _session.chooseScreenshotDirectory,
+                child: const Text('选择路径'),
               ),
             ],
           ),

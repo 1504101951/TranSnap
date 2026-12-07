@@ -10,7 +10,6 @@ import '../common/constants/protocol/shortcut_keys.dart';
 import 'personalization/personalization_section.dart';
 import '../common/constants/protocol/channel_names.dart';
 import '../common/constants/screenshot/screenshot_enums.dart';
-import '../common/utils/shortcut_tokens.dart';
 
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -152,12 +151,9 @@ class _SettingsPageState extends State<_SettingsPage>
     _ => null,
   };
 
-  Widget _addButton(String label, VoidCallback onPressed) => NativeGlassSurface(
-    material: true,
-    child: TextButton(
-      onPressed: onPressed,
-      child: NativeGlassIconLabel(icon: LucideIcons.plus, label: Text(label)),
-    ),
+  Widget _addButton(String label, VoidCallback onPressed) => GlassButton.text(
+    onPressed: onPressed,
+    child: NativeGlassIconLabel(icon: LucideIcons.plus, label: Text(label)),
   );
 
   void _openPage(SettingsPage page) =>
@@ -277,74 +273,35 @@ class _SettingsPageState extends State<_SettingsPage>
     required Shortcut? shortcut,
     required void Function(AppSettings, Shortcut?) apply,
     Widget? leading,
-  }) {
-    final isThisRecording = _session.recordingTarget == title;
-    return [
-      NativeGlassSettingRow(
-        title: title,
-        leading: leading,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            NativeGlassSurface(
-              material: true,
-              busy: isThisRecording,
-              child: OutlinedButton(
-                key: ValueKey(title),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(
-                    GlassMetrics.shortcutButtonMinWidth,
-                    GlassMetrics.buttonHeight,
-                  ),
-                ),
+  }) => [
+    ShortcutRecordRow(
+      title: title,
+      shortcut: shortcut,
+      isRecording: _session.recordingTarget == title,
+      disabled: _session.recordingTarget != null,
+      onRecord: () => _session.recordShortcut(title, apply),
+      leading: leading,
+      trailing: _has(PlatformCapability.defaultShortcuts)
+          ? null
+          : Visibility(
+              visible: shortcut != null,
+              maintainSize: true,
+              maintainAnimation: true,
+              maintainState: true,
+              child: GlassButton.text(
+                buttonKey: ValueKey('清除$title'),
                 onPressed: _session.recordingTarget != null
                     ? null
-                    : () => _session.recordShortcut(title, apply),
-                child: NativeGlassIconLabel(
-                  icon: LucideIcons.keyboard,
-                  label: isThisRecording
-                      ? const Text('请按下组合键，Esc 取消…')
-                      : shortcut == null
-                      ? Text(
-                          '未设置',
-                          style: TextStyle(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurfaceVariant,
-                          ),
-                        )
-                      : NativeGlassKeycaps(tokens: shortcutTokens(shortcut)),
+                    : () => _session.clearShortcut(apply),
+                child: Semantics(
+                  label: '清除$title',
+                  excludeSemantics: true,
+                  child: const Text('清除'),
                 ),
               ),
             ),
-            if (!_has(PlatformCapability.defaultShortcuts)) ...[
-              const SizedBox(width: GlassMetrics.space8),
-              Visibility(
-                visible: shortcut != null,
-                maintainSize: true,
-                maintainAnimation: true,
-                maintainState: true,
-                child: NativeGlassSurface(
-                  material: true,
-                  child: TextButton(
-                    key: ValueKey('清除$title'),
-                    onPressed: _session.recordingTarget != null
-                        ? null
-                        : () => _session.clearShortcut(apply),
-                    child: Semantics(
-                      label: '清除$title',
-                      excludeSemantics: true,
-                      child: const Text('清除'),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    ];
-  }
+    ),
+  ];
 
   @override
   Widget build(BuildContext context) {

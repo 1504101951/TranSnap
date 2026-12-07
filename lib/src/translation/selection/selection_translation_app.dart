@@ -4,10 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../../common/constants/protocol/selection_gesture_types.dart';
 import '../../common/constants/translation/text_mode.dart';
+import '../../common/ports/history_sinks.dart';
 import '../../common/widgets/feedback/app_tooltip.dart';
 import '../../common/widgets/glass/native_glass.dart';
-import '../../history/translation/translation_history.dart';
-import '../../history/vocabulary/vocabulary.dart';
 import '../overlay/translation_overlay.dart';
 import '../../platform/platform_event.dart';
 import '../../platform/channel_platform_bridge.dart';
@@ -27,8 +26,8 @@ class TranSnapApp extends StatefulWidget {
 
   final ChannelPlatformBridge bridge;
   final SelectionSession session;
-  final TranslationHistoryStore history;
-  final VocabularyStore vocabulary;
+  final TranslationHistorySink history;
+  final VocabularySink vocabulary;
 
   @override
   State<TranSnapApp> createState() => _TranSnapAppState();
@@ -227,13 +226,11 @@ class _TranSnapAppState extends State<TranSnapApp> {
     final definition = session.definition;
     if (definition == null) return;
     try {
-      widget.vocabulary.add(
-        VocabularyEntry(
-          word: session.snapshot.sourceText.trim(),
-          translation: session.snapshot.translatedText,
-          definition: definition,
-          addedAt: DateTime.now().millisecondsSinceEpoch,
-        ),
+      widget.vocabulary.addWord(
+        word: session.snapshot.sourceText.trim(),
+        translation: session.snapshot.translatedText,
+        definition: definition,
+        addedAt: DateTime.now().millisecondsSinceEpoch,
       );
       session.markSavedToVocabulary();
     } catch (error) {

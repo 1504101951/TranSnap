@@ -4,6 +4,7 @@ import FlutterMacOS
 @MainActor
 final class StatusBarController: NSObject, NSMenuDelegate {
     static let shared = StatusBarController()
+    weak var bridge: MacPlatformBridge?
 
     private var statusItem: NSStatusItem?
     private var installed = false
@@ -111,7 +112,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(clipboard)
         let stop = NSMenuItem(title: "停止采集", action: #selector(stopCapture), keyEquivalent: "")
         stop.target = self
-        stop.isEnabled = MacPlatformBridge.Shared.instance?.capture.canStop == true
+        stop.isEnabled = bridge?.capture.canStop == true
         stopCaptureItem = stop
         menu.addItem(stop)
         menu.addItem(.separator())
@@ -227,7 +228,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) {
         AppFonts.apply(to: menu)
         guard !liveAbort else { return }
-        stopCaptureItem?.isEnabled = MacPlatformBridge.Shared.instance?.capture.canStop == true
+        stopCaptureItem?.isEnabled = bridge?.capture.canStop == true
         applyScreenshotShortcut()
         displayMenu?.removeAllItems()
         for screen in NSScreen.screens {
@@ -274,20 +275,20 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     @objc private func openHistory() { showHistory?() }
 
     @objc private func captureScreenshot() {
-        DispatchQueue.main.async { MacPlatformBridge.Shared.instance?.screenshot.capture() }
+        DispatchQueue.main.async { [weak self] in self?.bridge?.screenshot.capture() }
     }
 
     @objc private func openImage() {
-        DispatchQueue.main.async { MacPlatformBridge.Shared.instance?.screenshot.openImage() }
+        DispatchQueue.main.async { [weak self] in self?.bridge?.screenshot.openImage() }
     }
 
     @objc private func openClipboardImage() {
-        DispatchQueue.main.async { MacPlatformBridge.Shared.instance?.screenshot.openClipboardImage() }
+        DispatchQueue.main.async { [weak self] in self?.bridge?.screenshot.openClipboardImage() }
     }
 
     @objc private func captureDisplay(_ sender: NSMenuItem) {
         let id = CGDirectDisplayID(sender.tag)
-        DispatchQueue.main.async { MacPlatformBridge.Shared.instance?.screenshot.capture(.display(id)) }
+        DispatchQueue.main.async { [weak self] in self?.bridge?.screenshot.capture(.display(id)) }
     }
 
     func showCountdown(_ remaining: Int?) {
@@ -299,13 +300,13 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     func setCaptureActive(_ active: Bool) {
         captureActive = active
         syncStatusButton()
-        stopCaptureItem?.isEnabled = MacPlatformBridge.Shared.instance?.capture.canStop == true
+        stopCaptureItem?.isEnabled = bridge?.capture.canStop == true
     }
 
-    @objc private func stopCapture() { MacPlatformBridge.Shared.instance?.capture.stop() }
+    @objc private func stopCapture() { bridge?.capture.stop() }
 
     @objc private func toggleAutomatic() {
-        MacPlatformBridge.Shared.instance?.requestApplication(AppConstants.toggleAutomaticMethod) { [weak self] value in
+        bridge?.requestApplication(AppConstants.toggleAutomaticMethod) { [weak self] value in
             if let error = value as? FlutterError {
                 AlertPresenter.present(title: "设置未保存", info: error.message ?? error.code)
                 return

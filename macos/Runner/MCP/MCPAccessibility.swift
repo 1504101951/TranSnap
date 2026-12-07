@@ -99,8 +99,7 @@ enum MCPAccessibility {
     }
 
     static func blockedBundleIDs() -> Set<String> {
-        let excluded = (AppPreferences.current[AppConstants.excludedAppsKey] as? [String: String]).map { Set($0.keys) } ?? []
-        return AppConstants.controlBlockedBundleIDs.union(excluded)
+        AppConstants.controlBlockedBundleIDs.union(AppPreferencesSnapshot.current.excludedApps)
     }
 
     static func isBlocked(pid: pid_t, bundleID: String?) -> Bool {

@@ -34,6 +34,7 @@ class AppDelegate: FlutterAppDelegate {
             event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
     }
     private var flutterViewController: FlutterViewController?
+    private var bridge: MacPlatformBridge?
     private let overlay = OverlayPanelController()
     private let selectionMonitor = SelectionMonitor()
 
@@ -54,6 +55,14 @@ class AppDelegate: FlutterAppDelegate {
             overlay: overlay,
             selectionMonitor: selectionMonitor
         )
+        self.bridge = bridge
+        StatusBarController.shared.bridge = bridge
+        for controller in [settingsWindow, permissionWizard, historyWindow] {
+            controller.routeRequest = bridge.routeWindowRequest
+            controller.shortcutRecorder?.setHotKeyInterceptor = { [weak bridge] handler in
+                bridge?.shortcutRecorder = handler
+            }
+        }
 
         hideMainWindowOnly()
         StatusBarController.shared.showSettings = { [weak self] in self?.settingsWindow.show() }
@@ -96,7 +105,7 @@ class AppDelegate: FlutterAppDelegate {
     }
 
     override func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let capture = MacPlatformBridge.Shared.instance?.capture else { return .terminateNow }
+        guard let capture = bridge?.capture else { return .terminateNow }
         if capture.hasPendingCapture {
             let response = AlertPresenter.present(
                 title: "退出并丢弃当前采集？", info: "未保存的录制或长图将被删除。已经保存的文件会保留。",
@@ -118,8 +127,8 @@ class AppDelegate: FlutterAppDelegate {
     }
 
     override func applicationWillTerminate(_ notification: Notification) {
-        MacPlatformBridge.Shared.instance?.mcp.stop()
-        MacPlatformBridge.Shared.instance?.screenshot.shutdown()
+        bridge?.mcp.stop()
+        bridge?.screenshot.shutdown()
     }
 
     override func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

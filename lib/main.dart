@@ -35,6 +35,7 @@ import 'src/common/utils/language_detection.dart';
 import 'src/translation/live/live_region_session.dart';
 import 'src/translation/providers/provider_selection.dart';
 import 'src/common/fonts/font_library.dart';
+import 'src/translation/providers/service_verifier.dart';
 import 'src/translation/providers/translation_http.dart';
 import 'src/common/constants/translation/text_mode.dart';
 
@@ -107,6 +108,7 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
     initial: initial,
     platform: bridge,
     capabilities: capabilities,
+    verifier: const DefaultTranslationServiceVerifier(),
     onSaved: (candidate) {
       final closedId = session.dismissIfServiceRemoved({
         for (final service in candidate.services) service.id,

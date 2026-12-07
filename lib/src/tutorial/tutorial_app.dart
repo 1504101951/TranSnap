@@ -9,7 +9,6 @@ import '../common/constants/protocol/method_names.dart';
 import '../common/constants/protocol/platform_capabilities.dart';
 import '../common/constants/protocol/shortcut_keys.dart';
 import '../common/constants/screenshot/screenshot_actions.dart';
-import '../common/constants/style/app_colors.dart';
 import '../common/constants/style/glass_metrics.dart';
 import '../common/preferences/app_settings.dart';
 import '../common/preferences/language_direction.dart';
@@ -378,33 +377,24 @@ class _TutorialPageState extends State<_TutorialPage>
             child: Row(
               children: [
                 if (_step > 0) ...[
-                  NativeGlassSurface(
-                    material: true,
-                    child: OutlinedButton(
-                      onPressed: () => _goToStep(_step - 1),
-                      child: const Text('上一步'),
-                    ),
+                  GlassButton.secondary(
+                    onPressed: () => _goToStep(_step - 1),
+                    child: const Text('上一步'),
                   ),
                   const SizedBox(width: GlassMetrics.actionGap),
                 ],
-                NativeGlassSurface(
-                  material: true,
-                  child: TextButton(
-                    onPressed: _finishAndClose,
-                    child: const Text('跳过教程'),
-                  ),
+                GlassButton.text(
+                  onPressed: _finishAndClose,
+                  child: const Text('跳过教程'),
                 ),
                 const Spacer(),
-                NativeGlassSurface(
-                  material: true,
-                  child: FilledButton(
-                    onPressed: canNext
-                        ? (isLast
-                              ? _finishAndClose
-                              : () => _goToStep(_step + 1))
-                        : null,
-                    child: Text(isLast ? '完成教程' : '下一步'),
-                  ),
+                GlassButton.primary(
+                  onPressed: canNext
+                      ? (isLast
+                            ? _finishAndClose
+                            : () => _goToStep(_step + 1))
+                      : null,
+                  child: Text(isLast ? '完成教程' : '下一步'),
                 ),
               ],
             ),

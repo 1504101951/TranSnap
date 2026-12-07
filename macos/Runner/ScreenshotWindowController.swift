@@ -1,4 +1,3 @@
-import Carbon
 import Cocoa
 import CoreGraphics
 import FlutterMacOS
@@ -7,10 +6,19 @@ import UniformTypeIdentifiers
 
 final class ScreenshotWindowController: NSObject, NSWindowDelegate {
     private let pasteboard: NSPasteboard
+    weak var bridge: MacPlatformBridge?
 
     init(pasteboard: NSPasteboard = .general) {
         self.pasteboard = pasteboard
         super.init()
+        keyRouter.onKeyEvent = { [weak self] event in
+            self?.routeScreenshotKey(event) == true
+        }
+        keyRouter.onTapUnavailable = { [weak self] in
+            guard let self else { return }
+            self.message = "无法启用截图跨应用按键，请检查辅助功能权限后重新截图。"
+            self.channel?.invokeMethod(AppConstants.screenshotChangedMethod, arguments: self.snapshot())
+        }
     }
     private var engine: FlutterEngine?
     private var window: NSWindow?
@@ -69,7 +77,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
     private var captureId: String? {
         didSet {
             guard let oldValue, oldValue != captureId else { return }
-            MacPlatformBridge.Shared.instance?.requestApplication(
+            bridge?.requestApplication(
                 AppConstants.cancelScreenshotTranslationMethod, arguments: ["id": oldValue]
             ) { _ in }
         }
@@ -84,9 +92,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
     private var message: String?
     private let freezeView = NSImageView()
     private var displaysFrozenScreen = true
-    private var localKeys: Any?
-    private var globalKeyTap: CFMachPort?
-    private var globalKeySource: CFRunLoopSource?
+    private let keyRouter = ScreenshotKeyRouter()
     let pins = PinOverlayController()
     var onCapturingChanged: ((Bool) -> Void)?
     var onFrozenEditorVisibleChanged: ((Bool) -> Void)?
@@ -124,7 +130,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
     }
 
     private func loadImage(_ read: @escaping @Sendable () throws -> Data) {
-        MainActor.assumeIsolated { MacPlatformBridge.Shared.instance?.capture.cancelCountdown() }
+        MainActor.assumeIsolated { bridge?.capture.cancelCountdown() }
         cancelCapture()
         window?.orderOut(nil)
         displaysFrozenScreen = false
@@ -204,7 +210,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
     }
 
     func capture(_ target: ScreenshotTarget = .pointerDisplay) {
-        MainActor.assumeIsolated { MacPlatformBridge.Shared.instance?.capture.cancelCountdown() }
+        MainActor.assumeIsolated { bridge?.capture.cancelCountdown() }
         guard !capturing, window?.attachedSheet == nil else { return }
         captureId = nil
         displaysFrozenScreen = true
@@ -236,9 +242,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
                 return
             }
             do {
-                let showsCursor = AppPreferences.current[
-                    AppConstants.screenshotIncludesCursorKey
-                ] as? Bool == true
+                let showsCursor = AppPreferencesSnapshot.current.screenshotIncludesCursor
                 let frame = try await ScreenCaptureService.captureActiveDisplay(displayID: target.displayID, showsCursor: showsCursor)
                 try Task.checkCancellation()
                 let selection = target.selection(in: frame)
@@ -334,9 +338,9 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
         let arguments: [String: Any] = [
             "id": id, "bytes": FlutterStandardTypedData(bytes: payload), "capturedAt": capturedAt,
         ]
-        MacPlatformBridge.Shared.instance?.requestApplication(AppConstants.screenshotHistoryRecordingMethod) { enabled in
+        bridge?.requestApplication(AppConstants.screenshotHistoryRecordingMethod) { [weak self] enabled in
             guard enabled as? Bool == true else { return }
-            MacPlatformBridge.Shared.instance?.requestApplication(
+            self?.bridge?.requestApplication(
                 AppConstants.recordScreenshotHistoryMethod, arguments: arguments
             ) { _ in }
         }
@@ -383,8 +387,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
     }
 
     private func toolbarPreferences() -> [String: Any] {
-        let preferences = AppPreferences.current
-        return preferences.filter { [AppConstants.screenshotToolbarColumnsKey, AppConstants.screenshotToolbarChildrenKey, AppConstants.screenshotToolbarHiddenKey, AppConstants.screenshotToolbarFavoritesKey, AppConstants.screenshotDrawingKey, AppConstants.screenshotConfirmActionKey, AppConstants.recordingDelayKey, AppConstants.recordingClickEffectEnabledKey, AppConstants.stickersKey].contains($0.key) }
+        AppPreferencesSnapshot.current.toolbarPayload
             .merging([
                 AppConstants.stickerDirectoryKey: AppConstants.stickersURL.path,
                 AppConstants.screenshotToolbarHighlightedKey: highlightedActionIds,
@@ -412,19 +415,19 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
     }
 
     func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
-        let args = call.arguments as? [String: Any] ?? [:]
+        let args = call.argumentsDictionary
         switch call.method {
         case AppConstants.previewCaptureTargetMethod:
             guard let id = args["id"] as? String, id == liveCaptureID,
                   let kind = args["kind"] as? String,
                   CaptureTarget(rawValue: kind) != nil else {
-                result(FlutterError(code: AppConstants.badArgsError, message: "录制预览已失效。", details: nil))
+                result(FlutterMethodCall.badArgs("录制预览已失效。"))
                 return
             }
             previewTarget(kind: kind, applicationID: args["applicationID"] as? String)
             Task { @MainActor in
                 guard id == self.liveCaptureID else {
-                    result(FlutterError(code: AppConstants.badArgsError, message: "录制预览已失效。", details: nil))
+                    result(FlutterMethodCall.badArgs("录制预览已失效。"))
                     return
                 }
                 self.onPrepareCaptureControls?()
@@ -433,7 +436,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
         case AppConstants.captureSourcesMethod:
             guard let id = args["id"] as? String, id == liveCaptureID,
                   let sources = onCaptureSources else {
-                result(FlutterError(code: AppConstants.badArgsError, message: "请在当前屏幕截图中选择录制应用。", details: nil))
+                result(FlutterMethodCall.badArgs("请在当前屏幕截图中选择录制应用。"))
                 return
             }
             Task { @MainActor in
@@ -448,7 +451,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
             }
         case AppConstants.previewLiveRegionMethod:
             guard let id = args["id"] as? String, id == liveCaptureID else {
-                result(FlutterError(code: AppConstants.badArgsError, message: "请在当前屏幕截图中开始实时翻译。", details: nil))
+                result(FlutterMethodCall.badArgs("请在当前屏幕截图中开始实时翻译。"))
                 return
             }
             let screen = window?.screen
@@ -463,12 +466,12 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
                   let scrolling = args["scrolling"] as? Bool, !scrolling || kind == CaptureTarget.region.rawValue,
                   scrolling || args["live"] as? Bool == true || AppConstants.recordingDelays.contains(args["delay"] as? Int ?? -1),
                   let prepare = onPrepareCapture else {
-                result(FlutterError(code: AppConstants.badArgsError, message: "请在当前屏幕截图中选择采集工具。", details: nil))
+                result(FlutterMethodCall.badArgs("请在当前屏幕截图中选择采集工具。"))
                 return
             }
             Task { @MainActor in
                 guard id == self.liveCaptureID else {
-                    result(FlutterError(code: AppConstants.badArgsError, message: "截图已变化，请重新选择采集工具。", details: nil))
+                    result(FlutterMethodCall.badArgs("截图已变化，请重新选择采集工具。"))
                     return
                 }
                 do {
@@ -489,7 +492,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
             case AppConstants.resizeNorthWestSouthEast: position = .topLeft
             case AppConstants.resizeNorthEastSouthWest: position = .topRight
             default:
-                result(FlutterError(code: AppConstants.badArgsError, message: "无效的拉伸光标方向。", details: nil))
+                result(FlutterMethodCall.badArgs("无效的拉伸光标方向。"))
                 return
             }
             guard window?.isVisible == true else { result(nil); return }
@@ -498,7 +501,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
             result(nil)
         case AppConstants.setBrushCursorMethod:
             guard let diameter = args["diameter"] as? Double, diameter > 0 else {
-                result(FlutterError(code: AppConstants.badArgsError, message: "无效的画笔光标直径。", details: nil))
+                result(FlutterMethodCall.badArgs("无效的画笔光标直径。"))
                 return
             }
             guard window?.isVisible == true else { result(nil); return }
@@ -506,16 +509,21 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
             hasNativeCursor = true
             result(nil)
         case AppConstants.perfMarkMethod:
-            PerformanceLog.note(args["stage"] as! String, milliseconds: (args["ms"] as! NSNumber).doubleValue)
+            guard let stage = args["stage"] as? String,
+                  let ms = (args["ms"] as? NSNumber)?.doubleValue else {
+                result(FlutterMethodCall.badArgs("perfMark 需要 stage/ms"))
+                return
+            }
+            PerformanceLog.note(stage, milliseconds: ms)
             result(nil)
         case AppConstants.openStickerSettingsMethod:
             closeForCapture()
             MainActor.assumeIsolated { StatusBarController.shared.showSettings?() }
             result(nil)
         case AppConstants.saveDrawingPreferencesMethod:
-            MacPlatformBridge.Shared.instance?.routeWindowRequest(call, result: result)
+            bridge?.routeWindowRequest(call, result: result)
         case AppConstants.saveRecordingOptionsMethod:
-            MacPlatformBridge.Shared.instance?.routeWindowRequest(call) { value in
+            bridge?.routeWindowRequest(call) { value in
                 if !(value is FlutterError) { MainActor.assumeIsolated { StatusBarController.shared.refreshSettings?() } }
                 result(value)
             }
@@ -527,7 +535,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
                 return
             }
             guard let payload = (args["bytes"] as? FlutterStandardTypedData)?.data else {
-                result(FlutterError(code: AppConstants.badArgsError, message: "缺少识别图片。", details: nil))
+                result(FlutterMethodCall.badArgs("缺少识别图片。"))
                 return
             }
             Task { @MainActor in
@@ -551,7 +559,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
                 return
             }
             guard let payload = (args["bytes"] as? FlutterStandardTypedData)?.data else {
-                result(FlutterError(code: AppConstants.badArgsError, message: "缺少识别图片。", details: nil))
+                result(FlutterMethodCall.badArgs("缺少识别图片。"))
                 return
             }
             Task { @MainActor in
@@ -559,7 +567,13 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
                     let image = try await Task.detached { try ScreenCaptureService.decodeImage(png: payload) }.value
                     async let text = ScreenCaptureService.recognizeText(image: image)
                     async let codes = ScreenCaptureService.detectCodes(image: image)
-                    result(["text": try await text, "codes": try await codes])
+                    let recognizedText = try await text
+                    let detectedCodes = try await codes
+                    guard id == self.captureId else {
+                        result(Self.staleCaptureFailure)
+                        return
+                    }
+                    result(["text": recognizedText, "codes": detectedCodes])
                     self.onActionCompleted?(AppConstants.screenshotOcrCopyAction)
                 } catch {
                     result(FlutterError(code: AppConstants.ocrFailedError, message: error.localizedDescription, details: nil))
@@ -580,7 +594,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
             NSPasteboard.general.setString(text, forType: .string)
             result(nil)
         case AppConstants.prewarmTranslationMethod:
-            MacPlatformBridge.Shared.instance?.requestApplication(
+            bridge?.requestApplication(
                 AppConstants.prewarmTranslationMethod, arguments: nil, result: result
             )
         case AppConstants.translateScreenshotBlocksMethod:
@@ -588,12 +602,12 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
                 result(Self.staleCaptureFailure); return
             }
             guard let blocks = args["blocks"] as? [[String: Any]] else {
-                result(FlutterError(code: AppConstants.badArgsError, message: "缺少识别段落。", details: nil))
+                result(FlutterMethodCall.badArgs("缺少识别段落。"))
                 return
             }
             LiveRegionLog.note("screenshot translate start paragraphs=\(blocks.count)")
             let started = ContinuousClock.now
-            MacPlatformBridge.Shared.instance?.requestApplication(
+            bridge?.requestApplication(
                 AppConstants.translateScreenshotBlocksMethod,
                 arguments: ["id": id, "blocks": blocks]
             ) { reply in
@@ -658,7 +672,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
                 }
             case AppConstants.pinScreenshotMethod:
                 guard let x = args["x"] as? NSNumber, let y = args["y"] as? NSNumber else {
-                    result(FlutterError(code: AppConstants.badArgsError, message: "贴图缺少选区坐标。", details: nil))
+                    result(FlutterMethodCall.badArgs("贴图缺少选区坐标。"))
                     return
                 }
                 guard let pinId = pins.pin(
@@ -676,7 +690,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
             }
         case AppConstants.screenshotTextInputMethod:
             guard let active = args["active"] as? Bool else {
-                result(FlutterError(code: AppConstants.badArgsError, message: "缺少文字编辑状态。", details: nil))
+                result(FlutterMethodCall.badArgs("缺少文字编辑状态。"))
                 return
             }
             if let id = args["id"] as? String, id == captureId {
@@ -685,7 +699,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
             result(nil)
         case AppConstants.revealFileMethod:
             guard let path = args["path"] as? String else {
-                result(FlutterError(code: AppConstants.badArgsError, message: "缺少文件路径。", details: nil))
+                result(FlutterMethodCall.badArgs("缺少文件路径。"))
                 return
             }
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
@@ -875,13 +889,13 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
     }
 
     static func toolbarSlot(for binding: SelectionMonitor.HotKeyBinding) -> (modifiers: Int, digit: Int)? {
-        guard let keyCode = UInt16(exactly: binding.keyCode),
-              let slot = AppConstants.screenshotToolbarSlotKeyCodes.firstIndex(of: keyCode),
-              binding.modifiers & UInt32(shiftKey) == 0 else { return nil }
-        let modifiers = AppConstants.shortcutModifierNames.reduce(0) { total, item in
-            binding.modifiers & item.carbon != 0 ? total | item.bit : total
+        ScreenshotKeyRouter.toolbarSlot(for: binding)
+    }
+
+    func filterScreenshotEvent(_ event: CGEvent) -> CGEvent? {
+        ScreenshotKeyRouter.filter(event) { [weak self] key in
+            self?.routeScreenshotKey(key) == true
         }
-        return (modifiers, slot + 1)
     }
 
     func handleGlobalHotKey(_ binding: SelectionMonitor.HotKeyBinding) -> Bool {
@@ -972,60 +986,16 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
         return true
     }
 
-    func filterScreenshotEvent(_ event: CGEvent) -> CGEvent? {
-        guard let key = NSEvent(cgEvent: event) else { return event }
-        return routeScreenshotKey(key) ? nil : event
-    }
-
     private func installScreenshotKeys() {
-        removeScreenshotKeys()
-        localKeys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            if self?.routeScreenshotKey(event) == true { return nil }
-            return event
-        }
-        guard displaysFrozenScreen else { return }
-        let mask = CGEventMask(1) << CGEventType.keyDown.rawValue
-        let pointer = Unmanaged.passUnretained(self).toOpaque()
-        guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
-            eventsOfInterest: mask,
-            callback: { _, type, event, pointer in
-                guard let pointer else { return Unmanaged.passUnretained(event) }
-                let controller = Unmanaged<ScreenshotWindowController>.fromOpaque(pointer).takeUnretainedValue()
-                if type == .tapDisabledByTimeout {
-                    if let tap = controller.globalKeyTap { CGEvent.tapEnable(tap: tap, enable: true) }
-                    return Unmanaged.passUnretained(event)
-                }
-                guard type == .keyDown else { return Unmanaged.passUnretained(event) }
-                guard let forwarded = controller.filterScreenshotEvent(event) else { return nil }
-                return Unmanaged.passUnretained(forwarded)
-            }, userInfo: pointer
-        ) else {
-            message = "无法启用截图跨应用按键，请检查辅助功能权限后重新截图。"
-            channel?.invokeMethod(AppConstants.screenshotChangedMethod, arguments: snapshot())
-            return
-        }
-        globalKeyTap = tap
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)!
-        globalKeySource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
+        keyRouter.install(frozenScreen: displaysFrozenScreen)
     }
 
     private func removeScreenshotKeys() {
-        if let localKeys { NSEvent.removeMonitor(localKeys) }
-        if let globalKeyTap {
-            CGEvent.tapEnable(tap: globalKeyTap, enable: false)
-            CFMachPortInvalidate(globalKeyTap)
-        }
-        if let globalKeySource { CFRunLoopRemoveSource(CFRunLoopGetMain(), globalKeySource, .commonModes) }
-        localKeys = nil
-        globalKeyTap = nil
-        globalKeySource = nil
+        keyRouter.remove()
     }
 
     deinit {
-        removeScreenshotKeys()
+        keyRouter.remove()
     }
 }
 

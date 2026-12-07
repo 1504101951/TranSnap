@@ -1,5 +1,7 @@
 import 'package:sqlite3/sqlite3.dart';
 
+import '../../common/ports/history_sinks.dart';
+
 typedef HistoryCursor = ({int completedAt, int id});
 
 class TranslationRecord {
@@ -42,7 +44,7 @@ class TranslationRecord {
       );
 }
 
-class TranslationHistoryStore {
+class TranslationHistoryStore implements TranslationHistorySink {
   TranslationHistoryStore(
     this.database, {
     this.onChanged,
@@ -206,6 +208,7 @@ ON CONFLICT(key) DO NOTHING;
     );
   }
 
+  @override
   void insert({
     required String sourceText,
     required String translatedText,

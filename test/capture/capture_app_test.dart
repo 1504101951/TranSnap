@@ -22,6 +22,7 @@ import 'package:transnap/src/common/constants/screenshot/toolbar_grid.dart';
 import '../support/capture_pixels.dart';
 import '../support/line_icons.dart';
 import '../support/mock_channel.dart';
+import '../support/window_harness.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -32,13 +33,7 @@ void main() {
 
   Future<void> notify(WidgetTester tester, Map<String, Object?> next) async {
     state = next;
-    await messenger.handlePlatformMessage(
-      channel.name,
-      const StandardMethodCodec().encodeMethodCall(
-        MethodCall(MethodNames.captureStateChanged, state),
-      ),
-      (_) {},
-    );
+    await emitChannelCall(channel, MethodNames.captureStateChanged, state);
     await tester.pump();
   }
 
@@ -62,10 +57,7 @@ void main() {
   });
 
   testWidgets('实时翻译同时录制时状态气泡完整显示「录制：时长 · 识别状态」，不截断（#67）', (tester) async {
-    tester.view.physicalSize = const Size(400, 84);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(400, 84));
     state = {
       'id': 'live',
       'kind': 'liveTranslation',
@@ -86,10 +78,7 @@ void main() {
   });
 
   testWidgets('两种采集共用四个独立气泡，上方提示且暂停放弃保持契约', (tester) async {
-    tester.view.physicalSize = const Size(320, 84);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(320, 84));
     Finder findAppTooltip(String message) => find.byWidgetPredicate(
       (widget) => widget is AppTooltip && widget.message == message,
     );
@@ -205,10 +194,7 @@ void main() {
   });
 
   testWidgets('视频结果等比显示源逻辑尺寸，采用中性衬底与52pt底部操作栏骨架', (tester) async {
-    tester.view.physicalSize = const Size(1200, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(1200, 900));
     final invoked = <(String, Object?)>[];
     mockChannel(channel, (call) async {
       invoked.add((call.method, call.arguments));
@@ -299,10 +285,7 @@ void main() {
   });
 
   testWidgets('受限视频窗口为四周24pt衬底与52pt底部栏保留外边距且不裁剪媒体', (tester) async {
-    tester.view.physicalSize = const Size(900, 600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(900, 600));
     state = {
       'id': 'large-video',
       'phase': 'videoReady',
@@ -339,10 +322,7 @@ void main() {
   });
 
   testWidgets('关闭与Escape单击放弃，转换中仍能关闭', (tester) async {
-    tester.view.physicalSize = const Size(600, 200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(600, 200));
     state = {
       'id': 'closing-result',
       'phase': 'videoReady',
@@ -379,10 +359,7 @@ void main() {
   });
 
   testWidgets('MP4后台保存只显示保存状态，防重复且保留取消与关闭入口', (tester) async {
-    tester.view.physicalSize = const Size(900, 600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(900, 600));
     state = {
       'id': 'saving-video',
       'phase': 'videoReady',
@@ -452,10 +429,7 @@ void main() {
   });
 
   testWidgets('GIF从导出菜单发起，取消和保存反馈在工具栏外停留对应时长', (tester) async {
-    tester.view.physicalSize = const Size(900, 600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(900, 600));
     state = {
       'id': 'video',
       'phase': 'videoReady',
@@ -528,10 +502,7 @@ void main() {
   });
 
   testWidgets('裁剪期间全部操作等待；APNG/WebM 转换将导出按钮变为取消，完成后提示对应保存结果', (tester) async {
-    tester.view.physicalSize = const Size(1200, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(1200, 900));
     state = {
       'id': 'trim-video',
       'phase': 'videoReady',
@@ -759,10 +730,7 @@ void main() {
   });
 
   testWidgets('窗口目标增加应用图标行，切换清空选择且长列表可滚动访问', (tester) async {
-    tester.view.physicalSize = const Size(320, 600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(320, 600));
     final png = await tester.runAsync(_selectionImage);
     final capture = await tester.runAsync(() => capturePixels(png!));
     const sourceChannel = MethodChannel('test/application-toolbar');
@@ -896,10 +864,7 @@ void main() {
   });
 
   testWidgets('长图结果保留来源逻辑宽度并支持适合宽度与实际大小切换，底部栏提供放弃缩放复制保存', (tester) async {
-    tester.view.physicalSize = const Size(700, 600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(700, 600));
     final png = await tester.runAsync(
       () => _selectionImage(width: 1600, height: 2400),
     );
@@ -1011,10 +976,7 @@ void main() {
   });
 
   testWidgets('实时翻译同步录制时控制条在翻译状态前显示录制时长', (tester) async {
-    tester.view.physicalSize = const Size(320, 84);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(320, 84));
     state = {
       'id': 'live',
       'kind': 'liveTranslation',
@@ -1033,10 +995,7 @@ void main() {
   });
 
   testWidgets('录制倒计时期间状态气泡显示剩余秒数，只能放弃（#129）', (tester) async {
-    tester.view.physicalSize = const Size(320, 84);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(320, 84));
     state = {
       'id': 'countdown',
       'kind': 'recording',
@@ -1374,10 +1333,7 @@ void main() {
   });
 
   testWidgets('录制结果支持点击复制与⌘C，等待及转换中不可重复触发并展示失败原因（#142）', (tester) async {
-    tester.view.physicalSize = const Size(900, 600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(900, 600));
     state = {
       'id': 'copy-video-session',
       'phase': 'videoReady',
@@ -1476,10 +1432,7 @@ void main() {
   });
 
   testWidgets('采集错误气泡悬停 2 秒暂停并在移开后重计，点击关闭按钮立即消失（#144）', (tester) async {
-    tester.view.physicalSize = const Size(380, 120);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(380, 120));
     state = {'id': 'hover-session', 'phase': 'recording', 'elapsed': 10.0};
     await tester.pumpWidget(const CaptureApp(channel: channel));
     await tester.pumpAndSettle();
@@ -1514,10 +1467,7 @@ void main() {
   });
 
   testWidgets('采集请求进行中阻止并发重入，failed 阶段仍展示错误气泡（#144）', (tester) async {
-    tester.view.physicalSize = const Size(640, 420);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(640, 420));
     final pendingSave = Completer<Map<String, Object?>?>();
     final invoked = <String>[];
     state = {

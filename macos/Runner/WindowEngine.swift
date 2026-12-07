@@ -186,3 +186,52 @@ enum WindowEngine {
         }
     }
 }
+
+final class EngineWindowHost {
+    private(set) var engine: FlutterEngine?
+    private(set) var channel: FlutterMethodChannel?
+    private var pendingStartup: WindowEngine.Startup?
+
+    var isStarting: Bool { pendingStartup != nil }
+
+    func start(
+        name: String,
+        entrypoint: String,
+        channelName: String,
+        handler: @escaping FlutterMethodCallHandler,
+        completion: @escaping (WindowEngine.Started?) -> Void
+    ) {
+        guard pendingStartup == nil else { return }
+        pendingStartup = WindowEngine.start(
+            name: name,
+            entrypoint: entrypoint,
+            channel: channelName,
+            handler: handler
+        ) { [weak self] started in
+            guard let self else { return }
+            self.pendingStartup = nil
+            if let started {
+                self.engine = started.engine
+                self.channel = started.channel
+            }
+            completion(started)
+        }
+    }
+
+    func invoke(_ method: String, arguments: Any? = nil) {
+        channel?.invokeMethod(method, arguments: arguments)
+    }
+
+    func cancelPending() {
+        pendingStartup?.cancel()
+        pendingStartup = nil
+    }
+
+    func release() {
+        cancelPending()
+        channel?.setMethodCallHandler(nil)
+        WindowEngine.shutDown(engine)
+        engine = nil
+        channel = nil
+    }
+}

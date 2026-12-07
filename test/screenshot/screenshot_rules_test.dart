@@ -7,6 +7,7 @@ import 'package:transnap/src/common/constants/style/glass_metrics.dart';
 import 'package:transnap/src/common/preferences/drawing_preferences.dart';
 import 'package:transnap/src/common/preferences/drawing_style.dart';
 import 'package:transnap/src/common/preferences/screenshot_toolbar_preferences.dart';
+import 'package:transnap/src/common/utils/geometry.dart';
 import 'package:transnap/src/common/widgets/feedback/toolbar_feedback.dart';
 import 'package:transnap/src/screenshot/drawing/draft_annotations.dart';
 import 'package:transnap/src/screenshot/editor/annotation_hits.dart';
@@ -395,6 +396,62 @@ void main() {
         ),
         Offset.zero & image,
       );
+    });
+  });
+
+  group('CropRules & ratioRect 边界保护', () {
+    test('右边缘狭窄合法选区与极小图像在调整和移动时不会抛出 clamp 异常', () {
+      const hd = Size(1920, 1080);
+      const edgeCrop = Rect.fromLTWH(1915, 100, 5, 100);
+      final resized = CropRules.nudge(
+        edgeCrop,
+        const Offset(1, 0),
+        large: false,
+        resize: true,
+        ratio: null,
+        image: hd,
+      );
+      expect(resized.left, 1915);
+      expect(resized.right, 1920);
+      expect(resized.width, 5);
+
+      const tinyImage = Size(4, 4);
+      const tinyCrop = Rect.fromLTWH(0, 0, 4, 4);
+      final tinyResized = CropRules.nudge(
+        tinyCrop,
+        const Offset(-1, -1),
+        large: false,
+        resize: true,
+        ratio: null,
+        image: tinyImage,
+      );
+      expect(tinyResized, const Rect.fromLTWH(0, 0, 4, 4));
+
+      const oversized = Rect.fromLTWH(0, 0, 10, 10);
+      final moved = CropRules.nudge(
+        oversized,
+        const Offset(2, 2),
+        large: false,
+        resize: false,
+        ratio: null,
+        image: tinyImage,
+      );
+      expect(moved.topLeft, Offset.zero);
+    });
+
+    test('ratioRect 在 anchor 超出图像边界时夹紧坐标并保证非负尺寸', () {
+      final result = ratioRect(
+        anchor: const Offset(500, 350),
+        toward: const Offset(600, 420),
+        ratio: 16 / 9,
+        byHeight: false,
+        bounds: const Size(400, 300),
+        minSide: 8,
+      );
+      expect(result.width, greaterThanOrEqualTo(0));
+      expect(result.height, greaterThanOrEqualTo(0));
+      expect(result.right, lessThanOrEqualTo(400));
+      expect(result.bottom, lessThanOrEqualTo(300));
     });
   });
 }

@@ -171,20 +171,14 @@ class _PermissionWizardAppState extends State<PermissionWizardApp>
                 const SizedBox(height: GlassMetrics.space16),
                 Row(
                   children: [
-                    NativeGlassSurface(
-                      material: true,
-                      child: TextButton(
-                        onPressed: _busy ? null : _skip,
-                        child: const Text('稍后'),
-                      ),
+                    GlassButton.text(
+                      onPressed: _busy ? null : _skip,
+                      child: const Text('稍后'),
                     ),
                     const Spacer(),
-                    NativeGlassSurface(
-                      material: true,
-                      child: FilledButton(
-                        onPressed: _busy || !_canEnter ? null : _enter,
-                        child: const Text('进入应用'),
-                      ),
+                    GlassButton.primary(
+                      onPressed: _busy || !_canEnter ? null : _enter,
+                      child: const Text('进入应用'),
                     ),
                   ],
                 ),
@@ -230,13 +224,10 @@ class _PermissionRow extends StatelessWidget {
               ],
             ),
           ),
-          NativeGlassSurface(
-            material: true,
+          GlassButton.secondary(
             busy: busy,
-            child: OutlinedButton(
-              onPressed: granted ? null : onPressed,
-              child: Text(granted ? '已完成' : buttonLabel),
-            ),
+            onPressed: granted ? null : onPressed,
+            child: Text(granted ? '已完成' : buttonLabel),
           ),
         ],
       ),

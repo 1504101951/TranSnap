@@ -1,8 +1,0 @@
-open Weekly Notes.rtf
-place 300 222 912 250
-console 300 486 912 264
-record
-pause 0.5
-grok 130
-end
-close

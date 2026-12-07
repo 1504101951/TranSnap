@@ -21,6 +21,7 @@ import 'package:flutter/gestures.dart';
 
 import '../support/settings_pages.dart';
 import '../support/mock_channel.dart';
+import '../support/window_harness.dart';
 
 void main() {
   testWidgets('菜单更新不会覆盖未保存编辑，显式重新加载才替换表单', (tester) async {
@@ -621,10 +622,7 @@ void main() {
       }
       return null;
     });
-    tester.view.physicalSize = const Size(900, 1600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(900, 1600));
     await tester.pumpWidget(
       SettingsApp(capabilities: PlatformCapability.values.toSet()),
     );
@@ -733,10 +731,7 @@ void main() {
       }
       return null;
     });
-    tester.view.physicalSize = const Size(900, 1400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(900, 1400));
     await tester.pumpWidget(
       SettingsApp(capabilities: PlatformCapability.values.toSet()),
     );

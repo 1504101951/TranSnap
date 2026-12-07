@@ -25,6 +25,7 @@ import 'package:transnap/src/screenshot/stickers/sticker_panel.dart';
 
 import '../support/capture_pixels.dart';
 import '../support/mock_channel.dart';
+import '../support/window_harness.dart';
 
 void main() {
   test('截图文件名按本地时间到毫秒命名，固定窗口原点按裁剪位置换算', () {
@@ -173,10 +174,7 @@ void main() {
   });
 
   testWidgets('双击复制合成 bytes 并关闭；关闭不复制；保存失败保留图片', (tester) async {
-    tester.view.physicalSize = const Size(960, 740);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(960, 740));
 
     final bytes = await tester.runAsync(_pngCheckerboard);
     final capture = await tester.runAsync(() => capturePixels(bytes!));
@@ -338,10 +336,7 @@ void main() {
   });
 
   testWidgets('无屏幕权限的导入图片保留选区、像素与OCR翻译，屏幕采集入口禁用', (tester) async {
-    tester.view.physicalSize = const Size(960, 740);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(960, 740));
     final bytes = await tester.runAsync(_pngCheckerboard);
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-imported-image');
@@ -450,10 +445,7 @@ void main() {
   });
 
   testWidgets('识别结果渲染 Markdown，复制全部保存原文且弹窗保留到手动关闭', (tester) async {
-    tester.view.physicalSize = const Size(960, 740);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(960, 740));
     final bytes = await tester.runAsync(_pngCheckerboard);
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-ocr');
@@ -499,10 +491,7 @@ void main() {
   });
 
   testWidgets('等待中的功能按钮自身显示进度环；按钮隐藏时在工具栏末尾显示进度环格（#142）', (tester) async {
-    tester.view.physicalSize = const Size(960, 740);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(960, 740));
     final png = await tester.runAsync(_pngCheckerboard);
     final capture = await tester.runAsync(() => capturePixels(png!));
     const channel = MethodChannel('test/screenshot-busy');
@@ -611,10 +600,7 @@ void main() {
   });
 
   testWidgets('识别结果列出二维码与条码：逐条复制，只有 http/https 可打开并关闭截图', (tester) async {
-    tester.view.physicalSize = const Size(960, 740);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(960, 740));
     final bytes = await tester.runAsync(_pngCheckerboard);
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-codes');
@@ -695,10 +681,7 @@ void main() {
   });
 
   testWidgets('截图翻译把段落块交主引擎，并按快照逐段覆盖译文（#138）', (tester) async {
-    tester.view.physicalSize = const Size(960, 740);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(960, 740));
     final bytes = await tester.runAsync(_pngCheckerboard);
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-ocr-overlay');
@@ -816,10 +799,7 @@ void main() {
   });
 
   testWidgets('截图翻译的迟到识别结果不发起翻译且不在替换后的截图上显示（#115）', (tester) async {
-    tester.view.physicalSize = const Size(960, 740);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(960, 740));
     final bytes = await tester.runAsync(_pngCheckerboard);
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-ocr-stale');
@@ -902,10 +882,7 @@ void main() {
   });
 
   testWidgets('Esc 关闭会话不复制；文字输入按 Esc 写入标注', (tester) async {
-    tester.view.physicalSize = const Size(960, 740);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(960, 740));
     final bytes = await tester.runAsync(_pngCheckerboard);
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-esc-text');
@@ -986,10 +963,7 @@ void main() {
   });
 
   testWidgets('文字工具输入后按 Esc 保留文字并导出；空文字框按 Esc 不留标注', (tester) async {
-    tester.view.physicalSize = const Size(640, 640);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(640, 640));
     final bytes = await tester.runAsync(() => _solidPng(64, 64, _blue));
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-type-path');
@@ -1064,10 +1038,7 @@ void main() {
   testWidgets('贴纸：美化的子级打开贴纸面板，选中后放在选区中央并导出，原生转发 Delete 删除（#103）', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(900, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(900, 900));
     final directory = Directory.systemTemp.createTempSync('stickers-');
     addTearDown(() => directory.deleteSync(recursive: true));
     final bytes = await tester.runAsync(() async {
@@ -1154,10 +1125,7 @@ void main() {
   });
 
   testWidgets('贴纸下拉框：默认 Emoji 段，点表情放置 Emoji 贴纸并收起（#103）', (tester) async {
-    tester.view.physicalSize = const Size(900, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(900, 900));
     final bytes = await tester.runAsync(() => _solidPng(64, 64, _blue));
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-emoji');
@@ -1199,10 +1167,7 @@ void main() {
   testWidgets('贴纸下拉框：两段都有「管理贴纸」且高度不变，点击收起并发出 openStickerSettings（#103）', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(900, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(900, 900));
     final bytes = await tester.runAsync(() => _solidPng(64, 64, _blue));
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-sticker-manage');
@@ -1248,10 +1213,7 @@ void main() {
   });
 
   testWidgets('美化行：未开启美化时下拉禁用，应用背景后可用，「无背景」关闭美化（#103）', (tester) async {
-    tester.view.physicalSize = const Size(900, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(900, 900));
     final bytes = await tester.runAsync(() => _solidPng(64, 64, _blue));
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-beautify-none');
@@ -1298,10 +1260,7 @@ void main() {
   });
 
   testWidgets('美化行选择背景后复制输出扩出内边距的图片，贴图仍是原图，切换工具收起美化行', (tester) async {
-    tester.view.physicalSize = const Size(900, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(900, 900));
     final bytes = await tester.runAsync(() => _solidPng(64, 64, _blue));
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-beautify');
@@ -1396,10 +1355,7 @@ void main() {
   });
 
   testWidgets('画笔拖拽导出不是填充矩形；⌘Z 撤销同一份历史', (tester) async {
-    tester.view.physicalSize = const Size(640, 640);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(640, 640));
     final bytes = await tester.runAsync(() => _solidPng(64, 64, _blue));
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-brush-path');
@@ -1483,10 +1439,7 @@ void main() {
   });
 
   testWidgets('快照带窗口裁剪时导出尺寸等于该矩形', (tester) async {
-    tester.view.physicalSize = const Size(960, 740);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(960, 740));
     final bytes = await tester.runAsync(_pngCheckerboard);
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-window-crop');
@@ -1525,10 +1478,7 @@ void main() {
   });
 
   testWidgets('文字工具有颜色字号；结束输入后单击选中、再次点击进入编辑', (tester) async {
-    tester.view.physicalSize = const Size(640, 640);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(640, 640));
     final bytes = await tester.runAsync(() => _solidPng(64, 64, _blue));
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-text-reedit');
@@ -1596,14 +1546,11 @@ Future<void> _publishTranslation(
   MethodChannel channel,
   Map<String, Object?> state,
 ) async {
-  await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-      .handlePlatformMessage(
-        channel.name,
-        const StandardMethodCodec().encodeMethodCall(
-          MethodCall(MethodNames.publishScreenshotTranslation, state),
-        ),
-        (_) {},
-      );
+  await emitChannelCall(
+    channel,
+    MethodNames.publishScreenshotTranslation,
+    state,
+  );
   await tester.pump();
 }
 

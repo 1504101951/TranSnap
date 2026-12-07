@@ -596,3 +596,194 @@ class NativeGlassSidebar<T> extends StatelessWidget {
     );
   }
 }
+
+class GlassCard extends StatelessWidget {
+  const GlassCard({
+    super.key,
+    required this.child,
+    this.radius = GlassMetrics.controlRadius,
+    this.padding,
+    this.borderColor,
+    this.borderWidth = GlassMetrics.groupBorderWidth,
+  });
+
+  final Widget child;
+  final double radius;
+  final EdgeInsetsGeometry? padding;
+  final Color? borderColor;
+  final double borderWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final content = padding == null
+        ? child
+        : Padding(padding: padding!, child: child);
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: AppColors.face(dark),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(radius),
+          side: BorderSide(
+            color: borderColor ?? AppColors.hairline(dark),
+            width: borderWidth,
+          ),
+        ),
+      ),
+      child: content,
+    );
+  }
+}
+
+enum _GlassButtonKind { primary, secondary, text }
+
+class GlassButton extends StatelessWidget {
+  const GlassButton.primary({
+    super.key,
+    this.buttonKey,
+    this.focusNode,
+    required this.onPressed,
+    required this.child,
+    this.style,
+    this.busy = false,
+    this.radius,
+  }) : _kind = _GlassButtonKind.primary;
+
+  const GlassButton.secondary({
+    super.key,
+    this.buttonKey,
+    this.focusNode,
+    required this.onPressed,
+    required this.child,
+    this.style,
+    this.busy = false,
+    this.radius,
+  }) : _kind = _GlassButtonKind.secondary;
+
+  const GlassButton.text({
+    super.key,
+    this.buttonKey,
+    this.focusNode,
+    required this.onPressed,
+    required this.child,
+    this.style,
+    this.busy = false,
+    this.radius,
+  }) : _kind = _GlassButtonKind.text;
+
+  final Key? buttonKey;
+  final FocusNode? focusNode;
+  final VoidCallback? onPressed;
+  final Widget child;
+  final ButtonStyle? style;
+  final bool busy;
+  final double? radius;
+  final _GlassButtonKind _kind;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = switch (_kind) {
+      _GlassButtonKind.primary => FilledButton(
+        key: buttonKey,
+        focusNode: focusNode,
+        style: style,
+        onPressed: onPressed,
+        child: child,
+      ),
+      _GlassButtonKind.secondary => OutlinedButton(
+        key: buttonKey,
+        focusNode: focusNode,
+        style: style,
+        onPressed: onPressed,
+        child: child,
+      ),
+      _GlassButtonKind.text => TextButton(
+        key: buttonKey,
+        focusNode: focusNode,
+        style: style,
+        onPressed: onPressed,
+        child: child,
+      ),
+    };
+    return NativeGlassSurface(
+      material: true,
+      busy: busy,
+      radius: radius,
+      child: button,
+    );
+  }
+}
+
+class ShortcutRecordRow extends StatelessWidget {
+  const ShortcutRecordRow({
+    super.key,
+    required this.title,
+    required this.shortcut,
+    required this.isRecording,
+    required this.disabled,
+    required this.onRecord,
+    this.leading,
+    this.invite = false,
+    this.recordingLabel = '请按下组合键，Esc 取消…',
+    this.trailing,
+  });
+
+  final String title;
+  final Shortcut? shortcut;
+  final bool isRecording;
+  final bool disabled;
+  final VoidCallback onRecord;
+  final Widget? leading;
+  final bool invite;
+  final String recordingLabel;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = GlassButton.secondary(
+      buttonKey: ValueKey(title),
+      busy: isRecording,
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(
+          GlassMetrics.shortcutButtonMinWidth,
+          GlassMetrics.buttonHeight,
+        ),
+      ),
+      onPressed: disabled ? null : onRecord,
+      child: NativeGlassIconLabel(
+        icon: LucideIcons.keyboard,
+        label: isRecording
+            ? Text(recordingLabel)
+            : shortcut == null
+            ? Text(
+                '未设置',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              )
+            : NativeGlassKeycaps(tokens: shortcutTokens(shortcut!)),
+      ),
+    );
+    final cued = invite && !isRecording
+        ? InviteCue(
+            active: true,
+            color: NativeGlassTheme.accentOf(context),
+            child: button,
+          )
+        : button;
+    return NativeGlassSettingRow(
+      title: title,
+      leading: leading,
+      child: trailing == null
+          ? cued
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                cued,
+                const SizedBox(width: GlassMetrics.space8),
+                trailing!,
+              ],
+            ),
+    );
+  }
+}

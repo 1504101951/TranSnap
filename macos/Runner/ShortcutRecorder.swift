@@ -5,6 +5,7 @@ import FlutterMacOS
 final class ShortcutRecorder {
     private var monitor: Any?
     private var pendingResult: FlutterResult?
+    var setHotKeyInterceptor: (((SelectionMonitor.HotKeyBinding) -> Void)?) -> Void = { _ in }
 
     private static let specialKeyLabels: [UInt16: String] = [
         36: "Return", 48: "Tab", 49: "Space", 51: "Delete", 76: "Enter",
@@ -42,7 +43,7 @@ final class ShortcutRecorder {
     func record(isWindowKey: @escaping () -> Bool, result: @escaping FlutterResult) {
         finish(nil)
         pendingResult = result
-        MacPlatformBridge.Shared.instance?.shortcutRecorder = { [weak self] binding in
+        setHotKeyInterceptor { [weak self] binding in
             let preferences = AppPreferences.current
             let purpose = GlobalHotKey.allCases.first { ShortcutNames.binding(preferences[$0.preferenceKey]) == binding }
             let label = purpose.flatMap { (preferences[$0.preferenceKey] as? [String: Any])?["label"] as? String } ?? ""
@@ -74,7 +75,7 @@ final class ShortcutRecorder {
     func finish(_ value: Any?) {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
-        MacPlatformBridge.Shared.instance?.shortcutRecorder = nil
+        setHotKeyInterceptor(nil)
         let result = pendingResult
         pendingResult = nil
         result?(value)

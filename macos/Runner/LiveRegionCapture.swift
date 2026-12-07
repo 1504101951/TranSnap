@@ -263,18 +263,16 @@ final class LiveRegionCapture {
     private static func refreshSlices(
         _ slices: [LiveCaptureSlice]
     ) async throws -> (slices: [LiveCaptureSlice], excludedIDs: Set<CGWindowID>) {
-        let excludedIDs = DisplayCapture.excludedWindowIDs(includingLiveOverlay: true)
-        let all = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
-        let excluded = all.windows.filter { excludedIDs.contains($0.windowID) }
-        guard excluded.count == excludedIDs.count else {
-            throw GIFExporter.ExportError(message: "无法排除采集控制窗口，请重新开始。")
-        }
         var updated: [LiveCaptureSlice] = []
+        var excludedIDs: Set<CGWindowID> = []
         for slice in slices {
-            let display = try DisplayCapture.display(slice.displayID, in: all)
-            let filter = SCContentFilter(display: display, excludingWindows: excluded)
+            let built = try await DisplayCapture.displayFilter(
+                displayID: slice.displayID,
+                includingLiveOverlay: true
+            )
+            excludedIDs = built.excludedIDs
             updated.append(LiveCaptureSlice(
-                filter: filter,
+                filter: built.filter,
                 config: slice.config,
                 bounds: slice.bounds,
                 displayID: slice.displayID

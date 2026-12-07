@@ -8,7 +8,7 @@ import '../../common/constants/protocol/method_names.dart';
 import '../../common/widgets/glass/glass_icon_button.dart';
 import '../../common/widgets/glass/native_glass.dart';
 import '../../common/preferences/glossary.dart';
-import '../../translation/glossary/glossary_file.dart';
+import '../../common/preferences/glossary_file.dart';
 import '../../common/preferences/app_settings.dart';
 
 class GlossaryManager extends StatefulWidget {
@@ -97,12 +97,9 @@ class _GlossaryManagerState extends State<GlossaryManager> {
             ('csv', 'CSV'),
             ('json', 'JSON'),
           ])
-            NativeGlassSurface(
-              material: true,
-              child: TextButton(
-                onPressed: () => Navigator.pop(context, value),
-                child: Text(label),
-              ),
+            GlassButton.text(
+              onPressed: () => Navigator.pop(context, value),
+              child: Text(label),
             ),
         ],
       ),
@@ -244,38 +241,26 @@ class _GlossaryManagerState extends State<GlossaryManager> {
       ],
     ),
     actions: [
-      NativeGlassSurface(
-        material: true,
+      GlassButton.text(
         busy: _workingAction == 'import',
-        child: TextButton(
-          onPressed: _working ? null : _import,
-          child: const Text('导入'),
-        ),
+        onPressed: _working ? null : _import,
+        child: const Text('导入'),
       ),
-      NativeGlassSurface(
-        material: true,
+      GlassButton.text(
         busy: _workingAction == 'export',
-        child: TextButton(
-          onPressed: _working ? null : _export,
-          child: const Text('导出'),
+        onPressed: _working ? null : _export,
+        child: const Text('导出'),
+      ),
+      GlassButton.text(
+        onPressed: _working ? null : () => _edit(),
+        child: const NativeGlassIconLabel(
+          icon: LucideIcons.plus,
+          label: Text('添加术语'),
         ),
       ),
-      NativeGlassSurface(
-        material: true,
-        child: TextButton(
-          onPressed: _working ? null : () => _edit(),
-          child: const NativeGlassIconLabel(
-            icon: LucideIcons.plus,
-            label: Text('添加术语'),
-          ),
-        ),
-      ),
-      NativeGlassSurface(
-        material: true,
-        child: FilledButton(
-          onPressed: _working ? null : () => Navigator.pop(context),
-          child: const Text('完成'),
-        ),
+      GlassButton.primary(
+        onPressed: _working ? null : () => Navigator.pop(context),
+        child: const Text('完成'),
       ),
     ],
   );
@@ -397,22 +382,16 @@ class _GlossaryImportPreviewState extends State<GlossaryImportPreview> {
           ],
         ),
         actions: [
-          NativeGlassSurface(
-            material: true,
-            child: TextButton(
-              onPressed: _saving ? null : () => Navigator.pop(context),
-              child: const Text('取消'),
-            ),
+          GlassButton.text(
+            onPressed: _saving ? null : () => Navigator.pop(context),
+            child: const Text('取消'),
           ),
-          NativeGlassSurface(
-            material: true,
+          GlassButton.primary(
             busy: _saving,
-            child: FilledButton(
-              onPressed: _saving || draft.errorCount != 0 || draft.rows.isEmpty
-                  ? null
-                  : _submit,
-              child: Text(_saving ? '保存中…' : '确认导入'),
-            ),
+            onPressed: _saving || draft.errorCount != 0 || draft.rows.isEmpty
+                ? null
+                : _submit,
+            child: Text(_saving ? '保存中…' : '确认导入'),
           ),
         ],
       ),
@@ -514,19 +493,13 @@ class _GlossaryEditorState extends State<GlossaryEditor> {
       ),
     ),
     actions: [
-      NativeGlassSurface(
-        material: true,
-        child: TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('取消'),
-        ),
+      GlassButton.text(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('取消'),
       ),
-      NativeGlassSurface(
-        material: true,
-        child: FilledButton(
-          onPressed: _term.text.trim().isEmpty ? null : _submit,
-          child: const Text('确定'),
-        ),
+      GlassButton.primary(
+        onPressed: _term.text.trim().isEmpty ? null : _submit,
+        child: const Text('确定'),
       ),
     ],
   );

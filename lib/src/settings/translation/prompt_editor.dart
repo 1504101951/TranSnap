@@ -4,7 +4,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../common/constants/style/glass_metrics.dart';
 import '../../common/constants/translation/text_mode.dart';
 import '../../common/widgets/glass/native_glass.dart';
-import '../../common/constants/style/app_colors.dart';
 
 class PromptEditor extends StatefulWidget {
   const PromptEditor({
@@ -75,27 +74,21 @@ class _PromptEditorState extends State<PromptEditor> {
       ),
     ),
     actions: [
-      NativeGlassSurface(
-        material: true,
-        child: TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('取消'),
-        ),
+      GlassButton.text(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('取消'),
       ),
-      NativeGlassSurface(
-        material: true,
-        child: FilledButton(
-          onPressed: _hasEmpty
-              ? null
-              : () => Navigator.pop(context, (
-                  prompts: {
-                    for (final entry in _controllers.entries)
-                      entry.key: entry.value.text,
-                  },
-                  thinking: _thinking,
-                )),
-          child: const Text('保存'),
-        ),
+      GlassButton.primary(
+        onPressed: _hasEmpty
+            ? null
+            : () => Navigator.pop(context, (
+                prompts: {
+                  for (final entry in _controllers.entries)
+                    entry.key: entry.value.text,
+                },
+                thinking: _thinking,
+              )),
+        child: const Text('保存'),
       ),
     ],
   );
@@ -104,7 +97,6 @@ class _PromptEditorState extends State<PromptEditor> {
     final controller = _controllers[mode]!;
     final fallback = defaultPrompts[mode]!;
     final error = controller.text.trim().isEmpty ? '提示词不能为空。' : null;
-    final dark = Theme.of(context).brightness == Brightness.dark;
     final icon = switch (mode) {
       TextMode.translate => LucideIcons.languages,
       TextMode.polish => LucideIcons.wandSparkles,
@@ -113,20 +105,10 @@ class _PromptEditorState extends State<PromptEditor> {
     };
     return Padding(
       padding: const EdgeInsets.only(bottom: GlassMetrics.space12),
-      child: DecoratedBox(
-        decoration: ShapeDecoration(
-          color: AppColors.face(dark),
-          shape: RoundedSuperellipseBorder(
-            borderRadius: BorderRadius.circular(GlassMetrics.groupRadius),
-            side: BorderSide(
-              color: AppColors.hairline(dark),
-              width: GlassMetrics.groupBorderWidth,
-            ),
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(GlassMetrics.space12),
-          child: Column(
+      child: GlassCard(
+        radius: GlassMetrics.groupRadius,
+        padding: const EdgeInsets.all(GlassMetrics.space12),
+        child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
@@ -144,15 +126,12 @@ class _PromptEditorState extends State<PromptEditor> {
                         setState(() => _thinking[mode] = value),
                   ),
                   const SizedBox(width: GlassMetrics.actionGap),
-                  NativeGlassSurface(
-                    material: true,
-                    child: TextButton(
-                      key: ValueKey('恢复默认-$label'),
-                      onPressed: controller.text == fallback
-                          ? null
-                          : () => _confirmReset(mode, label),
-                      child: const Text('恢复默认'),
-                    ),
+                  GlassButton.text(
+                    buttonKey: ValueKey('恢复默认-$label'),
+                    onPressed: controller.text == fallback
+                        ? null
+                        : () => _confirmReset(mode, label),
+                    child: const Text('恢复默认'),
                   ),
                 ],
               ),
@@ -172,7 +151,6 @@ class _PromptEditorState extends State<PromptEditor> {
               ),
             ],
           ),
-        ),
       ),
     );
   }

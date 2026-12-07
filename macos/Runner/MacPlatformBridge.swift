@@ -23,7 +23,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
         return controller
     }()
     @MainActor lazy var mcp = MCPCaptureServer(
-        isEnabled: { AppPreferences.current[AppConstants.mcpControlEnabledKey] as? Bool == true },
+        isEnabled: { AppPreferencesSnapshot.current.mcpControlEnabled },
         run: MCPToolRunner.run,
         isTrustedPeer: MCPPeer.isTrustedHelper
     )
@@ -54,6 +54,8 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
         self.overlay = overlay
         self.selectionMonitor = selectionMonitor
         super.init()
+        screenshot.bridge = self
+        selectionMonitor.bridge = self
         screenshot.onPrepareCapture = { [weak self] source, scrolling, region in
             guard let self else { return }
             if source["live"] as? Bool == true {
@@ -81,6 +83,17 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
         screenshot.onFrozenEditorVisibleChanged = { [weak self] visible in
             self?.overlay.setCaptureHidden(visible)
         }
+        selectionMonitor.onRecordHotKey = { [weak self] binding in
+            guard let recorder = self?.shortcutRecorder else { return false }
+            recorder(binding)
+            return true
+        }
+        selectionMonitor.onRouteScreenshotHotKey = { [weak self] binding in
+            self?.screenshot.handleGlobalHotKey(binding) == true
+        }
+        selectionMonitor.onScreenshotHotKey = { [weak self] in
+            self?.screenshot.capture()
+        }
     }
 
     @discardableResult
@@ -93,30 +106,25 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
         }
         let events = FlutterEventChannel(name: eventChannelName, binaryMessenger: messenger)
         events.setStreamHandler(instance)
-        Shared.instance = instance
         return instance
-    }
-
-    enum Shared {
-        static var instance: MacPlatformBridge?
     }
 
     func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
         if requestInterceptor?(call, result) == true { return }
-        let args = call.arguments as? [String: Any] ?? [:]
+        let args = call.argumentsDictionary
         switch call.method {
         case AppConstants.showOverlayMethod:
             guard let sessionId = args["sessionId"] as? String,
                   let x = args["x"] as? Double,
                   let y = args["y"] as? Double
             else {
-                result(Self.badArguments("showOverlay 需要 sessionId/x/y"))
+                result(FlutterMethodCall.badArgs("showOverlay 需要 sessionId/x/y"))
                 return
             }
             guard currentSessionId == sessionId else { result(nil); return }
             guard let width = args["width"] as? Double, let height = args["height"] as? Double,
                   x.isFinite, y.isFinite, width.isFinite, height.isFinite, width > 0, height > 0 else {
-                result(Self.badArguments("Overlay 坐标和尺寸必须有效"))
+                result(FlutterMethodCall.badArgs("Overlay 坐标和尺寸必须有效"))
                 return
             }
             overlay.show(
@@ -127,13 +135,13 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             result(nil)
         case AppConstants.retainOverlayMethod:
             guard let sessionId = args["sessionId"] as? String else {
-                result(Self.badArguments("retainOverlay 需要 sessionId")); return
+                result(FlutterMethodCall.badArgs("retainOverlay 需要 sessionId")); return
             }
             if currentSessionId == sessionId { retainsResult = true }
             result(nil)
         case AppConstants.hideOverlayMethod:
             guard let sessionId = args["sessionId"] as? String else {
-                result(Self.badArguments("hideOverlay 需要 sessionId"))
+                result(FlutterMethodCall.badArgs("hideOverlay 需要 sessionId"))
                 return
             }
             guard currentSessionId == sessionId else { result(nil); return }
@@ -150,19 +158,19 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
                   let width = args["width"] as? Double,
                   let height = args["height"] as? Double
             else {
-                result(Self.badArguments("setOverlaySize 需要 sessionId/width/height"))
+                result(FlutterMethodCall.badArgs("setOverlaySize 需要 sessionId/width/height"))
                 return
             }
             guard currentSessionId == sessionId else { result(nil); return }
             guard width.isFinite, height.isFinite, width > 0, height > 0 else {
-                result(Self.badArguments("Overlay 尺寸必须为正数"))
+                result(FlutterMethodCall.badArgs("Overlay 尺寸必须为正数"))
                 return
             }
             overlay.resize(sessionId: sessionId, size: NSSize(width: width, height: height))
             result(nil)
         case AppConstants.dragOverlayMethod:
             guard let sessionId = args["sessionId"] as? String else {
-                result(Self.badArguments("dragOverlay 需要 sessionId"))
+                result(FlutterMethodCall.badArgs("dragOverlay 需要 sessionId"))
                 return
             }
             overlay.drag(sessionId: sessionId)
@@ -175,13 +183,13 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
                   let width = args["width"] as? Double,
                   let height = args["height"] as? Double
             else {
-                result(Self.badArguments("showOverlayTooltip 需要 sessionId/message/x/y/width/height"))
+                result(FlutterMethodCall.badArgs("showOverlayTooltip 需要 sessionId/message/x/y/width/height"))
                 return
             }
             guard width.isFinite, height.isFinite, width > 0, height > 0,
                   x.isFinite, y.isFinite
             else {
-                result(Self.badArguments("Overlay Tooltip 坐标与尺寸必须有限且有效"))
+                result(FlutterMethodCall.badArgs("Overlay Tooltip 坐标与尺寸必须有限且有效"))
                 return
             }
             overlay.showTooltip(
@@ -195,7 +203,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             result(nil)
         case AppConstants.readSelectionForTranslationMethod:
             guard let sessionId = args["sessionId"] as? String else {
-                result(Self.badArguments("读取选区需要 sessionId")); return
+                result(FlutterMethodCall.badArgs("读取选区需要 sessionId")); return
             }
             guard currentSessionId == sessionId, let pid = sourceProcessIdentifier else { result(nil); return }
             selectionReadTask?.cancel()
@@ -213,7 +221,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             }
         case AppConstants.replaceSelectionMethod:
             guard let sessionId = args["sessionId"] as? String, let text = args["text"] as? String else {
-                result(Self.badArguments("替换选区需要 sessionId/text")); return
+                result(FlutterMethodCall.badArgs("替换选区需要 sessionId/text")); return
             }
             guard currentSessionId == sessionId, let pid = sourceProcessIdentifier else {
                 result("输入已结束，未替换原文。"); return
@@ -223,11 +231,18 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             }
             guard !IsSecureEventInputEnabled() else { result("安全输入已开启，未替换原文。"); return }
             MainActor.assumeIsolated { InputStatusBubble.shared.closeProgress() }
-            Task { @MainActor in
-                guard await AccessibilitySelection.focusWritableInput(sourcePID: pid, selection: self.inputSelection) else {
+            Task { @MainActor [weak self] in
+                guard await AccessibilitySelection.focusWritableInput(
+                    sourcePID: pid,
+                    selection: self?.inputSelection,
+                    requestApplication: { method, args in
+                        await self?.requestApplication(method, arguments: args)
+                    }
+                ) else {
                     result("没有可写入的输入框，未替换原文。"); return
                 }
-                guard self.currentSessionId == sessionId,
+                guard let self,
+                      self.currentSessionId == sessionId,
                       NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
                     result("来源应用已切换，未替换原文。"); return
                 }
@@ -236,7 +251,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             }
         case AppConstants.showInputFailureMethod:
             guard let sessionId = args["sessionId"] as? String, let message = args["message"] as? String else {
-                result(Self.badArguments("showInputFailure 需要 sessionId/message")); return
+                result(FlutterMethodCall.badArgs("showInputFailure 需要 sessionId/message")); return
             }
             if currentSessionId == sessionId, let inputAnchor {
                 MainActor.assumeIsolated { InputStatusBubble.shared.showFailure(message, anchor: inputAnchor) }
@@ -283,13 +298,13 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
                         "height": image.height,
                     ])
                 } catch {
-                    result(Self.badArguments(error.localizedDescription))
+                    result(FlutterMethodCall.badArgs(error.localizedDescription))
                 }
             }
         case AppConstants.saveStickerMethod:
             guard let id = args["id"] as? String, Self.isValidStickerID(id),
                   let bytes = args["bytes"] as? FlutterStandardTypedData else {
-                result(Self.badArguments("保存贴纸需要有效 id/bytes")); return
+                result(FlutterMethodCall.badArgs("保存贴纸需要有效 id/bytes")); return
             }
             do {
                 try FileManager.default.createDirectory(at: AppConstants.stickersURL, withIntermediateDirectories: true)
@@ -297,13 +312,13 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
                 try bytes.data.write(to: url, options: .atomic)
                 result(url.path)
             } catch {
-                result(Self.badArguments(error.localizedDescription))
+                result(FlutterMethodCall.badArgs(error.localizedDescription))
             }
         case AppConstants.stickerDirectoryMethod:
             result(AppConstants.stickersURL.path)
         case AppConstants.deleteStickerMethod:
             guard let id = args["id"] as? String, Self.isValidStickerID(id) else {
-                result(Self.badArguments("删除贴纸需要有效 id")); return
+                result(FlutterMethodCall.badArgs("删除贴纸需要有效 id")); return
             }
             try? FileManager.default.removeItem(at: AppConstants.stickersURL.appendingPathComponent("\(id).png"))
             result(nil)
@@ -315,7 +330,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             applySettings(settings, credentials: credentials, result: result)
         case AppConstants.readCredentialsMethod:
             guard let id = args["id"] as? String else {
-                result(Self.badArguments("缺少服务标识。")); return
+                result(FlutterMethodCall.badArgs("缺少服务标识。")); return
             }
             let readStart = ContinuousClock.now
             defer { PerformanceLog.record("credentials-read", since: readStart) }
@@ -343,7 +358,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             result(saved)
         case AppConstants.languageCandidatesMethod:
             guard let text = args["text"] as? String, let hints = args["hints"] as? [String: Double] else {
-                result(Self.badArguments("缺少待识别文本或语言权重")); return
+                result(FlutterMethodCall.badArgs("缺少待识别文本或语言权重")); return
             }
             let detectStart = ContinuousClock.now
             defer { PerformanceLog.record("translate-detect", since: detectStart) }
@@ -352,7 +367,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             WebLink.open(args["url"] as? String, result: result)
         case AppConstants.openFileMethod, AppConstants.revealFileMethod, AppConstants.copyImageFileMethod:
             guard let path = args["path"] as? String else {
-                result(Self.badArguments("缺少文件路径。")); return
+                result(FlutterMethodCall.badArgs("缺少文件路径。")); return
             }
             let url = URL(fileURLWithPath: path)
             switch call.method {
@@ -369,21 +384,21 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             }
         case AppConstants.stitchScreenshotsMethod:
             guard let paths = args["paths"] as? [String], let vertical = args["vertical"] as? Bool else {
-                result(Self.badArguments("stitchScreenshots 需要 paths/vertical")); return
+                result(FlutterMethodCall.badArgs("stitchScreenshots 需要 paths/vertical")); return
             }
             composeInBackground(result) {
                 FlutterStandardTypedData(bytes: try ScreenshotComposer.stitch(paths: paths, vertical: vertical))
             }
         case AppConstants.splitScreenshotMethod:
             guard let path = args["path"] as? String, let parts = args["parts"] as? Int else {
-                result(Self.badArguments("splitScreenshot 需要 path/parts")); return
+                result(FlutterMethodCall.badArgs("splitScreenshot 需要 path/parts")); return
             }
             composeInBackground(result) {
                 try ScreenshotComposer.split(path: path, parts: parts).map(FlutterStandardTypedData.init(bytes:))
             }
         case AppConstants.compareScreenshotsMethod:
             guard let first = args["first"] as? String, let second = args["second"] as? String else {
-                result(Self.badArguments("compareScreenshots 需要 first/second")); return
+                result(FlutterMethodCall.badArgs("compareScreenshots 需要 first/second")); return
             }
             composeInBackground(result) {
                 let comparison = try ScreenshotComposer.compare(first: first, second: second)
@@ -395,7 +410,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             }
         case AppConstants.lookupDefinitionMethod:
             guard let text = args["text"] as? String else {
-                result(Self.badArguments("lookupDefinition 需要 text")); return
+                result(FlutterMethodCall.badArgs("lookupDefinition 需要 text")); return
             }
             let range = CFRange(location: 0, length: (text as NSString).length)
             result(DCSCopyTextDefinition(nil, text as CFString, range)?.takeRetainedValue() as String?)
@@ -421,7 +436,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             }
         case AppConstants.saveTextFileMethod:
             guard let text = args["text"] as? String, let suggestedName = args["suggestedName"] as? String else {
-                result(Self.badArguments("saveTextFile 需要 text/suggestedName")); return
+                result(FlutterMethodCall.badArgs("saveTextFile 需要 text/suggestedName")); return
             }
             let panel = NSSavePanel()
             panel.nameFieldStringValue = suggestedName
@@ -439,7 +454,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             }
         case AppConstants.toggleSpeechMethod:
             guard let text = args["text"] as? String, let language = args["language"] as? String else {
-                result(Self.badArguments("toggleSpeech 需要 text/language")); return
+                result(FlutterMethodCall.badArgs("toggleSpeech 需要 text/language")); return
             }
             result(speech.toggle(text: text, language: language))
         case AppConstants.stopSpeechMethod:
@@ -452,7 +467,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
                   let target = args["target"] as? String,
                   let strategy = args["strategy"] as? String
             else {
-                result(Self.badArguments("systemTranslate 需要 requestId/texts/source/target/strategy")); return
+                result(FlutterMethodCall.badArgs("systemTranslate 需要 requestId/texts/source/target/strategy")); return
             }
             Task { @MainActor in
                 do {
@@ -465,7 +480,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             }
         case AppConstants.cancelSystemTranslationMethod:
             guard let requestId = args["requestId"] as? String else {
-                result(Self.badArguments("cancelSystemTranslation 需要 requestId")); return
+                result(FlutterMethodCall.badArgs("cancelSystemTranslation 需要 requestId")); return
             }
             Task { @MainActor in
                 self.systemTranslation.cancel(requestId: requestId)
@@ -473,7 +488,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             }
         case AppConstants.systemTranslationStatusMethod:
             guard let pairs = args["pairs"] as? [[String]], pairs.allSatisfy({ $0.count == 2 }) else {
-                result(Self.badArguments("systemTranslationStatus 需要 [源语言, 目标语言] 列表")); return
+                result(FlutterMethodCall.badArgs("systemTranslationStatus 需要 [源语言, 目标语言] 列表")); return
             }
             Task { @MainActor in
                 result(await SystemTranslationService.status(pairs: pairs))
@@ -512,13 +527,17 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             NotificationCenter.default.post(name: AppConstants.historyChangedNotification, object: nil)
             result(nil)
         case AppConstants.publishLiveRegionMethod:
-            let state = call.arguments as! [String: Any]
+            guard let state = call.arguments as? [String: Any] else {
+                result(FlutterMethodCall.badArgs("publishLiveRegion 需要状态字典")); return
+            }
             Task { @MainActor in
                 self.live.publish(state)
                 result(nil)
             }
         case AppConstants.publishScreenshotTranslationMethod:
-            let state = call.arguments as! [String: Any]
+            guard let state = call.arguments as? [String: Any] else {
+                result(FlutterMethodCall.badArgs("publishScreenshotTranslation 需要状态字典")); return
+            }
             Task { @MainActor in
                 self.screenshot.publishTranslation(state)
                 result(nil)
@@ -589,14 +608,18 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             }
             result(nil)
         case AppConstants.perfMarkMethod:
-            PerformanceLog.note(args["stage"] as! String, milliseconds: (args["ms"] as! NSNumber).doubleValue)
+            guard let stage = args["stage"] as? String,
+                  let ms = (args["ms"] as? NSNumber)?.doubleValue else {
+                result(FlutterMethodCall.badArgs("perfMark 需要 stage/ms")); return
+            }
+            PerformanceLog.note(stage, milliseconds: ms)
             result(nil)
         case AppConstants.appStartFailedMethod:
             result(nil)
             NSApp.activate(ignoringOtherApps: true)
             AlertPresenter.present(
                 title: "TranSnap 无法启动",
-                info: "主程序初始化失败：\(args["message"] as! String)", buttons: ["退出"])
+                info: "主程序初始化失败：\(args["message"] as? String ?? "未知错误")", buttons: ["退出"])
             NSApp.terminate(nil)
         default:
             result(FlutterMethodNotImplemented)
@@ -732,10 +755,6 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
         !id.isEmpty && id.unicodeScalars.allSatisfy {
             ($0 >= "a" && $0 <= "z") || ($0 >= "A" && $0 <= "Z") || ($0 >= "0" && $0 <= "9") || $0 == "-" || $0 == "_"
         }
-    }
-
-    private static func badArguments(_ message: String) -> FlutterError {
-        FlutterError(code: AppConstants.badArgsError, message: message, details: nil)
     }
 
     func requestApplication(_ method: String, arguments: Any? = nil, result: @escaping FlutterResult) {

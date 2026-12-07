@@ -27,6 +27,7 @@ import 'package:transnap/src/translation/selection/selection_session.dart';
 import 'package:transnap/src/translation/engine/translation_types.dart';
 
 import '../../support/mock_channel.dart';
+import '../../support/window_harness.dart';
 
 class _Provider implements TranslationProvider {
   @override
@@ -242,10 +243,7 @@ void main() {
   testWidgets(
     'compact trigger drags without translating and expands on click',
     (tester) async {
-      tester.view.physicalSize = TranslationOverlay.triggerWindowSize;
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+      setTestWindowSize(tester, TranslationOverlay.triggerWindowSize);
       final session = SelectionSession(
         detectLanguage: (_) async => 'en',
         provider: _Provider(),
@@ -489,10 +487,7 @@ void main() {
   });
 
   Future<void> pumpCard(WidgetTester tester, SelectionSession session) async {
-    tester.view.physicalSize = const Size(720, 420);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(720, 420));
     await tester.pumpWidget(
       MaterialApp(
         home: TranslationOverlay(
@@ -568,10 +563,7 @@ void main() {
     addTearDown(session.dispose);
     session.begin(sessionId: 'lang', text: 'Hello');
     final picks = <(String?, String)>[];
-    tester.view.physicalSize = const Size(720, 420);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(720, 420));
     await tester.pumpWidget(
       MaterialApp(
         home: TranslationOverlay(
@@ -706,10 +698,7 @@ void main() {
       translatedText: '你好',
     );
     final chosen = <String>[];
-    tester.view.physicalSize = const Size(720, 420);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(720, 420));
     await tester.pumpWidget(
       MaterialApp(
         home: TranslationOverlay(
@@ -779,10 +768,7 @@ void main() {
   testWidgets('失败卡片在译文处展示一条行内提示及单一重试入口，已有部分译文时保留在提示上方（#144、#67）', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(720, 420);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(720, 420));
     final session = SelectionSession(
       provider: _FailProvider(),
       detectLanguage: (_) async => 'en',
@@ -852,10 +838,7 @@ void main() {
   testWidgets('原文组朗读图标与「朗读译文」各自切换，并同步外部 speakingSource 状态（#101、#144、#67）', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(720, 420);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(720, 420));
     final session = SelectionSession(
       provider: _Provider(),
       detectLanguage: (_) async => 'en',
@@ -927,10 +910,7 @@ void main() {
     List<TranslationPair> pairs, {
     TranslationPhase phase = TranslationPhase.completed,
   }) async {
-    tester.view.physicalSize = const Size(720, 420);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(720, 420));
     final session = SelectionSession(
       provider: _Provider(),
       detectLanguage: (_) async => 'en',
@@ -1152,10 +1132,7 @@ void main() {
   testWidgets('AppTooltipScope 接管浮层所有按钮提示：悬停 200ms 后携带窗口坐标触发上浮回调，移出或点击时收起', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(720, 420);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(720, 420));
     final session = SelectionSession(
       provider: _Provider(),
       detectLanguage: (_) async => 'en',

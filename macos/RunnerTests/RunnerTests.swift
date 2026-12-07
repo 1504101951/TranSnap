@@ -612,8 +612,6 @@ class RunnerTests: XCTestCase {
                                             binaryMessageHandler handler: FlutterBinaryMessageHandler?) -> FlutterBinaryMessengerConnection { 0 }
             func cleanUpConnection(_ connection: FlutterBinaryMessengerConnection) {}
         }
-        let previous = MacPlatformBridge.Shared.instance
-        defer { MacPlatformBridge.Shared.instance = previous }
         let bridge = MacPlatformBridge.register(with: Messenger(), overlay: OverlayPanelController(),
                                                 selectionMonitor: SelectionMonitor())
         var forwarded: Any?
@@ -1808,6 +1806,97 @@ final class WindowStartupTests: XCTestCase {
             ScreenshotWindowController.toolbarSlot(
                 for: SelectionMonitor.HotKeyBinding(keyCode: 26, modifiers: UInt32(cmdKey))
             )
+        )
+    }
+
+    func testAppPreferencesSnapshotDefaultsAndExplicitValues() {
+        let empty = AppPreferencesSnapshot(raw: [:])
+        XCTAssertTrue(empty.automatic)
+        XCTAssertTrue(empty.excludedApps.isEmpty)
+        XCTAssertFalse(empty.mcpControlEnabled)
+        XCTAssertFalse(empty.liveRecording)
+        XCTAssertFalse(empty.screenshotIncludesCursor)
+        XCTAssertEqual(empty.scrollCaptureMode, .manual)
+        XCTAssertEqual(empty.gifFramesPerSecond, 10)
+        XCTAssertNil(empty.gifMaximumWidth)
+        XCTAssertTrue(empty.toolbarPayload.isEmpty)
+
+        let populated = AppPreferencesSnapshot(raw: [
+            AppConstants.automaticKey: false,
+            AppConstants.excludedAppsKey: ["com.example.App": "App", "com.apple.Terminal": "Terminal"],
+            AppConstants.mcpControlEnabledKey: true,
+            AppConstants.liveRecordingKey: true,
+            AppConstants.screenshotIncludesCursorKey: true,
+            AppConstants.scrollCaptureModeKey: ScrollCaptureMode.automatic.rawValue,
+            AppConstants.gifFramesPerSecondKey: 24,
+            AppConstants.gifMaximumWidthKey: 1280,
+            AppConstants.screenshotToolbarColumnsKey: 4,
+            AppConstants.stickersKey: ["s1"],
+            "unrelatedKey": "ignored",
+        ])
+        XCTAssertFalse(populated.automatic)
+        XCTAssertEqual(populated.excludedApps, ["com.example.App", "com.apple.Terminal"])
+        XCTAssertTrue(populated.mcpControlEnabled)
+        XCTAssertTrue(populated.liveRecording)
+        XCTAssertTrue(populated.screenshotIncludesCursor)
+        XCTAssertEqual(populated.scrollCaptureMode, .automatic)
+        XCTAssertEqual(populated.gifFramesPerSecond, 24)
+        XCTAssertEqual(populated.gifMaximumWidth, 1280)
+        XCTAssertEqual(populated.toolbarPayload.count, 2)
+        XCTAssertEqual(populated.toolbarPayload[AppConstants.screenshotToolbarColumnsKey] as? Int, 4)
+        XCTAssertNil(populated.toolbarPayload["unrelatedKey"])
+    }
+
+    @MainActor
+    func testFloatingOverlayPanelMakePanelConfiguresWindowProperties() {
+        let frame = NSRect(x: 40, y: 60, width: 320, height: 180)
+        let id = NSUserInterfaceItemIdentifier("test.floating.panel")
+        let panel = FloatingOverlayPanel.makePanel(
+            frame: frame,
+            level: .screenSaver,
+            ignoresMouseEvents: false,
+            identifier: id,
+            collectionBehavior: [.canJoinAllSpaces, .stationary]
+        )
+        XCTAssertEqual(panel.level, .screenSaver)
+        XCTAssertFalse(panel.ignoresMouseEvents)
+        XCTAssertEqual(panel.identifier, id)
+        XCTAssertFalse(panel.isOpaque)
+        XCTAssertTrue(panel.isFloatingPanel)
+        XCTAssertFalse(panel.hidesOnDeactivate)
+        XCTAssertFalse(panel.isReleasedWhenClosed)
+        XCTAssertTrue(panel.styleMask.contains(.borderless))
+        XCTAssertTrue(panel.styleMask.contains(.nonactivatingPanel))
+        XCTAssertTrue(panel.collectionBehavior.contains(.canJoinAllSpaces))
+        XCTAssertTrue(panel.collectionBehavior.contains(.stationary))
+        XCTAssertEqual(panel.frame.size.width, 320, accuracy: 0.5)
+        XCTAssertEqual(panel.frame.size.height, 180, accuracy: 0.5)
+    }
+
+    @MainActor
+    func testChannelBoundaryValidationRejectsMalformedPayloads() {
+        let bridge = MacPlatformBridge(overlay: OverlayPanelController(), selectionMonitor: SelectionMonitor())
+        for method in [
+            AppConstants.perfMarkMethod,
+            AppConstants.publishLiveRegionMethod,
+            AppConstants.publishScreenshotTranslationMethod,
+        ] {
+            var reply: Any?
+            bridge.handle(FlutterMethodCall(methodName: method, arguments: nil)) { reply = $0 }
+            XCTAssertEqual((reply as? FlutterError)?.code, AppConstants.badArgsError, method)
+        }
+
+        let screenshot = ScreenshotWindowController(pasteboard: NSPasteboard.withUniqueName())
+        defer { screenshot.shutdown() }
+        var screenshotReply: Any?
+        screenshot.handle(FlutterMethodCall(methodName: AppConstants.perfMarkMethod, arguments: ["stage": 123])) {
+            screenshotReply = $0
+        }
+        XCTAssertEqual((screenshotReply as? FlutterError)?.code, AppConstants.badArgsError)
+
+        let capture = CaptureWindowController(screenshot: screenshot)
+        XCTAssertThrowsError(
+            try capture.prepare(source: ["kind": CaptureTarget.display.rawValue], scrolling: false, region: nil)
         )
     }
 }

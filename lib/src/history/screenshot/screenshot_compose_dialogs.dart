@@ -41,19 +41,13 @@ class _StitchDialogState extends State<StitchDialog> {
       ],
     ),
     actions: [
-      NativeGlassSurface(
-        material: true,
-        child: TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('取消'),
-        ),
+      GlassButton.text(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('取消'),
       ),
-      NativeGlassSurface(
-        material: true,
-        child: FilledButton(
-          onPressed: () => Navigator.pop(context, _vertical),
-          child: const Text('拼接'),
-        ),
+      GlassButton.primary(
+        onPressed: () => Navigator.pop(context, _vertical),
+        child: const Text('拼接'),
       ),
     ],
   );
@@ -104,19 +98,13 @@ class _SplitDialogState extends State<SplitDialog> {
         ],
       ),
       actions: [
-        NativeGlassSurface(
-          material: true,
-          child: TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
-          ),
+        GlassButton.text(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('取消'),
         ),
-        NativeGlassSurface(
-          material: true,
-          child: FilledButton(
-            onPressed: canSplit ? () => Navigator.pop(context, selected) : null,
-            child: const Text('拆分'),
-          ),
+        GlassButton.primary(
+          onPressed: canSplit ? () => Navigator.pop(context, selected) : null,
+          child: const Text('拆分'),
         ),
       ],
     );
@@ -270,12 +258,9 @@ class _ScreenshotCompareDialogState extends State<ScreenshotCompareDialog> {
       ],
     ),
     actions: [
-      NativeGlassSurface(
-        material: true,
-        child: FilledButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('完成'),
-        ),
+      GlassButton.primary(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('完成'),
       ),
     ],
   );

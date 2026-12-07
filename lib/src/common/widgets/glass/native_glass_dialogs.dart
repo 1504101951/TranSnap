@@ -29,25 +29,19 @@ class NativeGlassDialog extends StatelessWidget {
         title: Text(title),
         content: GlassText.body(message, color: colors.onSurfaceVariant),
         actions: [
-          NativeGlassSurface(
-            material: true,
-            child: TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(cancelLabel),
-            ),
+          GlassButton.text(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(cancelLabel),
           ),
-          NativeGlassSurface(
-            material: true,
-            child: FilledButton(
-              style: destructive
-                  ? FilledButton.styleFrom(
-                      backgroundColor: colors.error,
-                      foregroundColor: colors.onError,
-                    )
-                  : null,
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(confirmLabel),
-            ),
+          GlassButton.primary(
+            style: destructive
+                ? FilledButton.styleFrom(
+                    backgroundColor: colors.error,
+                    foregroundColor: colors.onError,
+                  )
+                : null,
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(confirmLabel),
           ),
         ],
       ),

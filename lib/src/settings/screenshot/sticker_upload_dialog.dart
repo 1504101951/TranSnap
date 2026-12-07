@@ -162,19 +162,13 @@ class _StickerUploadDialogState extends State<StickerUploadDialog> {
         ),
       ),
       actions: [
-        NativeGlassSurface(
-          material: true,
-          child: TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
-          ),
+        GlassButton.text(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('取消'),
         ),
-        NativeGlassSurface(
-          material: true,
-          child: FilledButton(
-            onPressed: () => Navigator.pop(context, _size),
-            child: const Text('添加'),
-          ),
+        GlassButton.primary(
+          onPressed: () => Navigator.pop(context, _size),
+          child: const Text('添加'),
         ),
       ],
     );

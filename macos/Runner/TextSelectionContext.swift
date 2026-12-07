@@ -33,7 +33,11 @@ enum TextSelectionContext {
     }
 
     @MainActor
-    static func decide(_ method: String, _ arguments: [String: Any]) async -> Bool {
-        await MacPlatformBridge.Shared.instance?.requestApplication(method, arguments: arguments) as? Bool == true
+    static func decide(
+        _ method: String,
+        _ arguments: [String: Any],
+        requestApplication: (@MainActor (String, Any?) async -> Any?)?
+    ) async -> Bool {
+        await requestApplication?(method, arguments) as? Bool == true
     }
 }

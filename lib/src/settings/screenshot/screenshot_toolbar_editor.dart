@@ -149,17 +149,14 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
               for (final id in movable)
                 Padding(
                   padding: const EdgeInsets.only(bottom: GlassMetrics.space4),
-                  child: NativeGlassSurface(
-                    material: true,
-                    child: TextButton(
-                      onPressed: () => Navigator.pop(dialogContext, id),
-                      child: Row(
-                        children: [
-                          ScreenshotActionIcon(id, size: GlassMetrics.icon),
-                          const SizedBox(width: GlassMetrics.space8),
-                          Text(ScreenshotActions.labels[id]!),
-                        ],
-                      ),
+                  child: GlassButton.text(
+                    onPressed: () => Navigator.pop(dialogContext, id),
+                    child: Row(
+                      children: [
+                        ScreenshotActionIcon(id, size: GlassMetrics.icon),
+                        const SizedBox(width: GlassMetrics.space8),
+                        Text(ScreenshotActions.labels[id]!),
+                      ],
                     ),
                   ),
                 ),
@@ -167,12 +164,9 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
           ),
         ),
         actions: [
-          NativeGlassSurface(
-            material: true,
-            child: TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('取消'),
-            ),
+          GlassButton.text(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('取消'),
           ),
         ],
       ),
@@ -461,23 +455,15 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
           runSpacing: GlassMetrics.space8,
           children: [
             if (_value.columns.length < ToolbarGrid.maxColumns)
-              NativeGlassSurface(
-                material: true,
-                child: TextButton(
-                  key: const ValueKey('toolbar-add-column'),
-                  onPressed: () => _submit(ToolbarEdits.addColumn(_value)),
-                  child: const Text('添加组'),
-                ),
+              GlassButton.text(
+                buttonKey: const ValueKey('toolbar-add-column'),
+                onPressed: () => _submit(ToolbarEdits.addColumn(_value)),
+                child: const Text('添加组'),
               ),
-            NativeGlassSurface(
-              material: true,
-              child: TextButton(
-                key: const ValueKey('toolbar-reset-default'),
-                onPressed: ToolbarEdits.isDefault(_value)
-                    ? null
-                    : _confirmReset,
-                child: const Text('恢复默认'),
-              ),
+            GlassButton.text(
+              buttonKey: const ValueKey('toolbar-reset-default'),
+              onPressed: ToolbarEdits.isDefault(_value) ? null : _confirmReset,
+              child: const Text('恢复默认'),
             ),
           ],
         ),
@@ -850,13 +836,10 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
               ),
             ),
             if (movable.isNotEmpty)
-              NativeGlassSurface(
-                material: true,
-                child: TextButton(
-                  key: ValueKey('toolbar-add-child-$parent'),
-                  onPressed: () => _pickChildToDemote(parent, movable),
-                  child: const Text('移入工具'),
-                ),
+              GlassButton.text(
+                buttonKey: ValueKey('toolbar-add-child-$parent'),
+                onPressed: () => _pickChildToDemote(parent, movable),
+                child: const Text('移入工具'),
               ),
           ],
         ),

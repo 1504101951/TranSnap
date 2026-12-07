@@ -102,6 +102,9 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
         guard source["kind"] as? String != CaptureTarget.region.rawValue || region != nil else {
             throw GIFExporter.ExportError(message: "请先选择有效录制区域。")
         }
+        if !scrolling && source["live"] as? Bool != true, !(source["delay"] is Int) {
+            throw GIFExporter.ExportError(message: "录制延时参数无效。")
+        }
         start(source, scrolling: scrolling, region: region)
     }
 
@@ -128,7 +131,12 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
                     originScreen = NSScreen.screens.first { $0.displayID == id.uint32Value }
                 }
                 if scrolling { try await service.startScrolling() }
-                else { try await service.startRecording(source, delay: source["delay"] as! Int) }
+                else {
+                    guard let delay = source["delay"] as? Int else {
+                        throw GIFExporter.ExportError(message: "录制延时参数无效。")
+                    }
+                    try await service.startRecording(source, delay: delay)
+                }
             } catch is CancellationError {
             } catch {
                 if preparingScreenshot {
@@ -382,12 +390,13 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
               let screen = originScreen ?? NSScreen.main else { return }
         let panel: NSPanel
         if let current = scrollPreviewWindow { panel = current } else {
-            panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-            panel.identifier = AppConstants.captureControlWindowIdentifier
-            panel.isReleasedWhenClosed = false
-            OverlayWindowStyle.apply(panel, level: .statusBar, ignoresMouseEvents: true)
+            panel = FloatingOverlayPanel.makePanel(
+                frame: .zero,
+                level: .statusBar,
+                ignoresMouseEvents: true,
+                identifier: AppConstants.captureControlWindowIdentifier
+            )
             panel.contentView = ScrollPreviewView()
-            NativeGlassFactory.applyAppearance(to: panel)
             scrollPreviewWindow = panel
         }
         guard let view = panel.contentView as? ScrollPreviewView else { return }
@@ -418,12 +427,13 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
             if let current = captureShades[displayID] {
                 shade = current
             } else {
-                shade = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
-                shade.identifier = AppConstants.captureControlWindowIdentifier
-                shade.isReleasedWhenClosed = false
-                OverlayWindowStyle.apply(shade, level: .floating, ignoresMouseEvents: true)
+                shade = FloatingOverlayPanel.makeWindow(
+                    frame: screen.frame,
+                    level: .floating,
+                    ignoresMouseEvents: true,
+                    identifier: AppConstants.captureControlWindowIdentifier
+                )
                 shade.contentView = CaptureShadeView(frame: NSRect(origin: .zero, size: screen.frame.size))
-                NativeGlassFactory.applyAppearance(to: shade)
                 captureShades[displayID] = shade
                 shade.orderFrontRegardless()
             }
@@ -643,10 +653,10 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
                     let source = try service.recordingURL()
                     let info = try await GIFExporter.metadata(source)
                     guard token == service.id else { throw GIFExporter.ExportError(message: "录制会话已失效。") }
-                    let settings = AppPreferences.current
+                    let settings = AppPreferencesSnapshot.current
                     let options = GIFExporter.Options(
-                        framesPerSecond: settings[AppConstants.gifFramesPerSecondKey] as? Int ?? 10,
-                        maximumWidth: settings[AppConstants.gifMaximumWidthKey] as? Int)
+                        framesPerSecond: settings.gifFramesPerSecond,
+                        maximumWidth: settings.gifMaximumWidth)
                     _ = try options.validate(duration: service.trim?.duration.seconds ?? info.duration, sourceWidth: info.width)
                     let target = try outputURL(format.kind, date: requestedAt)
                     try service.exportAnimation(format, options: options, to: target)

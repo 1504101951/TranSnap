@@ -12,6 +12,7 @@ import 'package:transnap/src/common/constants/screenshot/screenshot_enums.dart';
 import 'package:transnap/src/platform/settings_platform.dart';
 import 'package:transnap/src/common/preferences/app_settings.dart';
 import 'package:transnap/src/settings/settings_controller.dart';
+import 'package:transnap/src/translation/providers/service_verifier.dart';
 
 import '../support/mock_channel.dart';
 
@@ -262,6 +263,7 @@ void main() {
           ),
           platform: _FileSettingsPlatform(saved),
           capabilities: PlatformCapability.values.toSet(),
+          verifier: const DefaultTranslationServiceVerifier(),
           onSaved: (_) {},
         ).handle(const MethodCall(MethodNames.checkSystemTranslation));
 

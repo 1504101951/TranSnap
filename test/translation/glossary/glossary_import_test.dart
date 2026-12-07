@@ -19,7 +19,7 @@ import 'package:transnap/src/settings/settings_app.dart';
 import '../../support/settings_pages.dart';
 
 import 'package:transnap/src/common/preferences/glossary.dart';
-import 'package:transnap/src/translation/glossary/glossary_file.dart';
+import 'package:transnap/src/common/preferences/glossary_file.dart';
 
 import '../../support/mock_channel.dart';
 

@@ -316,18 +316,15 @@ class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
                   onPressed: _loading ? null : _load,
                   icon: const LineIcon(LucideIcons.refreshCw),
                 ),
-                NativeGlassSurface(
-                  material: true,
+                GlassButton.text(
                   busy: _busyAction == 'clear',
-                  child: TextButton(
-                    onPressed:
-                        _busyAction != null ||
-                            records == null ||
-                            records.isEmpty
-                        ? null
-                        : _clearAll,
-                    child: const Text('清空截图历史'),
-                  ),
+                  onPressed:
+                      _busyAction != null ||
+                          records == null ||
+                          records.isEmpty
+                      ? null
+                      : _clearAll,
+                  child: const Text('清空截图历史'),
                 ),
               ],
             ),
@@ -362,15 +359,12 @@ class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
                         ('split', '拆分', canSplit, _split),
                         ('compare', '比较', _selected.length == 2, _compare),
                       ])
-                        NativeGlassSurface(
-                          material: true,
+                        GlassButton.text(
                           busy: _busyAction == id,
-                          child: TextButton(
-                            onPressed: _busyAction == null && enabled
-                                ? action
-                                : null,
-                            child: Text(label),
-                          ),
+                          onPressed: _busyAction == null && enabled
+                              ? action
+                              : null,
+                          child: Text(label),
                         ),
                     ],
                   ),

@@ -26,6 +26,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:transnap/src/common/constants/style/glass_metrics.dart';
 
 import '../support/mock_channel.dart';
+import '../support/window_harness.dart';
 
 Future<TestGesture> _startMouse(WidgetTester tester) async {
   final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -172,10 +173,7 @@ void main() {
       if (call.method == MethodNames.startWindowDrag) return null;
       return handleHistoryRequest(store, call);
     });
-    tester.view.physicalSize = const Size(520, 640);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(520, 640));
     store.insert(
       sourceText: 'hello',
       translatedText: '你好',
@@ -228,10 +226,7 @@ void main() {
   });
 
   testWidgets('按日期分组共用一张卡片，译文在原文上方，滚动可读第三页', (tester) async {
-    tester.view.physicalSize = const Size(520, 640);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(520, 640));
     for (var i = 0; i < 23; i++) {
       store.insert(
         sourceText: 'source-$i',
@@ -281,10 +276,7 @@ void main() {
   });
 
   testWidgets('长文及窄窗口可阅读', (tester) async {
-    tester.view.physicalSize = const Size(320, 640);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(320, 640));
     store.insert(
       sourceText: '原文第一段\n\n${'long text ' * 60}',
       translatedText: '完整译文\n保留换行',

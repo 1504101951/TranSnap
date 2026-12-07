@@ -35,14 +35,11 @@ extension _GeneralPage on _SettingsPageState {
               title: 'Apple 离线翻译语言包',
               caption: _session.languagePackStatus ?? '正在检查语言包…',
               leading: const NativeGlassRowIcon(icon: LucideIcons.languages),
-              child: NativeGlassSurface(
-                material: true,
-                child: TextButton(
-                  onPressed: () => _session.openSystemPane(
-                    MethodNames.openTranslationLanguages,
-                  ),
-                  child: const Text('管理'),
+              child: GlassButton.text(
+                onPressed: () => _session.openSystemPane(
+                  MethodNames.openTranslationLanguages,
                 ),
+                child: const Text('管理'),
               ),
             ),
         ],
@@ -86,8 +83,5 @@ extension _GeneralPage on _SettingsPageState {
   Widget _grantButton({
     required String label,
     required VoidCallback onPressed,
-  }) => NativeGlassSurface(
-    material: true,
-    child: TextButton(onPressed: onPressed, child: Text(label)),
-  );
+  }) => GlassButton.text(onPressed: onPressed, child: Text(label));
 }

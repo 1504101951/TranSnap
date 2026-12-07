@@ -589,19 +589,6 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
         }
     }
 
-    private static func scrollCaptureFilter(
-        displayID: CGDirectDisplayID
-    ) async throws -> (filter: SCContentFilter, excludedIDs: Set<CGWindowID>) {
-        let excludedIDs = DisplayCapture.excludedWindowIDs(includingLiveOverlay: true)
-        let all = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
-        let display = try DisplayCapture.display(displayID, in: all)
-        let excluded = all.windows.filter { excludedIDs.contains($0.windowID) }
-        guard excluded.count == excludedIDs.count else {
-            throw GIFExporter.ExportError(message: "无法排除采集控制窗口，请重新开始。")
-        }
-        return (SCContentFilter(display: display, excludingWindows: excluded), excludedIDs)
-    }
-
     func startScrolling() async throws {
         try begin()
         let token = id
@@ -620,9 +607,7 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
             }
             let stitcher = ScrollStitcher(edges: edges)
             finishScroll = false
-            let automatic = AppPreferences.current[
-                AppConstants.scrollCaptureModeKey
-            ] as? String == ScrollCaptureMode.automatic.rawValue
+            let automatic = AppPreferencesSnapshot.current.scrollCaptureMode == .automatic
             autoScrollAvailable = automatic
             autoScrollActive = automatic
             scrollHintSerial = 0
@@ -662,7 +647,10 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
                             DisplayCapture.excludedWindowIDs(includingLiveOverlay: true)
                         }
                         if currentExcludedIDs != activeExcludedIDs {
-                            let refreshed = try await Self.scrollCaptureFilter(displayID: displayID)
+                            let refreshed = try await DisplayCapture.displayFilter(
+                                displayID: displayID,
+                                includingLiveOverlay: true
+                            )
                             activeFilter = refreshed.filter
                             activeExcludedIDs = refreshed.excludedIDs
                         }

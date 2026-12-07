@@ -4,12 +4,9 @@ import '../common/constants/protocol/platform_capabilities.dart';
 import '../common/constants/protocol/error_codes.dart';
 import '../common/constants/protocol/method_names.dart';
 import '../common/constants/protocol/preference_keys.dart';
-import '../common/constants/translation/system_translation.dart';
 import '../common/constants/translation/text_mode.dart';
+import '../common/ports/service_verifier.dart';
 import '../platform/settings_platform.dart';
-import '../translation/providers/api_translation_provider.dart';
-import '../translation/providers/apple_translation_provider.dart';
-import '../translation/engine/translation_types.dart';
 import '../common/preferences/app_settings.dart';
 import '../common/preferences/service_config.dart';
 
@@ -19,11 +16,13 @@ class SettingsController {
     required this.platform,
     required this.capabilities,
     required this.onSaved,
+    this.verifier,
   }) : _current = AppSettings.fromMap(initial.toMap());
 
   final SettingsPlatform platform;
   final Set<PlatformCapability> capabilities;
   final void Function(AppSettings) onSaved;
+  final TranslationServiceVerifier? verifier;
   AppSettings _current;
   int _revision = 0;
   Future<void> _queue = Future.value();
@@ -139,6 +138,10 @@ class SettingsController {
   }
 
   Future<String> _testService(Object? arguments) async {
+    final serviceVerifier = verifier;
+    if (serviceVerifier == null) {
+      throw MissingPluginException('未配置翻译验证器');
+    }
     final map = Map<Object?, Object?>.from(arguments as Map);
     final config = ServiceConfig.fromMap(
       Map<Object?, Object?>.from(map['config'] as Map),
@@ -147,78 +150,19 @@ class SettingsController {
       ...await platform.readCredentials(config.id),
       ...Map<String, String>.from(map['credentials'] as Map),
     };
-    final provider = ApiTranslationProvider(
+    return serviceVerifier.testService(
       config: config,
-      credentials: () async => credentials,
+      credentials: credentials,
       prompt: _current.prompts[TextMode.translate]!,
       thinking: _current.thinking[TextMode.translate]!,
-      semanticPairs: config.semanticPairs,
     );
-    final result = StringBuffer();
-    var completed = false;
-    await for (final event in provider.translate(
-      const TranslationRequest(
-        sourceText: 'Hello world.',
-        detectedLanguage: 'en',
-        targetLanguage: 'zh-CN',
-      ),
-    )) {
-      switch (event) {
-        case TranslationUpdate(:final addition):
-          result.write(addition);
-        case TranslationCompleted():
-          completed = true;
-        case TranslationFailure(:final message):
-          throw PlatformException(
-            code: ErrorCodes.testFailed,
-            message: message,
-          );
-      }
-    }
-    if (!completed) {
-      throw PlatformException(
-        code: ErrorCodes.testFailed,
-        message: incompleteTranslationMessage,
-      );
-    }
-    return result.toString();
   }
 
   Future<String> _checkSystemTranslation() async {
-    final direction = _current.direction;
-    final primary = direction.primaryCode;
-    final secondary = direction.secondaryCode;
-    final pairs = [
-      if (secondary != null) ...[(primary, secondary), (secondary, primary)],
-      if (secondary == null && primary != 'en') ('en', primary),
-    ];
-    if (pairs.isEmpty) return '主要语言为英文且未设置次要语言，翻译时按原文语言检查语言包。';
-    final statuses = await AppleTranslationProvider().statuses(pairs);
-    final labels = [
-      for (final (source, target) in pairs)
-        AppleTranslationProvider.pairLabel(source, target),
-    ];
-    final unsupported = [
-      for (final (index, status) in statuses.indexed)
-        if (status == SystemTranslationStatus.unsupported) labels[index],
-    ];
-    if (unsupported.isNotEmpty) {
-      throw PlatformException(
-        code: ErrorCodes.testFailed,
-        message: 'Apple 系统翻译不支持：${unsupported.join('、')}。',
-      );
+    final serviceVerifier = verifier;
+    if (serviceVerifier == null) {
+      throw MissingPluginException('未配置翻译验证器');
     }
-    final missing = [
-      for (final (index, status) in statuses.indexed)
-        if (status == SystemTranslationStatus.supported) labels[index],
-    ];
-    if (missing.isNotEmpty) {
-      throw PlatformException(
-        code: ErrorCodes.testFailed,
-        message:
-            '缺少语言包：${missing.join('、')}。${AppleTranslationProvider.downloadHint}',
-      );
-    }
-    return '语言包已安装：${labels.join('、')}';
+    return serviceVerifier.checkSystemTranslation(_current.direction);
   }
 }

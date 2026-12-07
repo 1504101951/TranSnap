@@ -125,13 +125,10 @@ class _ScreenshotAppState extends State<ScreenshotApp> {
                 ),
                 const Text('阴影'),
                 const Spacer(),
-                NativeGlassSurface(
-                  material: true,
-                  child: TextButton(
-                    key: const Key('beautify-none'),
-                    onPressed: () => Navigator.pop(dialogContext, false),
-                    child: const Text('无背景'),
-                  ),
+                GlassButton.text(
+                  buttonKey: const Key('beautify-none'),
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  child: const Text('无背景'),
                 ),
               ],
             ),
@@ -370,16 +367,13 @@ class _ScreenshotAppState extends State<ScreenshotApp> {
                 if (capture['screenAccess'] == false &&
                     capture['imageScale'] == null) ...[
                   const SizedBox(height: 16),
-                  NativeGlassSurface(
-                    material: true,
-                    child: FilledButton(
-                      onPressed: session.busy
-                          ? null
-                          : () => session.command(
-                              MethodNames.requestScreenAccess,
-                            ),
-                      child: const Text('申请屏幕录制权限'),
-                    ),
+                  GlassButton.primary(
+                    onPressed: session.busy
+                        ? null
+                        : () => session.command(
+                            MethodNames.requestScreenAccess,
+                          ),
+                    child: const Text('申请屏幕录制权限'),
                   ),
                 ],
               ],

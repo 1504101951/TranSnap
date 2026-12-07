@@ -92,14 +92,11 @@ extension _TutorialSteps on _TutorialPageState {
               title: 'Apple 离线翻译语言包',
               caption: _session.languagePackStatus ?? '正在检查语言包…',
               leading: const NativeGlassRowIcon(icon: LucideIcons.download),
-              child: NativeGlassSurface(
-                material: true,
-                child: TextButton(
-                  onPressed: () => _session.openSystemPane(
-                    MethodNames.openTranslationLanguages,
-                  ),
-                  child: const Text('安装或管理语言包'),
+              child: GlassButton.text(
+                onPressed: () => _session.openSystemPane(
+                  MethodNames.openTranslationLanguages,
                 ),
+                child: const Text('安装或管理语言包'),
               ),
             ),
         ],
@@ -249,35 +246,24 @@ extension _TutorialSteps on _TutorialPageState {
                 ),
                 const SizedBox(height: GlassMetrics.space12),
                 if (_inputStage != _SelectionGuideStage.done)
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: AppColors.face(
-                        Theme.of(context).brightness == Brightness.dark,
-                      ),
-                      borderRadius: BorderRadius.circular(
-                        GlassMetrics.controlRadius,
-                      ),
-                      border: Border.all(
-                        color: Theme.of(context).colorScheme.outlineVariant,
-                      ),
+                  GlassCard(
+                    borderColor: Theme.of(context).colorScheme.outlineVariant,
+                    borderWidth: 1,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: GlassMetrics.space16,
+                      vertical: GlassMetrics.space12,
                     ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: GlassMetrics.space16,
-                        vertical: GlassMetrics.space12,
-                      ),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: SimulatedSelectionText(
-                          key: const ValueKey('tutorial-input-sample'),
-                          text: sampleText,
-                          animating:
-                              _inputStage == _SelectionGuideStage.select &&
-                              shortcut != null,
-                          selected: _inputStage == _SelectionGuideStage.trigger,
-                          onSelected: () => _updateState(
-                            () => _inputStage = _SelectionGuideStage.trigger,
-                          ),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: SimulatedSelectionText(
+                        key: const ValueKey('tutorial-input-sample'),
+                        text: sampleText,
+                        animating:
+                            _inputStage == _SelectionGuideStage.select &&
+                            shortcut != null,
+                        selected: _inputStage == _SelectionGuideStage.trigger,
+                        onSelected: () => _updateState(
+                          () => _inputStage = _SelectionGuideStage.trigger,
                         ),
                       ),
                     ),
@@ -340,20 +326,14 @@ extension _TutorialSteps on _TutorialPageState {
             const LineIcon(LucideIcons.triangleAlert, size: GlassMetrics.icon),
             const SizedBox(width: GlassMetrics.space8),
             const Expanded(child: Text('检测到输入翻译主要语言与系统语言一致，请确认。')),
-            NativeGlassSurface(
-              material: true,
-              child: TextButton(
-                onPressed: () => _goToStep(1),
-                child: const Text('修改'),
-              ),
+            GlassButton.text(
+              onPressed: () => _goToStep(1),
+              child: const Text('修改'),
             ),
             const SizedBox(width: GlassMetrics.space8),
-            NativeGlassSurface(
-              material: true,
-              child: FilledButton(
-                onPressed: () => _updateState(() => _sameLangConfirmed = true),
-                child: const Text('确认'),
-              ),
+            GlassButton.primary(
+              onPressed: () => _updateState(() => _sameLangConfirmed = true),
+              child: const Text('确认'),
             ),
           ],
         ),
@@ -409,36 +389,25 @@ extension _TutorialSteps on _TutorialPageState {
                   ],
                 ),
                 const SizedBox(height: GlassMetrics.space12),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: AppColors.face(
-                      Theme.of(context).brightness == Brightness.dark,
-                    ),
-                    borderRadius: BorderRadius.circular(
-                      GlassMetrics.controlRadius,
-                    ),
-                    border: Border.all(
-                      color: Theme.of(context).colorScheme.outlineVariant,
-                    ),
+                GlassCard(
+                  borderColor: Theme.of(context).colorScheme.outlineVariant,
+                  borderWidth: 1,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: GlassMetrics.space16,
+                    vertical: GlassMetrics.space12,
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: GlassMetrics.space16,
-                      vertical: GlassMetrics.space12,
-                    ),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: SimulatedSelectionText(
-                        key: const ValueKey('tutorial-selection-sample'),
-                        text: sampleText,
-                        animating:
-                            _selectionStage == _SelectionGuideStage.select &&
-                            shortcut != null,
-                        selected:
-                            _selectionStage != _SelectionGuideStage.select,
-                        onSelected: () => _updateState(
-                          () => _selectionStage = _SelectionGuideStage.trigger,
-                        ),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: SimulatedSelectionText(
+                      key: const ValueKey('tutorial-selection-sample'),
+                      text: sampleText,
+                      animating:
+                          _selectionStage == _SelectionGuideStage.select &&
+                          shortcut != null,
+                      selected:
+                          _selectionStage != _SelectionGuideStage.select,
+                      onSelected: () => _updateState(
+                        () => _selectionStage = _SelectionGuideStage.trigger,
                       ),
                     ),
                   ),
@@ -541,34 +510,23 @@ extension _TutorialSteps on _TutorialPageState {
                   ],
                 ),
                 const SizedBox(height: GlassMetrics.space12),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: AppColors.face(
-                      Theme.of(context).brightness == Brightness.dark,
-                    ),
-                    borderRadius: BorderRadius.circular(
-                      GlassMetrics.controlRadius,
-                    ),
-                    border: Border.all(
-                      color: Theme.of(context).colorScheme.outlineVariant,
-                    ),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(GlassMetrics.space16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '提示：框选屏幕任意区域后，点击截图工具栏中的「识别文字」或「翻译文字」即可直接识图与识图翻译。',
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                        const SizedBox(height: GlassMetrics.space8),
-                        Text(
-                          'Capture any screen region for instant OCR and image translation.',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
+                GlassCard(
+                  borderColor: Theme.of(context).colorScheme.outlineVariant,
+                  borderWidth: 1,
+                  padding: const EdgeInsets.all(GlassMetrics.space16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '提示：框选屏幕任意区域后，点击截图工具栏中的「识别文字」或「翻译文字」即可直接识图与识图翻译。',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: GlassMetrics.space8),
+                      Text(
+                        'Capture any screen region for instant OCR and image translation.',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
                   ),
                 ),
                 if (_ocrCompleted) ...[
@@ -621,25 +579,14 @@ extension _TutorialSteps on _TutorialPageState {
                   ],
                 ),
                 const SizedBox(height: GlassMetrics.space12),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: AppColors.face(
-                      Theme.of(context).brightness == Brightness.dark,
-                    ),
-                    borderRadius: BorderRadius.circular(
-                      GlassMetrics.controlRadius,
-                    ),
-                    border: Border.all(
-                      color: Theme.of(context).colorScheme.outlineVariant,
-                    ),
+                GlassCard(
+                  borderColor: Theme.of(context).colorScheme.outlineVariant,
+                  borderWidth: 1,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: GlassMetrics.space16,
+                    vertical: GlassMetrics.space8,
                   ),
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: GlassMetrics.space16,
-                      vertical: GlassMetrics.space8,
-                    ),
-                    child: ScrollingLiveSampleBox(),
-                  ),
+                  child: const ScrollingLiveSampleBox(),
                 ),
                 if (_liveCompleted) ...[
                   const SizedBox(height: GlassMetrics.space12),
@@ -656,32 +603,18 @@ extension _TutorialSteps on _TutorialPageState {
     ];
   }
 
-  Widget _shortcutCuePill(BuildContext context, Shortcut shortcut) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return InviteCue(
-      active: true,
-      color: NativeGlassTheme.accentOf(context),
-      child: DecoratedBox(
-        decoration: ShapeDecoration(
-          color: AppColors.face(dark),
-          shape: RoundedSuperellipseBorder(
-            borderRadius: BorderRadius.circular(GlassMetrics.controlRadius),
-            side: BorderSide(
-              color: AppColors.hairline(dark),
-              width: GlassMetrics.groupBorderWidth,
-            ),
-          ),
-        ),
-        child: Padding(
+  Widget _shortcutCuePill(BuildContext context, Shortcut shortcut) =>
+      InviteCue(
+        active: true,
+        color: NativeGlassTheme.accentOf(context),
+        child: GlassCard(
           padding: const EdgeInsets.symmetric(
             horizontal: GlassMetrics.space8,
             vertical: GlassMetrics.space4,
           ),
           child: NativeGlassKeycaps(tokens: shortcutTokens(shortcut)),
         ),
-      ),
-    );
-  }
+      );
 
   Widget _shortcutRow(
     BuildContext context, {
@@ -689,46 +622,16 @@ extension _TutorialSteps on _TutorialPageState {
     required Shortcut? shortcut,
     required bool invite,
     required void Function(AppSettings, Shortcut?) apply,
-  }) {
-    final isThisRecording = _session.recordingTarget == title;
-    return NativeGlassSettingRow(
-      title: title,
-      leading: const NativeGlassRowIcon(icon: LucideIcons.keyboard),
-      child: InviteCue(
-        active: invite && !isThisRecording,
-        color: NativeGlassTheme.accentOf(context),
-        child: NativeGlassSurface(
-          material: true,
-          busy: isThisRecording,
-          child: OutlinedButton(
-            key: ValueKey(title),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(
-                GlassMetrics.shortcutButtonMinWidth,
-                GlassMetrics.buttonHeight,
-              ),
-            ),
-            onPressed: _session.recordingTarget != null
-                ? null
-                : () => _session.recordShortcut(title, apply),
-            child: NativeGlassIconLabel(
-              icon: LucideIcons.keyboard,
-              label: isThisRecording
-                  ? const Text('请按下组合键…')
-                  : shortcut == null
-                  ? Text(
-                      '未设置',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    )
-                  : NativeGlassKeycaps(tokens: shortcutTokens(shortcut)),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  }) => ShortcutRecordRow(
+    title: title,
+    shortcut: shortcut,
+    isRecording: _session.recordingTarget == title,
+    disabled: _session.recordingTarget != null,
+    onRecord: () => _session.recordShortcut(title, apply),
+    leading: const NativeGlassRowIcon(icon: LucideIcons.keyboard),
+    invite: invite,
+    recordingLabel: '请按下组合键…',
+  );
 
   Widget _effectiveBubble(
     BuildContext context, {
@@ -752,13 +655,7 @@ extension _TutorialSteps on _TutorialPageState {
             const LineIcon(LucideIcons.circleCheck, size: GlassMetrics.icon),
             const SizedBox(width: GlassMetrics.space8),
             const Expanded(child: Text('快捷键是否生效？')),
-            NativeGlassSurface(
-              material: true,
-              child: TextButton(
-                onPressed: onRetest,
-                child: const Text('重新测试'),
-              ),
-            ),
+            GlassButton.text(onPressed: onRetest, child: const Text('重新测试')),
           ],
         ),
       ),

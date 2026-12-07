@@ -25,6 +25,7 @@ import 'package:transnap/src/screenshot/editor/screenshot_editor_layout.dart';
 
 import '../support/capture_pixels.dart';
 import '../support/mock_channel.dart';
+import '../support/window_harness.dart';
 
 void main() {
   test('工具栏依次使用下、上、右、左侧空白，完整位于窗口且不与选区相交', () {
@@ -164,10 +165,7 @@ void main() {
   });
 
   testWidgets('默认窗口仅预览可重新框选，手动选区八点和边框可拉伸', (tester) async {
-    tester.view.physicalSize = const Size(960, 740);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(960, 740));
     final png = await tester.runAsync(() => _image(width: 960, height: 740));
     final capture = await tester.runAsync(() => capturePixels(png!));
     const channel = MethodChannel('test/crop-cursor');
@@ -240,10 +238,7 @@ void main() {
   });
 
   testWidgets('整屏初始选区直接选中：控制点可拉伸，内部可拖动', (tester) async {
-    tester.view.physicalSize = const Size(960, 740);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(960, 740));
     final png = await tester.runAsync(() => _image(width: 960, height: 740));
     final capture = await tester.runAsync(() => capturePixels(png!));
     const channel = MethodChannel('test/crop-selected');
@@ -580,10 +575,7 @@ void main() {
   });
 
   testWidgets('光标优先操作文字并可选中移动拉伸截图，空白拖动不重新框选', (tester) async {
-    tester.view.physicalSize = const Size(960, 740);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(960, 740));
     final png = await tester.runAsync(() => _image(width: 960, height: 740));
     final capture = await tester.runAsync(() => capturePixels(png!));
     const channel = MethodChannel('test/unified-cursor');
@@ -860,10 +852,7 @@ void main() {
     );
     expect(targets.top, lessThan(rect('screenshot-grid-group-1').top));
 
-    tester.view.physicalSize = const Size(400, 600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(400, 600));
     await tester.pumpAndSettle();
     final narrow0 = rect('screenshot-favorites-group');
     final narrow1 = rect('screenshot-grid-group-0');
@@ -1456,10 +1445,7 @@ void main() {
   });
 
   testWidgets('主键盘和小键盘回车复制完整像素并退出，文字输入中回车只换行', (tester) async {
-    tester.view.physicalSize = const Size(960, 740);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(960, 740));
     final png = await tester.runAsync(_image);
     final capture = await tester.runAsync(() => capturePixels(png!));
     const channel = MethodChannel('test/screenshot-enter');
@@ -1610,10 +1596,7 @@ void main() {
   });
 
   testWidgets('左右竖栏完整可用，状态可见，拖动中保持画布位置且隐藏工具栏', (tester) async {
-    tester.view.physicalSize = const Size(960, 740);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(960, 740));
     final png = await tester.runAsync(_image);
     final capture = await tester.runAsync(() => capturePixels(png!));
     const channel = MethodChannel('test/screenshot-toolbar-sides');
@@ -1709,10 +1692,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
   testWidgets('复制成功在工具栏外浮动一秒，重复成功重新计时，换图立即清除', (tester) async {
-    tester.view.physicalSize = const Size(960, 740);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(960, 740));
     final bytes = await tester.runAsync(_image);
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/copy-feedback');
@@ -1824,10 +1804,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
   testWidgets('识别文字后复制的迟到成功不能在替换后的截图显示提示', (tester) async {
-    tester.view.physicalSize = const Size(960, 740);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(960, 740));
     final bytes = await tester.runAsync(_image);
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/copy-feedback-stale-text');
@@ -1939,10 +1916,7 @@ void main() {
   });
 
   testWidgets('截图错误提示停留 2 秒并支持悬停暂停与手动关闭（#144）', (tester) async {
-    tester.view.physicalSize = const Size(960, 740);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(960, 740));
     final bytes = await tester.runAsync(_image);
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-error-feedback');
@@ -2013,10 +1987,7 @@ void main() {
   });
 
   testWidgets('识别结果弹窗隔离 Enter/Esc 快捷键、夹紧窄视口并在顶层显示反馈（#144）', (tester) async {
-    tester.view.physicalSize = const Size(520, 420);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestWindowSize(tester, const Size(520, 420));
     final bytes = await tester.runAsync(() => _image(width: 520, height: 420));
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/recognition-isolation');
@@ -2179,16 +2150,11 @@ void main() {
       expect(find.byKey(const Key(ScreenshotActions.arrow)), findsOneWidget);
       expect(find.byTooltip('拖动移动工具栏，双击图标或连按两次 Tab 收起为常用工具栏'), findsOneWidget);
 
-      Future<void> nativeTab() =>
-          tester.binding.defaultBinaryMessenger.handlePlatformMessage(
-            channel.name,
-            channel.codec.encodeMethodCall(
-              const MethodCall(MethodNames.screenshotToolbarTab, {
-                'id': 'crop',
-              }),
-            ),
-            (_) {},
-          );
+      Future<void> nativeTab() => emitChannelCall(
+        channel,
+        MethodNames.screenshotToolbarTab,
+        const {'id': 'crop'},
+      );
       await nativeTab();
       await tester.pumpAndSettle();
       expect(fullGroup, findsOneWidget);

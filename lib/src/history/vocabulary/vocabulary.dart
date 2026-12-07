@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../../common/constants/protocol/method_names.dart';
+import '../../common/ports/history_sinks.dart';
 
 class VocabularyEntry {
   const VocabularyEntry({
@@ -31,7 +32,7 @@ class VocabularyEntry {
   };
 }
 
-class VocabularyStore {
+class VocabularyStore implements VocabularySink {
   VocabularyStore(this.database, {this.onChanged}) {
     database.execute('''
 CREATE TABLE IF NOT EXISTS vocabulary (
@@ -45,6 +46,21 @@ CREATE TABLE IF NOT EXISTS vocabulary (
   final Database database;
 
   final void Function()? onChanged;
+
+  @override
+  void addWord({
+    required String word,
+    required String translation,
+    required String definition,
+    required int addedAt,
+  }) => add(
+    VocabularyEntry(
+      word: word,
+      translation: translation,
+      definition: definition,
+      addedAt: addedAt,
+    ),
+  );
 
   void add(VocabularyEntry entry) {
     database.execute(

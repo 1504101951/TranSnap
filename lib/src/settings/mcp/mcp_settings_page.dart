@@ -170,10 +170,11 @@ class _McpSettingsPageState extends State<McpSettingsPage> {
     Widget label,
     VoidCallback? onPressed, {
     bool busy = false,
-  }) => NativeGlassSurface(
-    material: true,
+  }) => GlassButton.text(
+    buttonKey: key,
     busy: busy,
-    child: TextButton(key: key, onPressed: onPressed, child: label),
+    onPressed: onPressed,
+    child: label,
   );
 
   Widget _platformRow(McpPlatform platform) {

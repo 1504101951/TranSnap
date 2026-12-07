@@ -298,27 +298,18 @@ class _ServiceEditorState extends State<ServiceEditor> {
           ),
         ),
         actions: [
-          NativeGlassSurface(
-            material: true,
+          GlassButton.text(
             busy: _testing,
-            child: TextButton(
-              onPressed: _testing ? null : () => _submit(test: true),
-              child: Text(_testing ? '正在测试…' : '测试连接'),
-            ),
+            onPressed: _testing ? null : () => _submit(test: true),
+            child: Text(_testing ? '正在测试…' : '测试连接'),
           ),
-          NativeGlassSurface(
-            material: true,
-            child: TextButton(
-              onPressed: _testing ? null : () => Navigator.pop(context),
-              child: const Text('取消'),
-            ),
+          GlassButton.text(
+            onPressed: _testing ? null : () => Navigator.pop(context),
+            child: const Text('取消'),
           ),
-          NativeGlassSurface(
-            material: true,
-            child: FilledButton(
-              onPressed: _testing ? null : () => _submit(test: false),
-              child: const Text('确定'),
-            ),
+          GlassButton.primary(
+            onPressed: _testing ? null : () => _submit(test: false),
+            child: const Text('确定'),
           ),
         ],
       ),

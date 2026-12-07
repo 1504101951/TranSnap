@@ -173,22 +173,19 @@ class _HistoryAppState extends State<HistoryApp> {
           ],
         ),
       ],
-      builder: (context, controller, _) => NativeGlassSurface(
-        material: true,
-        child: TextButton(
-          key: const ValueKey('history-filter-button'),
-          style: TextButton.styleFrom(
-            minimumSize: const Size(
-              GlassMetrics.buttonMinWidth,
-              GlassMetrics.hitSize,
-            ),
+      builder: (context, controller, _) => GlassButton.text(
+        buttonKey: const ValueKey('history-filter-button'),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(
+            GlassMetrics.buttonMinWidth,
+            GlassMetrics.hitSize,
           ),
-          onPressed: () =>
-              controller.isOpen ? controller.close() : controller.open(),
-          child: const NativeGlassIconLabel(
-            icon: LucideIcons.listFilter,
-            label: Text('筛选'),
-          ),
+        ),
+        onPressed: () =>
+            controller.isOpen ? controller.close() : controller.open(),
+        child: const NativeGlassIconLabel(
+          icon: LucideIcons.listFilter,
+          label: Text('筛选'),
         ),
       ),
     );
@@ -540,12 +537,9 @@ class _HistoryAppState extends State<HistoryApp> {
     }
     if (_session.items.isEmpty) return const SizedBox.shrink();
     if (_session.done) return const GlassText.caption('已显示全部历史');
-    return NativeGlassSurface(
-      material: true,
-      child: TextButton(
-        onPressed: _session.loadMore,
-        child: const Text('加载更多'),
-      ),
+    return GlassButton.text(
+      onPressed: _session.loadMore,
+      child: const Text('加载更多'),
     );
   }
 
@@ -575,12 +569,9 @@ class _HistoryAppState extends State<HistoryApp> {
               children: [
                 const GlassText.sectionTitle('没有匹配的翻译历史'),
                 const SizedBox(height: GlassMetrics.space12),
-                NativeGlassSurface(
-                  material: true,
-                  child: TextButton(
-                    onPressed: _session.clearFilters,
-                    child: const Text('清除筛选'),
-                  ),
+                GlassButton.text(
+                  onPressed: _session.clearFilters,
+                  child: const Text('清除筛选'),
                 ),
               ],
             ),
@@ -598,12 +589,9 @@ class _HistoryAppState extends State<HistoryApp> {
           prefix:
               '在任意应用里选中文字，点击出现的翻译按钮即可翻译\n'
               '在设置中录制全局翻译快捷键后，也可以按快捷键翻译',
-          action: NativeGlassSurface(
-            material: true,
-            child: TextButton(
-              onPressed: () => _session.openSettings(),
-              child: const Text('打开设置'),
-            ),
+          action: GlassButton.text(
+            onPressed: () => _session.openSettings(),
+            child: const Text('打开设置'),
           ),
         ),
         final tokens => GlassEmptyState(

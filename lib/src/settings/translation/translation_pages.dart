@@ -67,20 +67,14 @@ extension _TranslationPages on _SettingsPageState {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              NativeGlassSurface(
-                material: true,
-                child: TextButton(
-                  onPressed: _manageGlossary,
-                  child: Text('管理术语（${settings.glossary.length}）'),
-                ),
+              GlassButton.text(
+                onPressed: _manageGlossary,
+                child: Text('管理术语（${settings.glossary.length}）'),
               ),
               const SizedBox(width: GlassMetrics.actionGap),
-              NativeGlassSurface(
-                material: true,
-                child: TextButton(
-                  onPressed: _editPrompts,
-                  child: const Text('编辑提示词'),
-                ),
+              GlassButton.text(
+                onPressed: _editPrompts,
+                child: const Text('编辑提示词'),
               ),
             ],
           ),

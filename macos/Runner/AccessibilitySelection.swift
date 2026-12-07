@@ -46,7 +46,11 @@ enum AccessibilitySelection {
         }
     }
 
-    static func readFrontmostSelection(sourcePID: pid_t, allowCopy: Bool) async -> (text: String?, element: AXUIElement?) {
+    static func readFrontmostSelection(
+        sourcePID: pid_t,
+        allowCopy: Bool,
+        requestApplication: (@MainActor (String, Any?) async -> Any?)? = nil
+    ) async -> (text: String?, element: AXUIElement?) {
         guard !Task.isCancelled, sourcePID != getpid(),
               NSWorkspace.shared.frontmostApplication?.processIdentifier == sourcePID else { return (nil, nil) }
         let app = AXUIElementCreateApplication(sourcePID)
@@ -67,10 +71,15 @@ enum AccessibilitySelection {
             "text": (result.text as Any?) ?? NSNull(),
             "allowCopy": allowCopy,
         ]
-        guard await TextSelectionContext.decide(AppConstants.shouldCopySelectionMethod, request), !Task.isCancelled,
+        guard await TextSelectionContext.decide(AppConstants.shouldCopySelectionMethod, request, requestApplication: requestApplication),
+              !Task.isCancelled,
               case let .text(copied) = await readByCopyingSelection(pasteboard: .general, copy: { postCopyKey(to: sourcePID) }),
               NSWorkspace.shared.frontmostApplication?.processIdentifier == sourcePID,
-              await TextSelectionContext.decide(AppConstants.acceptsCopiedSelectionMethod, request.merging(["copied": copied]) { _, new in new }),
+              await TextSelectionContext.decide(
+                AppConstants.acceptsCopiedSelectionMethod,
+                request.merging(["copied": copied]) { _, new in new },
+                requestApplication: requestApplication
+              ),
               !Task.isCancelled else { return result }
         return (copied, result.element)
     }
@@ -342,7 +351,11 @@ enum AccessibilitySelection {
         return AXValueGetValue(value as! AXValue, .cgRect, &rect) ? rect : nil
     }
 
-    static func focusWritableInput(sourcePID: pid_t, selection: AXUIElement?) async -> Bool {
+    static func focusWritableInput(
+        sourcePID: pid_t,
+        selection: AXUIElement?,
+        requestApplication: (@MainActor (String, Any?) async -> Any?)? = nil
+    ) async -> Bool {
         let app = AXUIElementCreateApplication(sourcePID)
         let focused = focusedElement(from: app)
         let facts: [String: Any] = [
@@ -351,7 +364,7 @@ enum AccessibilitySelection {
             "focusIsTextInput": focused.flatMap(role(of:)).map(AppConstants.axTextInputRoles.contains) ?? false,
             "focusIsSecure": isSecure(focused),
         ]
-        let action = await MacPlatformBridge.Shared.instance?.requestApplication(AppConstants.pasteTargetMethod, arguments: facts) as? String
+        let action = await requestApplication?(AppConstants.pasteTargetMethod, facts) as? String
         if action == AppConstants.pasteTargetPaste { return true }
         guard action == AppConstants.pasteTargetSearch,
               let window = AXAttribute.element(app, kAXFocusedWindowAttribute) else { return false }
@@ -367,8 +380,8 @@ enum AccessibilitySelection {
             guard depth < AppConstants.inputTargetSearchMaxDepth else { continue }
             queue.append(contentsOf: AXAttribute.elements(element, kAXChildrenAttribute).map { ($0, depth + 1) })
         }
-        let choice = await MacPlatformBridge.Shared.instance?.requestApplication(
-            AppConstants.pasteTargetMethod, arguments: facts.merging(["candidates": found.count]) { _, new in new }
+        let choice = await requestApplication?(
+            AppConstants.pasteTargetMethod, facts.merging(["candidates": found.count]) { _, new in new }
         ) as? String
         guard choice == AppConstants.pasteTargetFocusCandidate, let target = found.first,
               AXUIElementSetAttributeValue(target, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success else { return false }

@@ -177,14 +177,11 @@ class _StickerPanelState extends State<StickerPanel> {
                 const SizedBox(height: StickerMetrics.actionGap),
                 SizedBox(
                   height: GlassMetrics.hitSize,
-                  child: NativeGlassSurface(
-                    material: true,
-                    child: TextButton(
-                      key: const ValueKey('sticker-manage'),
-                      onPressed: () =>
-                          Navigator.pop(context, const ManageStickers()),
-                      child: const Text('管理贴纸'),
-                    ),
+                  child: GlassButton.text(
+                    buttonKey: const ValueKey('sticker-manage'),
+                    onPressed: () =>
+                        Navigator.pop(context, const ManageStickers()),
+                    child: const Text('管理贴纸'),
                   ),
                 ),
               ],

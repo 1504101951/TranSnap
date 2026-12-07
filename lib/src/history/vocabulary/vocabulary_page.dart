@@ -272,15 +272,12 @@ class _VocabularyPageState extends State<VocabularyPage> {
                 icon: const LineIcon(LucideIcons.refreshCw),
               ),
               const SizedBox(width: GlassMetrics.actionGap),
-              NativeGlassSurface(
-                material: true,
+              GlassButton.text(
                 busy: _exporting,
-                child: TextButton(
-                  onPressed: _exporting || (entries?.isEmpty ?? true)
-                      ? null
-                      : _export,
-                  child: const Text('导出 CSV'),
-                ),
+                onPressed: _exporting || (entries?.isEmpty ?? true)
+                    ? null
+                    : _export,
+                child: const Text('导出 CSV'),
               ),
             ],
           ),

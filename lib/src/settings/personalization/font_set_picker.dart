@@ -87,34 +87,31 @@ class _FontSetPickerState extends State<FontSetPicker> {
             ],
             builder: (context, controller, _) => SizedBox(
               width: FontSetPicker.triggerWidth,
-              child: NativeGlassSurface(
-                material: true,
-                child: TextButton(
-                  key: const ValueKey('font-set-trigger'),
-                  focusNode: _buttonFocus,
-                  onPressed: () => controller.isOpen
-                      ? controller.close()
-                      : controller.open(),
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(0, FontSetPicker.triggerHeight),
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          widget.value.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+              child: GlassButton.text(
+                buttonKey: const ValueKey('font-set-trigger'),
+                focusNode: _buttonFocus,
+                onPressed: () => controller.isOpen
+                    ? controller.close()
+                    : controller.open(),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, FontSetPicker.triggerHeight),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        widget.value.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      const SizedBox(width: 6),
-                      const LineIcon(
-                        LucideIcons.chevronDown,
-                        size: FontSetPicker.smallIcon,
-                      ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 6),
+                    const LineIcon(
+                      LucideIcons.chevronDown,
+                      size: FontSetPicker.smallIcon,
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -268,13 +265,10 @@ class _FontSetPickerState extends State<FontSetPicker> {
             ),
           ),
           const SizedBox(width: GlassMetrics.space12),
-          NativeGlassSurface(
-            material: true,
-            child: TextButton(
-              key: const ValueKey('font-download-cancel'),
-              onPressed: widget.onCancel,
-              child: const Text('取消'),
-            ),
+          GlassButton.text(
+            buttonKey: const ValueKey('font-download-cancel'),
+            onPressed: widget.onCancel,
+            child: const Text('取消'),
           ),
         ],
       ),

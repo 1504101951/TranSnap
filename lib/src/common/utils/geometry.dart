@@ -50,23 +50,30 @@ Rect ratioRect({
   required Size bounds,
   required double minSide,
 }) {
-  final right = toward.dx >= anchor.dx;
-  final down = toward.dy >= anchor.dy;
+  final maxBoundX = math.max(0.0, bounds.width);
+  final maxBoundY = math.max(0.0, bounds.height);
+  final clampedAnchor = Offset(
+    anchor.dx.clamp(0.0, maxBoundX).toDouble(),
+    anchor.dy.clamp(0.0, maxBoundY).toDouble(),
+  );
+  final right = toward.dx >= clampedAnchor.dx;
+  final down = toward.dy >= clampedAnchor.dy;
   var width = byHeight
-      ? (toward.dy - anchor.dy).abs() * ratio
-      : (toward.dx - anchor.dx).abs();
+      ? (toward.dy - clampedAnchor.dy).abs() * ratio
+      : (toward.dx - clampedAnchor.dx).abs();
   width = math.max(width, minSide * math.max(1, ratio));
-  width = math.min(
-    width,
+  final maxWidth = math.max(
+    0.0,
     math.min(
-      right ? bounds.width - anchor.dx : anchor.dx,
-      (down ? bounds.height - anchor.dy : anchor.dy) * ratio,
+      right ? maxBoundX - clampedAnchor.dx : clampedAnchor.dx,
+      (down ? maxBoundY - clampedAnchor.dy : clampedAnchor.dy) * ratio,
     ),
   );
+  width = math.min(width, maxWidth);
   final height = width / ratio;
   return Rect.fromLTWH(
-    right ? anchor.dx : anchor.dx - width,
-    down ? anchor.dy : anchor.dy - height,
+    right ? clampedAnchor.dx : clampedAnchor.dx - width,
+    down ? clampedAnchor.dy : clampedAnchor.dy - height,
     width,
     height,
   );

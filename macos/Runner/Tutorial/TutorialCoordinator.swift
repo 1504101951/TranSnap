@@ -41,7 +41,11 @@ final class TutorialCoordinator: NSObject {
     private init(bridge: MacPlatformBridge) {
         self.bridge = bridge
         super.init()
-        self.window = AuxiliaryWindowController(
+        let recorder = ShortcutRecorder()
+        recorder.setHotKeyInterceptor = { [weak bridge] handler in
+            bridge?.shortcutRecorder = handler
+        }
+        let window = AuxiliaryWindowController(
             engineName: TutorialConstants.engineName,
             entrypoint: TutorialConstants.entrypoint,
             title: "使用教程",
@@ -51,13 +55,17 @@ final class TutorialCoordinator: NSObject {
             fullSizeTitlebar: true,
             startFailureName: "使用教程窗口",
             retainsEngineOnClose: false,
-            shortcutRecorder: ShortcutRecorder(),
+            shortcutRecorder: recorder,
             onClose: { [weak self] in
                 Task { @MainActor [weak self] in
                     self?.clearStep()
                 }
             }
         )
+        window.routeRequest = { [weak bridge] call, result in
+            bridge?.routeWindowRequest(call, result: result)
+        }
+        self.window = window
     }
 
     static func install(

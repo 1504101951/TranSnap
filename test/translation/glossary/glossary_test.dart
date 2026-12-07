@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:transnap/src/common/preferences/app_settings.dart';
 import 'package:transnap/src/common/preferences/glossary.dart';
-import 'package:transnap/src/translation/glossary/glossary_file.dart';
+import 'package:transnap/src/common/preferences/glossary_file.dart';
 
 void main() {
   GlossaryEntry entry(String term) =>

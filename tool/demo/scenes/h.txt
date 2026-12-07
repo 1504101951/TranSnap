@@ -1,7 +1,0 @@
-console 922 108 300 640
-canvas
-record
-pause 0.5
-grok 260
-end
-uncanvas

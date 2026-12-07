@@ -3,6 +3,7 @@ import '../../constants/protocol/method_names.dart';
 import '../../constants/protocol/channel_names.dart';
 import '../../constants/protocol/preference_keys.dart';
 import '../../constants/protocol/platform_view_types.dart';
+import '../../constants/protocol/shortcut_keys.dart';
 import '../../constants/style/glass_metrics.dart';
 import '../../constants/style/interaction_metrics.dart';
 import '../../constants/style/motion_metrics.dart';
@@ -10,6 +11,7 @@ import '../../constants/style/appearance_modes.dart';
 import '../../constants/style/font_sets.dart';
 import '../../fonts/font_registry.dart';
 import '../../fonts/font_state.dart';
+import '../../utils/shortcut_tokens.dart';
 
 import 'dart:async';
 import 'dart:math' as math;
