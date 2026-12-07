@@ -487,9 +487,8 @@ class LiveRegionSession {
       }
       return;
     }
-    final limit = providerFor(settings).allowsParallelBatches
-        ? LiveRegionSchedule.maxInflightBatches
-        : 1;
+    final parallel = providerFor(settings).allowsParallelBatches;
+    final limit = parallel ? LiveRegionSchedule.maxInflightBatches : 1;
     if (_inflight.length >= limit) {
       clock.cancelSchedule();
       return;
@@ -500,7 +499,7 @@ class LiveRegionSession {
       return;
     }
     final lastStart = _lastBatchStart;
-    if (lastStart != null) {
+    if (parallel && lastStart != null) {
       final allowed = lastStart.add(LiveRegionSchedule.requestStartInterval);
       if (now.isBefore(allowed)) {
         clock.schedule(allowed.difference(now), _evaluate);

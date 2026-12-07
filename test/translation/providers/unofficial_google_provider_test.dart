@@ -196,7 +196,7 @@ void main() {
       detectedLanguage: 'en',
       targetLanguage: 'zh-CN',
     );
-    expect(provider.allowsParallelBatches, isFalse);
+    expect(provider.allowsParallelBatches, isTrue);
     final matched = await provider
         .translateBatch(batch, client: client)
         .toList();

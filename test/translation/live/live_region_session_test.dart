@@ -310,6 +310,34 @@ void main() {
     expect(serial.sent.last, ['pp20']);
   });
 
+  test('不允许并行的服务上一批完成即发下一批，允许并行的服务相邻两批至少间隔 500ms', () async {
+    final many = [for (var i = 0; i < 21; i++) 'pp$i'];
+
+    final serialClock = ManualClock();
+    final serial = ScriptedProvider(parallel: false);
+    final single = _session(serial, serialClock);
+    single.start(_settings(), 1);
+    await single.onOcr(_frame(1, many));
+    serial.complete(0, [for (var i = 0; i < 20; i++) '译$i']);
+    await _delivered(single);
+    expect(serial.sent.last, ['pp20']);
+
+    final clock = ManualClock();
+    final parallel = ScriptedProvider();
+    final session = _session(parallel, clock);
+    session.start(_settings(), 1);
+    await session.onOcr(_frame(1, many));
+    parallel.complete(0, [for (var i = 0; i < 20; i++) '译$i']);
+    await _delivered(session);
+    expect(parallel.requests, hasLength(1));
+    clock.elapse(const Duration(milliseconds: 499));
+    await _delivered(session);
+    expect(parallel.requests, hasLength(1));
+    clock.elapse(const Duration(milliseconds: 1));
+    await _delivered(session);
+    expect(parallel.sent.last, ['pp20']);
+  });
+
   test('临时错误按请求间隔重试，同一段落原文最多重试 3 次', () async {
     final clock = ManualClock();
     final provider = ScriptedProvider();

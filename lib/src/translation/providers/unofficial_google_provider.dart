@@ -19,7 +19,7 @@ class UnofficialGoogleProvider implements BatchTranslationProvider {
   bool get usesSlidingContext => false;
 
   @override
-  bool get allowsParallelBatches => false;
+  bool get allowsParallelBatches => true;
   final String endpoint;
   final Duration requestTimeout;
 
