@@ -7,9 +7,17 @@ struct MCPCaptureOptions: Codable, Equatable {
     let includePositions: Bool
 }
 
+struct MCPDragPoint: Codable, Equatable {
+    let x: Double
+    let y: Double
+}
+
 enum MCPToolRequest: Codable, Equatable {
+    case listApps
     case listDisplays
     case listWindows
+    case openApp(app: String, background: Bool, screenshot: Bool)
+    case quitApp(app: String, screenshot: Bool)
     case captureScreen(displayIndex: Int, options: MCPCaptureOptions)
     case captureRect(
         displayIndex: Int, x: Int, y: Int, width: Int, height: Int,
@@ -22,7 +30,14 @@ enum MCPToolRequest: Codable, Equatable {
     case typeText(text: String, target: MCPPointTarget?, screenshot: Bool)
     case pressKey(keys: String, app: String?, screenshot: Bool)
     case scroll(target: MCPPointTarget, direction: MCPScrollDirection, amount: Int, screenshot: Bool)
-    case drag(from: MCPPointTarget, toX: Int, toY: Int, screenshot: Bool)
+    case drag(displayIndex: Int, reference: MCPDetail, strokes: [[MCPDragPoint]], stepDelayMs: Int, screenshot: Bool)
+
+    var requiresControl: Bool {
+        switch self {
+        case .openApp, .quitApp, .click, .typeText, .pressKey, .scroll, .drag: true
+        case .listApps, .listDisplays, .listWindows, .captureScreen, .captureRect, .captureWindow, .snapshot, .find: false
+        }
+    }
 }
 
 enum MCPPointTarget: Codable, Equatable {
@@ -59,6 +74,13 @@ struct MCPDisplayInfo: Codable, Equatable {
     let lowHeight: Int
 }
 
+struct MCPAppInfo: Codable, Equatable {
+    let name: String
+    let bundleID: String
+    let pid: Int32
+    let frontmost: Bool
+}
+
 struct MCPWindowInfo: Codable, Equatable {
     let windowID: UInt32
     let displayIndex: Int
@@ -71,6 +93,7 @@ struct MCPWindowInfo: Codable, Equatable {
 }
 
 enum MCPToolReply: Codable, Equatable {
+    case apps([MCPAppInfo])
     case displays([MCPDisplayInfo])
     case windows([MCPWindowInfo])
     case image(png: Data?, markdown: String?)
@@ -114,6 +137,8 @@ struct MCPParameter {
     let name: String
     let type: String
     var minimum: Int?
+    var maximum: Int?
+    var minLength: Int?
     var values: [String]?
     var defaultValue: MCPOrderedJSON?
     var description: String?
@@ -121,6 +146,8 @@ struct MCPParameter {
     var schema: MCPOrderedJSON {
         var members: [(String, MCPOrderedJSON)] = [("type", .string(type))]
         if let minimum { members.append(("minimum", .integer(minimum))) }
+        if let maximum { members.append(("maximum", .integer(maximum))) }
+        if let minLength { members.append(("minLength", .integer(minLength))) }
         if let values { members.append(("enum", .array(values.map(MCPOrderedJSON.string)))) }
         if let defaultValue { members.append(("default", defaultValue)) }
         if let description { members.append(("description", .string(description))) }
@@ -135,13 +162,13 @@ struct MCPToolDefinition {
     let required: [String]
 
     var json: MCPOrderedJSON {
-        var schema: [(String, MCPOrderedJSON)] = [
+        let schema: [(String, MCPOrderedJSON)] = [
             ("type", .string("object")),
             ("properties", .object(parameters.map { ($0.name, $0.schema) })),
+            ("required", .array(required.map(MCPOrderedJSON.string))),
+            ("additionalProperties", .boolean(false)),
         ]
-        if !required.isEmpty { schema.append(("required", .array(required.map(MCPOrderedJSON.string)))) }
-        schema.append(("additionalProperties", .boolean(false)))
-        return .object([("name", .string(name)), ("description", .string(description)), ("inputSchema", .object(schema))])
+        return .object([(AppConstants.mcpName, .string(name)), ("description", .string(description)), ("inputSchema", .object(schema))])
     }
 }
 
@@ -160,176 +187,106 @@ enum MCPProtocol {
         return [
             "protocolVersion": negotiated,
             "capabilities": ["tools": [String: Any]()],
-            "serverInfo": ["name": AppConstants.mcpServerName, "version": version],
+            "serverInfo": [AppConstants.mcpName: AppConstants.mcpServerName, "version": version],
         ]
     }
 
     static func toolDefinitions() -> [MCPToolDefinition] {
-        let displayIndex = { (defaultValue: MCPOrderedJSON?) in
-            MCPParameter(
-                name: "display_index", type: "integer", minimum: 0,
-                defaultValue: defaultValue, description: "From list_displays"
-            )
-        }
+        let displayIndex = MCPParameter(name: AppConstants.mcpDisplayIndex, type: "integer", minimum: 0)
         let capture = [
-            MCPParameter(
-                name: "output", type: "string", values: MCPOutput.allCases.map(\.rawValue),
-                defaultValue: .string(MCPOutput.image.rawValue), description: "text: OCR as Markdown, no image"
-            ),
-            MCPParameter(
-                name: "detail", type: "string", values: MCPDetail.allCases.map(\.rawValue),
-                defaultValue: .string(MCPDetail.standard.rawValue),
-                description: "Image tokens: low ≤ \(MCPDetail.low.tokenBudget), standard ≤ \(MCPDetail.standard.tokenBudget)"
-            ),
-            MCPParameter(
-                name: "include_positions", type: "boolean", defaultValue: .boolean(false),
-                description: "Applies when output includes text. Adds an [x,y,w,h] line before each block, in returned image pixels"
-            ),
+            MCPParameter(name: AppConstants.mcpOutput, type: "string", values: MCPOutput.allCases.map(\.rawValue), defaultValue: .string(MCPOutput.image.rawValue)),
+            MCPParameter(name: AppConstants.mcpDetail, type: "string", values: MCPDetail.allCases.map(\.rawValue), defaultValue: .string(MCPDetail.standard.rawValue)),
+            MCPParameter(name: AppConstants.mcpIncludePositions, type: "boolean", defaultValue: .boolean(false)),
         ]
         let referenceDetail = MCPParameter(
-            name: "reference_detail", type: "string", values: MCPDetail.allCases.map(\.rawValue),
-            defaultValue: .string(MCPDetail.standard.rawValue),
-            description: "Detail of the capture_screen image the coordinates come from"
+            name: AppConstants.mcpReferenceDetail, type: "string", values: MCPDetail.allCases.map(\.rawValue), defaultValue: .string(MCPDetail.standard.rawValue)
         )
-        let pointTarget = [
-            MCPParameter(name: "ref", type: "string", description: "From snapshot or find; instead of a point"),
-            displayIndex(nil),
-            MCPParameter(name: "x", type: "integer", minimum: 0, description: "x < image width of reference_detail in list_displays"),
-            MCPParameter(name: "y", type: "integer", minimum: 0, description: "y < image height of reference_detail in list_displays"),
-            referenceDetail,
-        ]
-        let returnScreenshot = MCPParameter(
-            name: "return_screenshot", type: "boolean", defaultValue: .boolean(false),
-            description: "Attach a standard capture of the display after the action"
-        )
-        let appTarget = [
-            MCPParameter(name: "app", type: "string", description: "App name or bundle id; default the frontmost app"),
-            MCPParameter(name: "window_id", type: "integer", minimum: 1, description: "From list_windows; instead of app"),
-        ]
+        let x = MCPParameter(name: AppConstants.mcpImageX, type: "integer", minimum: 0)
+        let y = MCPParameter(name: AppConstants.mcpImageY, type: "integer", minimum: 0)
+        let pointTarget = [MCPParameter(name: AppConstants.mcpRef, type: "string"), displayIndex, x, y, referenceDetail]
+        let returnScreenshot = MCPParameter(name: AppConstants.mcpReturnScreenshot, type: "boolean", defaultValue: .boolean(false))
+        let app = MCPParameter(name: AppConstants.mcpAppName, type: "string")
+        let window = MCPParameter(name: AppConstants.mcpWindowID, type: "integer", minimum: 1)
         return MCPTool.allCases.map { tool in
             switch tool {
-            case .listDisplays:
+            case .app:
                 return MCPToolDefinition(
                     name: tool.rawValue,
-                    description: "List connected displays. Use when you need screen information, or first to get display_index and the image sizes capture_screen returns.",
-                    parameters: [], required: []
-                )
-            case .listWindows:
-                return MCPToolDefinition(
-                    name: tool.rawValue,
-                    description: "List visible app windows. Use when you need screen information, to find a window_id for capture_window, or a window's rectangle for capture_rect.",
-                    parameters: [], required: []
-                )
-            case .captureScreen:
-                return MCPToolDefinition(
-                    name: tool.rawValue,
-                    description: "Capture a whole display. Use for an overview of what is on screen; zoom into details with capture_rect.",
-                    parameters: [displayIndex(.integer(0))] + capture, required: []
-                )
-            case .captureRect:
-                return MCPToolDefinition(
-                    name: tool.rawValue,
-                    description: "Capture part of a display at native resolution. Use to read small text or inspect details seen in capture_screen, or to OCR one area only.",
+                    description: "Open, quit or list apps, windows and displays. quit uses graceful termination only. open supports background.",
                     parameters: [
-                        displayIndex(nil),
-                        MCPParameter(name: "x", type: "integer", minimum: 0, description: "x + width ≤ image width of reference_detail in list_displays"),
-                        MCPParameter(name: "y", type: "integer", minimum: 0, description: "y + height ≤ image height of reference_detail in list_displays"),
-                        MCPParameter(name: "width", type: "integer", minimum: 1),
-                        MCPParameter(name: "height", type: "integer", minimum: 1),
-                        MCPParameter(
-                            name: "reference_detail", type: "string", values: MCPDetail.allCases.map(\.rawValue),
-                            defaultValue: .string(MCPDetail.standard.rawValue),
-                            description: "Detail of the capture_screen image the coordinates come from"
-                        ),
-                    ] + capture,
-                    required: ["display_index", "x", "y", "width", "height"]
+                        MCPParameter(name: AppConstants.mcpAction, type: "string", values: MCPAppAction.allCases.map(\.rawValue)),
+                        app,
+                        MCPParameter(name: AppConstants.mcpBackground, type: "boolean", defaultValue: .boolean(false)),
+                        returnScreenshot,
+                    ],
+                    required: [AppConstants.mcpAction]
                 )
-            case .captureWindow:
+            case .capture:
                 return MCPToolDefinition(
                     name: tool.rawValue,
-                    description: "Capture one app window, even when covered by other windows. Use when the target is a specific window.",
-                    parameters: [MCPParameter(name: "window_id", type: "integer", minimum: 1, description: "From list_windows")] + capture,
-                    required: ["window_id"]
+                    description: "Capture a display, window_id or native-res crop (display_index+x+y+width+height). Image token limits: low \(MCPDetail.low.tokenBudget), standard \(MCPDetail.standard.tokenBudget).",
+                    parameters: [
+                        displayIndex, window,
+                        x, y,
+                        MCPParameter(name: AppConstants.mcpImageWidth, type: "integer", minimum: 1),
+                        MCPParameter(name: AppConstants.mcpImageHeight, type: "integer", minimum: 1),
+                        referenceDetail,
+                    ] + capture,
+                    required: []
                 )
             case .snapshot:
                 return MCPToolDefinition(
                     name: tool.rawValue,
-                    description: "List an app's UI elements from the accessibility tree. Each row has a ref for actions and its rectangle in the standard capture_screen image of display_index. Use first to operate an app; if it returns few or no elements, use capture_screen and pixel coordinates instead.",
-                    parameters: appTarget + [
-                        MCPParameter(name: "root", type: "string", description: "A ref from an earlier snapshot; expands only that element"),
-                        MCPParameter(name: "interactive_only", type: "boolean", defaultValue: .boolean(true)),
+                    description: "Get accessibility refs and standard-pixel bounds, or filter by role/text. Targets app, window_id, root ref or frontmost.",
+                    parameters: [
+                        app, window,
+                        MCPParameter(name: AppConstants.mcpRoot, type: "string"),
+                        MCPParameter(name: AppConstants.mcpRole, type: "string"),
+                        MCPParameter(name: AppConstants.mcpText, type: "string"),
+                        MCPParameter(name: AppConstants.mcpInteractiveOnly, type: "boolean", defaultValue: .boolean(true)),
                         MCPParameter(
-                            name: "max_depth", type: "integer", minimum: 1,
+                            name: AppConstants.mcpMaxDepth, type: "integer", minimum: 1,
                             defaultValue: .integer(AppConstants.mcpSnapshotDefaultDepth),
-                            description: "≤ \(AppConstants.mcpSnapshotMaxDepth)"
+                            description: "Clamped to \(AppConstants.mcpSnapshotMaxDepth)"
                         ),
                     ],
                     required: []
                 )
-            case .click:
+            case .act:
                 return MCPToolDefinition(
                     name: tool.rawValue,
-                    description: "Click an element by ref (from snapshot or find), or a point in a capture_screen image. Refs act in the background when possible; points briefly bring the app to the front, then restore the previous app and pointer.",
-                    parameters: pointTarget + [
-                        MCPParameter(name: "button", type: "string", values: MCPMouseButton.allCases.map(\.rawValue), defaultValue: .string(MCPMouseButton.left.rawValue)),
-                        MCPParameter(name: "count", type: "integer", minimum: 1, defaultValue: .integer(1), description: "1 or 2"),
+                    description: "Run click, type_text, press_key or scroll. click/scroll need ref or display_index+x+y; type_text accepts text and optional target; press_key takes keys and optional app (quit/force-quit blocked).",
+                    parameters: [MCPParameter(name: AppConstants.mcpAction, type: "string", values: MCPActAction.allCases.map(\.rawValue))] + pointTarget + [
+                        MCPParameter(name: AppConstants.mcpButton, type: "string", values: MCPMouseButton.allCases.map(\.rawValue), defaultValue: .string(MCPMouseButton.left.rawValue)),
+                        MCPParameter(name: AppConstants.mcpCount, type: "integer", minimum: 1, maximum: AppConstants.mcpMaxClickCount, defaultValue: .integer(1)),
+                        MCPParameter(name: AppConstants.mcpText, type: "string", minLength: 1),
+                        MCPParameter(name: AppConstants.mcpKeys, type: "string"),
+                        app,
+                        MCPParameter(name: AppConstants.mcpDirection, type: "string", values: MCPScrollDirection.allCases.map(\.rawValue)),
+                        MCPParameter(name: AppConstants.mcpAmount, type: "integer", minimum: 1, maximum: AppConstants.mcpMaxScrollAmount, defaultValue: .integer(3)),
                         returnScreenshot,
                     ],
-                    required: []
-                )
-            case .typeText:
-                return MCPToolDefinition(
-                    name: tool.rawValue,
-                    description: "Type text into the element given by ref or point, or into the focused element of the frontmost app when neither is given. Password fields are refused.",
-                    parameters: [MCPParameter(name: "text", type: "string")] + pointTarget + [returnScreenshot],
-                    required: ["text"]
-                )
-            case .pressKey:
-                return MCPToolDefinition(
-                    name: tool.rawValue,
-                    description: "Press a key combination such as cmd+s, return, shift+tab or f5, sent to app or to the frontmost app. Quit, log-out and force-quit shortcuts are refused.",
-                    parameters: [
-                        MCPParameter(name: "keys", type: "string", description: "Modifiers cmd, shift, opt, ctrl joined with +"),
-                        MCPParameter(name: "app", type: "string", description: "App name or bundle id; default the frontmost app"),
-                        returnScreenshot,
-                    ],
-                    required: ["keys"]
-                )
-            case .scroll:
-                return MCPToolDefinition(
-                    name: tool.rawValue,
-                    description: "Scroll at an element by ref or at a point in a capture_screen image.",
-                    parameters: pointTarget + [
-                        MCPParameter(name: "direction", type: "string", values: MCPScrollDirection.allCases.map(\.rawValue)),
-                        MCPParameter(name: "amount", type: "integer", minimum: 1, defaultValue: .integer(3), description: "Lines"),
-                        returnScreenshot,
-                    ],
-                    required: ["direction"]
+                    required: [AppConstants.mcpAction]
                 )
             case .drag:
+                let coordinates = AppConstants.mcpDragCoordinates.map { MCPParameter(name: $0, type: "integer", minimum: 0) }
                 return MCPToolDefinition(
                     name: tool.rawValue,
-                    description: "Drag with the left button from (x, y) to (to_x, to_y) in one capture_screen image; briefly takes over the pointer.",
-                    parameters: [
-                        displayIndex(nil),
-                        MCPParameter(name: "x", type: "integer", minimum: 0),
-                        MCPParameter(name: "y", type: "integer", minimum: 0),
-                        MCPParameter(name: "to_x", type: "integer", minimum: 0),
-                        MCPParameter(name: "to_y", type: "integer", minimum: 0),
+                    description: "Smooth left drag in reference_detail pixels. Pass either x,y,to_x,to_y or path (SVG MLHVQTCSAZ, absolute or relative), not both. M starts a stroke. Limit: \(AppConstants.mcpDragMaxStrokes) strokes, \(AppConstants.mcpDragMaxPoints) points.",
+                    parameters: [displayIndex] + coordinates + [
+                        MCPParameter(name: AppConstants.mcpDragPath, type: "string", minLength: 1),
                         referenceDetail,
+                        MCPParameter(
+                            name: AppConstants.mcpDragStep, type: "integer", minimum: AppConstants.mcpDragStepRange.lowerBound,
+                            maximum: AppConstants.mcpDragStepRange.upperBound, defaultValue: .integer(AppConstants.mcpDragDefaultStep)
+                        ),
+                        MCPParameter(
+                            name: AppConstants.mcpDragDelay, type: "integer", minimum: AppConstants.mcpDragDelayRange.lowerBound,
+                            maximum: AppConstants.mcpDragDelayRange.upperBound, defaultValue: .integer(AppConstants.mcpDragDefaultDelay)
+                        ),
                         returnScreenshot,
                     ],
-                    required: ["display_index", "x", "y", "to_x", "to_y"]
-                )
-            case .find:
-                return MCPToolDefinition(
-                    name: tool.rawValue,
-                    description: "Find UI elements by role and/or text in the accessibility tree, returning refs and rectangles like snapshot. Use when you know what the element says or is.",
-                    parameters: appTarget + [
-                        MCPParameter(name: "role", type: "string", description: "e.g. button, textfield, link, menuitem"),
-                        MCPParameter(name: "text", type: "string", description: "Case-insensitive substring of the name or value"),
-                    ],
-                    required: []
+                    required: [AppConstants.mcpDisplayIndex]
                 )
             }
         }
@@ -340,122 +297,221 @@ enum MCPProtocol {
     }
 
     static func toolRequest(params: [String: Any]) throws(MCPRequestError) -> MCPToolRequest {
-        let name = params["name"] as? String ?? ""
+        let name = params[AppConstants.mcpName] as? String ?? ""
         guard let tool = MCPTool(rawValue: name) else { throw .unknownTool(name) }
-        let arguments = params["arguments"] as? [String: Any] ?? [:]
+        let rawArguments = params[AppConstants.mcpArguments] ?? [String: Any]()
+        guard let arguments = rawArguments as? [String: Any] else {
+            throw .invalidArgument(AppConstants.mcpArgumentsObjectMessage)
+        }
         let declared = Set(toolDefinitions().first { $0.name == name }!.parameters.map(\.name))
         if let unknown = arguments.keys.sorted().first(where: { !declared.contains($0) }) {
             throw .invalidArgument(AppConstants.mcpUnknownArgumentMessage(unknown))
         }
 
         switch tool {
-        case .listDisplays:
-            return .listDisplays
-        case .listWindows:
-            return .listWindows
-        case .captureScreen:
-            return .captureScreen(
-                displayIndex: try integer(arguments, "display_index", minimum: 0) ?? 0,
-                options: try options(arguments)
-            )
-        case .captureRect:
-            return .captureRect(
-                displayIndex: try required(arguments, "display_index", minimum: 0),
-                x: try required(arguments, "x", minimum: 0),
-                y: try required(arguments, "y", minimum: 0),
-                width: try required(arguments, "width", minimum: 1),
-                height: try required(arguments, "height", minimum: 1),
-                referenceDetail: try choice(arguments, "reference_detail", default: MCPDetail.standard),
-                options: try options(arguments)
-            )
-        case .captureWindow:
-            let id = try required(arguments, "window_id", minimum: 1)
-            guard id <= Int(UInt32.max) else { throw .invalidArgument("window_id \(id) not found; call list_windows again.") }
-            return .captureWindow(windowID: UInt32(id), options: try options(arguments))
+        case .app:
+            return try appRequest(arguments)
+        case .capture:
+            return try captureRequest(arguments)
         case .snapshot:
+            let role = try string(arguments, AppConstants.mcpRole)
+            let text = try string(arguments, AppConstants.mcpText)
+            let target = try appTarget(arguments)
+            if role != nil || text != nil {
+                guard arguments[AppConstants.mcpInteractiveOnly] == nil, arguments[AppConstants.mcpMaxDepth] == nil else {
+                    throw .invalidArgument(AppConstants.mcpSnapshotFilterConflictMessage)
+                }
+                return .find(target: target, role: role, text: text)
+            }
             return .snapshot(
-                target: try appTarget(arguments, allowsRoot: true),
-                interactiveOnly: try boolean(arguments, "interactive_only") ?? true,
+                target: target,
+                interactiveOnly: try boolean(arguments, AppConstants.mcpInteractiveOnly) ?? true,
                 maxDepth: min(
                     AppConstants.mcpSnapshotMaxDepth,
-                    try integer(arguments, "max_depth", minimum: 1) ?? AppConstants.mcpSnapshotDefaultDepth
+                    try integer(arguments, AppConstants.mcpMaxDepth, minimum: 1) ?? AppConstants.mcpSnapshotDefaultDepth
                 )
             )
-        case .click:
-            let count = try integer(arguments, "count", minimum: 1) ?? 1
-            guard count <= 2 else { throw .invalidArgument(AppConstants.mcpClickCountMessage) }
-            guard let target = try pointTarget(arguments) else { throw .invalidArgument(AppConstants.mcpPointTargetMessage) }
-            return .click(
-                target: target, button: try choice(arguments, "button", default: MCPMouseButton.left),
-                count: count, screenshot: try boolean(arguments, "return_screenshot") ?? false
-            )
-        case .typeText:
-            guard let text = arguments["text"] as? String, !text.isEmpty else {
-                throw .invalidArgument(AppConstants.mcpMissingArgumentMessage("text"))
-            }
-            return .typeText(text: text, target: try pointTarget(arguments), screenshot: try boolean(arguments, "return_screenshot") ?? false)
-        case .pressKey:
-            guard let keys = try string(arguments, "keys") else { throw .invalidArgument(AppConstants.mcpMissingArgumentMessage("keys")) }
-            return .pressKey(keys: keys, app: try string(arguments, "app"), screenshot: try boolean(arguments, "return_screenshot") ?? false)
-        case .scroll:
-            guard arguments["direction"] != nil else { throw .invalidArgument(AppConstants.mcpMissingArgumentMessage("direction")) }
-            guard let target = try pointTarget(arguments) else { throw .invalidArgument(AppConstants.mcpPointTargetMessage) }
-            return .scroll(
-                target: target, direction: try choice(arguments, "direction", default: MCPScrollDirection.down),
-                amount: try integer(arguments, "amount", minimum: 1, maximum: 1000) ?? 3,
-                screenshot: try boolean(arguments, "return_screenshot") ?? false
-            )
+        case .act:
+            return try actRequest(arguments)
         case .drag:
-            guard case .point(let index, let x, let y, let reference) = try pointTarget(arguments) else {
-                throw .invalidArgument(AppConstants.mcpDragTargetMessage)
+            let index = try required(arguments, AppConstants.mcpDisplayIndex, minimum: 0)
+            let step = try integer(
+                arguments, AppConstants.mcpDragStep, minimum: AppConstants.mcpDragStepRange.lowerBound,
+                maximum: AppConstants.mcpDragStepRange.upperBound
+            ) ?? AppConstants.mcpDragDefaultStep
+            let delay = try integer(
+                arguments, AppConstants.mcpDragDelay, minimum: AppConstants.mcpDragDelayRange.lowerBound,
+                maximum: AppConstants.mcpDragDelayRange.upperBound
+            ) ?? AppConstants.mcpDragDefaultDelay
+            let points: [[CGPoint]]
+            if let raw = arguments[AppConstants.mcpDragPath] {
+                guard let path = raw as? String else {
+                    throw .invalidArgument(AppConstants.mcpDragPathTypeMessage)
+                }
+                guard AppConstants.mcpDragCoordinates.allSatisfy({ arguments[$0] == nil }) else {
+                    throw .invalidArgument(AppConstants.mcpDragTargetMessage)
+                }
+                points = try MCPPathSampler.sample(path: path, stepPx: step)
+            } else {
+                guard AppConstants.mcpDragCoordinates.allSatisfy({ arguments[$0] != nil }) else {
+                    throw .invalidArgument(AppConstants.mcpDragTargetMessage)
+                }
+                points = try MCPPathSampler.straightLine(
+                    fromX: Double(required(arguments, AppConstants.mcpImageX, minimum: 0)), fromY: Double(required(arguments, AppConstants.mcpImageY, minimum: 0)),
+                    toX: Double(required(arguments, AppConstants.mcpDragToX, minimum: 0)), toY: Double(required(arguments, AppConstants.mcpDragToY, minimum: 0)), stepPx: step
+                )
             }
             return .drag(
-                from: .point(displayIndex: index, x: x, y: y, reference: reference),
-                toX: try required(arguments, "to_x", minimum: 0), toY: try required(arguments, "to_y", minimum: 0),
-                screenshot: try boolean(arguments, "return_screenshot") ?? false
+                displayIndex: index, reference: try choice(arguments, AppConstants.mcpReferenceDetail, default: MCPDetail.standard),
+                strokes: points.map { $0.map { MCPDragPoint(x: $0.x, y: $0.y) } },
+                stepDelayMs: delay, screenshot: try boolean(arguments, AppConstants.mcpReturnScreenshot) ?? false
             )
-        case .find:
-            let role = try string(arguments, "role")
-            let text = try string(arguments, "text")
-            guard role != nil || text != nil else { throw .invalidArgument(AppConstants.mcpFindFilterMessage) }
-            return .find(target: try appTarget(arguments, allowsRoot: false), role: role, text: text)
         }
     }
 
-    private static func appTarget(_ arguments: [String: Any], allowsRoot: Bool) throws(MCPRequestError) -> MCPAppTarget {
-        let app = try string(arguments, "app")
-        let window = try integer(arguments, "window_id", minimum: 1)
-        let root = allowsRoot ? try string(arguments, "root") : nil
+    private static func appRequest(_ arguments: [String: Any]) throws(MCPRequestError) -> MCPToolRequest {
+        let action: MCPAppAction = try choice(arguments, AppConstants.mcpAction)
+        let allowed: [String] = switch action {
+        case .open: [AppConstants.mcpAppName, AppConstants.mcpBackground, AppConstants.mcpReturnScreenshot]
+        case .quit: [AppConstants.mcpAppName, AppConstants.mcpReturnScreenshot]
+        case .list, .windows, .displays: []
+        }
+        try validateArguments(arguments, action: action.rawValue, allowed: allowed)
+        switch action {
+        case .list:
+            return .listApps
+        case .windows:
+            return .listWindows
+        case .displays:
+            return .listDisplays
+        case .open, .quit:
+            guard let app = try string(arguments, AppConstants.mcpAppName) else {
+                throw .invalidArgument(AppConstants.mcpMissingArgumentMessage(AppConstants.mcpAppName))
+            }
+            let screenshot = try boolean(arguments, AppConstants.mcpReturnScreenshot) ?? false
+            if action == .quit { return .quitApp(app: app, screenshot: screenshot) }
+            return .openApp(app: app, background: try boolean(arguments, AppConstants.mcpBackground) ?? false, screenshot: screenshot)
+        }
+    }
+
+    private static func captureRequest(_ arguments: [String: Any]) throws(MCPRequestError) -> MCPToolRequest {
+        let rectangle = [AppConstants.mcpImageX, AppConstants.mcpImageY, AppConstants.mcpImageWidth, AppConstants.mcpImageHeight]
+        let hasCrop = rectangle.contains { arguments[$0] != nil }
+        if arguments[AppConstants.mcpWindowID] != nil {
+            guard !hasCrop, arguments[AppConstants.mcpDisplayIndex] == nil, arguments[AppConstants.mcpReferenceDetail] == nil else {
+                throw .invalidArgument(AppConstants.mcpCaptureTargetConflictMessage)
+            }
+            let window = try required(arguments, AppConstants.mcpWindowID, minimum: 1)
+            guard let id = UInt32(exactly: window) else {
+                throw .invalidArgument(AppConstants.mcpWindowNotFoundMessage(windowID: window))
+            }
+            return .captureWindow(windowID: id, options: try options(arguments))
+        }
+        if hasCrop {
+            guard ([AppConstants.mcpDisplayIndex] + rectangle).allSatisfy({ arguments[$0] != nil }) else {
+                throw .invalidArgument(AppConstants.mcpCaptureRectRequiredMessage)
+            }
+            return .captureRect(
+                displayIndex: try required(arguments, AppConstants.mcpDisplayIndex, minimum: 0),
+                x: try required(arguments, AppConstants.mcpImageX, minimum: 0),
+                y: try required(arguments, AppConstants.mcpImageY, minimum: 0),
+                width: try required(arguments, AppConstants.mcpImageWidth, minimum: 1),
+                height: try required(arguments, AppConstants.mcpImageHeight, minimum: 1),
+                referenceDetail: try choice(arguments, AppConstants.mcpReferenceDetail, default: MCPDetail.standard),
+                options: try options(arguments)
+            )
+        }
+        guard arguments[AppConstants.mcpReferenceDetail] == nil else {
+            throw .invalidArgument(AppConstants.mcpCaptureReferenceDetailMessage)
+        }
+        return .captureScreen(
+            displayIndex: try integer(arguments, AppConstants.mcpDisplayIndex, minimum: 0) ?? 0,
+            options: try options(arguments)
+        )
+    }
+
+    private static func actRequest(_ arguments: [String: Any]) throws(MCPRequestError) -> MCPToolRequest {
+        let action: MCPActAction = try choice(arguments, AppConstants.mcpAction)
+        let point = [AppConstants.mcpRef, AppConstants.mcpDisplayIndex, AppConstants.mcpImageX, AppConstants.mcpImageY, AppConstants.mcpReferenceDetail]
+        let allowed: [String] = switch action {
+        case .click: point + [AppConstants.mcpButton, AppConstants.mcpCount]
+        case .typeText: point + [AppConstants.mcpText]
+        case .pressKey: [AppConstants.mcpKeys, AppConstants.mcpAppName]
+        case .scroll: point + [AppConstants.mcpDirection, AppConstants.mcpAmount]
+        }
+        try validateArguments(arguments, action: action.rawValue, allowed: allowed + [AppConstants.mcpReturnScreenshot])
+        let screenshot = try boolean(arguments, AppConstants.mcpReturnScreenshot) ?? false
+        switch action {
+        case .click:
+            let count = try integer(arguments, AppConstants.mcpCount, minimum: 1) ?? 1
+            guard count <= AppConstants.mcpMaxClickCount else { throw .invalidArgument(AppConstants.mcpClickCountMessage) }
+            guard let target = try pointTarget(arguments) else { throw .invalidArgument(AppConstants.mcpPointTargetMessage) }
+            return .click(
+                target: target, button: try choice(arguments, AppConstants.mcpButton, default: MCPMouseButton.left),
+                count: count, screenshot: screenshot
+            )
+        case .typeText:
+            guard let raw = arguments[AppConstants.mcpText] else { throw .invalidArgument(AppConstants.mcpMissingArgumentMessage(AppConstants.mcpText)) }
+            guard let text = raw as? String, !text.isEmpty else {
+                throw .invalidArgument(AppConstants.mcpNonEmptyStringMessage(AppConstants.mcpText))
+            }
+            return .typeText(text: text, target: try pointTarget(arguments), screenshot: screenshot)
+        case .pressKey:
+            guard let keys = try string(arguments, AppConstants.mcpKeys) else { throw .invalidArgument(AppConstants.mcpMissingArgumentMessage(AppConstants.mcpKeys)) }
+            return .pressKey(keys: keys, app: try string(arguments, AppConstants.mcpAppName), screenshot: screenshot)
+        case .scroll:
+            let direction: MCPScrollDirection = try choice(arguments, AppConstants.mcpDirection)
+            guard let target = try pointTarget(arguments) else { throw .invalidArgument(AppConstants.mcpPointTargetMessage) }
+            return .scroll(
+                target: target, direction: direction,
+                amount: try integer(arguments, AppConstants.mcpAmount, minimum: 1, maximum: AppConstants.mcpMaxScrollAmount) ?? 3,
+                screenshot: screenshot
+            )
+        }
+    }
+
+    private static func validateArguments(_ arguments: [String: Any], action: String, allowed: [String]) throws(MCPRequestError) {
+        if let unexpected = arguments.keys.sorted().first(where: { $0 != AppConstants.mcpAction && !allowed.contains($0) }) {
+            throw .invalidArgument(AppConstants.mcpUnexpectedActionArgumentMessage(argument: unexpected, action: action))
+        }
+    }
+
+    private static func appTarget(_ arguments: [String: Any]) throws(MCPRequestError) -> MCPAppTarget {
+        let app = try string(arguments, AppConstants.mcpAppName)
+        let window = try integer(arguments, AppConstants.mcpWindowID, minimum: 1)
+        let root = try string(arguments, AppConstants.mcpRoot)
         let given = [app != nil, window != nil, root != nil].filter { $0 }.count
         guard given <= 1 else { throw .invalidArgument(AppConstants.mcpTargetConflictMessage) }
         if let app { return .app(app) }
         if let window {
-            guard window <= Int(UInt32.max) else { throw .invalidArgument("window_id \(window) not found; call list_windows again.") }
-            return .window(UInt32(window))
+            guard let id = UInt32(exactly: window) else {
+                throw .invalidArgument(AppConstants.mcpWindowNotFoundMessage(windowID: window))
+            }
+            return .window(id)
         }
         if let root { return .ref(root) }
         return .frontmost
     }
 
     private static func pointTarget(_ arguments: [String: Any]) throws(MCPRequestError) -> MCPPointTarget? {
-        let ref = try string(arguments, "ref")
-        let index = try integer(arguments, "display_index", minimum: 0)
-        let x = try integer(arguments, "x", minimum: 0)
-        let y = try integer(arguments, "y", minimum: 0)
+        let ref = try string(arguments, AppConstants.mcpRef)
+        let index = try integer(arguments, AppConstants.mcpDisplayIndex, minimum: 0)
+        let x = try integer(arguments, AppConstants.mcpImageX, minimum: 0)
+        let y = try integer(arguments, AppConstants.mcpImageY, minimum: 0)
         let pointKeys = [index, x, y].compactMap { $0 }.count
         if let ref {
-            guard pointKeys == 0, arguments["reference_detail"] == nil else { throw .invalidArgument(AppConstants.mcpPointTargetMessage) }
+            guard pointKeys == 0, arguments[AppConstants.mcpReferenceDetail] == nil else { throw .invalidArgument(AppConstants.mcpPointTargetMessage) }
             return .ref(ref)
         }
-        guard pointKeys > 0 else { return nil }
+        guard pointKeys > 0 || arguments[AppConstants.mcpReferenceDetail] != nil else { return nil }
         guard let index, let x, let y else { throw .invalidArgument(AppConstants.mcpPointTargetMessage) }
-        return .point(displayIndex: index, x: x, y: y, reference: try choice(arguments, "reference_detail", default: MCPDetail.standard))
+        return .point(displayIndex: index, x: x, y: y, reference: try choice(arguments, AppConstants.mcpReferenceDetail, default: MCPDetail.standard))
     }
 
     private static func string(_ arguments: [String: Any], _ key: String) throws(MCPRequestError) -> String? {
         guard let raw = arguments[key] else { return nil }
         guard let value = (raw as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else {
-            throw .invalidArgument("\(key) must be a non-empty string")
+            throw .invalidArgument(AppConstants.mcpNonEmptyStringMessage(key))
         }
         return value
     }
@@ -464,6 +520,10 @@ enum MCPProtocol {
         switch reply {
         case .failed(let message):
             return toolError(message)
+        case .apps(let apps):
+            let rows = apps.map { "\(cell($0.name))\t\(cell($0.bundleID))\t\($0.pid)\t\($0.frontmost)" }
+            let table = ["name\tbundle_id\tpid\tfrontmost"] + rows
+            return ["content": [textContent(table.joined(separator: "\n"))], "isError": false]
         case .displays(let displays):
             let rows = displays.map {
                 "\($0.displayIndex)\t\($0.standardWidth)\t\($0.standardHeight)\t\($0.lowWidth)\t\($0.lowHeight)"
@@ -529,18 +589,21 @@ enum MCPProtocol {
 
     private static func options(_ arguments: [String: Any]) throws(MCPRequestError) -> MCPCaptureOptions {
         MCPCaptureOptions(
-            output: try choice(arguments, "output", default: MCPOutput.image),
-            detail: try choice(arguments, "detail", default: MCPDetail.standard),
-            includePositions: try boolean(arguments, "include_positions") ?? false
+            output: try choice(arguments, AppConstants.mcpOutput, default: MCPOutput.image),
+            detail: try choice(arguments, AppConstants.mcpDetail, default: MCPDetail.standard),
+            includePositions: try boolean(arguments, AppConstants.mcpIncludePositions) ?? false
         )
     }
 
     private static func choice<T: RawRepresentable & CaseIterable>(
-        _ arguments: [String: Any], _ key: String, default defaultValue: T
+        _ arguments: [String: Any], _ key: String, default defaultValue: T? = nil
     ) throws(MCPRequestError) -> T where T.RawValue == String {
-        guard let raw = arguments[key] else { return defaultValue }
+        guard let raw = arguments[key] else {
+            guard let defaultValue else { throw .invalidArgument(AppConstants.mcpMissingArgumentMessage(key)) }
+            return defaultValue
+        }
         guard let value = (raw as? String).flatMap(T.init(rawValue:)) else {
-            throw .invalidArgument("\(key) must be one of \(T.allCases.map(\.rawValue).joined(separator: ", "))")
+            throw .invalidArgument(AppConstants.mcpChoiceArgumentMessage(key, choices: T.allCases.map(\.rawValue)))
         }
         return value
     }
@@ -548,7 +611,7 @@ enum MCPProtocol {
     private static func boolean(_ arguments: [String: Any], _ key: String) throws(MCPRequestError) -> Bool? {
         guard let raw = arguments[key] else { return nil }
         guard let number = raw as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else {
-            throw .invalidArgument("\(key) must be a boolean")
+            throw .invalidArgument(AppConstants.mcpBooleanArgumentMessage(key))
         }
         return number.boolValue
     }
@@ -567,10 +630,8 @@ enum MCPProtocol {
         let upper = maximum ?? Int.max
         guard let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
               number.doubleValue == number.doubleValue.rounded(), number.doubleValue >= Double(minimum),
-              number.doubleValue <= Double(upper) else {
-            let rangeMessage = maximum.map { "\(key) must be an integer between \(minimum) and \($0)" }
-                ?? "\(key) must be an integer ≥ \(minimum)"
-            throw .invalidArgument(rangeMessage)
+              number.compare(NSNumber(value: upper)) != .orderedDescending, number.intValue >= minimum else {
+            throw .invalidArgument(AppConstants.mcpIntegerArgumentMessage(key, minimum: minimum, maximum: maximum))
         }
         return number.intValue
     }

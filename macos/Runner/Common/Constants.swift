@@ -423,8 +423,8 @@ enum AppConstants {
     static func mcpRectangleOutOfRangeMessage(reference: String, display: Int, width: Int, height: Int) -> String {
         "Rectangle exceeds the \(reference) image of display \(display) (\(width)×\(height))."
     }
-    static func mcpWindowNotFoundMessage(windowID: UInt32) -> String {
-        "window_id \(windowID) not found; call list_windows again."
+    static func mcpWindowNotFoundMessage(windowID: some BinaryInteger) -> String {
+        "window_id \(windowID) not found; call app(action: \"windows\") again."
     }
     static func mcpCaptureFailedMessage(_ reason: String) -> String { "Capture failed: \(reason)" }
     static func mcpDisplayOutOfRangeMessage(index: Int, count: Int) -> String {
@@ -432,6 +432,19 @@ enum AppConstants {
     }
     static func mcpUnknownArgumentMessage(_ name: String) -> String { "Unknown argument: \(name)" }
     static func mcpMissingArgumentMessage(_ key: String) -> String { "Missing required argument: \(key)" }
+    static let mcpArgumentsObjectMessage = "\(mcpArguments) must be an object"
+    static func mcpNonEmptyStringMessage(_ key: String) -> String { "\(key) must be a non-empty string" }
+    static func mcpChoiceArgumentMessage(_ key: String, choices: [String]) -> String {
+        "\(key) must be one of \(choices.joined(separator: ", "))"
+    }
+    static func mcpBooleanArgumentMessage(_ key: String) -> String { "\(key) must be a boolean" }
+    static func mcpIntegerArgumentMessage(_ key: String, minimum: Int, maximum: Int? = nil) -> String {
+        if let maximum { return "\(key) must be an integer between \(minimum) and \(maximum)" }
+        return "\(key) must be an integer ≥ \(minimum)"
+    }
+    static func mcpUnexpectedActionArgumentMessage(argument: String, action: String) -> String {
+        "Argument \(argument) does not apply to action \(action)."
+    }
     static let mcpInternalErrorMessage = "Internal error: response is not JSON-serializable."
     static func mcpConnectFailedMessage(_ reason: String) -> String { "Cannot connect to TranSnap: \(reason)" }
     static let mcpConnectionClosedMessage = "TranSnap closed the connection without a result."
@@ -441,23 +454,109 @@ enum AppConstants {
     static func mcpUnknownToolMessage(_ name: String) -> String { "Unknown tool: \(name)" }
     static let mcpPixelReadFailedMessage = "Unable to read screenshot pixels."
     static let mcpScaleFailedMessage = "Unable to scale screenshot."
-    static let mcpControlEnabledKey = "mcpControlEnabled"
+    static let mcpControlModeKey = "mcpControlMode"
     static let mcpAccessibilityPermissionMessage = "TranSnap lacks Accessibility permission. Allow it in System Settings > Privacy & Security > Accessibility, then retry."
     static func mcpBlockedAppMessage(_ name: String) -> String { "\(name) is blocked from computer control." }
-    static func mcpAppNotRunningMessage(_ name: String) -> String { "App \(name) is not running; check list_windows." }
+    static func mcpAppNotRunningMessage(_ name: String) -> String {
+        "App \(name) is not running; check app(action: \"list\") or open it first."
+    }
+    static func mcpAppNotFoundMessage(_ name: String) -> String { "App \(name) was not found in installed Applications or running apps." }
+    static func mcpAppNotRegularMessage(_ name: String) -> String { "\(name) is a background helper or menu bar item and cannot be controlled." }
+    static func mcpAppQuitBlockedMessage(_ name: String) -> String { "\(name) is a protected system app and cannot be quit." }
+    static func mcpAppQuitTimeoutMessage(_ name: String) -> String {
+        "\(name) did not quit within \(Int(controlQuitTimeout)) seconds; check for an unsaved-changes dialog."
+    }
+    static func mcpAppOpenFailedMessage(_ name: String, reason: String) -> String { "Failed to open \(name): \(reason)" }
     static func mcpAmbiguousAppMessage(_ name: String, candidates: [String]) -> String {
         "App \(name) is ambiguous; pass one bundle id: \(candidates.joined(separator: ", "))"
     }
     static func mcpWindowNotInTreeMessage(windowID: UInt32) -> String {
-        "window_id \(windowID) has no accessibility information; use capture_window and pixel coordinates."
+        "window_id \(windowID) has no accessibility information; use capture(window_id: \(windowID)) and pixel coordinates."
     }
     static func mcpInvalidRefMessage(_ ref: String) -> String { "Invalid ref \(ref); refs look like @s3:e12." }
-    static func mcpStaleRefMessage(_ ref: String) -> String { "Ref \(ref) is stale; call snapshot or find again." }
+    static func mcpStaleRefMessage(_ ref: String) -> String { "Ref \(ref) is stale; call snapshot again." }
+    static let mcpCaptureTargetConflictMessage = "Pass only window_id, crop coordinates (display_index, x, y, width, height), or display_index alone."
+    static let mcpCaptureRectRequiredMessage = "Cropping requires display_index, x, y, width and height."
+    static let mcpCaptureReferenceDetailMessage = "reference_detail only applies when cropping with x, y, width and height."
+    static let mcpSnapshotFilterConflictMessage = "interactive_only and max_depth do not apply when filtering by role or text."
     static let mcpTargetConflictMessage = "Pass only one of app, window_id or root."
     static let mcpPointTargetMessage = "Pass ref, or display_index with x and y, not both."
     static let mcpClickCountMessage = "count must be 1 or 2"
-    static let mcpDragTargetMessage = "drag needs display_index, x, y, to_x and to_y within the capture_screen image."
-    static let mcpSecureFieldMessage = "Typing into password fields is refused."
+    static let mcpName = "name"
+    static let mcpArguments = "arguments"
+    static let mcpAction = "action"
+    static let mcpAppName = "app"
+    static let mcpBackground = "background"
+    static let mcpWindowID = "window_id"
+    static let mcpDisplayIndex = "display_index"
+    static let mcpReferenceDetail = "reference_detail"
+    static let mcpReturnScreenshot = "return_screenshot"
+    static let mcpImageX = "x"
+    static let mcpImageY = "y"
+    static let mcpImageWidth = "width"
+    static let mcpImageHeight = "height"
+    static let mcpOutput = "output"
+    static let mcpDetail = "detail"
+    static let mcpIncludePositions = "include_positions"
+    static let mcpRoot = "root"
+    static let mcpRole = "role"
+    static let mcpText = "text"
+    static let mcpInteractiveOnly = "interactive_only"
+    static let mcpMaxDepth = "max_depth"
+    static let mcpRef = "ref"
+    static let mcpButton = "button"
+    static let mcpCount = "count"
+    static let mcpKeys = "keys"
+    static let mcpDirection = "direction"
+    static let mcpAmount = "amount"
+    static let mcpDragToX = "to_x"
+    static let mcpDragToY = "to_y"
+    static let mcpDragCoordinates = [mcpImageX, mcpImageY, mcpDragToX, mcpDragToY]
+    static let mcpMaxClickCount = 2
+    static let mcpMaxScrollAmount = 1000
+    static let mcpDragPath = "path"
+    static let mcpDragStep = "step_px"
+    static let mcpDragDelay = "step_delay_ms"
+    static let mcpDragStepRange = 2...50
+    static let mcpDragDelayRange = 0...50
+    static let mcpDragInvalidStepMessage = mcpIntegerArgumentMessage(
+        mcpDragStep, minimum: mcpDragStepRange.lowerBound, maximum: mcpDragStepRange.upperBound
+    )
+    static let mcpDragDefaultStep = 5
+    static let mcpDragDefaultDelay = 3
+    static let mcpDragStrokePauseMs = 20
+    static let mcpDragMaxStrokes = 64
+    static let mcpDragMaxPoints = 2000
+    static let mcpDragTargetMessage = "Pass path alone or all four coordinates: x, y, to_x and to_y."
+    static let mcpDragPathTypeMessage = "path must be a string."
+    static func mcpDragStartMessage(at offset: Int) -> String {
+        "At UTF-8 offset \(offset): the path must start with M or m."
+    }
+    static func mcpDragCommandMessage(_ character: Character, at offset: Int) -> String {
+        "At UTF-8 offset \(offset): unexpected '\(character)'. Supported commands: M, L, H, V, Q, T, C, S, A, Z (uppercase or lowercase)."
+    }
+    static func mcpDragNumberMessage(at offset: Int) -> String {
+        "At UTF-8 offset \(offset): expected a valid finite number."
+    }
+    static func mcpDragFlagMessage(at offset: Int) -> String {
+        "At UTF-8 offset \(offset): large-arc and sweep must each be 0 or 1. Separate the rotation from large-arc with whitespace or a comma."
+    }
+    static func mcpDragMissingSegmentMessage(stroke: Int) -> String {
+        "Stroke \(stroke) has no drawing segment. Follow the move with a drawing segment."
+    }
+    static let mcpDragStrokeLimitMessage = "Drag exceeds the limit of \(mcpDragMaxStrokes) strokes. Split the path into multiple drag calls."
+    static let mcpDragPointLimitMessage = "Drag exceeds the limit of \(mcpDragMaxPoints) sampled points. Increase step_px (maximum \(mcpDragStepRange.upperBound)) or split the path into multiple drag calls."
+    static let mcpDragNonFiniteMessage = "Path calculation produced a non-finite coordinate or length. Reduce the coordinate magnitudes."
+    static let mcpDragSubdivisionMessage = "The curve cannot be subdivided at this precision. Reduce its coordinate magnitudes."
+    static let mcpDragArcMessage = "Arc endpoints and radii produce a degenerate chord or non-finite radius. Adjust the radii or endpoints."
+    static func mcpDragOutOfRangeMessage(x: Double, y: Double, reference: MCPDetail, display: Int, width: Int, height: Int) -> String {
+        "Drag point (\(x), \(y)) is outside the \(reference.rawValue) image of display \(display) (valid x: 0..<\(width), y: 0..<\(height))."
+    }
+    static func mcpDragFailureMessage(_ message: String, completed: Int, total: Int) -> String {
+        total > 1 ? "\(message) (completed \(completed)/\(total) strokes)" : message
+    }
+    static let mcpCancelledMessage = "The request was cancelled."
+    static let mcpEventFailedMessage = "The system could not create the input event."
     static func mcpInvalidKeysMessage(_ keys: String) -> String {
         "Cannot parse keys \(keys); use forms like cmd+s, return, shift+tab, f5."
     }
@@ -487,6 +586,8 @@ enum AppConstants {
     static let controlApprovalTimeout: TimeInterval = 30
     static let controlActivationDelay: TimeInterval = 0.15
     static let controlSettleDelay: TimeInterval = 0.3
+    static let controlQuitTimeout: TimeInterval = 5
+    static let controlQuitPollInterval: Duration = .milliseconds(100)
     static let controlBorderWidth: CGFloat = 3
     static let controlBorderColor = NSColor(srgbRed: 1, green: 0x95 / 255.0, blue: 0, alpha: 1)
     static let controlSymbol = "cursorarrow.rays"
@@ -495,10 +596,12 @@ enum AppConstants {
     static let controlPanelTopInset: CGFloat = 48
     static let controlPanelCornerRadius: CGFloat = 14
     static let controlLogFileName = "control.log"
-    static let mcpFindFilterMessage = "Pass role, text or both."
     static let controlBlockedBundleIDs: Set<String> = [
         "com.apple.systempreferences", "com.apple.keychainaccess", "com.apple.Passwords",
         "com.1password.1password", "com.bitwarden.desktop",
+    ]
+    static let controlNonQuittableBundleIDs: Set<String> = [
+        "com.apple.finder", "com.apple.dock", "com.apple.systemuiserver", "com.apple.loginwindow", "com.apple.WindowServer",
     ]
     static let mcpSnapshotBudget: TimeInterval = 2
     static let mcpSnapshotElementLimit = 400
@@ -611,18 +714,22 @@ enum ShortcutNames {
 }
 
 enum MCPTool: String, CaseIterable {
-    case listDisplays = "list_displays"
-    case listWindows = "list_windows"
-    case captureScreen = "capture_screen"
-    case captureRect = "capture_rect"
-    case captureWindow = "capture_window"
-    case snapshot
-    case find
+    case app, capture, snapshot, act, drag
+}
+
+enum MCPControlMode: String, Codable, CaseIterable {
+    case off, ask, full
+}
+
+enum MCPAppAction: String, CaseIterable {
+    case open, quit, list, windows, displays
+}
+
+enum MCPActAction: String, CaseIterable {
     case click
     case typeText = "type_text"
     case pressKey = "press_key"
     case scroll
-    case drag
 }
 
 enum MCPMouseButton: String, Codable, CaseIterable {

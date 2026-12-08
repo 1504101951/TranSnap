@@ -9,7 +9,7 @@
 - TranSnap 设置中三个全局快捷键为 `⌘⇧2`（划词翻译）、`⌘⇧1`（输入翻译）、`⌘⇧3`（区域截图）；场景文件按这三个键码发送按键。
 - 主显示器是 1512×982 点的默认缩放（3024×1964 Retina）；场景坐标为该屏幕的绝对坐标，录制区域 a–f 为 `276,120,960×660`，g、h 为 `276,36,960×730`。
 - 已安装 `ffmpeg`。
-- g、h 场景另需：`grok` 在 `PATH` 中并已登录；Grok CLI 已配置名为 `transnap` 的 MCP 服务（`TranSnap.app/Contents/MacOS/transnap-mcp`）；TranSnap 设置中开启「允许操控电脑」。MCP 授权面板在每次会话首次操作某个应用时弹出，需要用户在场，在 30 秒内点一次允许。
+- g、h 场景另需：`grok` 在 `PATH` 中并已登录；Grok CLI 已配置名为 `transnap` 的 MCP 服务（`TranSnap.app/Contents/MacOS/transnap-mcp`）；TranSnap 设置中「允许操控电脑」选择「确认后允许」。在每次会话首次操作目标应用时，于 30 秒内点击「本次会话允许」。
 
 ## 费用与风险
 

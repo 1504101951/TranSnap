@@ -137,7 +137,7 @@ Record a region with click effects, trim it in the result window, then save MP4 
 
 ### 3. Local MCP Server
 
-TranSnap ships an MCP server so that Claude Code, Claude Desktop, Codex, Grok, and other clients can see the screen, read the UI, and act on it. It runs as a local stdio helper (`TranSnap.app/Contents/MacOS/transnap-mcp`), and only helpers signed with the app's identity can connect.
+TranSnap ships an MCP server so that Claude Code, Claude Desktop, Codex, Grok, Pi Agent, DeepSeek Harness, and other clients can see the screen, read the UI, and act on it. It runs as a local stdio helper (`TranSnap.app/Contents/MacOS/transnap-mcp`), and only helpers signed with the app's identity can connect.
 
 <table>
 <tr>
@@ -147,7 +147,7 @@ TranSnap ships an MCP server so that Claude Code, Claude Desktop, Codex, Grok, a
 
 ![Act on UI elements](docs/media/feature-mcp-control.gif)
 
-The model finds an element, then types and presses shortcuts. You approve each app the first time it is controlled in a session.
+The model finds an element, then types and presses shortcuts. In Ask mode, you approve each app on first use within a session.
 
 </td>
 <td width="50%" valign="top">
@@ -162,33 +162,28 @@ Where no UI elements are exposed, such as a canvas, the model clicks and drags b
 </tr>
 </table>
 
-| Category | Tool | Purpose |
-| --- | --- | --- |
-| See | `list_displays` | List displays and capture sizes |
-| See | `list_windows` | List visible app windows |
-| See | `capture_screen` | Capture a display as an image or as OCR text with positions |
-| See | `capture_rect` | Capture part of a display at native resolution |
-| See | `capture_window` | Capture one window, even when covered |
-| Read | `snapshot` | List an app's UI elements with refs and positions |
-| Read | `find` | Find UI elements by role or text |
-| Act | `click` | Click an element or point, including right and double clicks |
-| Act | `type_text` | Type into an element, a point, or the current focus |
-| Act | `press_key` | Send a key or key combination |
-| Act | `scroll` | Scroll at an element or point |
-| Act | `drag` | Drag between two points |
+| Tool | Usage |
+| --- | --- |
+| `app` | Use `list`, `windows`, or `displays` for discovery. Use `open` to launch or activate a regular app, optionally in the background. Use `quit` to request a graceful exit and wait up to five seconds. |
+| `capture` | Capture a display, a window, or a native-resolution crop. Return an image, OCR text, or both. |
+| `snapshot` | Read accessibility refs and bounds for an app, window, or subtree. Filter by role or text. |
+| `act` | Use `click`, `type_text`, `press_key`, or `scroll` to interact with the UI. |
+| `drag` | Drag between endpoints or draw curves and multiple strokes along an SVG path. |
 
-Safety:
-- **允许操控电脑** (allow computer control) is off by default; while off, every tool returns an error.
-- The first time an app is controlled in a session, an approval panel appears; no answer within 30 seconds counts as a refusal.
-- Captures, window lists, and UI queries filter excluded apps and sensitive system apps; TranSnap's own windows cannot be controlled.
-- Password fields are never typed into; quit, log-out, and force-quit shortcuts are refused.
-- Actions run in the background when possible and wait while you are using the computer. `Esc` or **停止操控** (stop control) in the menu bar ends control at once.
-- A session lasts at most 30 minutes and ends after 5 idle minutes.
+**Settings → MCP → Allow computer control** has three modes.
+
+- **Off (default)** allows discovery, capture, OCR, and accessibility queries. App launches, quits, and input actions are blocked.
+- **Ask** prompts once per app per session before opening, quitting, or controlling it. The prompt expires after 30 seconds.
+- **Full** requires confirmation in Settings and then skips per-app prompts. Switching to Ask or Off ends the current session.
+
+Captures and queries filter excluded and sensitive apps. Core system apps are protected from quitting, and quit, log-out, and force-quit shortcuts are blocked. Choose **停止操控** in the menu bar to stop. With Accessibility permission, `Esc` also stops control while you are in another app. Sessions end after 30 minutes or five idle minutes.
 
 Setup:
-1. In **Settings → MCP**, turn on **允许操控电脑** (allow computer control) to enable controlled screen capture, UI inspection, and UI automation (excluded and sensitive apps are filtered automatically).
-2. Click **复制客户端配置** (copy client config), or click **安装** (install) for your client on the **接入平台** (platforms) card. CLI clients register the `transnap` server through their official CLI; Claude Desktop backs up and updates `mcpServers.transnap` in `claude_desktop_config.json`.
+
+1. Choose the control mode in **Settings → MCP**. Capture, OCR, and UI inspection still use TranSnap’s macOS Screen Recording or Accessibility permissions.
+2. Click **复制客户端配置** (copy client config), or click **安装** (install) for your client on the **接入平台** (platforms) card. Claude Code, Codex, and Grok register through their CLIs. Claude Desktop and Pi Agent use `mcpServers.transnap` in `claude_desktop_config.json` and `~/.pi/agent/mcp.json`, respectively. DeepSeek Harness uses `$DSH_HOME/cordis.patch.yml`, under `~/.dsh/` by default. File-based installs back up existing configs as `.bak`.
 3. If the page shows **路径已变化** (path changed) after you move the app, click **重新安装** (reinstall) to refresh the config.
+4. For clients that support Agent Skills, copy the repository’s `skills/transnap/` folder into the client’s skills directory. In Pi Agent, you can also run `pi --skill ./skills/transnap` from the repository root. With MCP connected, invoke the `transnap` skill and ask, for example, “Draw a circle on the current canvas and show me the result.” For coordinate mapping and multi-stroke examples, see the [TranSnap skill](skills/transnap/SKILL.md).
 
 ---
 

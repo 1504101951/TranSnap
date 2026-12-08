@@ -1,6 +1,6 @@
 abstract final class GlassMetrics {
   static const controlRadius = 8.0;
-  static const primaryRadius = 10.0;
+  static const clickEffectPreviewRadius = 10.0;
   static const panelRadius = 18.0;
   static const systemWindowRadius = 8.0;
   static const glassTint = 0.16;
@@ -14,8 +14,6 @@ abstract final class GlassMetrics {
   static const buttonMinWidth = 64.0;
 
   static const shortcutButtonMinWidth = 128.0;
-  static const primaryHeight = 32.0;
-  static const primaryMinWidth = 72.0;
   static const hitSize = 32.0;
   static const iconButton = 28.0;
   static const iconButtonRadius = 7.0;

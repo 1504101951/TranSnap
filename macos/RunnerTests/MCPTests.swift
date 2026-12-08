@@ -48,9 +48,9 @@ final class MCPTests: XCTestCase {
     }
 
     @MainActor
-    private func startServer(enabled: Bool = true, run: @escaping MCPCaptureServer.Run) {
+    private func startServer(run: @escaping MCPCaptureServer.Run) {
         let server = MCPCaptureServer(
-            isEnabled: { enabled }, run: run, isTrustedPeer: { _ in true }
+            controlMode: { .ask }, run: run, isTrustedPeer: { _ in true }
         )
         server.start(path: socketPath)
         self.server = server
@@ -138,16 +138,30 @@ final class MCPTests: XCTestCase {
     func testToolsListDeclaresOrderedEnglishSchemas() async throws {
         let output = await exchangeOutput([#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#], count: 1)
         let tools = (output.all[0]["result"] as! [String: Any])["tools"] as! [[String: Any]]
-        XCTAssertEqual(tools.map { $0["name"] as? String }, [
-            "list_displays", "list_windows", "capture_screen", "capture_rect", "capture_window",
-            "snapshot", "find", "click", "type_text", "press_key", "scroll", "drag",
-        ])
+        XCTAssertEqual(tools.map { $0["name"] as? String }, ["app", "capture", "snapshot", "act", "drag"])
+        XCTAssertLessThan(MCPProtocol.toolsListResult().count, 4200)
+        XCTAssertFalse(output.raw[0].contains("\"oneOf\""))
         let byName = Dictionary(uniqueKeysWithValues: tools.map { ($0["name"] as! String, $0) })
-        XCTAssertTrue((byName["list_displays"]!["description"] as! String).contains("Use when you need screen information"))
-        XCTAssertTrue((byName["list_windows"]!["description"] as! String).contains("Use when you need screen information"))
+        for tool in tools {
+            let schema = try XCTUnwrap(tool["inputSchema"] as? [String: Any])
+            XCTAssertEqual(schema["additionalProperties"] as? Bool, false)
+            let properties = try XCTUnwrap(schema["properties"] as? [String: [String: Any]])
+            XCTAssertTrue(properties.values.allSatisfy { $0["type"] is String })
+        }
+        let drag = byName["drag"]!["inputSchema"] as! [String: Any]
+        XCTAssertEqual(drag["required"] as? [String], ["display_index"])
+        XCTAssertNil(drag["oneOf"])
+        let dragProperties = drag["properties"] as! [String: [String: Any]]
+        XCTAssertEqual(dragProperties["path"]?["minLength"] as? Int, 1)
+        XCTAssertEqual(dragProperties["step_px"]?["minimum"] as? Int, 2)
+        XCTAssertEqual(dragProperties["step_px"]?["maximum"] as? Int, 50)
+        XCTAssertEqual(dragProperties["step_px"]?["default"] as? Int, 5)
+        XCTAssertEqual(dragProperties["step_delay_ms"]?["minimum"] as? Int, 0)
+        XCTAssertEqual(dragProperties["step_delay_ms"]?["maximum"] as? Int, 50)
+        XCTAssertEqual(dragProperties["step_delay_ms"]?["default"] as? Int, 3)
 
-        let rect = byName["capture_rect"]!["inputSchema"] as! [String: Any]
-        XCTAssertEqual(rect["required"] as? [String], ["display_index", "x", "y", "width", "height"])
+        let rect = byName["capture"]!["inputSchema"] as! [String: Any]
+        XCTAssertEqual(rect["required"] as? [String], [])
         XCTAssertEqual(rect["additionalProperties"] as? Bool, false)
         let properties = rect["properties"] as! [String: [String: Any]]
         XCTAssertEqual(properties["output"]?["default"] as? String, "image")
@@ -158,35 +172,62 @@ final class MCPTests: XCTestCase {
         XCTAssertNil(properties["width"]?["description"])
 
         let raw = output.raw[0]
-        let section = raw[raw.range(of: #""name":"capture_rect""#)!.lowerBound...]
-        let order = ["display_index", "x", "y", "width", "height", "reference_detail", "output", "detail", "include_positions"]
+        let section = raw[raw.range(of: #""name":"capture""#)!.lowerBound...]
+        let order = ["display_index", "window_id", "x", "y", "width", "height", "reference_detail", "output", "detail", "include_positions"]
         let positions = order.map { section.range(of: "\"\($0)\":{")!.lowerBound }
         XCTAssertEqual(positions, positions.sorted())
     }
 
     @MainActor
-    func testControlSwitchBlocksAllToolsWhenDisabled() async {
-        let listed = await exchangeOutput([#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#], count: 1)
-        let names = ((listed.all[0]["result"] as! [String: Any])["tools"] as! [[String: Any]]).map { $0["name"] as! String }
-        XCTAssertEqual(names, [
-            "list_displays", "list_windows", "capture_screen", "capture_rect", "capture_window",
-            "snapshot", "find", "click", "type_text", "press_key", "scroll", "drag",
-        ])
-
-        var executed = false
-        startServer(enabled: false) { _ in
-            executed = true
-            return .displays([])
+    func testControlModesGateOnlyControlRequests() async {
+        let options = MCPCaptureOptions(output: .image, detail: .standard, includePositions: false)
+        let reads: [MCPToolRequest] = [
+            .listApps, .listWindows, .listDisplays, .captureScreen(displayIndex: 0, options: options),
+            .captureRect(displayIndex: 0, x: 0, y: 0, width: 5, height: 5, referenceDetail: .low, options: options),
+            .captureWindow(windowID: 1, options: options), .snapshot(target: .frontmost, interactiveOnly: true, maxDepth: 1),
+            .find(target: .frontmost, role: "button", text: nil),
+        ]
+        let controls: [MCPToolRequest] = [
+            .openApp(app: "TextEdit", background: true, screenshot: false), .quitApp(app: "TextEdit", screenshot: false),
+            .click(target: .ref("@s1:e1"), button: .left, count: 1, screenshot: false),
+            .typeText(text: "a", target: nil, screenshot: false), .pressKey(keys: "return", app: nil, screenshot: false),
+            .scroll(target: .ref("@s1:e1"), direction: .down, amount: 1, screenshot: false),
+            .drag(displayIndex: 0, reference: .standard, strokes: [], stepDelayMs: 3, screenshot: false),
+        ]
+        let completed = MCPToolReply.done(message: "ok", png: nil)
+        for mode in MCPControlMode.allCases {
+            let server = MCPCaptureServer(controlMode: { mode }, run: { _ in completed }, isTrustedPeer: { _ in true })
+            for request in reads {
+                let result = await server.handle(request)
+                XCTAssertEqual(result, completed)
+            }
+            for request in controls {
+                let result = await server.handle(request)
+                XCTAssertEqual(result, mode == .off ? .failed(message: AppConstants.mcpDisabledMessage) : completed)
+            }
         }
-        let snapshot = await exchange([#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"snapshot"}}"#], count: 1)
-        XCTAssertEqual(toolResult(snapshot[0]).content.first?["text"] as? String, AppConstants.mcpDisabledMessage)
-        XCTAssertTrue(toolResult(snapshot[0]).isError)
-        XCTAssertFalse(executed)
+    }
 
-        let click = await exchange([#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"click","arguments":{"display_index":0,"x":1,"y":1}}}"#], count: 1)
-        XCTAssertEqual(toolResult(click[0]).content.first?["text"] as? String, AppConstants.mcpDisabledMessage)
-        XCTAssertTrue(toolResult(click[0]).isError)
-        XCTAssertFalse(executed)
+    func testAppActionArguments() throws {
+        func request(_ arguments: [String: Any]) throws -> MCPToolRequest {
+            try MCPProtocol.toolRequest(params: ["name": "app", "arguments": arguments])
+        }
+        for (action, expected) in [("windows", MCPToolRequest.listWindows), ("displays", .listDisplays), ("list", .listApps)] {
+            XCTAssertEqual(try request(["action": action]), expected)
+            for (key, value) in [("app", "Notes" as Any), ("background", false), ("return_screenshot", false)] {
+                XCTAssertThrowsError(try request(["action": action, key: value])) {
+                    XCTAssertEqual($0 as? MCPRequestError, .invalidArgument(AppConstants.mcpUnexpectedActionArgumentMessage(argument: key, action: action)))
+                }
+            }
+        }
+        XCTAssertEqual(try request(["action": "open", "app": "Notes"]), .openApp(app: "Notes", background: false, screenshot: false))
+        XCTAssertEqual(try request(["action": "open", "app": "Notes", "background": true, "return_screenshot": true]),
+                       .openApp(app: "Notes", background: true, screenshot: true))
+        XCTAssertEqual(try request(["action": "quit", "app": "Notes", "return_screenshot": true]), .quitApp(app: "Notes", screenshot: true))
+        for arguments: [String: Any] in [[:], ["action": "unknown"], ["action": "open"], ["action": "quit", "app": " "],
+                                         ["action": "quit", "app": "Notes", "background": false]] {
+            XCTAssertThrowsError(try request(arguments))
+        }
     }
 
     func testAccessibilityToolArguments() throws {
@@ -199,16 +240,19 @@ final class MCPTests: XCTestCase {
             .snapshot(target: .ref("@s2:e5"), interactiveOnly: false, maxDepth: AppConstants.mcpSnapshotMaxDepth)
         )
         XCTAssertEqual(
-            try MCPProtocol.toolRequest(params: ["name": "find", "arguments": ["app": "Safari", "role": "button"]]),
+            try MCPProtocol.toolRequest(params: ["name": "snapshot", "arguments": ["app": "Safari", "role": "button"]]),
             .find(target: .app("Safari"), role: "button", text: nil)
         )
         XCTAssertThrowsError(try MCPProtocol.toolRequest(params: ["name": "snapshot", "arguments": ["app": "Safari", "window_id": 3]])) {
             XCTAssertEqual($0 as? MCPRequestError, .invalidArgument(AppConstants.mcpTargetConflictMessage))
         }
-        XCTAssertThrowsError(try MCPProtocol.toolRequest(params: ["name": "find", "arguments": ["app": "Safari"]])) {
-            XCTAssertEqual($0 as? MCPRequestError, .invalidArgument(AppConstants.mcpFindFilterMessage))
+        XCTAssertEqual(try MCPProtocol.toolRequest(params: ["name": "snapshot", "arguments": ["root": "@s1:e1", "text": "OK"]]),
+                       .find(target: .ref("@s1:e1"), role: nil, text: "OK"))
+        for (key, value) in [("interactive_only", false as Any), ("max_depth", 1)] {
+            XCTAssertThrowsError(try MCPProtocol.toolRequest(params: ["name": "snapshot", "arguments": ["role": "button", key: value]])) {
+                XCTAssertEqual($0 as? MCPRequestError, .invalidArgument(AppConstants.mcpSnapshotFilterConflictMessage))
+            }
         }
-        XCTAssertThrowsError(try MCPProtocol.toolRequest(params: ["name": "find", "arguments": ["root": "@s1:e1", "text": "OK"]]))
     }
 
     func testAppNamesIncludeBundleFileName() {
@@ -221,34 +265,136 @@ final class MCPTests: XCTestCase {
 
     func testControlToolArguments() throws {
         XCTAssertEqual(
-            try MCPProtocol.toolRequest(params: ["name": "click", "arguments": ["ref": "@s1:e2"]]),
+            try MCPProtocol.toolRequest(params: ["name": "act", "arguments": ["action": "click", "ref": "@s1:e2"]]),
             .click(target: .ref("@s1:e2"), button: .left, count: 1, screenshot: false)
         )
         XCTAssertEqual(
-            try MCPProtocol.toolRequest(params: ["name": "click", "arguments": [
+            try MCPProtocol.toolRequest(params: ["name": "act", "arguments": ["action": "click",
                 "display_index": 1, "x": 5, "y": 6, "reference_detail": "low", "button": "right", "count": 2, "return_screenshot": true,
             ]]),
             .click(target: .point(displayIndex: 1, x: 5, y: 6, reference: .low), button: .right, count: 2, screenshot: true)
         )
         XCTAssertEqual(
-            try MCPProtocol.toolRequest(params: ["name": "type_text", "arguments": ["text": " hi "]]),
+            try MCPProtocol.toolRequest(params: ["name": "act", "arguments": ["action": "type_text", "text": " hi "]]),
             .typeText(text: " hi ", target: nil, screenshot: false)
         )
         XCTAssertEqual(
             try MCPProtocol.toolRequest(params: ["name": "drag", "arguments": ["display_index": 0, "x": 1, "y": 2, "to_x": 3, "to_y": 4]]),
-            .drag(from: .point(displayIndex: 0, x: 1, y: 2, reference: .standard), toX: 3, toY: 4, screenshot: false)
+            .drag(displayIndex: 0, reference: .standard, strokes: [[MCPDragPoint(x: 1, y: 2), MCPDragPoint(x: 3, y: 4)]],
+                  stepDelayMs: 3, screenshot: false)
         )
+        XCTAssertEqual(try MCPProtocol.toolRequest(params: ["name": "act", "arguments": ["action": "press_key", "keys": "cmd+s", "app": "Notes"]]),
+                       .pressKey(keys: "cmd+s", app: "Notes", screenshot: false))
+        XCTAssertEqual(try MCPProtocol.toolRequest(params: ["name": "act", "arguments": ["action": "scroll", "ref": "@s1:e2", "direction": "down"]]),
+                       .scroll(target: .ref("@s1:e2"), direction: .down, amount: 3, screenshot: false))
+        for (action, key) in [("click", "text"), ("scroll", "app"), ("type_text", "keys"), ("press_key", "ref")] {
+            XCTAssertThrowsError(try MCPProtocol.toolRequest(params: ["name": "act", "arguments": ["action": action, key: "example"]])) {
+                XCTAssertEqual($0 as? MCPRequestError, .invalidArgument(AppConstants.mcpUnexpectedActionArgumentMessage(argument: key, action: action)))
+            }
+        }
         let invalid: [[String: Any]] = [
-            ["name": "click", "arguments": ["ref": "@s1:e2", "x": 1]],
-            ["name": "click", "arguments": ["display_index": 0, "x": 1]],
-            ["name": "click"],
-            ["name": "click", "arguments": ["ref": "@s1:e2", "count": 3]],
-            ["name": "scroll", "arguments": ["ref": "@s1:e2"]],
-            ["name": "scroll", "arguments": ["ref": "@s1:e2", "direction": "down", "amount": 1001]],
-            ["name": "type_text", "arguments": ["text": ""]],
+            ["name": "act", "arguments": ["action": "click", "ref": "@s1:e2", "x": 1]],
+            ["name": "act", "arguments": ["action": "click", "display_index": 0, "x": 1]],
+            ["name": "act", "arguments": ["action": "click"]],
+            ["name": "act", "arguments": ["action": "click", "ref": "@s1:e2", "count": 3]],
+            ["name": "act", "arguments": ["action": "scroll", "ref": "@s1:e2"]],
+            ["name": "act", "arguments": ["action": "scroll", "ref": "@s1:e2", "direction": "down", "amount": 1001]],
+            ["name": "act", "arguments": ["action": "type_text", "text": ""]],
         ]
         for params in invalid {
             XCTAssertThrowsError(try MCPProtocol.toolRequest(params: params), "\(params)")
+        }
+    }
+
+    func testDragParsesSampledStrokesAndPreservesThemAcrossHelperTransport() throws {
+        func request(_ fields: [String: Any]) throws -> MCPToolRequest {
+            try MCPProtocol.toolRequest(params: ["name": "drag", "arguments": fields])
+        }
+        let path = "M1.5 2.25h4 M8 9v2"
+        let line = try request(["display_index": 0, "x": 0, "y": 0, "to_x": 12, "to_y": 0])
+        guard case .drag(_, _, let straight, _, _) = line else { return XCTFail("Expected a drag") }
+        XCTAssertEqual(straight.count, 1)
+        XCTAssertGreaterThan(straight[0].count, 2)
+        XCTAssertEqual(straight[0].first, MCPDragPoint(x: 0, y: 0))
+        XCTAssertEqual(straight[0].last, MCPDragPoint(x: 12, y: 0))
+        let curves = try request([
+            "display_index": 1, "path": path, "reference_detail": "low", "step_px": 2, "step_delay_ms": 0, "return_screenshot": true,
+        ])
+        XCTAssertEqual(curves, .drag(
+            displayIndex: 1, reference: .low,
+            strokes: [[MCPDragPoint(x: 1.5, y: 2.25), MCPDragPoint(x: 3.5, y: 2.25), MCPDragPoint(x: 5.5, y: 2.25)],
+                      [MCPDragPoint(x: 8, y: 9), MCPDragPoint(x: 8, y: 11)]],
+            stepDelayMs: 0, screenshot: true
+        ))
+        XCTAssertEqual(try JSONDecoder().decode(MCPToolRequest.self, from: JSONEncoder().encode(curves)), curves)
+        XCTAssertNoThrow(try request(["display_index": 0, "path": path, "step_px": 50, "step_delay_ms": 50]))
+    }
+
+    func testDragRejectsInvalidModesLimitsAndOptionsBeforeExecution() {
+        let path = "M0 0L10 20"
+        let invalid: [[String: Any]] = [
+            ["display_index": 0], ["path": path], ["display_index": 0, "x": 0, "y": 0, "to_x": 5],
+            ["display_index": 0, "x": -1, "y": 0, "to_x": 5, "to_y": 6],
+            ["display_index": 0, "path": path, "x": 0, "y": 0, "to_x": 1, "to_y": 2],
+            ["display_index": 0, "path": ""], ["display_index": 0, "path": 3], ["display_index": 0, "path": "M0 0L 3"],
+            ["display_index": 0, "path": "M0 0 M1 1L3 4"], ["display_index": 0, "path": "M0 0L20000 0"],
+            ["display_index": 0, "path": String(repeating: "M0 0L1 1", count: 65)],
+            ["display_index": 0, "path": path, "step_px": 1], ["display_index": 0, "path": path, "step_px": 51],
+            ["display_index": 0, "path": path, "step_px": 2.5], ["display_index": 0, "path": path, "step_delay_ms": false],
+            ["display_index": 0, "path": path, "step_delay_ms": -1], ["display_index": 0, "path": path, "step_delay_ms": 51],
+        ] + ["x", "y", "to_x", "to_y"].map { ["display_index": 0, "path": path, $0: 0] }
+        for fields in invalid {
+            XCTAssertThrowsError(try MCPProtocol.toolRequest(params: ["name": "drag", "arguments": fields])) {
+                guard case MCPRequestError.invalidArgument = $0 else { return XCTFail("Unexpected error: \($0)") }
+            }
+        }
+    }
+
+    func testDragReportsMissingGeometryBeforeValidatingIndividualCoordinates() {
+        let coordinates = ["x": 0, "y": 0, "to_x": 1, "to_y": 1]
+        for field in coordinates.keys {
+            var arguments = coordinates
+            arguments.removeValue(forKey: field)
+            arguments["display_index"] = 0
+            XCTAssertThrowsError(try MCPProtocol.toolRequest(params: ["name": "drag", "arguments": arguments])) {
+                XCTAssertEqual($0 as? MCPRequestError, .invalidArgument(AppConstants.mcpDragTargetMessage))
+            }
+        }
+        for value in [-1.0, 0.5] {
+            let arguments: [String: Any] = ["display_index": 0, "x": 0, "y": 0, "to_x": value, "to_y": 1]
+            XCTAssertThrowsError(try MCPProtocol.toolRequest(params: ["name": "drag", "arguments": arguments])) {
+                XCTAssertEqual($0 as? MCPRequestError, .invalidArgument("to_x must be an integer ≥ 0"))
+            }
+        }
+        for (path, offset) in [("", 0), ("  L0 0", 2)] {
+            let arguments: [String: Any] = ["display_index": 0, "path": path]
+            XCTAssertThrowsError(try MCPProtocol.toolRequest(params: ["name": "drag", "arguments": arguments])) {
+                XCTAssertEqual($0 as? MCPRequestError, .invalidArgument(AppConstants.mcpDragStartMessage(at: offset)))
+            }
+        }
+    }
+
+    @MainActor
+    func testDragOutOfRangeReportsBothReferenceImageBounds() {
+        let display = MCPToolRunner.Display(
+            info: MCPDisplayInfo(displayIndex: 1, standardWidth: 800, standardHeight: 600, lowWidth: 400, lowHeight: 300),
+            bounds: CGRect(x: 0, y: 0, width: 800, height: 600), pixelWidth: 1600, pixelHeight: 1200
+        )
+        for (detail, point, bounds) in [
+            (MCPDetail.standard, MCPDragPoint(x: 800, y: 0), "valid x: 0..<800, y: 0..<600"),
+            (.low, MCPDragPoint(x: 0, y: 300), "valid x: 0..<400, y: 0..<300"),
+        ] {
+            XCTAssertThrowsError(try MCPControl.dragPoint(point, reference: detail, display: display)) {
+                XCTAssertTrue(($0 as? MCPFailure)?.message.contains(bounds) == true)
+            }
+        }
+    }
+
+    func testDragFailureReportsCompletedStrokesOnlyForMultipleStrokes() {
+        for reason in [AppConstants.mcpCancelledMessage, AppConstants.mcpInterruptedMessage, AppConstants.mcpEventFailedMessage,
+                       AppConstants.mcpDeniedMessage("Canvas"), AppConstants.mcpNoWindowAtPointMessage] {
+            XCTAssertEqual(AppConstants.mcpDragFailureMessage(reason, completed: 0, total: 1), reason)
+            XCTAssertEqual(AppConstants.mcpDragFailureMessage(reason, completed: 1, total: 3), reason + " (completed 1/3 strokes)")
         }
     }
 
@@ -302,6 +448,11 @@ final class MCPTests: XCTestCase {
         )
         XCTAssertEqual(MCPToolRunner.globalPoint(x: 0, y: 0, reference: .standard, display: left), CGPoint(x: -999, y: 1))
         XCTAssertEqual(MCPToolRunner.globalPoint(x: 249, y: 0, reference: .low, display: left), CGPoint(x: -2, y: 2))
+        XCTAssertEqual(MCPToolRunner.globalPoint(x: 0.25, y: 3.75, reference: .standard, display: left), CGPoint(x: -998.5, y: 8.5))
+        XCTAssertNotNil(MCPToolRunner.globalPoint(x: 249.99, y: 249.99, reference: .low, display: left))
+        XCTAssertNil(MCPToolRunner.globalPoint(x: -0.01, y: 0, reference: .standard, display: left))
+        XCTAssertNil(MCPToolRunner.globalPoint(x: 0, y: -1, reference: .standard, display: left))
+        XCTAssertNil(MCPToolRunner.globalPoint(x: .nan, y: 0, reference: .standard, display: left))
         XCTAssertNil(MCPToolRunner.globalPoint(x: 500, y: 0, reference: .standard, display: left))
         XCTAssertNil(MCPToolRunner.globalPoint(x: 0, y: 250, reference: .low, display: left))
     }
@@ -348,9 +499,9 @@ final class MCPTests: XCTestCase {
 
     func testToolRequestConversionAndArgumentBounds() throws {
         let defaults = MCPCaptureOptions(output: .image, detail: .standard, includePositions: false)
-        XCTAssertEqual(try MCPProtocol.toolRequest(params: ["name": "capture_screen"]), .captureScreen(displayIndex: 0, options: defaults))
+        XCTAssertEqual(try MCPProtocol.toolRequest(params: ["name": "capture"]), .captureScreen(displayIndex: 0, options: defaults))
         XCTAssertEqual(
-            try MCPProtocol.toolRequest(params: ["name": "capture_rect", "arguments": [
+            try MCPProtocol.toolRequest(params: ["name": "capture", "arguments": [
                 "display_index": 1, "x": 0, "y": 0, "width": 1, "height": 1,
                 "reference_detail": "low", "output": "text", "detail": "low", "include_positions": true,
             ]]),
@@ -360,7 +511,7 @@ final class MCPTests: XCTestCase {
             )
         )
         XCTAssertEqual(
-            try MCPProtocol.toolRequest(params: ["name": "capture_window", "arguments": ["window_id": Int(UInt32.max)]]),
+            try MCPProtocol.toolRequest(params: ["name": "capture", "arguments": ["window_id": Int(UInt32.max)]]),
             .captureWindow(windowID: UInt32.max, options: defaults)
         )
         let invalid: [([String: Any], String)] = [
@@ -371,9 +522,14 @@ final class MCPTests: XCTestCase {
             (["detail": "high"], "detail must be one of low, standard"),
             (["include_positions": 1], "include_positions must be a boolean"),
             (["display": 0], "Unknown argument: display"),
+            (["window_id": 1, "display_index": 0], AppConstants.mcpCaptureTargetConflictMessage),
+            (["window_id": 1, "x": 0], AppConstants.mcpCaptureTargetConflictMessage),
+            (["window_id": 1, "reference_detail": "low"], AppConstants.mcpCaptureTargetConflictMessage),
+            (["display_index": 0, "reference_detail": "low"], AppConstants.mcpCaptureReferenceDetailMessage),
+            (["x": 0, "y": 0, "width": 10, "height": 10], AppConstants.mcpCaptureRectRequiredMessage),
         ]
         for (arguments, message) in invalid {
-            XCTAssertThrowsError(try MCPProtocol.toolRequest(params: ["name": "capture_screen", "arguments": arguments])) {
+            XCTAssertThrowsError(try MCPProtocol.toolRequest(params: ["name": "capture", "arguments": arguments])) {
                 XCTAssertEqual($0 as? MCPRequestError, .invalidArgument(message))
             }
         }
@@ -381,22 +537,22 @@ final class MCPTests: XCTestCase {
         for (key, value) in [("width", 0), ("height", 0), ("x", -1)] as [(String, Any)] {
             var arguments = rectBase
             arguments[key] = value
-            XCTAssertThrowsError(try MCPProtocol.toolRequest(params: ["name": "capture_rect", "arguments": arguments]), key)
+            XCTAssertThrowsError(try MCPProtocol.toolRequest(params: ["name": "capture", "arguments": arguments]), key)
         }
         var missing = rectBase
         missing["height"] = nil
-        XCTAssertThrowsError(try MCPProtocol.toolRequest(params: ["name": "capture_rect", "arguments": missing])) {
-            XCTAssertEqual($0 as? MCPRequestError, .invalidArgument("Missing required argument: height"))
+        XCTAssertThrowsError(try MCPProtocol.toolRequest(params: ["name": "capture", "arguments": missing])) {
+            XCTAssertEqual($0 as? MCPRequestError, .invalidArgument(AppConstants.mcpCaptureRectRequiredMessage))
         }
         for id in [0, Int(UInt32.max) + 1] {
-            XCTAssertThrowsError(try MCPProtocol.toolRequest(params: ["name": "capture_window", "arguments": ["window_id": id]]))
+            XCTAssertThrowsError(try MCPProtocol.toolRequest(params: ["name": "capture", "arguments": ["window_id": id]]))
         }
     }
 
     func testInvalidToolCallsReturnErrorsWithoutApp() async {
         let messages = await exchange([
             #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"capture_region"}}"#,
-            #"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"capture_screen","arguments":{"output":"pdf"}}}"#,
+            #"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"capture","arguments":{"output":"pdf"}}}"#,
         ], count: 2)
         XCTAssertEqual((messages[0]["error"] as? [String: Any])?["code"] as? Int, MCPProtocol.invalidParams)
         XCTAssertTrue(toolResult(messages[1]).isError)
@@ -404,7 +560,7 @@ final class MCPTests: XCTestCase {
     }
 
     func testAppNotRunningReturnsToolError() async throws {
-        let call = #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_displays"}}"#
+        let call = #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"app","arguments":{"action":"displays"}}}"#
         let missing = await exchange([call], count: 1)
         XCTAssertEqual(toolResult(missing[0]).content.first?["text"] as? String, AppConstants.mcpNotRunningMessage)
         XCTAssertTrue(toolResult(missing[0]).isError)
@@ -418,13 +574,13 @@ final class MCPTests: XCTestCase {
     @MainActor
     func testUntrustedPeerIsRefusedBeforeExecution() async {
         var executed = false
-        let server = MCPCaptureServer(isEnabled: { true }, run: { _ in
+        let server = MCPCaptureServer(controlMode: { .ask }, run: { _ in
             executed = true
             return .displays([])
         }, isTrustedPeer: MCPPeer.isTrustedHelper)
         server.start(path: socketPath)
         self.server = server
-        let messages = await exchange([#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_displays"}}"#], count: 1)
+        let messages = await exchange([#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"app","arguments":{"action":"displays"}}}"#], count: 1)
         XCTAssertTrue(toolResult(messages[0]).isError)
         XCTAssertEqual(toolResult(messages[0]).content.first?["text"] as? String, AppConstants.mcpUntrustedPeerMessage)
         XCTAssertFalse(executed)
@@ -436,19 +592,6 @@ final class MCPTests: XCTestCase {
         let plain = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true))
         XCTAssertTrue(SyntheticEvent.isMarked(try XCTUnwrap(NSEvent(cgEvent: marked))))
         XCTAssertFalse(SyntheticEvent.isMarked(try XCTUnwrap(NSEvent(cgEvent: plain))))
-    }
-
-    @MainActor
-    func testDisabledSwitchReturnsNotEnabled() async {
-        var executed = false
-        startServer(enabled: false) { _ in
-            executed = true
-            return .displays([])
-        }
-        let messages = await exchange([#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_displays"}}"#], count: 1)
-        XCTAssertTrue(toolResult(messages[0]).isError)
-        XCTAssertEqual(toolResult(messages[0]).content.first?["text"] as? String, AppConstants.mcpDisabledMessage)
-        XCTAssertFalse(executed)
     }
 
     @MainActor
@@ -466,10 +609,10 @@ final class MCPTests: XCTestCase {
                 return .image(png: png, markdown: "# Title")
             }
         }
-        let displays = await exchange([#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_displays"}}"#], count: 1)
-        let windows = await exchange([#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_windows"}}"#], count: 1)
+        let displays = await exchange([#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"app","arguments":{"action":"displays"}}}"#], count: 1)
+        let windows = await exchange([#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"app","arguments":{"action":"windows"}}}"#], count: 1)
         let capture = await exchange([
-            #"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"capture_rect","arguments":{"display_index":0,"x":10,"y":20,"width":30,"height":40,"output":"both"}}}"#,
+            #"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"capture","arguments":{"display_index":0,"x":10,"y":20,"width":30,"height":40,"output":"both"}}}"#,
         ], count: 1)
 
         XCTAssertEqual(received.last, .captureRect(
@@ -510,7 +653,7 @@ final class MCPTests: XCTestCase {
         }
         let output = Output()
         let session = MCPHelperSession(socketPath: socketPath, version: "test") { output.append($0) }
-        session.receive(Data(#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"list_windows"}}"#.utf8))
+        session.receive(Data(#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"app","arguments":{"action":"windows"}}}"#.utf8))
         await fulfillment(of: [started], timeout: 5)
         session.receive(Data(#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":7}}"#.utf8))
         await fulfillment(of: [cancelled], timeout: 5)
@@ -576,6 +719,37 @@ final class MCPTests: XCTestCase {
         XCTAssertTrue(MCPAccessibility.isBlocked(pid: 99999, bundleID: systemBlocked))
         XCTAssertTrue(MCPAccessibility.isBlocked(pid: 99999, bundleID: "com.example.Excluded"))
         XCTAssertFalse(MCPAccessibility.isBlocked(pid: 99999, bundleID: "com.example.Allowed"))
+        XCTAssertTrue(MCPAccessibility.isBlockedBundleID(try XCTUnwrap(Bundle.main.bundleIdentifier)))
+        XCTAssertTrue(MCPAccessibility.isBlockedBundleID("com.example.Excluded"))
+        XCTAssertFalse(MCPAccessibility.isBlockedBundleID(nil))
+        for id in ["com.apple.finder", "com.apple.dock", "com.apple.systemuiserver", "com.apple.loginwindow", "com.apple.WindowServer", systemBlocked, "com.example.Excluded"] {
+            XCTAssertTrue(MCPAccessibility.isQuitBlocked(bundleID: id), id)
+        }
+        XCTAssertFalse(MCPAccessibility.isQuitBlocked(bundleID: "com.example.Allowed"))
+    }
+
+    @MainActor
+    func testRegularBundleDistinguishesMenuBarAndBackgroundApps() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        for (index, flags) in [[:], ["LSUIElement": false], ["LSUIElement": true], ["LSBackgroundOnly": true]].enumerated() {
+            let app = root.appendingPathComponent("Fixture-\(index).app")
+            let contents = app.appendingPathComponent("Contents")
+            try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+            var info: [String: Any] = flags
+            info["CFBundleIdentifier"] = "example.fixture.\(index)"
+            info["CFBundlePackageType"] = "APPL"
+            try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+                .write(to: contents.appendingPathComponent("Info.plist"))
+            XCTAssertEqual(MCPAccessibility.isRegularBundle(at: app), !flags.values.contains(true))
+        }
+    }
+
+    func testAppsResultEscapesTSVFields() throws {
+        let apps = [MCPAppInfo(name: "Text\tEdit", bundleID: "com.apple.TextEdit", pid: 42, frontmost: true)]
+        let result = MCPProtocol.toolResult(.apps(apps))
+        let content = try XCTUnwrap(result["content"] as? [[String: Any]])
+        XCTAssertEqual(content.first?["text"] as? String, "name\tbundle_id\tpid\tfrontmost\nText Edit\tcom.apple.TextEdit\t42\ttrue")
     }
 
     private func tokens(_ size: (width: Int, height: Int)) -> Int {
@@ -695,4 +869,197 @@ final class MCPTests: XCTestCase {
 
 private extension CGImage {
     var size: (width: Int, height: Int) { (width, height) }
+}
+
+final class MCPPathSamplerTests: XCTestCase {
+    func testStraightLinePreservesFractionalEndpointsAndPixelStep() throws {
+        let expected = [[
+            CGPoint(x: 0.25, y: -0.25), CGPoint(x: 4.25, y: 2.75),
+            CGPoint(x: 8.25, y: 5.75), CGPoint(x: 12.25, y: 8.75),
+        ]]
+        XCTAssertEqual(
+            try MCPPathSampler.straightLine(fromX: 0.25, fromY: -0.25, toX: 12.25, toY: 8.75, stepPx: 5),
+            expected
+        )
+        XCTAssertEqual(try MCPPathSampler.sample(path: "M.25-.25L12.25 8.75", stepPx: 5), expected)
+        let point = CGPoint(x: 0.25, y: -0.25)
+        XCTAssertEqual(
+            try MCPPathSampler.straightLine(fromX: point.x, fromY: point.y, toX: point.x, toY: point.y, stepPx: 5),
+            [[point, point]]
+        )
+    }
+
+    func testImplicitMovetoPairsAndAbsoluteAndRelativeAxisCommands() throws {
+        let result = try MCPPathSampler.sample(path: "m1 2 3 4,5 6 H12 14 v2,-1 h-4 V8", stepPx: 10)
+        XCTAssertEqual(result, [[
+            CGPoint(x: 1, y: 2), CGPoint(x: 4, y: 6), CGPoint(x: 9, y: 12),
+            CGPoint(x: 12, y: 12), CGPoint(x: 14, y: 12), CGPoint(x: 14, y: 14),
+            CGPoint(x: 14, y: 13), CGPoint(x: 10, y: 13), CGPoint(x: 10, y: 8),
+        ]])
+    }
+
+    func testNumberSyntaxAcceptsDecimalExponentAndAdjacentSignedValues() throws {
+        let result = try MCPPathSampler.sample(path: "\tM.25-.5L2.5e+0,+3E-1,4. 5.0e-1\r\n", stepPx: 10)
+        XCTAssertEqual(result, [[CGPoint(x: 0.25, y: -0.5), CGPoint(x: 2.5, y: 0.3), CGPoint(x: 4, y: 0.5)]])
+        let adjacentFractions = try MCPPathSampler.sample(path: "M.6.5L1.2.1", stepPx: 10)
+        XCTAssertEqual(adjacentFractions, [[CGPoint(x: 0.6, y: 0.5), CGPoint(x: 1.2, y: 0.1)]])
+    }
+
+    func testQuadraticSmoothCommandsReflectControlsAndResetAfterLine() throws {
+        let points = try sampleStroke("M0 0 Q10 20 20 0 T40 0 60 0 H70 T80 0", stepPx: 3)
+        XCTAssertEqual(points, try sampleStroke("M0 0 q10 20 20 0 t20 0 20 0 h10 t10 0", stepPx: 3))
+        XCTAssertEqual(points, try sampleStroke("M0 0 Q10 20 20 0 30 -20 40 0 50 20 60 0 H70 Q70 0 80 0", stepPx: 3))
+        XCTAssertTrue(points.contains(CGPoint(x: 10, y: 10)))
+        XCTAssertTrue(points.contains(CGPoint(x: 30, y: -10)))
+        XCTAssertTrue(points.contains(CGPoint(x: 50, y: 10)))
+    }
+
+    func testCubicSmoothCommandsReflectControlsAndResetAfterQuadratic() throws {
+        let points = try sampleStroke("M0 0 C0 20 20 20 20 0 S40 -20 40 0 60 20 60 0 Q65 10 70 0 S80 10 90 0", stepPx: 3)
+        XCTAssertEqual(
+            points,
+            try sampleStroke("M0 0 c0 20 20 20 20 0 s20 -20 20 0 20 20 20 0 q5 10 10 0 s10 10 20 0", stepPx: 3)
+        )
+        XCTAssertEqual(
+            points,
+            try sampleStroke("M0 0 C0 20 20 20 20 0 20 -20 40 -20 40 0 40 20 60 20 60 0 Q65 10 70 0 C70 0 80 10 90 0", stepPx: 3)
+        )
+        XCTAssertTrue(points.contains(CGPoint(x: 10, y: 15)))
+        XCTAssertTrue(points.contains(CGPoint(x: 30, y: -15)))
+        XCTAssertTrue(points.contains(CGPoint(x: 50, y: 15)))
+    }
+
+    func testTwoHalfArcsSampleAnEntireCircle() throws {
+        let points = try sampleStroke("M10 0 A10 10 0 0 1 -10 0 10 10 0 0 1 10 0 Z", stepPx: 2)
+        XCTAssertEqual(points.first, CGPoint(x: 10, y: 0))
+        XCTAssertEqual(points.last, points.first)
+        XCTAssertTrue(points.contains(CGPoint(x: -10, y: 0)))
+        XCTAssertEqual(try XCTUnwrap(points.map(\.y).max()), 10, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(points.map(\.y).min()), -10, accuracy: 1e-9)
+        for point in points { XCTAssertEqual(hypot(point.x, point.y), 10, accuracy: 1e-9) }
+    }
+
+    func testArcFlagsSelectEllipseDirectionAndLength() throws {
+        let short = try sampleStroke("M20 0 A20 10 0 0 1 0 10", stepPx: 2)
+        let long = try sampleStroke("M20 0 A20 10 0 1 0 0 10", stepPx: 2)
+        XCTAssertEqual(short.first, long.first)
+        XCTAssertEqual(short.last, long.last)
+        XCTAssertTrue(short.allSatisfy { $0.x >= 0 && $0.y >= 0 })
+        XCTAssertTrue(long.contains { $0.x < -19 })
+        XCTAssertTrue(long.contains { $0.y < -9 })
+        for point in short + long {
+            XCTAssertEqual(pow(point.x / 20, 2) + pow(point.y / 10, 2), 1, accuracy: 1e-9)
+        }
+    }
+
+    func testRotatedArcStaysOnRotatedEllipse() throws {
+        let points = try sampleStroke("M12 16 A20 10 53.13010235415598 0 1 -12 -16", stepPx: 3)
+        XCTAssertEqual(points.first, CGPoint(x: 12, y: 16))
+        XCTAssertEqual(points.last, CGPoint(x: -12, y: -16))
+        XCTAssertTrue(points.contains { hypot($0.x + 8, $0.y - 6) < 1e-6 })
+        for point in points {
+            let x = 0.6 * point.x + 0.8 * point.y
+            let y = -0.8 * point.x + 0.6 * point.y
+            XCTAssertEqual(pow(x / 20, 2) + pow(y / 10, 2), 1, accuracy: 1e-6)
+        }
+    }
+
+    func testArcRadiusCorrectionCompactFlagsAndDegenerateArcs() throws {
+        let expanded = try sampleStroke("M10 0 A2 1 0 0 1 -10 0 A2 1 0 0 1 10 0", stepPx: 2)
+        let compact = try sampleStroke("M10 0 a-2,-1,0,01-20 0 -2 -1 0 0120 0", stepPx: 2)
+        XCTAssertEqual(compact, expanded)
+        XCTAssertEqual(try XCTUnwrap(compact.map(\.y).max()), 5, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(compact.map(\.y).min()), -5, accuracy: 1e-9)
+        XCTAssertEqual(
+            try sampleStroke("M0 0 A4 4 0 0 1 0 0 A0 4 0 0 1 4 0", stepPx: 2),
+            [CGPoint(x: 0, y: 0), CGPoint(x: 2, y: 0), CGPoint(x: 4, y: 0)]
+        )
+    }
+
+    func testCloseAndMoveSeparateStrokesAndResetRelativeOrigin() throws {
+        let result = try MCPPathSampler.sample(path: "M10 10 L15 10 Z l0 5 m10 -5 H30", stepPx: 10)
+        XCTAssertEqual(result, [
+            [CGPoint(x: 10, y: 10), CGPoint(x: 15, y: 10), CGPoint(x: 10, y: 10)],
+            [CGPoint(x: 10, y: 10), CGPoint(x: 10, y: 15)],
+            [CGPoint(x: 20, y: 10), CGPoint(x: 30, y: 10)],
+        ])
+    }
+
+    func testEverySubpathMustContainAtLeastTwoPoints() {
+        for (path, stroke) in [("M0 0", 1), ("M0 0Z", 1), ("M0 0 A10 10 0 0 1 0 0", 1),
+                               ("M1 1 M2 2 L3 3", 1), ("M0 0 L1 1 M2 2", 2)] {
+            XCTAssertThrowsError(try MCPPathSampler.sample(path: path, stepPx: 2), path) {
+                XCTAssertEqual($0 as? MCPRequestError, .invalidArgument(AppConstants.mcpDragMissingSegmentMessage(stroke: stroke)), path)
+            }
+        }
+    }
+
+    func testStrokeAndPointLimitsApplyToWholePath() throws {
+        let maximumStrokes = String(repeating: "M0 0L1 0", count: 64)
+        XCTAssertEqual(try MCPPathSampler.sample(path: maximumStrokes, stepPx: 2).count, 64)
+        XCTAssertEqual(try sampleStroke("M0 0H3998", stepPx: 2).count, 2000)
+        XCTAssertThrowsError(try MCPPathSampler.sample(path: maximumStrokes + "M0 0L1 0", stepPx: 2)) {
+            XCTAssertEqual($0 as? MCPRequestError, .invalidArgument(AppConstants.mcpDragStrokeLimitMessage))
+        }
+        for path in ["M0 0H3998.1", "M0 0H3996 M0 0L0 0", "M0 0Q0 10000 0 0"] {
+            XCTAssertThrowsError(try MCPPathSampler.sample(path: path, stepPx: 2), path) {
+                XCTAssertEqual($0 as? MCPRequestError, .invalidArgument(AppConstants.mcpDragPointLimitMessage))
+            }
+        }
+    }
+
+    func testInvalidSyntaxAndNonFiniteCoordinatesFail() {
+        let cases = [
+            ("", AppConstants.mcpDragStartMessage(at: 0)),
+            (" \t\n", AppConstants.mcpDragStartMessage(at: 3)),
+            (" L0 0", AppConstants.mcpDragStartMessage(at: 1)),
+            ("M,0 0L1 1", AppConstants.mcpDragNumberMessage(at: 1)),
+            ("M0,,0L1 1", AppConstants.mcpDragNumberMessage(at: 3)),
+            ("M0 0,L1 1", AppConstants.mcpDragNumberMessage(at: 5)),
+            ("M0 0 L1 1,", AppConstants.mcpDragNumberMessage(at: 10)),
+            ("M0 0 L1", AppConstants.mcpDragNumberMessage(at: 7)),
+            ("M0 0 P2 3", AppConstants.mcpDragCommandMessage("P", at: 5)),
+            ("M0 0 L1e+ 2", AppConstants.mcpDragNumberMessage(at: 6)),
+            ("M0 0L. 1", AppConstants.mcpDragNumberMessage(at: 5)),
+            ("M0 0L1 1Z 2 3", AppConstants.mcpDragCommandMessage("2", at: 10)),
+            ("M0 0L1 1💡", AppConstants.mcpDragCommandMessage("💡", at: 8)),
+            ("M0 0A5 5 0 2 1 10 0", AppConstants.mcpDragFlagMessage(at: 11)),
+            ("M0 0A5 5 0 0 +1 10 0", AppConstants.mcpDragFlagMessage(at: 13)),
+            ("M0 0A5 5 0.010 0", AppConstants.mcpDragFlagMessage(at: 16)),
+            ("M0 0A5 5 0-1 0 2 3", AppConstants.mcpDragFlagMessage(at: 10)),
+            ("M0 0 L1e999 0", AppConstants.mcpDragNumberMessage(at: 6)),
+            ("M1e308 0 l1e308 0", AppConstants.mcpDragNonFiniteMessage),
+            ("M0 0 A1e-320 1 0 0 1 1 0", AppConstants.mcpDragArcMessage),
+        ]
+        for (path, message) in cases {
+            XCTAssertThrowsError(try MCPPathSampler.sample(path: path, stepPx: 2), path) {
+                XCTAssertEqual($0 as? MCPRequestError, .invalidArgument(message), path)
+            }
+        }
+        XCTAssertThrowsError(try MCPPathSampler.straightLine(fromX: .nan, fromY: 0, toX: 1, toY: 1, stepPx: 2)) {
+            XCTAssertEqual($0 as? MCPRequestError, .invalidArgument(AppConstants.mcpDragNonFiniteMessage))
+        }
+    }
+
+    func testStepAcceptsBothBoundariesAndRejectsAdjacentOutOfRangeValues() throws {
+        XCTAssertEqual(try sampleStroke("M0 0H50", stepPx: 2).count, 26)
+        XCTAssertEqual(try sampleStroke("M0 0H50", stepPx: 50).count, 2)
+        for stepPx in [1, 51] {
+            XCTAssertThrowsError(try MCPPathSampler.sample(path: "M0 0H50", stepPx: stepPx)) {
+                XCTAssertEqual($0 as? MCPRequestError, .invalidArgument(AppConstants.mcpDragInvalidStepMessage))
+            }
+        }
+    }
+
+    private func sampleStroke(
+        _ path: String, stepPx: Int, file: StaticString = #filePath, line: UInt = #line
+    ) throws -> [CGPoint] {
+        let result = try MCPPathSampler.sample(path: path, stepPx: stepPx)
+        XCTAssertEqual(result.count, 1, file: file, line: line)
+        let points = try XCTUnwrap(result.first, file: file, line: line)
+        for (a, b) in zip(points, points.dropFirst()) {
+            XCTAssertLessThanOrEqual(hypot(a.x - b.x, a.y - b.y), Double(stepPx) + 1e-9, file: file, line: line)
+        }
+        return points
+    }
 }

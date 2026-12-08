@@ -23,7 +23,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
         return controller
     }()
     @MainActor lazy var mcp = MCPCaptureServer(
-        isEnabled: { AppPreferencesSnapshot.current.mcpControlEnabled },
+        controlMode: { AppPreferencesSnapshot.current.mcpControlMode },
         run: MCPToolRunner.run,
         isTrustedPeer: MCPPeer.isTrustedHelper
     )
@@ -661,13 +661,16 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             } else {
                 AppPreferences.store.removeObject(forKey: AppConstants.screenshotSaveDirectoryKey)
             }
+            let previousMode = AppPreferencesSnapshot.current.mcpControlMode
             AppPreferences.store.set(settings, forKey: AppConstants.preferencesKey)
+            let newMode = AppPreferencesSnapshot.current.mcpControlMode
+            if newMode == .off || (previousMode == .full && newMode == .ask) {
+                Task { @MainActor in MCPControl.shared.endSession() }
+            }
             NativeGlassFactory.preview = [:]
             NotificationCenter.default.post(name: AppConstants.appearanceChangedNotification, object: nil)
             screenshot.toolbarPreferencesChanged()
             DispatchQueue.main.async { StatusBarController.shared.updateAutomatic(automatic) }
-            let controlEnabled = settings[AppConstants.mcpControlEnabledKey] as? Bool == true
-            if !controlEnabled { Task { @MainActor in MCPControl.shared.endSession() } }
             result(nil)
         } catch {
             let originalError = error

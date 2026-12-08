@@ -141,7 +141,7 @@ xattr -dr com.apple.quarantine /Applications/TranSnap.app
 
 ### 3. 本地 MCP 服务
 
-TranSnap 内置 MCP 服务，让 Claude Code、Claude 桌面、Codex、Grok 等客户端看到屏幕、读懂界面并代为操作。服务以本地 stdio helper（`TranSnap.app/Contents/MacOS/transnap-mcp`）运行，只接受本应用签名的 helper 连接。
+TranSnap 内置 MCP 服务，让 Claude Code、Claude 桌面、Codex、Grok、Pi Agent 和 DeepSeek Harness 等客户端看到屏幕、读懂界面并代为操作。服务以本地 stdio helper（`TranSnap.app/Contents/MacOS/transnap-mcp`）运行，只接受本应用签名的 helper 连接。
 
 <table>
 <tr>
@@ -151,7 +151,7 @@ TranSnap 内置 MCP 服务，让 Claude Code、Claude 桌面、Codex、Grok 等�
 
 ![按界面元素操作](docs/media/feature-mcp-control.gif)
 
-模型先查找元素，再输入文字、按组合键；每次会话首次操作某个应用时由你授权。
+模型通过界面元素输入文字、发送组合键。「确认后允许」模式会在本次会话首次操控目标应用时请求授权。
 
 </td>
 <td width="50%" valign="top">
@@ -166,33 +166,28 @@ TranSnap 内置 MCP 服务，让 Claude Code、Claude 桌面、Codex、Grok 等�
 </tr>
 </table>
 
-| 类别 | 工具 | 作用 |
-| --- | --- | --- |
-| 看屏幕 | `list_displays` | 列出显示器与截图尺寸 |
-| 看屏幕 | `list_windows` | 列出可见应用窗口 |
-| 看屏幕 | `capture_screen` | 截取整个显示器，可返回图片或 OCR 文字与位置 |
-| 看屏幕 | `capture_rect` | 按原始分辨率截取显示器局部 |
-| 看屏幕 | `capture_window` | 截取单个窗口，被遮挡时同样可用 |
-| 读界面 | `snapshot` | 列出应用的界面元素、引用与位置 |
-| 读界面 | `find` | 按角色或文字查找界面元素 |
-| 操作 | `click` | 点击元素或坐标，支持右键与双击 |
-| 操作 | `type_text` | 向元素、坐标处或当前焦点输入文字 |
-| 操作 | `press_key` | 发送按键或组合键 |
-| 操作 | `scroll` | 在元素或坐标处滚动 |
-| 操作 | `drag` | 在两个坐标之间拖动 |
+| 工具 | 用法 |
+| --- | --- |
+| `app` | `list`、`windows`、`displays` 列出应用、窗口或显示器。`open` 启动或激活普通应用，支持后台启动。`quit` 请求正常退出，等待最多 5 秒。 |
+| `capture` | 截取显示器、指定窗口或原生分辨率局部区域，返回图片、OCR 文字或两者。 |
+| `snapshot` | 读取应用、窗口或子树的无障碍元素引用与位置，支持按角色或文字筛选。 |
+| `act` | 通过 `click`、`type_text`、`press_key`、`scroll` 点击、输入、发送组合键或滚动。 |
+| `drag` | 按端点平滑拖动，或沿 SVG 路径绘制曲线和多笔画图形。 |
 
-安全规则：
-- 「允许操控电脑」默认关闭，关闭时全部工具返回错误。
-- 每次会话首次操作某个应用时弹出授权面板，30 秒无回应按拒绝处理。
-- 截图、窗口清单与界面查询自动过滤「排除应用」与系统敏感应用；TranSnap 自身窗口不可操作。
-- 不向密码框输入，拒绝退出、注销与强制退出类快捷键。
-- 操作优先在后台执行，你正在操作时等待；按 `Esc` 或点菜单栏「停止操控」立即终止。
-- 会话最长 30 分钟，连续 5 分钟无操作自动结束。
+「设置 → MCP → 允许操控电脑」提供三档权限。
+
+- **关闭（默认）**。允许列举、截图、OCR 和界面查询。应用启停和输入操作均被拒绝。
+- **确认后允许**。每次会话首次打开、退出或操控某个应用时弹窗授权，30 秒无回应自动拒绝。
+- **完全允许**。在设置中确认后，操控时跳过逐应用弹窗。调回「确认后允许」或「关闭」立即结束会话。
+
+截图与查询过滤排除应用和敏感应用。系统核心应用禁止退出，退出、注销和强制退出类快捷键受限。操控期间可点菜单栏「停止操控」。授予辅助功能权限后，在其他应用中按 `Esc` 也可停止。会话最长 30 分钟，空闲 5 分钟自动结束。
 
 接入步骤：
-1. 在「设置 → MCP」打开「允许操控电脑」（统一控制受控截屏、界面查询与操控；并自动过滤排除应用与系统敏感应用）。
-2. 点击「复制客户端配置」，或在「接入平台」卡片点击对应客户端的「安装」：命令行类客户端通过其官方 CLI 注册 `transnap` 服务；Claude 桌面会备份并更新 `claude_desktop_config.json` 中的 `mcpServers.transnap`。
+
+1. 在「设置 → MCP」选择所需权限。截图、OCR 和界面读取仍使用 macOS 对 TranSnap 的屏幕录制或辅助功能授权。
+2. 点击「复制客户端配置」，或在「接入平台」卡片点击对应客户端的「安装」：Claude Code、Codex 和 Grok 通过 CLI 注册。Claude 桌面和 Pi Agent 分别在 `claude_desktop_config.json` 和 `~/.pi/agent/mcp.json` 注册 `mcpServers.transnap`。DeepSeek Harness 使用全局 `$DSH_HOME/cordis.patch.yml`，默认位于 `~/.dsh/`。修改这些文件前会将原文件备份为 `.bak`。
 3. 移动 App 位置后页面提示「路径已变化」时，点击「重新安装」刷新配置。
+4. 使用支持 Agent Skills 的客户端时，将仓库的 `skills/transnap/` 整个目录复制到客户端的技能目录。Pi Agent 也可在仓库根目录直接运行 `pi --skill ./skills/transnap`。连接 MCP 后，在会话中调用 `transnap` Skill，例如「用 TranSnap 在当前画布画一个圆，并截图复核」。坐标换算、双弧画圆及多笔画示例见[配套 Skill](skills/transnap/SKILL.md)。
 
 ---
 

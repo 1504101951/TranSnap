@@ -179,7 +179,7 @@ class _ClickEffectPlayerState extends State<ClickEffectPlayer>
       mainAxisSize: MainAxisSize.min,
       children: [
         ClipRRect(
-          borderRadius: BorderRadius.circular(GlassMetrics.primaryRadius),
+          borderRadius: BorderRadius.circular(GlassMetrics.clickEffectPreviewRadius),
           child: CustomPaint(
             key: const Key('click-effect-stage'),
             size: ClickEffectDemo.stageSize,

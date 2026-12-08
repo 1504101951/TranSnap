@@ -15,6 +15,8 @@ enum MCPAccessibility {
         let elements: [AXUIElement]
     }
 
+    typealias AppResolution = (running: NSRunningApplication?, url: URL?, name: String, bundleID: String?)
+
     private static var snapshots: [Snapshot] = []
     private static var nextID = 1
 
@@ -103,9 +105,111 @@ enum MCPAccessibility {
     }
 
     static func isBlocked(pid: pid_t, bundleID: String?) -> Bool {
-        if pid == ProcessInfo.processInfo.processIdentifier { return true }
+        pid == ProcessInfo.processInfo.processIdentifier || isBlockedBundleID(bundleID)
+    }
+
+    static func isBlockedBundleID(_ bundleID: String?) -> Bool {
         guard let bundleID, !bundleID.isEmpty else { return false }
-        return blockedBundleIDs().contains(bundleID)
+        return Bundle.main.bundleIdentifier?.caseInsensitiveCompare(bundleID) == .orderedSame
+            || blockedBundleIDs().contains { $0.caseInsensitiveCompare(bundleID) == .orderedSame }
+    }
+
+    static func isQuitBlocked(bundleID: String?) -> Bool {
+        if isBlockedBundleID(bundleID) { return true }
+        guard let bundleID else { return false }
+        return AppConstants.controlNonQuittableBundleIDs.contains { $0.caseInsensitiveCompare(bundleID) == .orderedSame }
+    }
+
+    static func isRegularBundle(at url: URL) -> Bool {
+        guard let info = Bundle(url: url)?.infoDictionary else { return false }
+        return !["LSUIElement", "LSBackgroundOnly"].contains { key in
+            (info[key] as? NSNumber)?.boolValue == true || (info[key] as? NSString)?.boolValue == true
+        }
+    }
+
+    static func runningRegularApps() -> [MCPAppInfo] {
+        let workspace = NSWorkspace.shared
+        let frontmostPID = workspace.frontmostApplication?.processIdentifier
+        return workspace.runningApplications.compactMap { app -> MCPAppInfo? in
+            guard !app.isTerminated, app.activationPolicy == .regular,
+                  case .success(let name) = allowed(app) else { return nil }
+            return MCPAppInfo(name: name, bundleID: app.bundleIdentifier ?? "", pid: app.processIdentifier,
+                              frontmost: app.processIdentifier == frontmostPID)
+        }.sorted { lhs, rhs in
+            if lhs.frontmost != rhs.frontmost { return lhs.frontmost }
+            let order = lhs.name.localizedCaseInsensitiveCompare(rhs.name)
+            return order == .orderedSame ? lhs.pid < rhs.pid : order == .orderedAscending
+        }
+    }
+
+    static func resolveAppTarget(_ requested: String) -> Result<AppResolution, MCPFailure> {
+        let workspace = NSWorkspace.shared
+        let lowered = requested.lowercased()
+        let running = workspace.runningApplications.filter {
+            !$0.isTerminated && names($0.bundleIdentifier, $0.localizedName, $0.bundleURL).contains(lowered)
+        }
+        guard running.count <= 1 else {
+            return .failure(MCPFailure(AppConstants.mcpAmbiguousAppMessage(requested, candidates: running.compactMap(\.bundleIdentifier))))
+        }
+        if let app = running.first {
+            return allowed(app).flatMap { name in
+                guard app.activationPolicy == .regular else { return .failure(MCPFailure(AppConstants.mcpAppNotRegularMessage(name))) }
+                return .success((app, app.bundleURL, name, app.bundleIdentifier))
+            }
+        }
+
+        if isBlockedBundleID(requested) { return .failure(MCPFailure(AppConstants.mcpBlockedAppMessage(requested))) }
+        let urls: [URL]
+        if let registered = workspace.urlForApplication(withBundleIdentifier: requested),
+           Bundle(url: registered)?.bundleIdentifier?.caseInsensitiveCompare(requested) == .orderedSame {
+            urls = [registered.resolvingSymlinksInPath().standardizedFileURL]
+        } else {
+            urls = installedAppURLs().sorted { $0.path < $1.path }
+        }
+        var matchedIDs: Set<String> = []
+        let installed: [AppResolution] = urls.compactMap { url in
+            guard let bundle = Bundle(url: url) else { return nil }
+            let displayName = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+            let bundleName = bundle.object(forInfoDictionaryKey: "CFBundleName") as? String
+            let otherNames = [bundleName, bundle.infoDictionary?["CFBundleDisplayName"] as? String,
+                              bundle.infoDictionary?["CFBundleName"] as? String]
+            let matches = names(bundle.bundleIdentifier, displayName, url).union(otherNames.compactMap { $0?.lowercased() })
+            guard matches.contains(lowered) else { return nil }
+            if let id = bundle.bundleIdentifier, !matchedIDs.insert(id.lowercased()).inserted { return nil }
+            let name = displayName ?? bundleName ?? url.deletingPathExtension().lastPathComponent
+            return (nil, url, name, bundle.bundleIdentifier)
+        }
+        guard installed.count <= 1 else {
+            let candidates = installed.map { $0.bundleID ?? $0.name }.sorted()
+            return .failure(MCPFailure(AppConstants.mcpAmbiguousAppMessage(requested, candidates: candidates)))
+        }
+        guard let app = installed.first, let url = app.url else {
+            return .failure(MCPFailure(AppConstants.mcpAppNotFoundMessage(requested)))
+        }
+        guard !isBlockedBundleID(app.bundleID) else { return .failure(MCPFailure(AppConstants.mcpBlockedAppMessage(app.name))) }
+        guard isRegularBundle(at: url) else { return .failure(MCPFailure(AppConstants.mcpAppNotRegularMessage(app.name))) }
+        return .success(app)
+    }
+
+    private static func installedAppURLs() -> Set<URL> {
+        let manager = FileManager.default
+        let directories = [
+            URL(fileURLWithPath: "/Applications", isDirectory: true),
+            URL(fileURLWithPath: "/System/Applications", isDirectory: true),
+            URL(fileURLWithPath: "/System/Applications/Utilities", isDirectory: true),
+            manager.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true),
+        ]
+        var urls: Set<URL> = []
+        for directory in directories {
+            guard let entries = manager.enumerator(at: directory, includingPropertiesForKeys: nil,
+                                                   options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { continue }
+            while let url = entries.nextObject() as? URL {
+                let isApp = url.pathExtension.lowercased() == "app"
+                if entries.level >= 2 || isApp { entries.skipDescendants() }
+                if isApp { urls.insert(url.resolvingSymlinksInPath().standardizedFileURL) }
+            }
+        }
+        return urls
     }
 
     static func allowed(_ app: NSRunningApplication) -> Result<String, MCPFailure> {

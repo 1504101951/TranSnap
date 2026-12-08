@@ -3,6 +3,8 @@ import 'dart:io';
 
 import '../../common/constants/protocol/mcp_constants.dart';
 
+part 'deepseek_harness_config.dart';
+
 enum McpPlatformKind { command, configFile }
 
 enum McpInstallState {
@@ -31,6 +33,8 @@ sealed class McpPlatform {
   String get clientName;
 
   McpPlatformKind get kind;
+
+  String? get restartHint => null;
 }
 
 class CommandMcpPlatform extends McpPlatform {
@@ -65,6 +69,8 @@ class ConfigFileMcpPlatform extends McpPlatform {
     required this.clientDirectory,
     required this.configFile,
     required this.restartHint,
+    this.executable,
+    this.allowJsonComments = false,
   });
 
   @override
@@ -74,10 +80,29 @@ class ConfigFileMcpPlatform extends McpPlatform {
 
   final String configFile;
 
+  final String? executable;
+
+  final bool allowJsonComments;
+
+  @override
   final String restartHint;
 
   @override
   McpPlatformKind get kind => McpPlatformKind.configFile;
+}
+
+class DeepSeekHarnessMcpPlatform extends McpPlatform {
+  const DeepSeekHarnessMcpPlatform()
+    : super(id: 'deepseek-harness', name: 'DeepSeek Harness');
+
+  @override
+  String get clientName => name;
+
+  @override
+  McpPlatformKind get kind => McpPlatformKind.configFile;
+
+  @override
+  String get restartHint => '重启 DeepSeek Harness 或等待热重载后生效';
 }
 
 const mcpPlatforms = <McpPlatform>[
@@ -134,6 +159,17 @@ const mcpPlatforms = <McpPlatform>[
     ],
     removeArgs: ['mcp', 'remove', '-s', 'user', McpConstants.serverName],
   ),
+  ConfigFileMcpPlatform(
+    id: 'pi',
+    name: 'Pi Agent',
+    clientName: 'Pi Agent',
+    clientDirectory: '.pi/agent',
+    configFile: 'mcp.json',
+    restartHint: '重启 Pi 或执行 /mcp 后生效',
+    executable: 'pi',
+    allowJsonComments: true,
+  ),
+  DeepSeekHarnessMcpPlatform(),
 ];
 
 class McpPlatformException implements Exception {
@@ -149,12 +185,21 @@ class McpPlatformService {
   McpPlatformService({
     required this.helperPath,
     String? home,
+    String? dshHome,
     Future<String> Function()? searchPath,
   }) : home = home ?? Platform.environment['HOME']!,
-       _searchPath = searchPath ?? loginShellPath;
+       _searchPath = searchPath ?? loginShellPath {
+    final environmentHome = Platform.environment['DSH_HOME'];
+    _dshHome =
+        dshHome ??
+        (environmentHome == null || environmentHome.isEmpty
+            ? '${this.home}/.dsh'
+            : environmentHome);
+  }
 
   final String helperPath;
   final String home;
+  late final String _dshHome;
   final Future<String> Function() _searchPath;
   Future<String>? _path;
 
@@ -182,14 +227,24 @@ class McpPlatformService {
             ? McpInstallState.pathChanged
             : McpInstallState.notInstalled;
       case ConfigFileMcpPlatform():
-        if (!Directory(_clientDirectory(platform)).existsSync()) {
+        final file = _jsonConfigFile(platform);
+        if (!await _hasClient(file.parent, platform.executable)) {
           return McpInstallState.missing;
         }
-        final entry = _servers(
-          await _readConfig(platform),
-        )[McpConstants.serverName];
+        final config = await _readJsonConfig(platform, file);
+        final entry = _servers(platform, file, config)[McpConstants.serverName];
         if (entry == null) return McpInstallState.notInstalled;
-        return entry is Map && entry['command'] == helperPath
+        return entry is Map && entry[McpConstants.commandKey] == helperPath
+            ? McpInstallState.installed
+            : McpInstallState.pathChanged;
+      case DeepSeekHarnessMcpPlatform():
+        final file = _deepSeekConfigFile;
+        if (!await _hasClient(file.parent, 'dsh')) {
+          return McpInstallState.missing;
+        }
+        final entry = (await _readDeepSeekConfig(file)).entry;
+        if (entry == null) return McpInstallState.notInstalled;
+        return entry.command == helperPath
             ? McpInstallState.installed
             : McpInstallState.pathChanged;
     }
@@ -206,14 +261,27 @@ class McpPlatformService {
             arg == CommandMcpPlatform.helperToken ? helperPath : arg,
         ]);
       case ConfigFileMcpPlatform():
-        final config = await _readConfig(platform);
-        final servers = _servers(config);
+        final file = _jsonConfigFile(platform);
+        final config = await _readJsonConfig(platform, file);
+        final servers = _servers(platform, file, config);
         servers[McpConstants.serverName] = {
-          'command': helperPath,
-          'args': <String>[],
+          McpConstants.commandKey: helperPath,
+          McpConstants.argsKey: <String>[],
         };
-        config['mcpServers'] = servers;
-        await _writeConfig(platform, config);
+        config[McpConstants.serversKey] = servers;
+        await _writeConfig(
+          file,
+          '${const JsonEncoder.withIndent('  ').convert(config)}\n',
+          createParent: platform.executable != null,
+        );
+      case DeepSeekHarnessMcpPlatform():
+        final file = _deepSeekConfigFile;
+        final config = await _readDeepSeekConfig(file);
+        await _writeConfig(
+          file,
+          config.install(helperPath),
+          createParent: true,
+        );
     }
   }
 
@@ -222,11 +290,29 @@ class McpPlatformService {
       case CommandMcpPlatform():
         await _checked(await _requireExecutable(platform), platform.removeArgs);
       case ConfigFileMcpPlatform():
-        final config = await _readConfig(platform);
-        _servers(config).remove(McpConstants.serverName);
-        await _writeConfig(platform, config);
+        final file = _jsonConfigFile(platform);
+        final config = await _readJsonConfig(platform, file);
+        final servers = _servers(platform, file, config);
+        if (platform.executable != null &&
+            !servers.containsKey(McpConstants.serverName)) {
+          return;
+        }
+        servers.remove(McpConstants.serverName);
+        await _writeConfig(
+          file,
+          '${const JsonEncoder.withIndent('  ').convert(config)}\n',
+        );
+      case DeepSeekHarnessMcpPlatform():
+        final file = _deepSeekConfigFile;
+        final config = await _readDeepSeekConfig(file);
+        if (config.entry == null) return;
+        await _writeConfig(file, config.remove());
     }
   }
+
+  Future<bool> _hasClient(Directory directory, String? executable) async =>
+      await directory.exists() ||
+      (executable != null && await _locate(executable) != null);
 
   Future<String?> _locate(String name) async {
     final path = await (_path ??= _searchPath());
@@ -274,16 +360,21 @@ class McpPlatformService {
     throw McpPlatformException(error);
   }
 
-  String _clientDirectory(ConfigFileMcpPlatform platform) =>
-      '$home/${platform.clientDirectory}';
+  File _jsonConfigFile(ConfigFileMcpPlatform platform) =>
+      File('$home/${platform.clientDirectory}/${platform.configFile}');
 
-  Future<Map<String, Object?>> _readConfig(
+  File get _deepSeekConfigFile => File('$_dshHome/cordis.patch.yml');
+
+  Future<Map<String, Object?>> _readJsonConfig(
     ConfigFileMcpPlatform platform,
+    File file,
   ) async {
-    final file = File('${_clientDirectory(platform)}/${platform.configFile}');
-    if (!file.existsSync()) return {};
+    final source = await _readConfig(file);
+    if (source == null) return {};
     try {
-      final decoded = jsonDecode(await file.readAsString());
+      final decoded = jsonDecode(
+        platform.allowJsonComments ? _stripJsonComments(source) : source,
+      );
       if (decoded is Map<String, Object?>) return decoded;
     } on FormatException catch (error) {
       throw McpPlatformException('${file.path} 不是有效的 JSON：${error.message}');
@@ -291,26 +382,106 @@ class McpPlatformService {
     throw McpPlatformException('${file.path} 顶层不是 JSON 对象');
   }
 
-  Map<String, Object?> _servers(Map<String, Object?> config) {
-    final servers = config['mcpServers'];
+  Map<String, Object?> _servers(
+    ConfigFileMcpPlatform platform,
+    File file,
+    Map<String, Object?> config,
+  ) {
+    final servers = config[McpConstants.serversKey];
     if (servers is Map<String, Object?>) return servers;
+    if (platform.allowJsonComments &&
+        config.containsKey(McpConstants.serversKey)) {
+      throw McpPlatformException(
+        '${file.path} 的 ${McpConstants.serversKey} 不是 JSON 对象',
+      );
+    }
     return {};
   }
 
-  Future<void> _writeConfig(
-    ConfigFileMcpPlatform platform,
-    Map<String, Object?> config,
-  ) async {
-    final file = File('${_clientDirectory(platform)}/${platform.configFile}');
+  Future<_DeepSeekHarnessConfig> _readDeepSeekConfig(File file) async {
+    final source = await _readConfig(file) ?? '';
     try {
-      if (file.existsSync()) await file.copy('${file.path}.bak');
-      final temporary = File('${file.path}.tmp');
-      await temporary.writeAsString(
-        '${const JsonEncoder.withIndent('  ').convert(config)}\n',
-      );
-      await temporary.rename(file.path);
+      return _DeepSeekHarnessConfig(source);
+    } on FormatException catch (error) {
+      throw McpPlatformException('${file.path}：${error.message}');
+    }
+  }
+
+  Future<String?> _readConfig(File file) async {
+    try {
+      if (!await file.exists()) return null;
+      return await file.readAsString();
     } on FileSystemException catch (error) {
       throw McpPlatformException('${error.message}：${error.path}');
     }
   }
+
+  Future<void> _writeConfig(
+    File file,
+    String content, {
+    bool createParent = false,
+  }) async {
+    final temporary = File('${file.path}.tmp');
+    try {
+      if (createParent) await file.parent.create(recursive: true);
+      await temporary.create(exclusive: true);
+      var renamed = false;
+      try {
+        if (await file.exists()) await file.copy('${file.path}.bak');
+        await temporary.writeAsString(content, flush: true);
+        await temporary.rename(file.path);
+        renamed = true;
+      } finally {
+        if (!renamed && await temporary.exists()) await temporary.delete();
+      }
+    } on FileSystemException catch (error) {
+      throw McpPlatformException('${error.message}：${error.path}');
+    }
+  }
+}
+
+enum _JsonCommentState { text, string, escape, line, block }
+
+String _stripJsonComments(String source) {
+  final result = StringBuffer();
+  var state = _JsonCommentState.text;
+  for (var i = 0; i < source.length; i++) {
+    final char = source[i];
+    switch (state) {
+      case _JsonCommentState.text:
+        final next = i + 1 < source.length ? source[i + 1] : '';
+        if (char == '/' && (next == '/' || next == '*')) {
+          result.write(' ');
+          state = next == '/'
+              ? _JsonCommentState.line
+              : _JsonCommentState.block;
+          i++;
+          continue;
+        }
+        result.write(char);
+        if (char == '"') state = _JsonCommentState.string;
+      case _JsonCommentState.string:
+        result.write(char);
+        if (char == '"') state = _JsonCommentState.text;
+        if (char == r'\') state = _JsonCommentState.escape;
+      case _JsonCommentState.escape:
+        result.write(char);
+        state = _JsonCommentState.string;
+      case _JsonCommentState.line:
+        if (char == '\n' || char == '\r') {
+          result.write(char);
+          state = _JsonCommentState.text;
+        }
+      case _JsonCommentState.block:
+        if (char == '\n' || char == '\r') result.write(char);
+        if (char == '*' && i + 1 < source.length && source[i + 1] == '/') {
+          state = _JsonCommentState.text;
+          i++;
+        }
+    }
+  }
+  if (state == _JsonCommentState.block) {
+    throw const FormatException('块注释未结束');
+  }
+  return result.toString();
 }

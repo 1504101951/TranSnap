@@ -15,8 +15,8 @@ struct AppPreferencesSnapshot {
         (raw[AppConstants.excludedAppsKey] as? [String: String]).map { Set($0.keys) } ?? []
     }
 
-    var mcpControlEnabled: Bool {
-        raw[AppConstants.mcpControlEnabledKey] as? Bool == true
+    var mcpControlMode: MCPControlMode {
+        (raw[AppConstants.mcpControlModeKey] as? String).flatMap(MCPControlMode.init(rawValue:)) ?? .off
     }
 
     var liveRecording: Bool {

@@ -7,6 +7,8 @@ enum MCPToolRunner {
             switch request {
             case .listDisplays:
                 return .displays(displays().map(\.info))
+            case .listApps:
+                return .apps(MCPAccessibility.runningRegularApps())
             case .listWindows:
                 guard await ScreenCaptureService.requestAccess() else {
                     return .failed(message: AppConstants.mcpPermissionMessage)
@@ -54,7 +56,7 @@ enum MCPToolRunner {
                 )
             case .find(let target, let role, let text):
                 return await MCPAccessibility.find(target: target, role: role, text: text, displays: displays())
-            case .click, .typeText, .pressKey, .scroll, .drag:
+            case .openApp, .quitApp, .click, .typeText, .pressKey, .scroll, .drag:
                 return await MCPControl.shared.perform(request)
             }
         } catch {
@@ -115,12 +117,16 @@ enum MCPToolRunner {
     }
 
     static func globalPoint(x: Int, y: Int, reference: MCPDetail, display: Display) -> CGPoint? {
+        globalPoint(x: Double(x), y: Double(y), reference: reference, display: display)
+    }
+
+    static func globalPoint(x: Double, y: Double, reference: MCPDetail, display: Display) -> CGPoint? {
         let width = reference == .standard ? display.info.standardWidth : display.info.lowWidth
         let height = reference == .standard ? display.info.standardHeight : display.info.lowHeight
-        guard x < width, y < height else { return nil }
+        guard x >= 0, x < Double(width), y >= 0, y < Double(height) else { return nil }
         return CGPoint(
-            x: display.bounds.minX + (Double(x) + 0.5) * display.bounds.width / Double(width),
-            y: display.bounds.minY + (Double(y) + 0.5) * display.bounds.height / Double(height)
+            x: display.bounds.minX + (x + 0.5) * display.bounds.width / Double(width),
+            y: display.bounds.minY + (y + 0.5) * display.bounds.height / Double(height)
         )
     }
 

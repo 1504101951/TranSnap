@@ -80,6 +80,8 @@
 		A140000000000000000000A2 /* MCPAccessibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = A140000000000000000000A1 /* MCPAccessibility.swift */; };
 		A140000000000000000000A4 /* MCPControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = A140000000000000000000A3 /* MCPControl.swift */; };
 		A96M0000000000000000001F /* MCPToolRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A96M0000000000000000001E /* MCPToolRunner.swift */; };
+		A96M00000000000000000021 /* MCPPathSampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A96M00000000000000000020 /* MCPPathSampler.swift */; };
+		A96M00000000000000000022 /* MCPPathSampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A96M00000000000000000020 /* MCPPathSampler.swift */; };
 		A15600000000000000000002 /* TutorialCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15600000000000000000001 /* TutorialCoordinator.swift */; };
 /* End PBXBuildFile section */
 
@@ -200,6 +202,7 @@
 		A140000000000000000000A1 /* MCPAccessibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPAccessibility.swift; sourceTree = "<group>"; };
 		A140000000000000000000A3 /* MCPControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPControl.swift; sourceTree = "<group>"; };
 		A96M0000000000000000001E /* MCPToolRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPToolRunner.swift; sourceTree = "<group>"; };
+		A96M00000000000000000020 /* MCPPathSampler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPPathSampler.swift; sourceTree = "<group>"; };
 		A15600000000000000000001 /* TutorialCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TutorialCoordinator.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -368,6 +371,7 @@
 			children = (
 				A96M0000000000000000001A /* MCPCaptureServer.swift */,
 				A96M0000000000000000001C /* MCPImageOutput.swift */,
+				A96M00000000000000000020 /* MCPPathSampler.swift */,
 				A96M00000000000000000003 /* MCPProtocol.swift */,
 				A96M00000000000000000001 /* MCPSocket.swift */,
 				A96M0000000000000000001E /* MCPToolRunner.swift */,
@@ -620,6 +624,7 @@
 				A19B00000000000000000006 /* ScreenshotKeyRouter.swift in Sources */,
 				A96M00000000000000000002 /* MCPSocket.swift in Sources */,
 				A96M00000000000000000004 /* MCPProtocol.swift in Sources */,
+				A96M00000000000000000021 /* MCPPathSampler.swift in Sources */,
 				A96M0000000000000000001B /* MCPCaptureServer.swift in Sources */,
 				A96M0000000000000000001D /* MCPImageOutput.swift in Sources */,
 				A96M0000000000000000001F /* MCPToolRunner.swift in Sources */,
@@ -644,6 +649,7 @@
 				A96M00000000000000000006 /* main.swift in Sources */,
 				A96M00000000000000000007 /* MCPSocket.swift in Sources */,
 				A96M00000000000000000008 /* MCPProtocol.swift in Sources */,
+				A96M00000000000000000022 /* MCPPathSampler.swift in Sources */,
 				A96M00000000000000000009 /* Constants.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

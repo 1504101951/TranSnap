@@ -89,6 +89,7 @@ class _SettingsPageState extends State<_SettingsPage>
     with WidgetsBindingObserver {
   final _gifMaximumWidth = TextEditingController();
   late final SettingsSession _session;
+  String? _mcpHelperPath;
 
   bool _has(PlatformCapability capability) => _session.has(capability);
 
@@ -145,6 +146,7 @@ class _SettingsPageState extends State<_SettingsPage>
   }
 
   Widget? _pageAction(SettingsPage page) => switch (page) {
+    SettingsPage.mcp => _McpCopyConfigButton(helperPath: _mcpHelperPath),
     SettingsPage.services => _addButton('添加服务', _editService),
     SettingsPage.exclusions => _addButton('添加应用', _session.addExclusion),
     SettingsPage.stickers => _addButton('添加图片', _addSticker),
@@ -156,8 +158,10 @@ class _SettingsPageState extends State<_SettingsPage>
     child: NativeGlassIconLabel(icon: LucideIcons.plus, label: Text(label)),
   );
 
-  void _openPage(SettingsPage page) =>
-      _session.openPage(page, _pageTitle(page));
+  void _openPage(SettingsPage page) {
+    if (page != SettingsPage.mcp) _mcpHelperPath = null;
+    _session.openPage(page, _pageTitle(page));
+  }
 
   @override
   void initState() {
@@ -407,12 +411,17 @@ class _SettingsPageState extends State<_SettingsPage>
                               SettingsPage.toolbar => _toolbarPage(settings),
                               SettingsPage.mcp => [
                                 McpSettingsPage(
-                                  controlEnabled: settings.mcpControlEnabled,
-                                  onControlChanged: (v) => _session.edit(
-                                    () => settings.mcpControlEnabled = v,
+                                  controlMode: settings.mcpControlMode,
+                                  onControlModeChanged: (mode) => _session.edit(
+                                    () => settings.mcpControlMode = mode,
                                   ),
                                   channel: _session.channel,
                                   createService: widget.createMcpService,
+                                  onHelperPathChanged: (path) {
+                                    if (_session.page == SettingsPage.mcp) {
+                                      setState(() => _mcpHelperPath = path);
+                                    }
+                                  },
                                 ),
                               ],
                             },
@@ -452,6 +461,49 @@ class _SettingsPageState extends State<_SettingsPage>
       ),
     );
   }
+}
+
+class _McpCopyConfigButton extends StatefulWidget {
+  const _McpCopyConfigButton({required this.helperPath});
+
+  final String? helperPath;
+
+  @override
+  State<_McpCopyConfigButton> createState() => _McpCopyConfigButtonState();
+}
+
+class _McpCopyConfigButtonState extends State<_McpCopyConfigButton> {
+  Timer? _feedback;
+
+  Future<void> _copy() async {
+    await Clipboard.setData(
+      ClipboardData(text: McpSettingsPage.clientConfig(widget.helperPath!)),
+    );
+    if (!mounted) return;
+    _feedback?.cancel();
+    setState(() {
+      _feedback = Timer(GlassMetrics.feedbackDuration, () {
+        setState(() => _feedback = null);
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _feedback?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => GlassButton.text(
+    buttonKey: const ValueKey('mcp-copy-config'),
+    onPressed: widget.helperPath == null ? null : _copy,
+    child: IndexedStack(
+      alignment: Alignment.center,
+      index: _feedback == null ? 0 : 1,
+      children: const [Text('复制客户端配置'), Text('已复制')],
+    ),
+  );
 }
 
 class _SubpageReveal extends StatelessWidget {

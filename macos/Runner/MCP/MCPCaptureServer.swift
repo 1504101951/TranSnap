@@ -9,16 +9,16 @@ final class MCPCaptureServer {
     typealias Run = @MainActor (MCPToolRequest) async -> MCPToolReply
 
     private static let log = Logger(subsystem: "TranSnap", category: "MCP")
-    private let isEnabled: () -> Bool
+    private let controlMode: () -> MCPControlMode
     private let run: Run
     nonisolated private let isTrustedPeer: @Sendable (Int32) -> Bool
     private var listener: DispatchSourceRead?
 
     init(
-        isEnabled: @escaping () -> Bool, run: @escaping Run,
+        controlMode: @escaping () -> MCPControlMode, run: @escaping Run,
         isTrustedPeer: @escaping @Sendable (Int32) -> Bool
     ) {
-        self.isEnabled = isEnabled
+        self.controlMode = controlMode
         self.run = run
         self.isTrustedPeer = isTrustedPeer
     }
@@ -65,7 +65,9 @@ final class MCPCaptureServer {
     }
 
     func handle(_ request: MCPToolRequest) async -> MCPToolReply {
-        guard isEnabled() else { return .failed(message: AppConstants.mcpDisabledMessage) }
+        if request.requiresControl && controlMode() == .off {
+            return .failed(message: AppConstants.mcpDisabledMessage)
+        }
         return await run(request)
     }
 

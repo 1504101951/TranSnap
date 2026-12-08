@@ -14,11 +14,11 @@ final class MCPControl {
         let displayIndex: Int?
     }
 
-    private var startedAt: Date?
+    private var session: (mode: MCPControlMode, startedAt: Date)?
     private var lastActionAt = Date.distantPast
     private var lastUserInputAt = Date.distantPast
     private var approved: Set<String> = []
-    private var busy = false
+    private var requestMode: MCPControlMode?
     private var inputMonitor: Any?
     private var sessionTimer: Timer?
     private var borders: [NSWindow] = []
@@ -26,60 +26,86 @@ final class MCPControl {
     var indicatorWindowIDs: [CGWindowID] { borders.map { CGWindowID($0.windowNumber) } }
 
     func perform(_ request: MCPToolRequest) async -> MCPToolReply {
-        guard AXIsProcessTrusted() else { return .failed(message: AppConstants.mcpAccessibilityPermissionMessage) }
-        guard !busy else { return .failed(message: AppConstants.mcpControlBusyMessage) }
-        busy = true
-        defer { busy = false }
-        let displays = MCPToolRunner.displays()
-        let outcome: Result<(message: String, target: Target, screenshot: Bool), MCPFailure>
-        switch request {
-        case .click(let target, let button, let count, let screenshot):
-            outcome = await act(on: target, displays: displays, action: "click") { [self] found in
-                try await click(found, button: button, count: count)
-            }.map { ($0.message, $0.target, screenshot) }
-        case .typeText(let text, let target, let screenshot):
-            outcome = await act(on: target, displays: displays, action: "type_text") { [self] found in
-                try await type(text, into: found)
-            }.map { ($0.message, $0.target, screenshot) }
-        case .pressKey(let keys, let app, let screenshot):
-            outcome = await pressKeys(keys, app: app).map { ($0.message, $0.target, screenshot) }
-        case .scroll(let target, let direction, let amount, let screenshot):
-            outcome = await act(on: target, displays: displays, action: "scroll") { [self] found in
-                try await scroll(found, direction: direction, amount: amount)
-            }.map { ($0.message, $0.target, screenshot) }
-        case .drag(let from, let toX, let toY, let screenshot):
-            outcome = await drag(from: from, toX: toX, toY: toY, displays: displays).map { ($0.message, $0.target, screenshot) }
-        default:
-            preconditionFailure("MCPControl 只执行操作类请求")
+        let mode = AppPreferencesSnapshot.current.mcpControlMode
+        guard mode != .off else {
+            endSession()
+            return .failed(message: AppConstants.mcpDisabledMessage)
         }
-        switch outcome {
-        case .failure(let failure):
-            return .failed(message: failure.message)
-        case .success(let result):
+        guard requestMode == nil else { return .failed(message: AppConstants.mcpControlBusyMessage) }
+        switch request {
+        case .openApp, .quitApp: break
+        default:
+            guard AXIsProcessTrusted() else { return .failed(message: AppConstants.mcpAccessibilityPermissionMessage) }
+        }
+        if let session, session.mode != mode { endSession() }
+        requestMode = mode
+        userInterrupted = false
+        defer { requestMode = nil }
+        do throws(MCPFailure) {
+            try checkAction()
+            let result: (message: String, displayIndex: Int?, screenshot: Bool)
+            switch request {
+            case .openApp(let app, let background, let screenshot):
+                result = (try await openApp(app, background: background), nil, screenshot)
+            case .quitApp(let app, let screenshot):
+                result = (try await quitApp(app), nil, screenshot)
+            case .click(let target, let button, let count, let screenshot):
+                let found = try await act(on: target, action: "click") { [self] found in
+                    try await click(found, button: button, count: count)
+                }.get()
+                result = (found.message, found.target.displayIndex, screenshot)
+            case .typeText(let text, let target, let screenshot):
+                let found = try await act(on: target, action: "type_text") { [self] found in
+                    try await type(text, into: found)
+                }.get()
+                result = (found.message, found.target.displayIndex, screenshot)
+            case .pressKey(let keys, let app, let screenshot):
+                let found = try await pressKeys(keys, app: app).get()
+                result = (found.message, found.target.displayIndex, screenshot)
+            case .scroll(let target, let direction, let amount, let screenshot):
+                let found = try await act(on: target, action: "scroll") { [self] found in
+                    try await scroll(found, direction: direction, amount: amount)
+                }.get()
+                result = (found.message, found.target.displayIndex, screenshot)
+            case .drag(let index, let reference, let strokes, let delay, let screenshot):
+                let found = try await drag(strokes, displayIndex: index, reference: reference, stepDelayMs: delay,
+                                           displays: MCPToolRunner.displays()).get()
+                result = (found.message, found.target.displayIndex, screenshot)
+            default:
+                preconditionFailure("MCPControl 只执行操作类请求")
+            }
+            try checkAction()
             lastActionAt = Date()
             guard result.screenshot else { return .done(message: result.message, png: nil) }
             try? await Task.sleep(for: .seconds(AppConstants.controlSettleDelay))
-            let png = await screenshot(displayIndex: result.target.displayIndex ?? 0)
+            try checkAction()
+            let png = await screenshot(displayIndex: result.displayIndex ?? 0)
+            try checkAction()
             return .done(message: png == nil ? result.message + " " + AppConstants.mcpScreenshotUnavailableMessage : result.message, png: png)
+        } catch {
+            return .failed(message: error.message)
         }
     }
 
     private func act(
-        on target: MCPPointTarget?, displays: [MCPToolRunner.Display], action: String,
+        on target: MCPPointTarget?, action: String,
         body: (Target) async throws -> String
     ) async -> Result<(message: String, target: Target), MCPFailure> {
         let found: Target
-        switch resolve(target, displays: displays) {
+        switch resolve(target, displays: MCPToolRunner.displays()) {
         case .success(let value): found = value
         case .failure(let failure): return .failure(failure)
         }
-        if let denied = await admit(found) { return .failure(denied) }
         do {
+            try await admit(found)
+            try checkAction()
             let message = try await body(found)
             log(action: action, app: found.app, target: target)
             return .success((message, found))
         } catch let failure as MCPFailure {
             return .failure(failure)
+        } catch is CancellationError {
+            return .failure(MCPFailure(AppConstants.mcpCancelledMessage))
         } catch {
             return .failure(MCPFailure(AppConstants.mcpInterruptedMessage))
         }
@@ -122,25 +148,120 @@ final class MCPControl {
         }
     }
 
-    static func application(at point: CGPoint) -> NSRunningApplication? {
-        guard let primary = NSScreen.screens.first else { return nil }
-        let number = NSWindow.windowNumber(
+    private static func windowNumber(at point: CGPoint) -> Int {
+        guard let primary = NSScreen.screens.first else { return 0 }
+        return NSWindow.windowNumber(
             at: NSPoint(x: point.x, y: primary.frame.maxY - point.y), belowWindowWithWindowNumber: 0
         )
-        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        guard let hit = windows.first(where: { $0[kCGWindowNumber as String] as? Int == number }),
-              let pid = hit[kCGWindowOwnerPID as String] as? pid_t else { return nil }
+    }
+
+    static func application(at point: CGPoint, windowNumber: Int? = nil) -> NSRunningApplication? {
+        let number = windowNumber ?? Self.windowNumber(at: point)
+        guard number > 0,
+              let windows = CGWindowListCopyWindowInfo([.optionIncludingWindow, .excludeDesktopElements], CGWindowID(number)) as? [[String: Any]],
+              let pid = windows.first?[kCGWindowOwnerPID as String] as? pid_t else { return nil }
         return NSRunningApplication(processIdentifier: pid)
     }
 
-    private func admit(_ target: Target) async -> MCPFailure? {
-        beginSessionIfNeeded()
-        let key = target.app.bundleIdentifier ?? "pid \(target.app.processIdentifier)"
-        if approved.contains(key) { return nil }
-        let allowed = await MCPControlApproval.ask(appName: target.appName, detail: description(of: target), near: target.point)
-        guard allowed else { return MCPFailure(AppConstants.mcpDeniedMessage(target.appName)) }
+    private func openApp(_ requested: String, background: Bool) async throws(MCPFailure) -> String {
+        let target = try MCPAccessibility.resolveAppTarget(requested).get()
+        let detail = background ? "打开应用（后台）：\(target.name)" : "打开应用：\(target.name)"
+        try await admit(appName: target.name, key: approvalKey(target), detail: detail)
+        if !background, target.running?.isActive != true { try await waitForUserIdle() }
+        try checkAction()
+        guard !MCPAccessibility.isBlockedBundleID(target.bundleID) else {
+            throw MCPFailure(AppConstants.mcpBlockedAppMessage(target.name))
+        }
+
+        let action = background ? "open_background" : "open"
+        if let app = target.running, !app.isTerminated {
+            _ = try MCPAccessibility.allowed(app).get()
+            guard app.activationPolicy == .regular else { throw MCPFailure(AppConstants.mcpAppNotRegularMessage(target.name)) }
+            if !background {
+                if app.isHidden { _ = app.unhide() }
+                guard app.isActive || app.activate() else {
+                    throw MCPFailure(AppConstants.mcpAppOpenFailedMessage(target.name, reason: "macOS refused activation"))
+                }
+            }
+            log(action: action, app: app, location: "")
+            return background ? "\(target.name) is already running in background." : "Activated \(target.name)."
+        }
+
+        guard let url = target.url, let bundle = Bundle(url: url), bundle.bundleIdentifier == target.bundleID else {
+            throw MCPFailure(AppConstants.mcpAppNotFoundMessage(requested))
+        }
+        guard MCPAccessibility.isRegularBundle(at: url) else {
+            throw MCPFailure(AppConstants.mcpAppNotRegularMessage(target.name))
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = !background
+        monitoringUserInput = true
+        defer { monitoringUserInput = false }
+        let app: NSRunningApplication
+        do {
+            app = try await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+        } catch {
+            try checkAction()
+            throw MCPFailure(AppConstants.mcpAppOpenFailedMessage(target.name, reason: error.localizedDescription))
+        }
+        log(action: action, app: app, location: "")
+        try checkAction()
+        return background ? "Opened \(target.name) in background." : "Opened \(target.name)."
+    }
+
+    private func quitApp(_ requested: String) async throws(MCPFailure) -> String {
+        let target = try MCPAccessibility.resolveAppTarget(requested).get()
+        guard !MCPAccessibility.isQuitBlocked(bundleID: target.bundleID) else {
+            throw MCPFailure(AppConstants.mcpAppQuitBlockedMessage(target.name))
+        }
+        guard let app = target.running else { throw MCPFailure(AppConstants.mcpAppNotRunningMessage(requested)) }
+        try await admit(appName: target.name, key: approvalKey(target), detail: "优雅退出应用：\(target.name)")
+        try checkAction()
+        _ = try MCPAccessibility.allowed(app).get()
+        guard !MCPAccessibility.isQuitBlocked(bundleID: app.bundleIdentifier) else {
+            throw MCPFailure(AppConstants.mcpAppQuitBlockedMessage(target.name))
+        }
+        guard app.activationPolicy == .regular else { throw MCPFailure(AppConstants.mcpAppNotRegularMessage(target.name)) }
+        guard !app.isTerminated else { throw MCPFailure(AppConstants.mcpAppNotRunningMessage(requested)) }
+        monitoringUserInput = true
+        defer { monitoringUserInput = false }
+        guard app.terminate() else {
+            log(action: "quit_pending", app: app, location: "")
+            throw MCPFailure(AppConstants.mcpAppQuitTimeoutMessage(target.name))
+        }
+        defer { log(action: app.isTerminated ? "quit" : "quit_pending", app: app, location: "") }
+        let deadline = ContinuousClock.now + .seconds(AppConstants.controlQuitTimeout)
+        while !app.isTerminated {
+            try checkAction()
+            let now = ContinuousClock.now
+            guard now < deadline else { throw MCPFailure(AppConstants.mcpAppQuitTimeoutMessage(target.name)) }
+            try? await Task.sleep(until: min(deadline, now + AppConstants.controlQuitPollInterval), clock: .continuous)
+        }
+        try checkAction()
+        return "Quit \(target.name)."
+    }
+
+    private func approvalKey(_ target: MCPAccessibility.AppResolution) -> String {
+        if let bundleID = target.bundleID { return bundleID.lowercased() }
+        if let app = target.running { return "pid \(app.processIdentifier)" }
+        return target.url?.path ?? target.name
+    }
+
+    private func admit(_ target: Target) async throws(MCPFailure) {
+        let key = target.app.bundleIdentifier?.lowercased() ?? "pid \(target.app.processIdentifier)"
+        try await admit(appName: target.appName, key: key, detail: description(of: target), near: target.point)
+        _ = try MCPAccessibility.allowed(target.app).get()
+    }
+
+    private func admit(appName: String, key: String, detail: String, near point: CGPoint? = nil) async throws(MCPFailure) {
+        try checkAction()
+        guard let requestMode else { throw MCPFailure(AppConstants.mcpInterruptedMessage) }
+        beginSessionIfNeeded(mode: requestMode)
+        if requestMode == .full || approved.contains(key) { return }
+        let allowed = await MCPControlApproval.ask(appName: appName, detail: detail, near: point)
+        try checkAction()
+        guard allowed else { throw MCPFailure(AppConstants.mcpDeniedMessage(appName)) }
         approved.insert(key)
-        return nil
     }
 
     private func description(of target: Target) -> String {
@@ -162,7 +283,7 @@ final class MCPControl {
         }
         guard let point = target.point else { throw MCPFailure(AppConstants.mcpNoWindowAtPointMessage) }
         try await borrowForeground(of: target.app) {
-            try self.postClick(at: point, button: button, count: count)
+            try self.postClick(at: point, in: target.app, button: button, count: count)
         }
         return "Clicked at (\(Int(point.x)), \(Int(point.y))) in \(target.appName) with the pointer."
     }
@@ -170,13 +291,11 @@ final class MCPControl {
     private func type(_ text: String, into target: Target) async throws -> String {
         var element = target.element
         if element == nil, let point = target.point {
-            try await borrowForeground(of: target.app) { try self.postClick(at: point, button: .left, count: 1) }
+            try await borrowForeground(of: target.app) { try self.postClick(at: point, in: target.app, button: .left, count: 1) }
+            try checkAction()
             element = AXAttribute.element(AXUIElementCreateApplication(target.app.processIdentifier), kAXFocusedUIElementAttribute)
         }
         if let element {
-            guard AXAttribute.string(element, kAXSubroleAttribute) != kAXSecureTextFieldSubrole else {
-                throw MCPFailure(AppConstants.mcpSecureFieldMessage)
-            }
             AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
             var settable = DarwinBoolean(false)
             if AXUIElementIsAttributeSettable(element, kAXSelectedTextAttribute as CFString, &settable) == .success, settable.boolValue,
@@ -197,11 +316,13 @@ final class MCPControl {
             return .failure(MCPFailure(AppConstants.mcpAppNotRunningMessage(name ?? "frontmost")))
         }
         let target = Target(app: app, appName: found.appName, element: nil, point: nil, displayIndex: nil)
-        if let denied = await admit(target) { return .failure(denied) }
         do {
+            try await admit(target)
             try await deliver(combo.events(), to: app)
         } catch let failure as MCPFailure {
             return .failure(failure)
+        } catch is CancellationError {
+            return .failure(MCPFailure(AppConstants.mcpCancelledMessage))
         } catch {
             return .failure(MCPFailure(AppConstants.mcpInterruptedMessage))
         }
@@ -212,6 +333,7 @@ final class MCPControl {
     private func scroll(_ target: Target, direction: MCPScrollDirection, amount: Int) async throws -> String {
         guard let point = target.point else { throw MCPFailure(AppConstants.mcpNoWindowAtPointMessage) }
         try await waitForUserIdle()
+        try checkPoint(point, in: target.app)
         let original = CGEvent(source: nil)?.location ?? point
         defer { Self.post(Self.mouseEvent(.mouseMoved, at: original, button: .left)) }
         Self.post(Self.mouseEvent(.mouseMoved, at: point, button: .left))
@@ -231,106 +353,205 @@ final class MCPControl {
     }
 
     private func drag(
-        from: MCPPointTarget, toX: Int, toY: Int, displays: [MCPToolRunner.Display]
+        _ strokes: [[MCPDragPoint]], displayIndex: Int, reference: MCPDetail, stepDelayMs: Int, displays: [MCPToolRunner.Display]
     ) async -> Result<(message: String, target: Target), MCPFailure> {
-        guard case .point(let index, _, _, let reference) = from, displays.indices.contains(index),
-              let end = MCPToolRunner.globalPoint(x: toX, y: toY, reference: reference, display: displays[index]) else {
-            return .failure(MCPFailure(AppConstants.mcpDragTargetMessage))
+        guard displays.indices.contains(displayIndex) else {
+            return .failure(MCPFailure(AppConstants.mcpDisplayOutOfRangeMessage(index: displayIndex, count: displays.count)))
         }
-        guard let endApp = Self.application(at: end) else {
-            return .failure(MCPFailure(AppConstants.mcpNoWindowAtPointMessage))
-        }
-        let endAppName: String
-        switch MCPAccessibility.allowed(endApp) {
-        case .success(let name): endAppName = name
-        case .failure(let failure): return .failure(failure)
-        }
-        return await act(on: from, displays: displays, action: "drag") { [self] found in
-            if endApp.processIdentifier != found.app.processIdentifier {
-                let endTarget = Target(app: endApp, appName: endAppName, element: nil, point: end, displayIndex: index)
-                if let denied = await admit(endTarget) { throw denied }
-            }
-            guard let start = found.point else { throw MCPFailure(AppConstants.mcpNoWindowAtPointMessage) }
-            try await borrowForeground(of: found.app) {
-                Self.post(Self.mouseEvent(.leftMouseDown, at: start, button: .left))
-                let steps = 10
-                for step in 1...steps {
-                    let fraction = CGFloat(step) / CGFloat(steps)
-                    let point = CGPoint(x: start.x + (end.x - start.x) * fraction, y: start.y + (end.y - start.y) * fraction)
-                    Self.post(Self.mouseEvent(.leftMouseDragged, at: point, button: .left))
+        var targets: [Target] = []
+        var windows: Set<Int> = []
+        var applications: Set<pid_t> = []
+        var mapped: [[CGPoint]] = []
+        do {
+            for (index, stroke) in strokes.enumerated() {
+                guard stroke.count >= 2 else { throw MCPFailure(AppConstants.mcpDragMissingSegmentMessage(stroke: index + 1)) }
+                var points: [CGPoint] = []
+                for sample in stroke {
+                    let point = try Self.dragPoint(sample, reference: reference, display: displays[displayIndex])
+                    points.append(point)
+                    let window = Self.windowNumber(at: point)
+                    if windows.insert(window).inserted {
+                        guard let app = Self.application(at: point, windowNumber: window) else { throw MCPFailure(AppConstants.mcpNoWindowAtPointMessage) }
+                        let name = try MCPAccessibility.allowed(app).get()
+                        if applications.insert(app.processIdentifier).inserted {
+                            targets.append(Target(app: app, appName: name, element: nil, point: point, displayIndex: displayIndex))
+                        }
+                    }
+                    await Task.yield()
+                    try checkAction()
                 }
-                Self.post(Self.mouseEvent(.leftMouseUp, at: end, button: .left))
+                mapped.append(points)
             }
-            return "Dragged in \(found.appName)."
+            guard let first = targets.first, let start = strokes.first?.first else { throw MCPFailure(AppConstants.mcpDragStartMessage(at: 0)) }
+            for target in targets {
+                try await admit(target)
+            }
+            try await borrowForeground(of: first.app) {
+                try await self.draw(mapped, stepDelayMs: stepDelayMs, applications: applications)
+            }
+            let location = "display \(displayIndex) (\(start.x),\(start.y)) \(reference.rawValue)"
+            log(action: "drag", app: first.app, location: location)
+            return .success(("Dragged in \(targets.map(\.appName).joined(separator: ", ")).", first))
+        } catch let failure as MCPFailure {
+            return .failure(failure)
+        } catch is CancellationError {
+            return .failure(MCPFailure(AppConstants.mcpCancelledMessage))
+        } catch {
+            return .failure(MCPFailure(AppConstants.mcpInterruptedMessage))
+        }
+    }
+
+    static func dragPoint(_ sample: MCPDragPoint, reference: MCPDetail, display: MCPToolRunner.Display) throws(MCPFailure) -> CGPoint {
+        guard let point = MCPToolRunner.globalPoint(x: sample.x, y: sample.y, reference: reference, display: display) else {
+            let info = display.info
+            throw MCPFailure(AppConstants.mcpDragOutOfRangeMessage(
+                x: sample.x, y: sample.y, reference: reference, display: info.displayIndex,
+                width: reference == .standard ? info.standardWidth : info.lowWidth,
+                height: reference == .standard ? info.standardHeight : info.lowHeight
+            ))
+        }
+        return point
+    }
+
+    private func draw(_ strokes: [[CGPoint]], stepDelayMs: Int, applications: Set<pid_t>) async throws {
+        var lastWindow: Int?
+        func checkTarget(at point: CGPoint) throws(MCPFailure) {
+            try checkAction()
+            let window = Self.windowNumber(at: point)
+            guard window != lastWindow else { return }
+            guard let app = Self.application(at: point, windowNumber: window) else { throw MCPFailure(AppConstants.mcpNoWindowAtPointMessage) }
+            let name = try MCPAccessibility.allowed(app).get()
+            guard applications.contains(app.processIdentifier) else { throw MCPFailure(AppConstants.mcpDeniedMessage(name)) }
+            lastWindow = window
+        }
+
+        for (index, stroke) in strokes.enumerated() {
+            do throws(MCPFailure) {
+                if index > 0 { try? await Task.sleep(for: .milliseconds(AppConstants.mcpDragStrokePauseMs)) }
+                let start = stroke[0]
+                try checkTarget(at: start)
+                guard let move = Self.mouseEvent(.mouseMoved, at: start, button: .left),
+                      let down = Self.mouseEvent(.leftMouseDown, at: start, button: .left),
+                      let up = Self.mouseEvent(.leftMouseUp, at: start, button: .left) else {
+                    throw MCPFailure(AppConstants.mcpEventFailedMessage)
+                }
+                Self.post(move)
+                Self.post(down)
+                var lastPoint = start
+                defer {
+                    up.location = lastPoint
+                    Self.post(up)
+                }
+                for point in stroke.dropFirst() {
+                    if stepDelayMs > 0 {
+                        try? await Task.sleep(for: .milliseconds(stepDelayMs))
+                    } else {
+                        await Task.yield()
+                    }
+                    try checkTarget(at: point)
+                    guard let event = Self.mouseEvent(.leftMouseDragged, at: point, button: .left) else {
+                        throw MCPFailure(AppConstants.mcpEventFailedMessage)
+                    }
+                    Self.post(event)
+                    lastPoint = point
+                }
+            } catch {
+                throw MCPFailure(AppConstants.mcpDragFailureMessage(error.message, completed: index, total: strokes.count))
+            }
         }
     }
 
     private var userInterrupted = false
-    private var borrowingSince: Date?
+    private var monitoringUserInput = false
 
-    private func borrowForeground(of app: NSRunningApplication, _ body: () throws -> Void) async throws {
+    private func checkAction() throws(MCPFailure) {
+        guard !Task.isCancelled else { throw MCPFailure(AppConstants.mcpCancelledMessage) }
+        let mode = AppPreferencesSnapshot.current.mcpControlMode
+        guard mode == requestMode else {
+            endSession()
+            throw MCPFailure(mode == .off ? AppConstants.mcpDisabledMessage : AppConstants.mcpInterruptedMessage)
+        }
+        guard !userInterrupted else { throw MCPFailure(AppConstants.mcpInterruptedMessage) }
+    }
+
+    private func borrowForeground(of app: NSRunningApplication, _ body: () async throws -> Void) async throws {
         try await waitForUserIdle()
+        _ = try MCPAccessibility.allowed(app).get()
         let previous = NSWorkspace.shared.frontmostApplication
         let original = CGEvent(source: nil)?.location
-        userInterrupted = false
-        borrowingSince = Date()
-        if previous?.processIdentifier != app.processIdentifier {
-            app.activate()
-            try? await Task.sleep(for: .seconds(AppConstants.controlActivationDelay))
-        }
+        monitoringUserInput = true
         defer {
-            borrowingSince = nil
-            if let original { Self.post(Self.mouseEvent(.mouseMoved, at: original, button: .left)) }
-            if let previous, previous.processIdentifier != app.processIdentifier,
-               previous.processIdentifier != ProcessInfo.processInfo.processIdentifier {
-                previous.activate()
+            monitoringUserInput = false
+            if !userInterrupted, !Task.isCancelled {
+                if let original { Self.post(Self.mouseEvent(.mouseMoved, at: original, button: .left)) }
+                if let previous, previous.processIdentifier != app.processIdentifier,
+                   previous.processIdentifier != ProcessInfo.processInfo.processIdentifier,
+                   NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier {
+                    previous.activate()
+                }
             }
         }
-        try body()
-        if userInterrupted { throw MCPFailure(AppConstants.mcpInterruptedMessage) }
+        if previous?.processIdentifier != app.processIdentifier {
+            guard app.activate() else { throw MCPFailure(AppConstants.mcpInterruptedMessage) }
+            try await Task.sleep(for: .seconds(AppConstants.controlActivationDelay))
+        }
+        try checkForeground(of: app)
+        try await body()
+        try checkAction()
     }
 
     private func deliver(_ events: [CGEvent], to app: NSRunningApplication) async throws {
-        let send = { for event in events { event.post(tap: .cghidEventTap) } }
+        let send = {
+            try self.checkForeground(of: app)
+            for event in events { event.post(tap: .cghidEventTap) }
+        }
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier else {
             try await waitForUserIdle()
-            return send()
+            return try send()
         }
-        try await borrowForeground(of: app) { send() }
+        try await borrowForeground(of: app) { try send() }
     }
 
-    private func waitForUserIdle() async throws {
+    private func checkForeground(of app: NSRunningApplication) throws(MCPFailure) {
+        try checkAction()
+        _ = try MCPAccessibility.allowed(app).get()
+        guard !app.isTerminated, NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
+            throw MCPFailure(AppConstants.mcpInterruptedMessage)
+        }
+    }
+
+    private func waitForUserIdle() async throws(MCPFailure) {
         let deadline = Date().addingTimeInterval(AppConstants.controlUserWaitLimit)
         while Date().timeIntervalSince(lastUserInputAt) < AppConstants.controlUserIdleInterval {
+            try checkAction()
             guard Date() < deadline else { throw MCPFailure(AppConstants.mcpUserBusyMessage) }
-            try await Task.sleep(for: .milliseconds(100))
+            try? await Task.sleep(for: .milliseconds(100))
         }
+        try checkAction()
     }
 
-    private func beginSessionIfNeeded() {
-        guard startedAt == nil else { return }
-        startedAt = Date()
-        lastActionAt = Date()
+    private func beginSessionIfNeeded(mode: MCPControlMode) {
+        guard session == nil else { return }
+        let startedAt = Date()
+        session = (mode, startedAt)
+        lastActionAt = startedAt
         approved = []
         borders = NSScreen.screens.map(MCPControlBorder.window)
         borders.forEach { $0.orderFrontRegardless() }
         StatusBarController.shared.setControlActive(true) { [weak self] in self?.endSession() }
         inputMonitor = NSEvent.addGlobalMonitorForEvents(
-            matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .mouseMoved]
+            matching: [
+                .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .mouseMoved,
+                .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
+            ]
         ) { [weak self] event in
             guard !SyntheticEvent.isMarked(event) else { return }
             let escape = event.type == .keyDown && event.keyCode == AppConstants.escapeKeyCode
             Task { @MainActor in
-                guard let self else { return }
+                guard let self, self.session?.startedAt == startedAt else { return }
                 self.lastUserInputAt = Date()
-                if self.borrowingSince != nil { self.userInterrupted = true }
-                if escape {
-                    if MCPControlApproval.isAsking {
-                        MCPControlApproval.dismiss()
-                    } else {
-                        self.endSession()
-                    }
-                }
+                if self.monitoringUserInput { self.userInterrupted = true }
+                if escape { self.endSession() }
             }
         }
         sessionTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
@@ -339,14 +560,15 @@ final class MCPControl {
     }
 
     private func checkLimits() {
-        guard let startedAt else { return }
+        guard let session else { return }
         let now = Date()
-        if MCPControlLimits.expired(startedAt: startedAt, lastActionAt: lastActionAt, now: now) { endSession() }
+        if MCPControlLimits.expired(startedAt: session.startedAt, lastActionAt: lastActionAt, now: now) { endSession() }
     }
 
     func endSession() {
-        guard startedAt != nil else { return }
-        startedAt = nil
+        userInterrupted = true
+        guard session != nil else { return }
+        session = nil
         approved = []
         borders.forEach { $0.orderOut(nil) }
         borders = []
@@ -358,7 +580,17 @@ final class MCPControl {
         MCPControlApproval.dismiss()
     }
 
-    private func postClick(at point: CGPoint, button: MCPMouseButton, count: Int) throws {
+    private func checkPoint(_ point: CGPoint, in app: NSRunningApplication) throws(MCPFailure) {
+        try checkAction()
+        guard let current = Self.application(at: point) else { throw MCPFailure(AppConstants.mcpNoWindowAtPointMessage) }
+        _ = try MCPAccessibility.allowed(current).get()
+        guard !app.isTerminated, current.processIdentifier == app.processIdentifier else {
+            throw MCPFailure(AppConstants.mcpInterruptedMessage)
+        }
+    }
+
+    private func postClick(at point: CGPoint, in app: NSRunningApplication, button: MCPMouseButton, count: Int) throws(MCPFailure) {
+        try checkPoint(point, in: app)
         let (down, up): (CGEventType, CGEventType) = button == .left ? (.leftMouseDown, .leftMouseUp) : (.rightMouseDown, .rightMouseUp)
         Self.post(Self.mouseEvent(.mouseMoved, at: point, button: .left))
         for click in 1...count {
@@ -413,7 +645,11 @@ final class MCPControl {
         case .ref(let ref): ref
         case .point(let index, let x, let y, let reference): "display \(index) (\(x),\(y)) \(reference.rawValue)"
         }
-        let line = "\(ISO8601DateFormatter().string(from: Date()))\t\(app.bundleIdentifier ?? app.localizedName ?? "")\t\(action)\t\(where_)\n"
+        log(action: action, app: app, location: where_)
+    }
+
+    private func log(action: String, app: NSRunningApplication, location: String) {
+        let line = "\(ISO8601DateFormatter().string(from: Date()))\t\(app.bundleIdentifier ?? app.localizedName ?? "")\t\(action)\t\(location)\n"
         let url = AppConstants.applicationSupportURL.appendingPathComponent(AppConstants.controlLogFileName)
         if let handle = try? FileHandle(forWritingTo: url) {
             _ = try? handle.seekToEnd()
@@ -522,10 +758,8 @@ enum MCPControlBorder {
 @MainActor
 enum MCPControlApproval {
     private static var panel: NSPanel?
-    private static var pending: CheckedContinuation<Bool, Never>?
+    private static var pending: (id: UUID, continuation: CheckedContinuation<Bool, Never>)?
     private static var countdownTask: Task<Void, Never>?
-
-    static var isAsking: Bool { panel != nil }
 
     static func ask(appName: String, detail: String, near point: CGPoint?) async -> Bool {
         dismiss()
@@ -533,13 +767,14 @@ enum MCPControlApproval {
             NSScreen.screens.first { $0.displayID.map { CGDisplayBounds($0).contains(location) } ?? false }
         } ?? NSScreen.main ?? NSScreen.screens.first
         guard let screen else { return false }
+        let id = UUID()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 if Task.isCancelled {
                     continuation.resume(returning: false)
                     return
                 }
-                pending = continuation
+                pending = (id, continuation)
                 let totalSeconds = max(1, Int(AppConstants.controlApprovalTimeout.rounded()))
                 let built = makePanel(appName: appName, detail: detail, initialSeconds: totalSeconds)
                 let panel = built.panel
@@ -565,6 +800,7 @@ enum MCPControlApproval {
             }
         } onCancel: {
             Task { @MainActor in
+                guard pending?.id == id else { return }
                 MCPControlApproval.dismiss()
             }
         }
@@ -573,7 +809,7 @@ enum MCPControlApproval {
     static func dismiss() { finish(false) }
 
     private static func countdownText(_ remaining: Int) -> String {
-        "将在 \(remaining) 秒后自动拒绝 · 按 Esc 拒绝本次"
+        "将在 \(remaining) 秒后自动拒绝 · 按 Esc 停止电脑控制"
     }
 
     private static func finish(_ allowed: Bool) {
@@ -581,7 +817,7 @@ enum MCPControlApproval {
         countdownTask = nil
         panel?.orderOut(nil)
         panel = nil
-        pending?.resume(returning: allowed)
+        pending?.continuation.resume(returning: allowed)
         pending = nil
     }
 
@@ -615,7 +851,6 @@ enum MCPControlApproval {
 
         let deny = NSButton(title: "拒绝", target: Handler.shared, action: #selector(Handler.deny))
         deny.bezelStyle = .rounded
-        deny.keyEquivalent = "\u{1b}"
         let allow = NSButton(title: "本次会话允许", target: Handler.shared, action: #selector(Handler.allow))
         allow.bezelStyle = .rounded
         allow.keyEquivalent = "\r"
@@ -660,7 +895,7 @@ enum MCPControlApproval {
         override var canBecomeMain: Bool { false }
 
         override func cancelOperation(_ sender: Any?) {
-            MCPControlApproval.finish(false)
+            MCPControl.shared.endSession()
         }
     }
 

@@ -97,11 +97,7 @@ class NativeGlassSurface extends StatelessWidget {
     final button = _inspectButton(child);
     final radius =
         this.radius ??
-        (material
-            ? (button.isFilled
-                  ? GlassMetrics.primaryRadius
-                  : GlassMetrics.controlRadius)
-            : GlassMetrics.panelRadius);
+        (material ? GlassMetrics.controlRadius : GlassMetrics.panelRadius);
     if (material && button.isButton) {
       return _buildButton(
         context,

@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -15,21 +14,26 @@ import 'mcp_platforms.dart';
 class McpSettingsPage extends StatefulWidget {
   const McpSettingsPage({
     super.key,
-    required this.controlEnabled,
-    required this.onControlChanged,
+    required this.controlMode,
+    required this.onControlModeChanged,
     required this.channel,
     this.createService = defaultService,
+    this.onHelperPathChanged,
   });
 
-  final bool controlEnabled;
-  final ValueChanged<bool> onControlChanged;
+  final McpControlMode controlMode;
+  final ValueChanged<McpControlMode> onControlModeChanged;
   final MethodChannel channel;
+  final ValueChanged<String?>? onHelperPathChanged;
   final McpPlatformService Function(String helperPath) createService;
 
   static String clientConfig(String helperPath) =>
       const JsonEncoder.withIndent('  ').convert({
-        'mcpServers': {
-          McpConstants.serverName: {'command': helperPath, 'args': <String>[]},
+        McpConstants.serversKey: {
+          McpConstants.serverName: {
+            McpConstants.commandKey: helperPath,
+            McpConstants.argsKey: <String>[],
+          },
         },
       });
 
@@ -41,15 +45,9 @@ class McpSettingsPage extends StatefulWidget {
 }
 
 class _McpSettingsPageState extends State<McpSettingsPage> {
-  static const _copyLabel = '复制客户端配置';
-  static const _copiedLabel = '已复制';
-
-  String? _helperPath;
   McpPlatformService? _service;
   bool _loadingHelper = true;
   String? _loadError;
-  bool _copied = false;
-  Timer? _feedback;
 
   final Map<String, McpInstallState> _states = {};
 
@@ -63,12 +61,6 @@ class _McpSettingsPageState extends State<McpSettingsPage> {
   void initState() {
     super.initState();
     _loadHelper();
-  }
-
-  @override
-  void dispose() {
-    _feedback?.cancel();
-    super.dispose();
   }
 
   Future<void> _loadHelper() async {
@@ -89,11 +81,11 @@ class _McpSettingsPageState extends State<McpSettingsPage> {
         return;
       }
       setState(() {
-        _helperPath = path;
         _service = widget.createService(path);
         _loadingHelper = false;
         _loadError = null;
       });
+      widget.onHelperPathChanged?.call(path);
       for (final platform in mcpPlatforms) {
         _detect(platform);
       }
@@ -131,7 +123,7 @@ class _McpSettingsPageState extends State<McpSettingsPage> {
     });
     try {
       await action(platform);
-      if (platform is ConfigFileMcpPlatform) _restartHints.add(platform.id);
+      if (platform.restartHint != null) _restartHints.add(platform.id);
     } on McpPlatformException catch (error) {
       _errors[platform.id] = error.message;
     }
@@ -151,18 +143,6 @@ class _McpSettingsPageState extends State<McpSettingsPage> {
     if (confirmed && mounted) {
       await _perform(platform, 'remove', _service!.remove);
     }
-  }
-
-  Future<void> _copy() async {
-    await Clipboard.setData(
-      ClipboardData(text: McpSettingsPage.clientConfig(_helperPath!)),
-    );
-    if (!mounted) return;
-    _feedback?.cancel();
-    setState(() => _copied = true);
-    _feedback = Timer(GlassMetrics.feedbackDuration, () {
-      if (mounted) setState(() => _copied = false);
-    });
   }
 
   Widget _textButton(
@@ -189,6 +169,7 @@ class _McpSettingsPageState extends State<McpSettingsPage> {
     final canInstall =
         idle && (registered || state == McpInstallState.notInstalled);
     final error = _errors[platform.id];
+    final restartHint = platform.restartHint;
     return Column(
       key: ValueKey('mcp-platform-${platform.id}'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -216,9 +197,9 @@ class _McpSettingsPageState extends State<McpSettingsPage> {
                       },
                       label: state.label(platform),
                     ),
-                    if (_restartHints.contains(platform.id) &&
-                        platform is ConfigFileMcpPlatform)
-                      Text(platform.restartHint, style: caption),
+                    if (restartHint != null &&
+                        _restartHints.contains(platform.id))
+                      Text(restartHint, style: caption),
                   ],
                 ),
               ),
@@ -266,62 +247,42 @@ class _McpSettingsPageState extends State<McpSettingsPage> {
     );
   }
 
+  Future<void> _selectControlMode(McpControlMode mode) async {
+    if (!mounted || mode == widget.controlMode) return;
+    if (mode == McpControlMode.full) {
+      final confirmed = await NativeGlassDialog.confirm(
+        context: context,
+        title: '开启完全允许模式？',
+        message:
+            '模型打开、关闭或操控应用时不再逐个弹窗确认。'
+            '屏蔽应用、排除应用、系统核心进程及危险快捷键仍受保护，随时可按 Esc 或点击状态栏停止。',
+        confirmLabel: '开启完全允许',
+        destructive: true,
+      );
+      if (!mounted || !confirmed || mode == widget.controlMode) return;
+    }
+    widget.onControlModeChanged(mode);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final copy = _helperPath == null ? null : _copy;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         NativeGlassGroup(
-          title: 'MCP 接口',
           dividerIndent: 0,
           children: [
-            NativeGlassSwitchTile(
+            NativeGlassSettingRow(
               title: '允许操控电脑',
-              value: widget.controlEnabled,
-              onChanged: widget.onControlChanged,
-            ),
-            ConstrainedBox(
-              constraints: const BoxConstraints(
-                minHeight: GlassMetrics.captionRowHeight,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  vertical: GlassMetrics.space8,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('helper 路径'),
-                          const SizedBox(height: GlassMetrics.space4),
-                          SelectableText(
-                            _helperPath ?? '',
-                            key: const ValueKey('mcp-helper-path'),
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: GlassMetrics.space12),
-                    _textButton(
-                      const ValueKey('mcp-copy-config'),
-                      Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          const ExcludeSemantics(
-                            child: Opacity(opacity: 0, child: Text(_copyLabel)),
-                          ),
-                          Text(_copied ? _copiedLabel : _copyLabel),
-                        ],
-                      ),
-                      copy,
-                    ),
-                  ],
-                ),
+              child: NativeGlassSegments<McpControlMode>(
+                key: const ValueKey('mcp-control-mode'),
+                value: widget.controlMode,
+                options: const {
+                  McpControlMode.off: '关闭',
+                  McpControlMode.ask: '确认后允许',
+                  McpControlMode.full: '完全允许',
+                },
+                onChanged: _selectControlMode,
               ),
             ),
           ],

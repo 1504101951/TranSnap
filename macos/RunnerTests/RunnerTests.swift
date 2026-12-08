@@ -1813,7 +1813,11 @@ final class WindowStartupTests: XCTestCase {
         let empty = AppPreferencesSnapshot(raw: [:])
         XCTAssertTrue(empty.automatic)
         XCTAssertTrue(empty.excludedApps.isEmpty)
-        XCTAssertFalse(empty.mcpControlEnabled)
+        XCTAssertEqual(empty.mcpControlMode, .off)
+        for mode in MCPControlMode.allCases {
+            XCTAssertEqual(AppPreferencesSnapshot(raw: [AppConstants.mcpControlModeKey: mode.rawValue]).mcpControlMode, mode)
+        }
+        XCTAssertEqual(AppPreferencesSnapshot(raw: [AppConstants.mcpControlModeKey: "invalid"]).mcpControlMode, .off)
         XCTAssertFalse(empty.liveRecording)
         XCTAssertFalse(empty.screenshotIncludesCursor)
         XCTAssertEqual(empty.scrollCaptureMode, .manual)
@@ -1824,7 +1828,6 @@ final class WindowStartupTests: XCTestCase {
         let populated = AppPreferencesSnapshot(raw: [
             AppConstants.automaticKey: false,
             AppConstants.excludedAppsKey: ["com.example.App": "App", "com.apple.Terminal": "Terminal"],
-            AppConstants.mcpControlEnabledKey: true,
             AppConstants.liveRecordingKey: true,
             AppConstants.screenshotIncludesCursorKey: true,
             AppConstants.scrollCaptureModeKey: ScrollCaptureMode.automatic.rawValue,
@@ -1836,7 +1839,6 @@ final class WindowStartupTests: XCTestCase {
         ])
         XCTAssertFalse(populated.automatic)
         XCTAssertEqual(populated.excludedApps, ["com.example.App", "com.apple.Terminal"])
-        XCTAssertTrue(populated.mcpControlEnabled)
         XCTAssertTrue(populated.liveRecording)
         XCTAssertTrue(populated.screenshotIncludesCursor)
         XCTAssertEqual(populated.scrollCaptureMode, .automatic)

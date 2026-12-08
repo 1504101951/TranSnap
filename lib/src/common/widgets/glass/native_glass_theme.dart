@@ -312,14 +312,12 @@ abstract final class NativeGlassTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: _withButtonStates(
           FilledButton.styleFrom(
-            shape: RoundedSuperellipseBorder(
-              borderRadius: BorderRadius.circular(GlassMetrics.primaryRadius),
-            ),
+            shape: controlShape,
             minimumSize: const Size(
-              GlassMetrics.primaryMinWidth,
-              GlassMetrics.primaryHeight,
+              GlassMetrics.buttonMinWidth,
+              GlassMetrics.buttonHeight,
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
             textStyle: text.copyWith(fontWeight: FontWeight.w600),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             animationDuration: GlassMetrics.transition,

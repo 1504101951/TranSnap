@@ -101,4 +101,4 @@
 
 - **独立可信 helper**：位于 `TranSnap.app/Contents/MacOS/transnap-mcp`（由 Xcode 目标 `TranSnapMCP` 构建），通过 stdio 处理 JSON-RPC 最小子集（`initialize`、`tools/list`、`tools/call`、`ping`、`notifications/cancelled`），并与主 App 共用 `AppConstants`。
 - **安全校验链路**：`MCPCaptureServer` 随主 App 启动监听本地 Unix socket；接入前由 `MCPPeer` 按进程审计令牌校验对端是否为本 App 包内签名一致的 helper（Bundle ID 为 `com.coolyang.transnap.mcp` 且叶证书匹配）。
-- **单一开关与过滤隔离**：全部 MCP 工具（含截屏、窗口清单、无障碍查询及点击/输入/快捷键/滚动/拖拽操作）统一受「允许操控电脑」开关控制，并自动过滤用户排除应用与系统敏感黑名单；首次操控目标应用时弹出人工授权面板；客户端设置页通过 `mcp_platforms.dart` 注册表读写 `mcpServers.transnap`。
+- **操控权限**：主进程按请求区分只读与操控。`mcpControlMode` 为 `off` 时允许只读请求，`ask` 在会话内按应用授权，`full` 跳过逐应用弹窗。两种操控模式共用中断、超时、排除应用与敏感应用保护。客户端设置页通过 `mcp_platforms.dart` 注册表管理接入。

@@ -1,6 +1,7 @@
 import 'drawing_preferences.dart';
 import '../constants/style/appearance_modes.dart';
 import '../constants/style/font_sets.dart';
+import '../constants/protocol/mcp_constants.dart';
 import '../constants/protocol/preference_keys.dart';
 import '../constants/screenshot/screenshot_enums.dart';
 import '../constants/protocol/shortcut_keys.dart';
@@ -30,7 +31,7 @@ class AppSettings {
     this.recordingDelay = 0,
     this.screenshotConfirmAction = ScreenshotConfirmAction.copy,
     this.scrollCaptureMode = ScrollCaptureMode.manual,
-    this.mcpControlEnabled = false,
+    this.mcpControlMode = McpControlMode.off,
     this.gifMaximumWidth,
     this.glassAppearance = AppearanceModes.system,
     this.glassOpacity = 0.8,
@@ -93,7 +94,7 @@ class AppSettings {
 
   ScrollCaptureMode scrollCaptureMode;
 
-  bool mcpControlEnabled;
+  McpControlMode mcpControlMode;
   int? gifMaximumWidth;
 
   String glassAppearance;
@@ -186,8 +187,9 @@ class AppSettings {
       scrollCaptureMode: ScrollCaptureMode.parse(
         map[PreferenceKeys.scrollCaptureMode] as String?,
       ),
-      mcpControlEnabled:
-          map[PreferenceKeys.mcpControlEnabled] as bool? ?? false,
+      mcpControlMode: McpControlMode.fromWire(
+        map[PreferenceKeys.mcpControlMode],
+      ),
       gifMaximumWidth: map[PreferenceKeys.gifMaximumWidth] as int?,
       glassAppearance:
           map[PreferenceKeys.glassAppearance] as String? ??
@@ -322,7 +324,7 @@ class AppSettings {
     PreferenceKeys.recordingDelay: recordingDelay,
     PreferenceKeys.screenshotConfirmAction: screenshotConfirmAction.name,
     PreferenceKeys.scrollCaptureMode: scrollCaptureMode.name,
-    PreferenceKeys.mcpControlEnabled: mcpControlEnabled,
+    PreferenceKeys.mcpControlMode: mcpControlMode.name,
     PreferenceKeys.gifMaximumWidth: ?gifMaximumWidth,
     PreferenceKeys.glassAppearance: glassAppearance,
     PreferenceKeys.glassOpacity: glassOpacity,

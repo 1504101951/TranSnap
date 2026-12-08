@@ -16,6 +16,32 @@ import 'package:transnap/src/common/widgets/glass/glass_icon_button.dart';
 import 'package:transnap/src/common/widgets/glass/native_glass.dart';
 
 void main() {
+  testWidgets('同文案主要按钮与普通按钮均为 64×28，圆角为 8', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: NativeGlassTheme.data(Brightness.light),
+        home: Scaffold(
+          body: Row(
+            children: [
+              GlassButton.primary(onPressed: () {}, child: const Text('OK')),
+              GlassButton.text(onPressed: () {}, child: const Text('OK')),
+            ],
+          ),
+        ),
+      ),
+    );
+    for (final type in [FilledButton, TextButton]) {
+      expect(tester.getSize(find.byType(type)), const Size(64, 28));
+      final feedback = tester.widget<NativeGlassButtonFeedback>(
+        find.ancestor(
+          of: find.byType(type),
+          matching: find.byType(NativeGlassButtonFeedback),
+        ),
+      );
+      expect(feedback.radius, 8);
+    }
+  });
+
   testWidgets('分段未选项在鼠标悬停时呈现柔和悬停叠层且区别于实底选中项，移出后复原', (tester) async {
     final boundary = GlobalKey();
     await tester.pumpWidget(
