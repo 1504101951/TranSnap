@@ -17,7 +17,7 @@ GitHub Issues 是唯一规格源（[功能与交互 #1](https://github.com/15041
 
 通道名、方法名、UserDefaults 键与共享枚举只在 `common/constants` 定义，共享工具放 `common/utils`；细则见 [代码约定](docs/agents/coding-conventions.md)。
 
-`tool/demo/` 是 README 功能动图（`docs/media/feature-*.gif`）与教程 MCP 动画的录制工具，应用代码不引用它，但它需要长期保留：不得当作未使用代码删除或精简掉其中的脚本、场景与示例文档；修改它依赖的界面文案、快捷键、窗口标题或 MCP 工具时同步更新，用法见 [录制工具说明](tool/demo/README.md)。
+`tool/demo/` 是 README 功能动图（`docs/media/feature-*.gif`）的录制工具，应用代码不引用它，但它需要长期保留：不得当作未使用代码删除或精简掉其中的脚本、场景与示例文档；修改它依赖的界面文案、快捷键、窗口标题或 MCP 工具时同步更新，用法见 [录制工具说明](tool/demo/README.md)。
 
 ## 注释
 

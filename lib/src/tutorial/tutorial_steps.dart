@@ -11,30 +11,43 @@ extension _TutorialSteps on _TutorialPageState {
         5 => _ocrStep(context, settings),
         6 => _recordingStep(context, settings),
         7 => [
-          const Text('通过 MCP 接入 AI 客户端后，它可以在你授权的范围内查看屏幕并代你操作电脑。'),
-          const SizedBox(height: GlassMetrics.space12),
-          NativeGlassGroup(
-            dividerIndent: 0,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              McpControlModeRow(
-                controlMode: settings.mcpControlMode,
-                onControlModeChanged: (mode) =>
-                    _session.edit(() => settings.mcpControlMode = mode),
+              Expanded(
+                flex: 2,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('通过 MCP 接入 AI 客户端后，它可以在你授权的范围内查看屏幕并代你操作电脑。'),
+                    const SizedBox(height: GlassMetrics.space12),
+                    NativeGlassGroup(
+                      bottomSpacing: GlassMetrics.space8,
+                      children: [
+                        McpControlModeRow(
+                          controlMode: settings.mcpControlMode,
+                          onControlModeChanged: (mode) => _session.edit(
+                            () => settings.mcpControlMode = mode,
+                          ),
+                        ),
+                      ],
+                    ),
+                    McpCopyConfigButton(helperPath: _mcpHelperPath),
+                  ],
+                ),
+              ),
+              const SizedBox(width: GlassMetrics.space16),
+              Expanded(
+                flex: 3,
+                child: McpPlatformsCard(
+                  channel: _session.channel,
+                  createService: widget.createMcpService,
+                  onHelperPathChanged: (path) =>
+                      _updateState(() => _mcpHelperPath = path),
+                ),
               ),
             ],
           ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: McpCopyConfigButton(helperPath: _mcpHelperPath),
-          ),
-          const SizedBox(height: GlassMetrics.space8),
-          McpPlatformsCard(
-            channel: _session.channel,
-            onHelperPathChanged: (path) =>
-                _updateState(() => _mcpHelperPath = path),
-          ),
-          const SizedBox(height: GlassMetrics.groupGap),
-          const TutorialMcpDemo(),
         ],
         _ => throw StateError('教程步骤越界：$_step'),
       };

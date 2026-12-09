@@ -36,8 +36,5 @@ abstract final class TutorialSteps {
 }
 
 abstract final class TutorialMotionMetrics {
-  static const mcpDemoAsset = 'docs/media/feature-mcp-control.gif';
-  static const mcpDemoRadius = 10.0;
-
   static const selectSweepDuration = Duration(milliseconds: 2400);
 }

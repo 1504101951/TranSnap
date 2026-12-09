@@ -1,6 +1,6 @@
 # README 功能动图录制工具
 
-录制 `docs/media/feature-*.gif` 共 8 张功能动图的脚本，其中 `feature-mcp-control.gif` 同时是教程第 8 步的 MCP 动画。应用代码不引用本目录，但本目录需长期保留，不得作为未使用代码删除，规则见 [AGENTS.md](../../AGENTS.md)「代码约定」。录制时由 `demo` 程序驱动真实桌面（鼠标、键盘、TextEdit、已安装的 TranSnap），用 ScreenCaptureKit 录下场景区域，再用 ffmpeg 转成 GIF。
+录制 `docs/media/feature-*.gif` 共 8 张功能动图的脚本。应用代码不引用本目录，但本目录需长期保留，不得作为未使用代码删除，规则见 [AGENTS.md](../../AGENTS.md)「代码约定」。录制时由 `demo` 程序驱动真实桌面（鼠标、键盘、TextEdit、已安装的 TranSnap），用 ScreenCaptureKit 录下场景区域，再用 ffmpeg 转成 GIF。
 
 ## 前置条件
 

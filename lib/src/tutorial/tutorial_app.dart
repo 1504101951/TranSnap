@@ -18,6 +18,7 @@ import '../common/widgets/glass/native_glass.dart';
 import '../common/widgets/icon/line_icon.dart';
 import '../common/widgets/motion/app_motion.dart';
 import '../common/widgets/window/window_drag_area.dart';
+import '../settings/mcp/mcp_platforms.dart';
 import '../settings/mcp/mcp_settings_page.dart';
 import '../settings/personalization/personalization_section.dart';
 import '../settings/screenshot/screenshot_toolbar_editor.dart';
@@ -34,25 +35,36 @@ class TutorialApp extends StatelessWidget {
     super.key,
     required this.capabilities,
     this.channel = const MethodChannel(ChannelNames.settings),
+    this.createMcpService = McpPlatformsCard.defaultService,
   });
 
   final Set<PlatformCapability> capabilities;
   final MethodChannel channel;
+  final McpPlatformService Function(String helperPath) createMcpService;
 
   @override
   Widget build(BuildContext context) => NativeGlassApp(
     title: '使用教程',
     home: NativeGlassWindowPage(
-      child: _TutorialPage(capabilities: capabilities, channel: channel),
+      child: _TutorialPage(
+        capabilities: capabilities,
+        channel: channel,
+        createMcpService: createMcpService,
+      ),
     ),
   );
 }
 
 class _TutorialPage extends StatefulWidget {
-  const _TutorialPage({required this.capabilities, required this.channel});
+  const _TutorialPage({
+    required this.capabilities,
+    required this.channel,
+    required this.createMcpService,
+  });
 
   final Set<PlatformCapability> capabilities;
   final MethodChannel channel;
+  final McpPlatformService Function(String helperPath) createMcpService;
 
   @override
   State<_TutorialPage> createState() => _TutorialPageState();

@@ -1,5 +1,3 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,18 +8,26 @@ import 'package:transnap/src/common/constants/protocol/preference_keys.dart';
 import 'package:transnap/src/common/constants/screenshot/screenshot_actions.dart';
 import 'package:transnap/src/common/preferences/app_settings.dart';
 import 'package:transnap/src/common/preferences/service_config.dart';
+import 'package:transnap/src/settings/mcp/mcp_platforms.dart';
 import 'package:transnap/src/settings/screenshot/screenshot_toolbar_editor.dart';
 import 'package:transnap/src/settings/settings_app.dart';
 import 'package:transnap/src/tutorial/tutorial_app.dart';
 import 'package:transnap/src/tutorial/tutorial_constants.dart';
 import 'package:transnap/src/tutorial/tutorial_host.dart';
-import 'package:transnap/src/tutorial/tutorial_motion.dart';
 
 import '../support/mock_channel.dart';
 import '../support/window_harness.dart';
 
-void main() {
+class _TutorialMcpService extends McpPlatformService {
+  _TutorialMcpService(String helperPath)
+    : super(helperPath: helperPath, home: '/');
 
+  @override
+  Future<McpInstallState> detect(McpPlatform platform) async =>
+      McpInstallState.notInstalled;
+}
+
+void main() {
   Future<void> emitTutorialEvent(
     MethodChannel channel,
     Map<String, Object?> payload,
@@ -305,7 +311,7 @@ void main() {
     expect(closed, isTrue);
   });
 
-  testWidgets('步骤 3 同语言气泡点击确认即可解锁下一步，步骤 6 恢复工具后可跳过最后的 MCP 接入', (tester) async {
+  testWidgets('步骤 3 同语言气泡点击确认即可解锁下一步，步骤 6 恢复工具后可在默认窗口一屏查看并跳过 MCP 接入', (tester) async {
     setTestWindowSize(tester, const Size(960, 760));
 
     const channel = MethodChannel(ChannelNames.settings);
@@ -331,6 +337,8 @@ void main() {
             ..remove('credentials');
           state = {...next, 'revision': (state['revision'] as int) + 1};
           return state;
+        case MethodNames.mcpHelperPath:
+          return '/test/transnap-mcp';
         case MethodNames.checkSystemTranslation:
           return '已安装';
         case TutorialMethods.finishTutorial:
@@ -346,7 +354,10 @@ void main() {
     });
 
     await tester.pumpWidget(
-      TutorialApp(capabilities: PlatformCapability.values.toSet()),
+      TutorialApp(
+        capabilities: PlatformCapability.values.toSet(),
+        createMcpService: _TutorialMcpService.new,
+      ),
     );
     await pumpFrames(tester, 4);
     await tester.tap(find.text('下一步'));
@@ -384,11 +395,21 @@ void main() {
     await pumpFrames(tester, 2);
     await tester.tap(find.text('下一步'));
     await pumpFrames(tester, 2);
+    tester.view.physicalSize = const Size(760, 640);
     await emitTutorialEvent(channel, {'type': 'liveStarted'});
     await pumpFrames(tester, 2);
     await tester.tap(find.text('下一步'));
     await pumpFrames(tester, 2);
     expect(find.text('第 8 / 8 步'), findsOneWidget);
+    final position = Scrollable.of(tester.element(find.text('接入平台'))).position;
+    expect(position.maxScrollExtent, 0);
+    for (final label in [
+      '允许操控电脑', '关闭', '确认后允许', '完全允许', '复制客户端配置',
+      for (final platform in mcpPlatforms) platform.name,
+      '上一步', '跳过此步', '完成教程',
+    ]) {
+      expect(find.text(label).hitTestable(), findsOneWidget);
+    }
     await tester.tap(find.text('跳过此步'));
     await pumpFrames(tester, 2);
     expect(finished, isTrue);
@@ -451,56 +472,6 @@ void main() {
     await emitTutorialEvent(channel, {'type': 'selectionHotkey'});
     await pumpFrames(tester, 4);
     expect(showSelectionText, '欢迎您的使用');
-  });
-
-  testWidgets('MCP 动画按原始比例填宽，减少动态效果切回并保持首帧', (tester) async {
-    final reference = await tester.runAsync(() async {
-      final data = await rootBundle.load(TutorialMotionMetrics.mcpDemoAsset);
-      final image = await decodeImageFromList(Uint8List.sublistView(data));
-      try {
-        return (
-          ratio: image.width / image.height,
-          pixels: (await image.toByteData())!.buffer.asUint8List(),
-        );
-      } finally {
-        image.dispose();
-      }
-    });
-    Future<void> showDemo(bool reduced) => tester.pumpWidget(
-      MaterialApp(
-        home: MediaQuery(
-          data: MediaQueryData(disableAnimations: reduced),
-          child: const Center(
-            child: SizedBox(width: 400, child: TutorialMcpDemo()),
-          ),
-        ),
-      ),
-    );
-    ui.Image? frame() => tester.widget<RawImage>(find.byType(RawImage)).image;
-    Future<void> waitForFrame() async {
-      for (var i = 0; frame() == null && i < 100; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-      expect(frame(), isNotNull);
-    }
-
-    await showDemo(false);
-    await waitForFrame();
-    expect(
-      tester.getSize(find.byType(RawImage)),
-      Size(400, 400 / reference!.ratio),
-    );
-    await tester.pump(const Duration(milliseconds: 500));
-    await showDemo(true);
-    await waitForFrame();
-    final still = frame()!;
-    final pixels = await tester.runAsync(() => still.toByteData());
-    expect(pixels!.buffer.asUint8List(), orderedEquals(reference.pixels));
-    await tester.pump(const Duration(seconds: 1));
-    expect(frame()!.isCloneOf(still), isTrue);
   });
 
   testWidgets('设置侧边栏底部在在 GitHub 点星上方注入使用教程入口且按权限能力显隐', (tester) async {
