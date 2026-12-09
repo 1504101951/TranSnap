@@ -214,7 +214,7 @@ void main() {
       store.directory
           .listSync()
           .whereType<File>()
-          .map((file) => file.path.split('/').last)
+          .map((file) => file.uri.pathSegments.last)
           .toList(),
       ['a.png'],
     );
@@ -234,7 +234,7 @@ void main() {
       store.directory
           .listSync()
           .whereType<File>()
-          .map((file) => file.path.split('/').last)
+          .map((file) => file.uri.pathSegments.last)
           .toList(),
       ['a.png'],
     );
