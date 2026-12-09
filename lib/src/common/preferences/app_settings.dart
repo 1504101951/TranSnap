@@ -31,6 +31,7 @@ class AppSettings {
     this.recordingDelay = 0,
     this.screenshotConfirmAction = ScreenshotConfirmAction.copy,
     this.scrollCaptureMode = ScrollCaptureMode.manual,
+    this.mcpPreviewFrameRate = McpConstants.defaultPreviewFrameRate,
     this.mcpControlMode = McpControlMode.off,
     this.gifMaximumWidth,
     this.glassAppearance = AppearanceModes.system,
@@ -94,6 +95,7 @@ class AppSettings {
 
   ScrollCaptureMode scrollCaptureMode;
 
+  int mcpPreviewFrameRate;
   McpControlMode mcpControlMode;
   int? gifMaximumWidth;
 
@@ -186,6 +188,9 @@ class AppSettings {
       ),
       scrollCaptureMode: ScrollCaptureMode.parse(
         map[PreferenceKeys.scrollCaptureMode] as String?,
+      ),
+      mcpPreviewFrameRate: McpConstants.previewFrameRate(
+        map[PreferenceKeys.mcpPreviewFrameRate],
       ),
       mcpControlMode: McpControlMode.fromWire(
         map[PreferenceKeys.mcpControlMode],
@@ -324,6 +329,7 @@ class AppSettings {
     PreferenceKeys.recordingDelay: recordingDelay,
     PreferenceKeys.screenshotConfirmAction: screenshotConfirmAction.name,
     PreferenceKeys.scrollCaptureMode: scrollCaptureMode.name,
+    PreferenceKeys.mcpPreviewFrameRate: mcpPreviewFrameRate,
     PreferenceKeys.mcpControlMode: mcpControlMode.name,
     PreferenceKeys.gifMaximumWidth: ?gifMaximumWidth,
     PreferenceKeys.glassAppearance: glassAppearance,

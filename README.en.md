@@ -176,7 +176,7 @@ Where no UI elements are exposed, such as a canvas, the model clicks and drags b
 - **Ask** prompts once per app per session before opening, quitting, or controlling it. The prompt expires after 30 seconds.
 - **Full** requires confirmation in Settings and then skips per-app prompts. Switching to Ask or Off ends the current session.
 
-Captures and queries filter excluded and sensitive apps. Core system apps are protected from quitting, and quit, log-out, and force-quit shortcuts are blocked. Choose **停止操控** in the menu bar to stop. With Accessibility permission, `Esc` also stops control while you are in another app. Sessions end after 30 minutes or five idle minutes.
+Captures and queries filter excluded and sensitive apps. Core system apps are protected from quitting, and quit, log-out, and force-quit shortcuts are blocked. Choose **停止** in the preview or **停止操控** in the menu bar to stop. Sessions end after 30 minutes or five idle minutes.
 
 Setup:
 

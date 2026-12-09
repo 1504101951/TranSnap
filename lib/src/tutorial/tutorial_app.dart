@@ -18,6 +18,7 @@ import '../common/widgets/glass/native_glass.dart';
 import '../common/widgets/icon/line_icon.dart';
 import '../common/widgets/motion/app_motion.dart';
 import '../common/widgets/window/window_drag_area.dart';
+import '../settings/mcp/mcp_settings_page.dart';
 import '../settings/personalization/personalization_section.dart';
 import '../settings/screenshot/screenshot_toolbar_editor.dart';
 import '../settings/settings_session.dart';
@@ -59,17 +60,6 @@ class _TutorialPage extends StatefulWidget {
 
 class _TutorialPageState extends State<_TutorialPage>
     with WidgetsBindingObserver {
-  static const _stepCount = 7;
-  static const _stepTitles = [
-    '个性化',
-    '翻译服务与语言',
-    '输入翻译',
-    '划词翻译',
-    '截图与工具栏',
-    '截图与识图翻译',
-    '录制与实时翻译',
-  ];
-
   final _gifUnused = TextEditingController();
   final _inputResultController = TextEditingController();
   late final SettingsSession _session;
@@ -82,6 +72,7 @@ class _TutorialPageState extends State<_TutorialPage>
   bool _ocrCompleted = false;
   bool _liveCompleted = false;
   String? _stepError;
+  String? _mcpHelperPath;
 
   bool _has(PlatformCapability capability) => _session.has(capability);
 
@@ -153,9 +144,10 @@ class _TutorialPageState extends State<_TutorialPage>
   }
 
   void _goToStep(int next) {
-    final clamped = next.clamp(0, _stepCount - 1);
+    final clamped = next.clamp(0, TutorialSteps.titles.length - 1);
     setState(() {
       _step = clamped;
+      _mcpHelperPath = null;
       _stepError = null;
       if (clamped == 2) {
         _sameLangConfirmed = false;
@@ -260,7 +252,7 @@ class _TutorialPageState extends State<_TutorialPage>
   }
 
   bool _canAdvance(AppSettings settings) => switch (_step) {
-    0 || 1 => true,
+    0 || 1 || 7 => true,
     2 =>
       _inputStage == _SelectionGuideStage.done ||
           (LanguageDirection.normalize(settings.inputPrimaryLanguage) ==
@@ -299,7 +291,7 @@ class _TutorialPageState extends State<_TutorialPage>
     }
 
     final canNext = _canAdvance(settings);
-    final isLast = _step == _stepCount - 1;
+    final isLast = _step == TutorialSteps.titles.length - 1;
     final accentFill = NativeGlassTheme.accentFillOf(context);
 
     return Scaffold(
@@ -322,9 +314,11 @@ class _TutorialPageState extends State<_TutorialPage>
               children: [
                 Row(
                   children: [
-                    Expanded(child: GlassText.pageTitle(_stepTitles[_step])),
+                    Expanded(
+                      child: GlassText.pageTitle(TutorialSteps.titles[_step]),
+                    ),
                     Text(
-                      '第 ${_step + 1} / $_stepCount 步',
+                      '第 ${_step + 1} / ${TutorialSteps.titles.length} 步',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
@@ -335,7 +329,7 @@ class _TutorialPageState extends State<_TutorialPage>
                 ClipRRect(
                   borderRadius: BorderRadius.circular(GlassMetrics.smallRadius),
                   child: LinearProgressIndicator(
-                    value: (_step + 1) / _stepCount,
+                    value: (_step + 1) / TutorialSteps.titles.length,
                     minHeight: 4,
                     valueColor: AlwaysStoppedAnimation<Color>(accentFill),
                   ),
@@ -385,7 +379,7 @@ class _TutorialPageState extends State<_TutorialPage>
                 ],
                 GlassButton.text(
                   onPressed: _finishAndClose,
-                  child: const Text('跳过教程'),
+                  child: Text(isLast ? '跳过此步' : '跳过教程'),
                 ),
                 const Spacer(),
                 GlassButton.primary(

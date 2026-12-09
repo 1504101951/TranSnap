@@ -66,6 +66,7 @@ abstract final class PreferenceKeys {
 
   static const liveRecording = 'liveRecording';
 
+  static const mcpPreviewFrameRate = 'mcpPreviewFrameRate';
   static const mcpControlMode = 'mcpControlMode';
 
   static const gifMaximumWidth = 'gifMaximumWidth';

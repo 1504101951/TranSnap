@@ -454,6 +454,71 @@ enum AppConstants {
     static func mcpUnknownToolMessage(_ name: String) -> String { "Unknown tool: \(name)" }
     static let mcpPixelReadFailedMessage = "Unable to read screenshot pixels."
     static let mcpScaleFailedMessage = "Unable to scale screenshot."
+    enum ControlPreview {
+        static let initialWidth: CGFloat = 320
+        static let minimumWidth: CGFloat = 240
+        static let maximumWidth: CGFloat = 640
+        static let screenInset: CGFloat = 16
+        static let gap: CGFloat = 8
+        static let cardRadius: CGFloat = 20
+        static let borderWidth: CGFloat = 1.5
+        static let orange = AppConstants.controlBorderColor
+        static let glowRadius: CGFloat = 12
+        static let glowOpacity = 0.5
+        static let drawingInset = glowRadius * 2 + borderWidth
+        static let resizeInset: CGFloat = 8
+        static let resizeSize: CGFloat = 14
+        static let barHeight: CGFloat = 36
+        static let leadingInset: CGFloat = 12
+        static let trailingInset: CGFloat = 4
+        static let dotSize: CGFloat = 7
+        static let haloMin: CGFloat = 3
+        static let haloMax: CGFloat = 5
+        static let haloOpacity = 0.3
+        static let breathPeriod = 1.6
+        static let titleSize: CGFloat = 12
+        static let statusSize: CGFloat = 10
+        static let buttonSize: CGFloat = 28
+        static let fullIconSize: CGFloat = 14
+        static let hitSize: CGFloat = 32
+        static let buttonGap: CGFloat = 6
+        static let stopInset: CGFloat = 12
+        static let stopIconSize: CGFloat = 8
+        static let stopColor = NSColor(srgbRed: 1, green: 0x3B / 255.0, blue: 0x30 / 255.0, alpha: 0.85)
+        static let stopForeground = NSColor.white
+        static let barLight = NSColor(srgbRed: 0xF2 / 255.0, green: 0xF2 / 255.0, blue: 0xF4 / 255.0, alpha: 1)
+        static let barDark = NSColor(srgbRed: 0x2A / 255.0, green: 0x2B / 255.0, blue: 0x2F / 255.0, alpha: 1)
+        static let shadeColor = NSColor.black.withAlphaComponent(0.5)
+        static let markMinRadius: CGFloat = 8
+        static let markMaxRadius: CGFloat = 36
+        static let markLineWidth: CGFloat = 2
+        static let appearOffset: CGFloat = 10
+        static let initialTargetFrame = CGRect(x: 0, y: 0, width: 16, height: 9)
+        static let fullHorizontalInset: CGFloat = 64
+        static let fullVerticalInset: CGFloat = 48
+        static let appearDuration = 0.3
+        static let fullDuration = 0.25
+        static let markDuration = 0.62
+    }
+
+    static let mcpPreviewFrameRateKey = "mcpPreviewFrameRate"
+    static let mcpPreviewFrameRates = [5, 10, 15, 30]
+    static let mcpDefaultPreviewFrameRate = 10
+    static let mcpWindowLocationSymbol = "CGEventSetWindowLocation"
+    static let mcpQuitShortcut = "cmd+q"
+    static let mcpForceQuitShortcut = "cmd+opt+esc"
+    static let mcpUnicodeChunkLength = 20
+    static let mcpScrollWindowField = CGEventField(rawValue: 51)!
+    static let mcpMenuDisabledMessage = "The matching menu item is disabled."
+    static let mcpMenuFailedMessage = "Unable to execute the matching menu item."
+    static let mcpWindowChangedMessage = "The target window changed or could not be reached. Refresh its capture before retrying."
+    static let mcpFocusMismatchMessage = "The target does not have keyboard focus in its application."
+    static let mcpImageTargetMessage = "Pass exactly one of window_id or display_index."
+    static func mcpWindowPointMessage(id: CGWindowID, x: Double, y: Double, size: CGSize) -> String {
+        "Point (\(x), \(y)) exceeds window_id \(id) image (\(Int(size.width))×\(Int(size.height)))."
+    }
+    static let mcpKeyTargetMessage = "Pass an app or a point target for press_key."
+    static let mcpWindowMinimizedMessage = "The target window is minimized. Only menu commands can operate on a minimized window."
     static let mcpControlModeKey = "mcpControlMode"
     static let mcpAccessibilityPermissionMessage = "TranSnap lacks Accessibility permission. Allow it in System Settings > Privacy & Security > Accessibility, then retry."
     static func mcpBlockedAppMessage(_ name: String) -> String { "\(name) is blocked from computer control." }
@@ -480,7 +545,7 @@ enum AppConstants {
     static let mcpCaptureReferenceDetailMessage = "reference_detail only applies when cropping with x, y, width and height."
     static let mcpSnapshotFilterConflictMessage = "interactive_only and max_depth do not apply when filtering by role or text."
     static let mcpTargetConflictMessage = "Pass only one of app, window_id or root."
-    static let mcpPointTargetMessage = "Pass ref, or display_index with x and y, not both."
+    static let mcpPointTargetMessage = "Pass ref, or x and y with exactly one of window_id or display_index."
     static let mcpClickCountMessage = "count must be 1 or 2"
     static let mcpName = "name"
     static let mcpArguments = "arguments"
@@ -584,6 +649,13 @@ enum AppConstants {
     static let controlUserIdleInterval: TimeInterval = 1
     static let controlUserWaitLimit: TimeInterval = 10
     static let controlApprovalTimeout: TimeInterval = 30
+    static let controlWebTreeWait: Duration = .seconds(1)
+    static let controlWebTreePoll: Duration = .milliseconds(100)
+    static let mcpActivationFailedMessage = "Unable to make the application frontmost"
+    static func mcpActivationFailure(app: String, result: AXError) -> String {
+        let reason = result == .success ? "foreground PID did not match" : "AXFrontmost returned AXError \(result.rawValue)"
+        return "\(mcpActivationFailedMessage): \(app) (\(reason))."
+    }
     static let controlActivationDelay: TimeInterval = 0.15
     static let controlSettleDelay: TimeInterval = 0.3
     static let controlQuitTimeout: TimeInterval = 5
@@ -730,6 +802,28 @@ enum MCPActAction: String, CaseIterable {
     case typeText = "type_text"
     case pressKey = "press_key"
     case scroll
+}
+
+enum MCPPreviewTargetState { case available, minimized, closed }
+
+enum MCPHitRegion {
+    case native, web, emptyGroup, unknown
+}
+
+enum MCPInputRoute: String {
+    case process = "process delivery"
+    case accessibility
+    case menu
+    case foreground = "borrowed foreground"
+
+    var label: String {
+        switch self {
+        case .process: "进程投递"
+        case .accessibility: "无障碍"
+        case .menu: "菜单"
+        case .foreground: "借用前台"
+        }
+    }
 }
 
 enum MCPMouseButton: String, Codable, CaseIterable {

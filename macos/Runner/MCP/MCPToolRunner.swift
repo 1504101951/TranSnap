@@ -48,7 +48,8 @@ enum MCPToolRunner {
                         let name = owner.applicationName.isEmpty ? owner.bundleIdentifier : owner.applicationName
                         return .failed(message: AppConstants.mcpBlockedAppMessage(name))
                     }
-                    return try await MCPImageOutput.reply(ScreenCaptureService.captureWindowImage(window), options: options)
+                    return try await MCPImageOutput.reply(ScreenCaptureService.captureWindowImage(window,
+                        size: windowPixelSize(bounds: window.frame, displays: displays())), options: options)
                 }
             case .snapshot(let target, let interactiveOnly, let maxDepth):
                 return await MCPAccessibility.snapshot(
@@ -105,15 +106,27 @@ enum MCPToolRunner {
                MCPAccessibility.isBlocked(pid: owner.processID, bundleID: owner.bundleIdentifier) {
                 return nil
             }
-            guard let place = standardRect(window.frame, displays: displays) else { return nil }
-            return MCPWindowInfo(
-                windowID: window.windowID,
-                displayIndex: place.displayIndex,
-                x: place.x, y: place.y, width: place.width, height: place.height,
-                app: window.owningApplication?.applicationName ?? "",
-                title: window.title ?? ""
-            )
+            return windowInfo(id: window.windowID, frame: window.frame, app: window.owningApplication?.applicationName ?? "",
+                              title: window.title ?? "", displays: displays)
         }
+    }
+
+    static func windowPixelSize(bounds: CGRect, displays: [Display], detail: MCPDetail? = nil) -> CGSize {
+        let index = standardRect(bounds, displays: displays)?.displayIndex
+        let display = displays.first { $0.info.displayIndex == index }
+        let scale = display.map { CGFloat($0.pixelWidth) / $0.bounds.width } ?? 1
+        let width = max(1, Int((bounds.width * scale).rounded()))
+        let height = max(1, Int((bounds.height * scale).rounded()))
+        guard let detail else { return CGSize(width: width, height: height) }
+        let fitted = MCPImageOutput.fitted(width: width, height: height, detail: detail)
+        return CGSize(width: fitted.width, height: fitted.height)
+    }
+
+    static func windowInfo(id: CGWindowID, frame: CGRect, app: String, title: String, displays: [Display]) -> MCPWindowInfo? {
+        guard let place = standardRect(frame, displays: displays) else { return nil }
+        let size = windowPixelSize(bounds: frame, displays: displays, detail: .standard)
+        return MCPWindowInfo(windowID: id, displayIndex: place.displayIndex, x: place.x, y: place.y,
+                             width: Int(size.width), height: Int(size.height), app: app, title: title)
     }
 
     static func globalPoint(x: Int, y: Int, reference: MCPDetail, display: Display) -> CGPoint? {
@@ -123,10 +136,14 @@ enum MCPToolRunner {
     static func globalPoint(x: Double, y: Double, reference: MCPDetail, display: Display) -> CGPoint? {
         let width = reference == .standard ? display.info.standardWidth : display.info.lowWidth
         let height = reference == .standard ? display.info.standardHeight : display.info.lowHeight
-        guard x >= 0, x < Double(width), y >= 0, y < Double(height) else { return nil }
+        return globalPoint(x: x, y: y, imageSize: CGSize(width: width, height: height), bounds: display.bounds)
+    }
+
+    static func globalPoint(x: Double, y: Double, imageSize: CGSize, bounds: CGRect) -> CGPoint? {
+        guard !bounds.isEmpty, x >= 0, x < imageSize.width, y >= 0, y < imageSize.height else { return nil }
         return CGPoint(
-            x: display.bounds.minX + (x + 0.5) * display.bounds.width / Double(width),
-            y: display.bounds.minY + (y + 0.5) * display.bounds.height / Double(height)
+            x: min(bounds.maxX.nextDown, bounds.minX + (x + 0.5) * bounds.width / imageSize.width),
+            y: min(bounds.maxY.nextDown, bounds.minY + (y + 0.5) * bounds.height / imageSize.height)
         )
     }
 

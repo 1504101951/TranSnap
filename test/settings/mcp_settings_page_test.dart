@@ -61,6 +61,7 @@ void main() {
     String section = 'MCP',
     List<Map<String, Object?>>? saved,
     Object? storedMode,
+    Object? storedFrameRate,
     List<String>? clipboard,
     _FakeMcpService? service,
     Future<String?> Function()? loadHelper,
@@ -78,6 +79,7 @@ void main() {
           return {
             'revision': revision,
             PreferenceKeys.mcpControlMode: ?storedMode,
+            PreferenceKeys.mcpPreviewFrameRate: ?storedFrameRate,
           };
         case MethodNames.mcpHelperPath:
           return loadHelper == null ? helperPath : await loadHelper();
@@ -149,6 +151,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(saved, hasLength(1));
   });
+
+  for (final (stored, expected) in [(null, 10), (20, 10), (15, 15)]) {
+    testWidgets('预览帧率从 $stored 读为 $expected，选择 30 后保存', (tester) async {
+      final saved = <Map<String, Object?>>[];
+      await open(tester, saved: saved, storedFrameRate: stored);
+      final segments = find.byType(NativeGlassSegments<int>);
+      expect(tester.widget<NativeGlassSegments<int>>(segments).value, expected);
+      await tester.tap(find.descendant(of: segments, matching: find.text('30')));
+      await tester.pumpAndSettle();
+      expect(saved.single[PreferenceKeys.mcpPreviewFrameRate], 30);
+    });
+  }
 
   testWidgets('无法识别已存的操控模式时显示关闭', (tester) async {
     await open(tester, storedMode: true);
@@ -371,6 +385,8 @@ void main() {
         home: Scaffold(
           body: SingleChildScrollView(
             child: McpSettingsPage(
+              previewFrameRate: McpConstants.defaultPreviewFrameRate,
+              onPreviewFrameRateChanged: (_) {},
               controlMode: McpControlMode.off,
               onControlModeChanged: (_) {},
               channel: pageChannel,

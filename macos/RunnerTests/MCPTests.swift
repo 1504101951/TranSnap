@@ -149,7 +149,7 @@ final class MCPTests: XCTestCase {
             XCTAssertTrue(properties.values.allSatisfy { $0["type"] is String })
         }
         let drag = byName["drag"]!["inputSchema"] as! [String: Any]
-        XCTAssertEqual(drag["required"] as? [String], ["display_index"])
+        XCTAssertEqual(drag["required"] as? [String], [])
         XCTAssertNil(drag["oneOf"])
         let dragProperties = drag["properties"] as! [String: [String: Any]]
         XCTAssertEqual(dragProperties["path"]?["minLength"] as? Int, 1)
@@ -192,7 +192,7 @@ final class MCPTests: XCTestCase {
             .click(target: .ref("@s1:e1"), button: .left, count: 1, screenshot: false),
             .typeText(text: "a", target: nil, screenshot: false), .pressKey(keys: "return", app: nil, screenshot: false),
             .scroll(target: .ref("@s1:e1"), direction: .down, amount: 1, screenshot: false),
-            .drag(displayIndex: 0, reference: .standard, strokes: [], stepDelayMs: 3, screenshot: false),
+            .drag(image: .display(0), reference: .standard, strokes: [], stepDelayMs: 3, screenshot: false),
         ]
         let completed = MCPToolReply.done(message: "ok", png: nil)
         for mode in MCPControlMode.allCases {
@@ -220,9 +220,9 @@ final class MCPTests: XCTestCase {
                 }
             }
         }
-        XCTAssertEqual(try request(["action": "open", "app": "Notes"]), .openApp(app: "Notes", background: false, screenshot: false))
-        XCTAssertEqual(try request(["action": "open", "app": "Notes", "background": true, "return_screenshot": true]),
-                       .openApp(app: "Notes", background: true, screenshot: true))
+        XCTAssertEqual(try request(["action": "open", "app": "Notes"]), .openApp(app: "Notes", background: true, screenshot: false))
+        XCTAssertEqual(try request(["action": "open", "app": "Notes", "background": false, "return_screenshot": true]),
+                       .openApp(app: "Notes", background: false, screenshot: true))
         XCTAssertEqual(try request(["action": "quit", "app": "Notes", "return_screenshot": true]), .quitApp(app: "Notes", screenshot: true))
         for arguments: [String: Any] in [[:], ["action": "unknown"], ["action": "open"], ["action": "quit", "app": " "],
                                          ["action": "quit", "app": "Notes", "background": false]] {
@@ -272,7 +272,7 @@ final class MCPTests: XCTestCase {
             try MCPProtocol.toolRequest(params: ["name": "act", "arguments": ["action": "click",
                 "display_index": 1, "x": 5, "y": 6, "reference_detail": "low", "button": "right", "count": 2, "return_screenshot": true,
             ]]),
-            .click(target: .point(displayIndex: 1, x: 5, y: 6, reference: .low), button: .right, count: 2, screenshot: true)
+            .click(target: .point(image: .display(1), x: 5, y: 6, reference: .low), button: .right, count: 2, screenshot: true)
         )
         XCTAssertEqual(
             try MCPProtocol.toolRequest(params: ["name": "act", "arguments": ["action": "type_text", "text": " hi "]]),
@@ -280,14 +280,14 @@ final class MCPTests: XCTestCase {
         )
         XCTAssertEqual(
             try MCPProtocol.toolRequest(params: ["name": "drag", "arguments": ["display_index": 0, "x": 1, "y": 2, "to_x": 3, "to_y": 4]]),
-            .drag(displayIndex: 0, reference: .standard, strokes: [[MCPDragPoint(x: 1, y: 2), MCPDragPoint(x: 3, y: 4)]],
+            .drag(image: .display(0), reference: .standard, strokes: [[MCPDragPoint(x: 1, y: 2), MCPDragPoint(x: 3, y: 4)]],
                   stepDelayMs: 3, screenshot: false)
         )
         XCTAssertEqual(try MCPProtocol.toolRequest(params: ["name": "act", "arguments": ["action": "press_key", "keys": "cmd+s", "app": "Notes"]]),
                        .pressKey(keys: "cmd+s", app: "Notes", screenshot: false))
         XCTAssertEqual(try MCPProtocol.toolRequest(params: ["name": "act", "arguments": ["action": "scroll", "ref": "@s1:e2", "direction": "down"]]),
                        .scroll(target: .ref("@s1:e2"), direction: .down, amount: 3, screenshot: false))
-        for (action, key) in [("click", "text"), ("scroll", "app"), ("type_text", "keys"), ("press_key", "ref")] {
+        for (action, key) in [("click", "text"), ("scroll", "app"), ("type_text", "keys"), ("press_key", "count")] {
             XCTAssertThrowsError(try MCPProtocol.toolRequest(params: ["name": "act", "arguments": ["action": action, key: "example"]])) {
                 XCTAssertEqual($0 as? MCPRequestError, .invalidArgument(AppConstants.mcpUnexpectedActionArgumentMessage(argument: key, action: action)))
             }
@@ -306,6 +306,131 @@ final class MCPTests: XCTestCase {
         }
     }
 
+    func testWindowCoordinatesRoundTripAndRejectConflictingTargets() throws {
+        func request(_ name: String, _ arguments: [String: Any]) throws -> MCPToolRequest {
+            try MCPProtocol.toolRequest(params: ["name": name, "arguments": arguments])
+        }
+        let location = MCPPointTarget.point(image: .window(42), x: 30, y: 80, reference: .low)
+        let point: [String: Any] = ["window_id": 42, "x": 30, "y": 80, "reference_detail": "low"]
+        let actions: [([String: String], MCPToolRequest)] = [
+            (["action": "click"], .click(target: location, button: .left, count: 1, screenshot: false)),
+            (["action": "type_text", "text": "猫"], .typeText(text: "猫", target: location, screenshot: false)),
+            (["action": "scroll", "direction": "up"], .scroll(target: location, direction: .up, amount: 3, screenshot: false)),
+            (["action": "press_key", "keys": "cmd+s"], .pressKey(keys: "cmd+s", app: nil, target: location, screenshot: false)),
+        ]
+        for (fields, expected) in actions {
+            let args = point.merging(fields) { _, value in value }
+            let parsed = try request("act", args)
+            XCTAssertEqual(parsed, expected)
+            XCTAssertEqual(try JSONDecoder().decode(MCPToolRequest.self, from: JSONEncoder().encode(parsed)), expected)
+        }
+        let drag = try request("drag", ["window_id": 42, "path": "M1 2L3 4", "reference_detail": "low"])
+        XCTAssertEqual(drag, .drag(image: .window(42), reference: .low, strokes: [[.init(x: 1, y: 2), .init(x: 3, y: 4)]],
+                                   stepDelayMs: 3, screenshot: false))
+        for extra: [String: Any] in [["display_index": 0], ["ref": "@s1:e1"], ["window_id": 0], ["window_id": UInt64(UInt32.max) + 1]] {
+            var args = point.merging(extra) { _, value in value }
+            args["action"] = "click"
+            XCTAssertThrowsError(try request("act", args))
+        }
+        XCTAssertThrowsError(try request("drag", ["window_id": 42, "display_index": 0, "path": "M1 2L3 4"]))
+        XCTAssertThrowsError(try request("act", ["action": "press_key", "keys": "a", "ref": "@s1:e1", "app": "Notes"]))
+    }
+
+    func testInputRoutesForNativeWebAndMenuActions() {
+        XCTAssertEqual(MCPInputRoute.click(canPress: true, region: .web, supportsWindow: false), .accessibility)
+        XCTAssertEqual(MCPInputRoute.click(canPress: false, region: .web, supportsWindow: true), .foreground)
+        XCTAssertEqual(MCPInputRoute.click(canPress: false, region: .native, supportsWindow: true), .process)
+        XCTAssertEqual(MCPInputRoute.click(canPress: false, region: .native, supportsWindow: false), .foreground)
+        XCTAssertEqual(MCPInputRoute.drag(web: false, crossApplication: false, supportsWindow: true), .process)
+        XCTAssertEqual(MCPInputRoute.drag(web: true, crossApplication: false, supportsWindow: true), .foreground)
+        XCTAssertEqual(MCPInputRoute.drag(web: false, crossApplication: true, supportsWindow: true), .foreground)
+        XCTAssertEqual(MCPInputRoute.drag(web: false, crossApplication: false, supportsWindow: false), .foreground)
+        XCTAssertEqual(MCPInputRoute.key(command: false, matchingMenu: false), .process)
+        XCTAssertEqual(MCPInputRoute.key(command: true, matchingMenu: false), .foreground)
+        XCTAssertEqual(MCPInputRoute.key(command: true, matchingMenu: true), .menu)
+    }
+
+    @MainActor
+    func testUnicodeDeliveryKeepsSupplementaryCharactersTogetherAtChunkBoundary() {
+        let prefix = String(repeating: "a", count: AppConstants.mcpUnicodeChunkLength - 1)
+        let events = MCPControl.unicodeEvents(prefix + "🐈b")
+        XCTAssertEqual(events.map(\.type), [.keyDown, .keyUp, .keyDown, .keyUp])
+        let chunks = events.map { event in
+            var buffer = [UniChar](repeating: 0, count: AppConstants.mcpUnicodeChunkLength)
+            var length = 0
+            event.keyboardGetUnicodeString(maxStringLength: buffer.count, actualStringLength: &length, unicodeString: &buffer)
+            return String(decoding: buffer.prefix(length), as: UTF16.self)
+        }
+        XCTAssertEqual(chunks, [prefix, prefix, "🐈b", "🐈b"])
+    }
+
+    @MainActor
+    func testRetinaWindowUsesTheSameSourceAndReferenceImageGeometry() {
+        let display = MCPToolRunner.Display(
+            info: MCPDisplayInfo(displayIndex: 0, standardWidth: 1000, standardHeight: 700, lowWidth: 400, lowHeight: 280),
+            bounds: CGRect(x: -1000, y: 40, width: 1000, height: 700), pixelWidth: 2000, pixelHeight: 1400
+        )
+        let bounds = CGRect(x: -900, y: 70, width: 700, height: 400)
+        XCTAssertEqual(MCPToolRunner.windowPixelSize(bounds: bounds, displays: [display]), CGSize(width: 1400, height: 800))
+        for detail in MCPDetail.allCases {
+            let fitted = MCPImageOutput.fitted(width: 1400, height: 800, detail: detail)
+            let size = MCPToolRunner.windowPixelSize(bounds: bounds, displays: [display], detail: detail)
+            XCTAssertEqual(size, CGSize(width: fitted.width, height: fitted.height))
+            XCTAssertNil(MCPToolRunner.globalPoint(x: size.width, y: 0, imageSize: size, bounds: bounds))
+        }
+    }
+
+    func testWebHitClassificationRetriesOnlyAnEmptyGroup() {
+        let cases: [(String?, Bool, MCPHitRegion, Bool, Bool)] = [
+            (TextSelectionContext.webRole, false, .web, false, true),
+            (kAXGroupRole, false, .emptyGroup, true, true),
+            (kAXGroupRole, true, .native, false, false),
+            (kAXButtonRole, false, .native, false, false),
+            (nil, false, .unknown, false, false),
+        ]
+        for (role, hasChildren, expected, retry, web) in cases {
+            let region = MCPHitRegion.classify(role: role, hasChildren: hasChildren)
+            XCTAssertEqual(region, expected)
+            XCTAssertEqual(region.needsRetry, retry)
+            XCTAssertEqual(region.usesWebInput, web)
+        }
+        let pending = MCPHitRegion.classify(role: kAXGroupRole, hasChildren: false)
+        XCTAssertEqual(MCPInputRoute.drag(web: pending.usesWebInput, crossApplication: false, supportsWindow: true), .foreground)
+        XCTAssertEqual(MCPInputRoute.click(canPress: true, region: pending, supportsWindow: true), .foreground)
+    }
+
+    @MainActor
+    func testWindowListReportsFullStandardWindowCaptureDimensions() throws {
+        let display = MCPToolRunner.Display(
+            info: MCPDisplayInfo(displayIndex: 2, standardWidth: 910, standardHeight: 728, lowWidth: 444, lowHeight: 356),
+            bounds: CGRect(x: 0, y: 0, width: 1000, height: 800), pixelWidth: 2000, pixelHeight: 1600
+        )
+        for (frame, originX) in [(CGRect(x: 100, y: 100, width: 500, height: 400), 91),
+                                 (CGRect(x: 800, y: 100, width: 500, height: 400), 728),
+                                 (CGRect(x: 0, y: 0, width: 2000, height: 1000), 0)] {
+            let info = try XCTUnwrap(MCPToolRunner.windowInfo(id: 42, frame: frame, app: "Test", title: "", displays: [display]))
+            let captured = MCPImageOutput.fitted(width: Int(frame.width) * 2, height: Int(frame.height) * 2, detail: .standard)
+            XCTAssertEqual(info.displayIndex, 2)
+            XCTAssertEqual(info.x, originX)
+            XCTAssertEqual(info.width, captured.width)
+            XCTAssertEqual(info.height, captured.height)
+        }
+    }
+
+    func testMenuShortcutsMatchAXModifiersAndRejectForbiddenCommands() throws {
+        let saveAs = try XCTUnwrap(MCPKeyCombo("cmd+shift+s"))
+        let shift = AXMenuItemModifiers.shift.rawValue
+        XCTAssertTrue(MCPMenuShortcut(character: "S", virtualKey: nil, modifiers: shift).matches(saveAs))
+        XCTAssertTrue(MCPMenuShortcut(character: nil, virtualKey: kVK_ANSI_S, modifiers: shift).matches(saveAs))
+        XCTAssertFalse(MCPMenuShortcut(character: "S", virtualKey: nil, modifiers: 0).matches(saveAs))
+        XCTAssertFalse(MCPMenuShortcut(character: "S", virtualKey: nil, modifiers: nil).matches(saveAs))
+        XCTAssertFalse(MCPMenuShortcut(character: "S", virtualKey: nil, modifiers: AXMenuItemModifiers([.noCommand, .shift]).rawValue).matches(saveAs))
+        XCTAssertFalse(MCPMenuShortcut(character: nil, virtualKey: -1, modifiers: shift).matches(saveAs))
+        XCTAssertEqual(MCPMenuShortcut(character: "Q", virtualKey: nil, modifiers: 0).forbiddenKeys, "cmd+q")
+        XCTAssertEqual(MCPMenuShortcut(character: nil, virtualKey: kVK_Escape, modifiers: AXMenuItemModifiers.option.rawValue).forbiddenKeys, "cmd+opt+esc")
+        XCTAssertNil(MCPMenuShortcut(character: "q", virtualKey: nil, modifiers: AXMenuItemModifiers.noCommand.rawValue).forbiddenKeys)
+    }
+
     func testDragParsesSampledStrokesAndPreservesThemAcrossHelperTransport() throws {
         func request(_ fields: [String: Any]) throws -> MCPToolRequest {
             try MCPProtocol.toolRequest(params: ["name": "drag", "arguments": fields])
@@ -321,7 +446,7 @@ final class MCPTests: XCTestCase {
             "display_index": 1, "path": path, "reference_detail": "low", "step_px": 2, "step_delay_ms": 0, "return_screenshot": true,
         ])
         XCTAssertEqual(curves, .drag(
-            displayIndex: 1, reference: .low,
+            image: .display(1), reference: .low,
             strokes: [[MCPDragPoint(x: 1.5, y: 2.25), MCPDragPoint(x: 3.5, y: 2.25), MCPDragPoint(x: 5.5, y: 2.25)],
                       [MCPDragPoint(x: 8, y: 9), MCPDragPoint(x: 8, y: 11)]],
             stepDelayMs: 0, screenshot: true
@@ -396,6 +521,91 @@ final class MCPTests: XCTestCase {
             XCTAssertEqual(AppConstants.mcpDragFailureMessage(reason, completed: 0, total: 1), reason)
             XCTAssertEqual(AppConstants.mcpDragFailureMessage(reason, completed: 1, total: 3), reason + " (completed 1/3 strokes)")
         }
+    }
+
+    @MainActor
+    func testWindowCapturePixelsMapToWindowBoundsOnAnOffsetDisplay() {
+        let image = CGSize(width: 400, height: 200)
+        let bounds = CGRect(x: -900, y: 80, width: 600, height: 300)
+        XCTAssertEqual(MCPToolRunner.globalPoint(x: 0, y: 0, imageSize: image, bounds: bounds), CGPoint(x: -899.25, y: 80.75))
+        XCTAssertEqual(MCPToolRunner.globalPoint(x: 399, y: 199, imageSize: image, bounds: bounds), CGPoint(x: -300.75, y: 379.25))
+        XCTAssertEqual(MCPToolRunner.globalPoint(x: 399.9, y: 199.9, imageSize: image, bounds: bounds),
+                       CGPoint(x: bounds.maxX.nextDown, y: bounds.maxY.nextDown))
+        XCTAssertNil(MCPToolRunner.globalPoint(x: 400, y: 199, imageSize: image, bounds: bounds))
+        XCTAssertNil(MCPToolRunner.globalPoint(x: 399, y: 200, imageSize: image, bounds: bounds))
+    }
+
+    @MainActor
+    func testPreviewHeadingOmitsSeparatorUntilWindowHasTitle() {
+        XCTAssertEqual(MCPPreview.heading(appName: "文本编辑", windowTitle: nil), "文本编辑")
+        XCTAssertEqual(MCPPreview.heading(appName: "文本编辑", windowTitle: ""), "文本编辑")
+        XCTAssertEqual(MCPPreview.heading(appName: "文本编辑", windowTitle: "草稿"), "文本编辑 · 草稿")
+    }
+
+    @MainActor
+    func testPreviewWidthClampsAndPictureKeepsWindowAspect() {
+        let screen = CGSize(width: 1440, height: 900)
+        for (requested, expected): (CGFloat, CGFloat) in [(180, 240), (320, 320), (900, 640)] {
+            let size = MCPPreview.compactSize(width: requested, aspect: 2, visible: screen)
+            XCTAssertEqual(size, CGSize(width: expected, height: 36 + 8 + expected / 2))
+        }
+        let limited = MCPPreview.compactSize(width: 640, aspect: 0.5, visible: CGSize(width: 800, height: 644))
+        XCTAssertEqual(limited, CGSize(width: 300, height: 644))
+    }
+
+    @MainActor
+    func testPreviewDistinguishesClosedMinimizedAndTemporarilyUnreadableWindows() {
+        XCTAssertEqual(MCPPreview.targetState(axResult: .invalidUIElement, minimized: false, windowExists: true), .closed)
+        XCTAssertEqual(MCPPreview.targetState(axResult: .success, minimized: true, windowExists: false), .minimized)
+        XCTAssertEqual(MCPPreview.targetState(axResult: .success, minimized: false, windowExists: false), .closed)
+        XCTAssertEqual(MCPPreview.targetState(axResult: .cannotComplete, minimized: false, windowExists: true), .available)
+        XCTAssertEqual(MCPPreview.targetState(axResult: nil, minimized: false, windowExists: false), .closed)
+        XCTAssertEqual(MCPPreview.targetState(axResult: nil, minimized: false, windowExists: true), .available)
+    }
+
+    @MainActor
+    func testMissingWindowDismissesFullPreviewAndNextTargetReopensCompact() async throws {
+        try WindowTests.require()
+        let windows = try await ScreenCaptureService.visibleWindows()
+        guard let window = windows.first(where: { window in
+            guard let owner = window.owningApplication else { return false }
+            return !MCPAccessibility.isBlocked(pid: owner.processID, bundleID: owner.bundleIdentifier)
+        }), let pid = window.owningApplication?.processID, let app = NSRunningApplication(processIdentifier: pid) else {
+            throw XCTSkip("需要一个可预览的外部窗口")
+        }
+        let preview = MCPPreview()
+        defer { preview.close() }
+        let panelID = try XCTUnwrap(preview.windowIDs.first)
+        let panel = try XCTUnwrap(NSApp.window(withWindowNumber: Int(panelID)))
+        func waitUntil(_ condition: () -> Bool) async throws {
+            let deadline = ContinuousClock.now + .seconds(3)
+            while !condition(), .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+            XCTAssertTrue(condition())
+        }
+        preview.select(app: app, window: nil, number: window.windowID, action: nil)
+        try await waitUntil { panel.isVisible }
+        preview.toggleFull()
+        let shadeID = try XCTUnwrap(preview.windowIDs.first { $0 != panelID })
+        let shade = try XCTUnwrap(NSApp.window(withWindowNumber: Int(shadeID)))
+        XCTAssertTrue(shade.isVisible)
+
+        preview.setBorrowed(true)
+        preview.select(app: app, window: nil, number: kCGNullWindowID, action: nil)
+        preview.setBorrowed(false)
+        try await waitUntil { !preview.full }
+        XCTAssertFalse(shade.isVisible)
+        XCTAssertFalse(panel.isVisible)
+
+        preview.select(app: app, window: nil, number: window.windowID, action: nil)
+        try await waitUntil { panel.isVisible }
+        XCTAssertFalse(preview.full)
+    }
+
+    @MainActor
+    func testAccessibilityReplacementUsesUTF16SelectionAndRejectsOutdatedRange() {
+        XCTAssertEqual(MCPControl.replacementValue("a🐈c", range: CFRange(location: 1, length: 2), text: "猫"), "a猫c")
+        XCTAssertEqual(MCPControl.replacementValue("ab", range: CFRange(location: 2, length: 0), text: "ab"), "abab")
+        XCTAssertNil(MCPControl.replacementValue("ab", range: CFRange(location: 2, length: 1), text: "x"))
     }
 
     func testKeyComboParsingAndForbiddenShortcuts() throws {

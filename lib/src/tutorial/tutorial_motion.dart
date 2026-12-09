@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../common/constants/style/app_colors.dart';
 import '../common/constants/style/glass_metrics.dart';
 import '../common/widgets/glass/native_glass.dart';
 import '../common/widgets/motion/app_motion.dart';
@@ -222,6 +224,65 @@ class _ScrollingLiveSampleBoxState extends State<ScrollingLiveSampleBox> {
           child: Text(items[index], style: theme.textTheme.bodyMedium),
         ),
       ),
+    );
+  }
+}
+
+class TutorialMcpDemo extends StatelessWidget {
+  const TutorialMcpDemo({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(TutorialMotionMetrics.mcpDemoRadius);
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: ShapeDecoration(
+        shape: RoundedSuperellipseBorder(
+          borderRadius: radius,
+          side: BorderSide(
+            color: AppColors.hairline(
+              Theme.of(context).brightness == Brightness.dark,
+            ),
+            width: GlassMetrics.groupBorderWidth,
+          ),
+        ),
+      ),
+      child: ClipRSuperellipse(
+        borderRadius: radius,
+        child: Image(
+          image: AppMotion.reduced(context)
+              ? const _McpDemoFirstFrame()
+              : const AssetImage(TutorialMotionMetrics.mcpDemoAsset),
+          width: double.infinity,
+          fit: BoxFit.fitWidth,
+          semanticLabel: 'AI 客户端通过 TranSnap MCP 操作文本编辑',
+        ),
+      ),
+    );
+  }
+}
+
+typedef _StillAssetKey = ({AssetBundle bundle, String firstFrameOf});
+
+class _McpDemoFirstFrame extends ImageProvider<_StillAssetKey> {
+  const _McpDemoFirstFrame();
+
+  @override
+  Future<_StillAssetKey> obtainKey(ImageConfiguration configuration) async => (
+    bundle: configuration.bundle ?? rootBundle,
+    firstFrameOf: TutorialMotionMetrics.mcpDemoAsset,
+  );
+
+  @override
+  ImageStreamCompleter loadImage(
+    _StillAssetKey key,
+    ImageDecoderCallback decode,
+  ) => OneFrameImageStreamCompleter(_load(key));
+
+  Future<ImageInfo> _load(_StillAssetKey key) async {
+    final data = await key.bundle.load(key.firstFrameOf);
+    return ImageInfo(
+      image: await decodeImageFromList(Uint8List.sublistView(data)),
     );
   }
 }

@@ -227,31 +227,122 @@ enum MCPAccessibility {
 
     private static func windows(of app: NSRunningApplication) -> Result<Root, MCPFailure> {
         allowed(app).map { name in
-            let element = AXUIElementCreateApplication(app.processIdentifier)
-            AXUIElementSetAttributeValue(element, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-            let windows = AXAttribute.elements(element, kAXWindowsAttribute)
-            return Root(pid: app.processIdentifier, appName: name, elements: windows)
+            Root(pid: app.processIdentifier, appName: name, elements: appWindows(pid: app.processIdentifier))
         }
     }
 
+    static func appWindows(pid: pid_t) -> [AXUIElement] {
+        let element = AXUIElementCreateApplication(pid)
+        AXUIElementSetAttributeValue(element, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        return AXAttribute.elements(element, kAXWindowsAttribute)
+    }
+
+    struct Window {
+        let id: CGWindowID
+        let pid: pid_t
+        let bounds: CGRect
+        let title: String?
+
+        private init?(_ info: [String: Any]) {
+            guard let id = info[kCGWindowNumber as String] as? CGWindowID,
+                  let pid = info[kCGWindowOwnerPID as String] as? pid_t,
+                  let rect = info[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: rect), !bounds.isEmpty else { return nil }
+            self.id = id
+            self.pid = pid
+            self.bounds = bounds
+            self.title = info[kCGWindowName as String] as? String
+        }
+
+        static func lookup(_ id: CGWindowID) -> Window? {
+            let records = CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]]
+            return records?.first.flatMap(Window.init)
+        }
+
+        static func containing(_ element: AXUIElement, pid: pid_t) -> Window? {
+            guard let frame = AXWalk.frame(element),
+                  let records = CGWindowListCopyWindowInfo(.excludeDesktopElements, kCGNullWindowID) as? [[String: Any]] else { return nil }
+            let matches = records.compactMap(Window.init).filter { $0.pid == pid && same($0.bounds, frame) }
+            if matches.count == 1 { return matches[0] }
+            let title = AXAttribute.string(element, kAXTitleAttribute)
+            let named = matches.filter { title != nil && $0.title == title }
+            return named.count == 1 ? named[0] : nil
+        }
+
+        func axElement(in elements: [AXUIElement]) -> AXUIElement? {
+            let matches = elements.filter { AXWalk.frame($0).map { same($0, bounds) } == true }
+            if matches.count == 1 { return matches[0] }
+            let named = matches.filter { title != nil && AXAttribute.string($0, kAXTitleAttribute) == title }
+            return named.count == 1 ? named[0] : nil
+        }
+    }
+
+    static func containingWindow(_ element: AXUIElement) -> AXUIElement? {
+        AXAttribute.string(element, kAXRoleAttribute) == kAXWindowRole ? element : AXAttribute.element(element, kAXWindowAttribute)
+    }
+
+    static func currentWindow(_ app: AXUIElement) -> AXUIElement? {
+        if let focused = AXAttribute.element(app, kAXFocusedWindowAttribute) ?? AXAttribute.element(app, kAXMainWindowAttribute) {
+            return focused
+        }
+        let windows = AXAttribute.elements(app, kAXWindowsAttribute)
+        return windows.first { AXAttribute.value($0, kAXMinimizedAttribute) as? Bool != true } ?? windows.first
+    }
+
+    static func hit(at point: CGPoint, pid: pid_t, window: AXUIElement?, number: CGWindowID?) -> (element: AXUIElement?, region: MCPHitRegion) {
+        var hit: AXUIElement?
+        AXUIElementCopyElementAtPosition(AXUIElementCreateApplication(pid), Float(point.x), Float(point.y), &hit)
+        if let hit, window == nil, let number {
+            guard let owner = containingWindow(hit), Window.containing(owner, pid: pid)?.id == number else { return (nil, .unknown) }
+        }
+        var root = window
+        var region = MCPHitRegion.unknown
+        if let hit, hit != window, window == nil || containingWindow(hit) == window {
+            let role = AXAttribute.string(hit, kAXRoleAttribute)
+            var ancestor: AXUIElement? = hit
+            var seen = Set<AXUIElement>()
+            while let element = ancestor, seen.insert(element).inserted {
+                if AXAttribute.string(element, kAXRoleAttribute) == TextSelectionContext.webRole { return (hit, .web) }
+                if element == window { break }
+                ancestor = AXAttribute.element(element, kAXParentAttribute)
+            }
+            guard role == kAXGroupRole || role == kAXWindowRole else {
+                return (hit, .classify(role: role, hasChildren: false))
+            }
+            root = hit
+            region = role == kAXGroupRole ? .native : .unknown
+        }
+        guard let root else { return (nil, .unknown) }
+        var pending = [root]
+        var seen = Set<AXUIElement>()
+        while let element = pending.popLast() {
+            guard seen.insert(element).inserted else { continue }
+            let frame = AXWalk.frame(element)
+            if let frame, !frame.contains(point) { continue }
+            let children = AXAttribute.elements(element, kAXChildrenAttribute)
+            let candidate = MCPHitRegion.classify(role: AXAttribute.string(element, kAXRoleAttribute), hasChildren: !children.isEmpty)
+            if candidate == .web { return (nil, .web) }
+            if candidate == .emptyGroup, element == hit || frame != nil { region = .emptyGroup }
+            pending.append(contentsOf: children)
+        }
+        return (nil, region)
+    }
+
     private static func window(_ windowID: UInt32) -> Result<Root, MCPFailure> {
-        guard let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], windowID) as? [[String: Any]])?.first,
-              let pid = info[kCGWindowOwnerPID as String] as? pid_t,
-              let boundsInfo = info[kCGWindowBounds as String] as? NSDictionary,
-              let bounds = CGRect(dictionaryRepresentation: boundsInfo) else {
+        guard let window = Window.lookup(windowID) else {
             return .failure(MCPFailure(AppConstants.mcpWindowNotFoundMessage(windowID: windowID)))
         }
-        return application(pid: pid).flatMap { app in
+        return application(pid: window.pid).flatMap { app in
             windows(of: app).flatMap { root in
-                guard let match = root.elements.first(where: { AXWalk.frame($0).map { Self.same($0, bounds) } ?? false }) else {
+                guard let match = window.axElement(in: root.elements) else {
                     return .failure(MCPFailure(AppConstants.mcpWindowNotInTreeMessage(windowID: windowID)))
                 }
-                return .success(Root(pid: pid, appName: root.appName, elements: [match]))
+                return .success(Root(pid: root.pid, appName: root.appName, elements: [match]))
             }
         }
     }
 
-    private static func same(_ a: CGRect, _ b: CGRect) -> Bool {
+    nonisolated private static func same(_ a: CGRect, _ b: CGRect) -> Bool {
         abs(a.minX - b.minX) <= 1 && abs(a.minY - b.minY) <= 1 && abs(a.width - b.width) <= 1 && abs(a.height - b.height) <= 1
     }
 
@@ -379,5 +470,19 @@ enum AXWalk {
         let single = text.replacingOccurrences(of: "\n", with: " ")
         return single.count > AppConstants.mcpElementValueLimit
             ? String(single.prefix(AppConstants.mcpElementValueLimit)) + "…" : single
+    }
+}
+
+extension MCPHitRegion {
+    var needsRetry: Bool { self == .emptyGroup }
+    var usesWebInput: Bool { self == .web || self == .emptyGroup }
+
+    static func classify(role: String?, hasChildren: Bool) -> Self {
+        switch role {
+        case TextSelectionContext.webRole: .web
+        case kAXGroupRole where !hasChildren: .emptyGroup
+        case nil: .unknown
+        default: .native
+        }
     }
 }

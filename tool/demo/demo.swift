@@ -1,13 +1,12 @@
 import AppKit
 import ApplicationServices
+import Darwin
 import ScreenCaptureKit
 import AVFoundation
 let args = CommandLine.arguments
 let scene = args[1], base = args[2]
-let region = ["g", "h"].contains(scene) ? CGRect(x: 276, y: 36, width: 960, height: 730) : CGRect(x: 276, y: 120, width: 960, height: 660)
 let allowed: Set<String> = ["com.apple.TextEdit", "com.coolyang.transnap", "local.demo.canvas"]
-var recorder: Process?
-func fail(_ m: String) -> Never { print("STOP:", m); recorder?.terminate(); recorder?.waitUntilExit(); try? FileManager.default.removeItem(atPath: base + "/out/" + scene + ".mov"); exit(2) }
+func fail(_ m: String) -> Never { print("STOP:", m); try? FileManager.default.removeItem(atPath: base + "/out/" + scene + ".mov"); exit(2) }
 func front() -> String { var id = ""; DispatchQueue.main.sync { id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "" }; return id }
 func guardFront() { let f = front(); if !allowed.contains(f) && f != Bundle.main.bundleIdentifier ?? "-" { fail("frontmost \(f)") } }
 func pause(_ s: Double) { Thread.sleep(forTimeInterval: s) }
@@ -45,7 +44,11 @@ func place(_ r: CGRect) {
 }
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
-let screen = NSScreen.screens[0].frame
+let display = NSScreen.screens[0]
+let displayID = (display.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+let screen = display.frame
+let previewBottom = min(screen.height, (screen.maxY - display.visibleFrame.minY + 10).rounded(.up))
+let region = ["g", "h"].contains(scene) ? CGRect(x: 266, y: 84, width: screen.width - 266, height: previewBottom - 84) : CGRect(x: 276, y: 120, width: 960, height: 660)
 let backdrop = NSWindow(contentRect: screen, styleMask: [.borderless], backing: .buffered, defer: false)
 let view = NSView(frame: screen); view.wantsLayer = true
 let g = CAGradientLayer(); g.frame = screen; g.colors = [NSColor(srgbRed: 0.90, green: 0.88, blue: 0.97, alpha: 1).cgColor, NSColor(srgbRed: 0.84, green: 0.91, blue: 0.98, alpha: 1).cgColor]; g.startPoint = .init(x: 0, y: 1); g.endPoint = .init(x: 1, y: 0)
@@ -58,28 +61,53 @@ func quitIdleTextEdit() {
     if !windows.isEmpty { fail("TextEdit has \(windows.count) windows") }
     a.terminate(); pause(1.5)
 }
-func open(_ name: String) { let sem = DispatchSemaphore(value: 0)
-    DispatchQueue.main.async { NSWorkspace.shared.open([URL(fileURLWithPath: base + "/documents/" + name)], withApplicationAt: URL(fileURLWithPath: "/System/Applications/TextEdit.app"), configuration: light) { _, e in if let e { print("open", e) }; sem.signal() } }
-    sem.wait(); pause(1.5) }
+func open(_ name: String) throws {
+    let source = URL(fileURLWithPath: base + "/documents/" + name)
+    let directory = URL(fileURLWithPath: base + "/out/documents", isDirectory: true)
+    let copy = directory.appendingPathComponent(source.lastPathComponent)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    try Data(contentsOf: source).write(to: copy, options: .atomic)
+    let sem = DispatchSemaphore(value: 0)
+    DispatchQueue.main.async {
+        NSWorkspace.shared.open([copy], withApplicationAt: URL(fileURLWithPath: "/System/Applications/TextEdit.app"), configuration: light) { _, error in
+            if let error { fail(error.localizedDescription) }
+            sem.signal()
+        }
+    }
+    sem.wait(); pause(1.5)
+}
 final class Rec: NSObject, SCRecordingOutputDelegate, SCStreamDelegate {
     let done = DispatchSemaphore(value: 0)
     func recordingOutputDidFinishRecording(_ o: SCRecordingOutput) { done.signal() }
     func recordingOutput(_ o: SCRecordingOutput, didFailWithError e: Error) { print("rec", e); done.signal() }
 }
-func record(_ body: () -> Void) {
+func record(_ body: () throws -> Void) throws {
     let out = base + "/out/" + scene + ".mov"; try? FileManager.default.removeItem(atPath: out)
     let rec = Rec(); var stream: SCStream?; let ready = DispatchSemaphore(value: 0)
-    Task { do {
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        let c = SCStreamConfiguration(); c.sourceRect = region; c.width = Int(region.width) * 2; c.height = Int(region.height) * 2; c.showsCursor = true; c.minimumFrameInterval = CMTime(value: 1, timescale: 30)
-        let s = SCStream(filter: SCContentFilter(display: content.displays[0], excludingWindows: []), configuration: c, delegate: rec)
-        let rc = SCRecordingOutputConfiguration(); rc.outputURL = URL(fileURLWithPath: out); rc.outputFileType = .mov
-        try s.addRecordingOutput(SCRecordingOutput(configuration: rc, delegate: rec)); try await s.startCapture(); stream = s
-    } catch { print("stream", error) }; ready.signal() }
+    Task {
+        defer { ready.signal() }
+        do {
+            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            guard let displayID, let source = content.displays.first(where: { $0.displayID == displayID }) else {
+                print("stream", "Main display unavailable")
+                return
+            }
+            let c = SCStreamConfiguration(); c.sourceRect = region; c.width = Int(region.width) * 2; c.height = Int(region.height) * 2; c.showsCursor = true; c.minimumFrameInterval = CMTime(value: 1, timescale: 30)
+            let s = SCStream(filter: SCContentFilter(display: source, excludingWindows: []), configuration: c, delegate: rec)
+            let rc = SCRecordingOutputConfiguration(); rc.outputURL = URL(fileURLWithPath: out); rc.outputFileType = .mov
+            try s.addRecordingOutput(SCRecordingOutput(configuration: rc, delegate: rec)); try await s.startCapture(); stream = s
+        } catch {
+            print("stream", error)
+        }
+    }
     ready.wait(); guard let stream else { fail("no stream") }
-    pause(1); body(); pause(1)
+    pause(1)
+    let result = Result(catching: body)
+    if case .success = result { pause(1) }
     Task { try? await stream.stopCapture() }
-    _ = rec.done.wait(timeout: .now() + 8); print("saved", out, FileManager.default.fileExists(atPath: out))
+    _ = rec.done.wait(timeout: .now() + 8)
+    try result.get()
+    print("saved", out, FileManager.default.fileExists(atPath: out))
 }
 let cmd: CGEventFlags = .maskCommand, cs: CGEventFlags = [.maskCommand, .maskShift]
 func quitDoc() { DispatchQueue.main.sync { _ = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.TextEdit").first?.activate() }; pause(0.8); guardFront(); if front() == "com.apple.TextEdit" { key(13, cmd) } }
@@ -88,31 +116,87 @@ let log = NSTextView()
 func showConsole(_ n: [Double]) {
     let r = CGRect(x: n[0], y: screen.height - n[1] - n[3], width: n[2], height: n[3])
     console = NSWindow(contentRect: r, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-    console.title = "grok · transnap MCP"; console.titlebarAppearsTransparent = true; console.appearance = NSAppearance(named: .darkAqua)
+    console.title = "Pi Agent · TranSnap MCP"; console.titlebarAppearsTransparent = true; console.appearance = NSAppearance(named: .darkAqua)
     console.backgroundColor = NSColor(srgbRed: 0.11, green: 0.11, blue: 0.14, alpha: 1); console.setFrame(r, display: true)
-    log.frame = CGRect(x: 16, y: 10, width: r.width - 32, height: r.height - 48); log.drawsBackground = false; log.isEditable = false; log.isVerticallyResizable = false; log.minSize = log.frame.size; log.autoresizingMask = [.width, .height]
-    console.contentView!.addSubview(log); console.ignoresMouseEvents = true; console.orderFrontRegardless()
+    let output = NSScrollView(frame: CGRect(x: 16, y: 10, width: r.width - 32, height: r.height - 48))
+    output.drawsBackground = false
+    output.autoresizingMask = [.width, .height]
+    log.frame = CGRect(origin: .zero, size: output.contentSize)
+    log.drawsBackground = false
+    log.isEditable = false
+    log.isVerticallyResizable = true
+    log.minSize = output.contentSize
+    log.maxSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+    log.autoresizingMask = [.width]
+    log.textContainer?.widthTracksTextView = true
+    output.documentView = log
+    console.contentView!.addSubview(output); console.ignoresMouseEvents = true; console.orderFrontRegardless()
 }
 func append(_ s: String) {
-    if scene == "h", log.string.split(separator: "\n").count > 34, let r = log.string.range(of: "\n") { log.textStorage!.deleteCharacters(in: NSRange(log.string.startIndex..<r.upperBound, in: log.string)) }
     let c: NSColor = s.hasPrefix("▸") ? NSColor(srgbRed: 0.75, green: 0.68, blue: 1, alpha: 1) : s.hasPrefix("  ✓") ? .systemGreen : s.hasPrefix("  ✗") ? .systemRed : .white
     log.textStorage!.append(NSAttributedString(string: s + "\n", attributes: [.font: NSFont.monospacedSystemFont(ofSize: scene == "h" ? 11.5 : 14, weight: .regular), .foregroundColor: c]))
+    log.scrollToEndOfDocument(nil)
 }
-func runGrok(_ limit: Double) {
-    let p = Process(), pipe = Pipe(); p.executableURL = URL(fileURLWithPath: "/bin/zsh"); p.arguments = [base + (scene == "h" ? "/mcp/grokh.sh" : "/mcp/grok.sh")]; p.currentDirectoryURL = URL(fileURLWithPath: base); p.standardOutput = pipe
-    let ended = DispatchSemaphore(value: 0)
-    pipe.fileHandleForReading.readabilityHandler = { h in let d = h.availableData; if d.isEmpty { h.readabilityHandler = nil; ended.signal(); return }
-        for l in (String(data: d, encoding: .utf8) ?? "").split(separator: "\n", omittingEmptySubsequences: false) where !l.isEmpty { DispatchQueue.main.async { append(String(l)) } } }
-    try! p.run()
-    if ended.wait(timeout: .now() + limit) == .timedOut { p.terminate() }
+struct AgentFailure: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
+}
+func runAgent(_ limit: Double) throws {
+    let process = Process()
+    let pipe = Pipe()
+    process.executableURL = URL(fileURLWithPath: "/bin/zsh")
+    process.arguments = [base + (scene == "h" ? "/mcp/agenth.sh" : "/mcp/agent.sh")]
+    process.currentDirectoryURL = URL(fileURLWithPath: base)
+    process.standardOutput = pipe
+    let processDone = DispatchSemaphore(value: 0)
+    let outputDone = DispatchSemaphore(value: 0)
+    process.terminationHandler = { _ in processDone.signal() }
+    try process.run()
+    let deadline = DispatchTime.now() + limit
+    DispatchQueue.global().async {
+        var pending = Data()
+        let reader = pipe.fileHandleForReading
+        while true {
+            let bytes = reader.availableData
+            guard !bytes.isEmpty else { break }
+            pending.append(bytes)
+            while let newline = pending.firstIndex(of: 0x0A) {
+                let line = String(decoding: pending[..<newline], as: UTF8.self)
+                pending.removeSubrange(...newline)
+                if !line.isEmpty { DispatchQueue.main.async { append(line) } }
+            }
+        }
+        if !pending.isEmpty {
+            let line = String(decoding: pending, as: UTF8.self)
+            DispatchQueue.main.async { append(line) }
+        }
+        outputDone.signal()
+    }
+    let failure: String
+    if processDone.wait(timeout: deadline) == .timedOut {
+        failure = "Pi Agent timed out after \(limit) seconds"
+    } else if process.terminationReason != .exit || process.terminationStatus != 0 {
+        failure = "Pi Agent script failed with status \(process.terminationStatus)"
+    } else if outputDone.wait(timeout: deadline) == .timedOut {
+        failure = "Pi Agent output timed out after \(limit) seconds"
+    } else {
+        return
+    }
+    let group = -process.processIdentifier
+    if kill(group, SIGTERM) == 0 {
+        pause(0.2)
+        kill(group, SIGKILL)
+    }
+    process.waitUntilExit()
+    throw AgentFailure(message: "\(failure). See out/\(scene).err and out/\(scene).log.")
 }
 DispatchQueue.global().async {
     let lines = try! String(contentsOfFile: base + "/scenes/" + scene + ".txt", encoding: .utf8).split(separator: "\n").map(String.init)
-    func run(_ l: String) {
+    func run(_ l: String) throws {
         let w = l.split(separator: " ", maxSplits: 1).map(String.init); let rest = w.count > 1 ? w[1] : ""
         let n = rest.split(separator: " ").compactMap { Double($0) }
         switch w[0] {
-        case "open": quitIdleTextEdit(); open(rest)
+        case "open": quitIdleTextEdit(); try open(rest)
         case "place": place(CGRect(x: n[0], y: n[1], width: n[2], height: n[3]))
         case "move": move(CGPoint(x: n[0], y: n[1]))
         case "click": click(CGPoint(x: n[0], y: n[1]), count: n.count > 2 ? Int(n[2]) : 1)
@@ -123,7 +207,7 @@ DispatchQueue.global().async {
         case "pause": pause(n[0])
         case "stop": let p = Process(); p.executableURL = URL(fileURLWithPath: base + "/out/bin/stop"); try! p.run(); p.waitUntilExit()
         case "console": DispatchQueue.main.sync { showConsole(n) }; pause(0.5)
-        case "grok": runGrok(n[0]); pause(2)
+        case "agent": try runAgent(n[0]); pause(2)
         case "canvas":
             let sem = DispatchSemaphore(value: 0)
             DispatchQueue.main.async { NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: base + "/out/bin/Canvas.app"), configuration: NSWorkspace.OpenConfiguration()) { _, e in if let e { print(e) }; sem.signal() } }
@@ -148,9 +232,14 @@ DispatchQueue.global().async {
         }
     }
     let r = lines.firstIndex(of: "record")!, e = lines.firstIndex(of: "end") ?? lines.count
-    lines[..<r].forEach(run)
-    record { lines[(r + 1)..<e].forEach(run) }
-    if e < lines.count { lines[(e + 1)...].forEach(run) }
+    do {
+        try lines[..<r].forEach(run)
+        let recording = Result { try record { try lines[(r + 1)..<e].forEach(run) } }
+        if e < lines.count { try lines[(e + 1)...].forEach(run) }
+        try recording.get()
+    } catch {
+        fail(error.localizedDescription)
+    }
     exit(0)
 }
 app.run()

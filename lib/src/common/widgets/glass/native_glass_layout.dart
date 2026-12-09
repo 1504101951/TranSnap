@@ -267,11 +267,13 @@ class NativeGlassGroup extends StatelessWidget {
     super.key,
     required this.children,
     this.title,
+    this.bottomSpacing = GlassMetrics.groupGap,
     this.dividerIndent = GlassMetrics.rowIconSize + GlassMetrics.rowIconGap,
   });
   final List<Widget> children;
   final String? title;
   final double dividerIndent;
+  final double bottomSpacing;
 
   @override
   Widget build(BuildContext context) {
@@ -311,7 +313,7 @@ class NativeGlassGroup extends StatelessWidget {
       ),
     );
     return Padding(
-      padding: const EdgeInsets.only(bottom: GlassMetrics.groupGap),
+      padding: EdgeInsets.only(bottom: bottomSpacing),
       child: title == null
           ? card
           : Column(

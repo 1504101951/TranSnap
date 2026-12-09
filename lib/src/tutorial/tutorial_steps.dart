@@ -9,7 +9,34 @@ extension _TutorialSteps on _TutorialPageState {
         3 => _selectionTranslationStep(context, settings),
         4 => _screenshotToolbarStep(context, settings),
         5 => _ocrStep(context, settings),
-        _ => _recordingStep(context, settings),
+        6 => _recordingStep(context, settings),
+        7 => [
+          const Text('通过 MCP 接入 AI 客户端后，它可以在你授权的范围内查看屏幕并代你操作电脑。'),
+          const SizedBox(height: GlassMetrics.space12),
+          NativeGlassGroup(
+            dividerIndent: 0,
+            children: [
+              McpControlModeRow(
+                controlMode: settings.mcpControlMode,
+                onControlModeChanged: (mode) =>
+                    _session.edit(() => settings.mcpControlMode = mode),
+              ),
+            ],
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: McpCopyConfigButton(helperPath: _mcpHelperPath),
+          ),
+          const SizedBox(height: GlassMetrics.space8),
+          McpPlatformsCard(
+            channel: _session.channel,
+            onHelperPathChanged: (path) =>
+                _updateState(() => _mcpHelperPath = path),
+          ),
+          const SizedBox(height: GlassMetrics.groupGap),
+          const TutorialMcpDemo(),
+        ],
+        _ => throw StateError('教程步骤越界：$_step'),
       };
 
   List<Widget> _serviceAndLanguageStep(

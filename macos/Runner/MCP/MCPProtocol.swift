@@ -28,9 +28,9 @@ enum MCPToolRequest: Codable, Equatable {
     case find(target: MCPAppTarget, role: String?, text: String?)
     case click(target: MCPPointTarget, button: MCPMouseButton, count: Int, screenshot: Bool)
     case typeText(text: String, target: MCPPointTarget?, screenshot: Bool)
-    case pressKey(keys: String, app: String?, screenshot: Bool)
+    case pressKey(keys: String, app: String?, target: MCPPointTarget? = nil, screenshot: Bool)
     case scroll(target: MCPPointTarget, direction: MCPScrollDirection, amount: Int, screenshot: Bool)
-    case drag(displayIndex: Int, reference: MCPDetail, strokes: [[MCPDragPoint]], stepDelayMs: Int, screenshot: Bool)
+    case drag(image: MCPImageTarget, reference: MCPDetail, strokes: [[MCPDragPoint]], stepDelayMs: Int, screenshot: Bool)
 
     var requiresControl: Bool {
         switch self {
@@ -42,7 +42,17 @@ enum MCPToolRequest: Codable, Equatable {
 
 enum MCPPointTarget: Codable, Equatable {
     case ref(String)
-    case point(displayIndex: Int, x: Int, y: Int, reference: MCPDetail)
+    case point(image: MCPImageTarget, x: Int, y: Int, reference: MCPDetail)
+
+    var image: MCPImageTarget? {
+        guard case .point(let image, _, _, _) = self else { return nil }
+        return image
+    }
+}
+
+enum MCPImageTarget: Codable, Equatable {
+    case display(Int)
+    case window(UInt32)
 }
 
 enum MCPAppTarget: Codable, Equatable {
@@ -203,20 +213,20 @@ enum MCPProtocol {
         )
         let x = MCPParameter(name: AppConstants.mcpImageX, type: "integer", minimum: 0)
         let y = MCPParameter(name: AppConstants.mcpImageY, type: "integer", minimum: 0)
-        let pointTarget = [MCPParameter(name: AppConstants.mcpRef, type: "string"), displayIndex, x, y, referenceDetail]
+        let window = MCPParameter(name: AppConstants.mcpWindowID, type: "integer", minimum: 1)
+        let pointTarget = [MCPParameter(name: AppConstants.mcpRef, type: "string"), window, displayIndex, x, y, referenceDetail]
         let returnScreenshot = MCPParameter(name: AppConstants.mcpReturnScreenshot, type: "boolean", defaultValue: .boolean(false))
         let app = MCPParameter(name: AppConstants.mcpAppName, type: "string")
-        let window = MCPParameter(name: AppConstants.mcpWindowID, type: "integer", minimum: 1)
         return MCPTool.allCases.map { tool in
             switch tool {
             case .app:
                 return MCPToolDefinition(
                     name: tool.rawValue,
-                    description: "Open, quit or list apps, windows and displays. quit uses graceful termination only. open supports background.",
+                    description: "Open (background:false activates), quit gracefully or list. Window x/y use standard display pixels at the visible origin. Width/height use standard window capture pixels.",
                     parameters: [
                         MCPParameter(name: AppConstants.mcpAction, type: "string", values: MCPAppAction.allCases.map(\.rawValue)),
                         app,
-                        MCPParameter(name: AppConstants.mcpBackground, type: "boolean", defaultValue: .boolean(false)),
+                        MCPParameter(name: AppConstants.mcpBackground, type: "boolean", defaultValue: .boolean(true)),
                         returnScreenshot,
                     ],
                     required: [AppConstants.mcpAction]
@@ -255,7 +265,7 @@ enum MCPProtocol {
             case .act:
                 return MCPToolDefinition(
                     name: tool.rawValue,
-                    description: "Run click, type_text, press_key or scroll. click/scroll need ref or display_index+x+y; type_text accepts text and optional target; press_key takes keys and optional app (quit/force-quit blocked).",
+                    description: "Prefer ref. For covered windows or image targets use window_id+x+y in window capture pixels. Use display_index+x+y for visible points. Keys target app focus.",
                     parameters: [MCPParameter(name: AppConstants.mcpAction, type: "string", values: MCPActAction.allCases.map(\.rawValue))] + pointTarget + [
                         MCPParameter(name: AppConstants.mcpButton, type: "string", values: MCPMouseButton.allCases.map(\.rawValue), defaultValue: .string(MCPMouseButton.left.rawValue)),
                         MCPParameter(name: AppConstants.mcpCount, type: "integer", minimum: 1, maximum: AppConstants.mcpMaxClickCount, defaultValue: .integer(1)),
@@ -272,8 +282,8 @@ enum MCPProtocol {
                 let coordinates = AppConstants.mcpDragCoordinates.map { MCPParameter(name: $0, type: "integer", minimum: 0) }
                 return MCPToolDefinition(
                     name: tool.rawValue,
-                    description: "Smooth left drag in reference_detail pixels. Pass either x,y,to_x,to_y or path (SVG MLHVQTCSAZ, absolute or relative), not both. M starts a stroke. Limit: \(AppConstants.mcpDragMaxStrokes) strokes, \(AppConstants.mcpDragMaxPoints) points.",
-                    parameters: [displayIndex] + coordinates + [
+                    description: "Drag in window_id capture pixels (including covered windows), or display_index pixels for visible points. Pass x,y,to_x,to_y or SVG path (MLHVQTCSAZ). Limits: \(AppConstants.mcpDragMaxStrokes) strokes, \(AppConstants.mcpDragMaxPoints) points.",
+                    parameters: [window, displayIndex] + coordinates + [
                         MCPParameter(name: AppConstants.mcpDragPath, type: "string", minLength: 1),
                         referenceDetail,
                         MCPParameter(
@@ -286,7 +296,7 @@ enum MCPProtocol {
                         ),
                         returnScreenshot,
                     ],
-                    required: [AppConstants.mcpDisplayIndex]
+                    required: []
                 )
             }
         }
@@ -334,7 +344,7 @@ enum MCPProtocol {
         case .act:
             return try actRequest(arguments)
         case .drag:
-            let index = try required(arguments, AppConstants.mcpDisplayIndex, minimum: 0)
+            let image = try imageTarget(arguments)
             let step = try integer(
                 arguments, AppConstants.mcpDragStep, minimum: AppConstants.mcpDragStepRange.lowerBound,
                 maximum: AppConstants.mcpDragStepRange.upperBound
@@ -362,7 +372,7 @@ enum MCPProtocol {
                 )
             }
             return .drag(
-                displayIndex: index, reference: try choice(arguments, AppConstants.mcpReferenceDetail, default: MCPDetail.standard),
+                image: image, reference: try choice(arguments, AppConstants.mcpReferenceDetail, default: MCPDetail.standard),
                 strokes: points.map { $0.map { MCPDragPoint(x: $0.x, y: $0.y) } },
                 stepDelayMs: delay, screenshot: try boolean(arguments, AppConstants.mcpReturnScreenshot) ?? false
             )
@@ -390,7 +400,7 @@ enum MCPProtocol {
             }
             let screenshot = try boolean(arguments, AppConstants.mcpReturnScreenshot) ?? false
             if action == .quit { return .quitApp(app: app, screenshot: screenshot) }
-            return .openApp(app: app, background: try boolean(arguments, AppConstants.mcpBackground) ?? false, screenshot: screenshot)
+            return .openApp(app: app, background: try boolean(arguments, AppConstants.mcpBackground) ?? true, screenshot: screenshot)
         }
     }
 
@@ -432,11 +442,11 @@ enum MCPProtocol {
 
     private static func actRequest(_ arguments: [String: Any]) throws(MCPRequestError) -> MCPToolRequest {
         let action: MCPActAction = try choice(arguments, AppConstants.mcpAction)
-        let point = [AppConstants.mcpRef, AppConstants.mcpDisplayIndex, AppConstants.mcpImageX, AppConstants.mcpImageY, AppConstants.mcpReferenceDetail]
+        let point = [AppConstants.mcpRef, AppConstants.mcpWindowID, AppConstants.mcpDisplayIndex, AppConstants.mcpImageX, AppConstants.mcpImageY, AppConstants.mcpReferenceDetail]
         let allowed: [String] = switch action {
         case .click: point + [AppConstants.mcpButton, AppConstants.mcpCount]
         case .typeText: point + [AppConstants.mcpText]
-        case .pressKey: [AppConstants.mcpKeys, AppConstants.mcpAppName]
+        case .pressKey: point + [AppConstants.mcpKeys, AppConstants.mcpAppName]
         case .scroll: point + [AppConstants.mcpDirection, AppConstants.mcpAmount]
         }
         try validateArguments(arguments, action: action.rawValue, allowed: allowed + [AppConstants.mcpReturnScreenshot])
@@ -458,7 +468,10 @@ enum MCPProtocol {
             return .typeText(text: text, target: try pointTarget(arguments), screenshot: screenshot)
         case .pressKey:
             guard let keys = try string(arguments, AppConstants.mcpKeys) else { throw .invalidArgument(AppConstants.mcpMissingArgumentMessage(AppConstants.mcpKeys)) }
-            return .pressKey(keys: keys, app: try string(arguments, AppConstants.mcpAppName), screenshot: screenshot)
+            let app = try string(arguments, AppConstants.mcpAppName)
+            let target = try pointTarget(arguments)
+            guard app == nil || target == nil else { throw .invalidArgument(AppConstants.mcpKeyTargetMessage) }
+            return .pressKey(keys: keys, app: app, target: target, screenshot: screenshot)
         case .scroll:
             let direction: MCPScrollDirection = try choice(arguments, AppConstants.mcpDirection)
             guard let target = try pointTarget(arguments) else { throw .invalidArgument(AppConstants.mcpPointTargetMessage) }
@@ -495,17 +508,25 @@ enum MCPProtocol {
 
     private static func pointTarget(_ arguments: [String: Any]) throws(MCPRequestError) -> MCPPointTarget? {
         let ref = try string(arguments, AppConstants.mcpRef)
-        let index = try integer(arguments, AppConstants.mcpDisplayIndex, minimum: 0)
-        let x = try integer(arguments, AppConstants.mcpImageX, minimum: 0)
-        let y = try integer(arguments, AppConstants.mcpImageY, minimum: 0)
-        let pointKeys = [index, x, y].compactMap { $0 }.count
-        if let ref {
-            guard pointKeys == 0, arguments[AppConstants.mcpReferenceDetail] == nil else { throw .invalidArgument(AppConstants.mcpPointTargetMessage) }
-            return .ref(ref)
+        let coordinates = [AppConstants.mcpWindowID, AppConstants.mcpDisplayIndex, AppConstants.mcpImageX,
+                           AppConstants.mcpImageY, AppConstants.mcpReferenceDetail]
+        guard coordinates.contains(where: { arguments[$0] != nil }) else { return ref.map(MCPPointTarget.ref) }
+        guard ref == nil, let x = try integer(arguments, AppConstants.mcpImageX, minimum: 0),
+              let y = try integer(arguments, AppConstants.mcpImageY, minimum: 0) else {
+            throw .invalidArgument(AppConstants.mcpPointTargetMessage)
         }
-        guard pointKeys > 0 || arguments[AppConstants.mcpReferenceDetail] != nil else { return nil }
-        guard let index, let x, let y else { throw .invalidArgument(AppConstants.mcpPointTargetMessage) }
-        return .point(displayIndex: index, x: x, y: y, reference: try choice(arguments, AppConstants.mcpReferenceDetail, default: MCPDetail.standard))
+        return .point(image: try imageTarget(arguments), x: x, y: y,
+                      reference: try choice(arguments, AppConstants.mcpReferenceDetail, default: MCPDetail.standard))
+    }
+
+    private static func imageTarget(_ arguments: [String: Any]) throws(MCPRequestError) -> MCPImageTarget {
+        let index = try integer(arguments, AppConstants.mcpDisplayIndex, minimum: 0)
+        let window = try integer(arguments, AppConstants.mcpWindowID, minimum: 1, maximum: Int(UInt32.max))
+        switch (index, window) {
+        case (let index?, nil): return .display(index)
+        case (nil, let window?): return .window(UInt32(window))
+        default: throw .invalidArgument(AppConstants.mcpImageTargetMessage)
+        }
     }
 
     private static func string(_ arguments: [String: Any], _ key: String) throws(MCPRequestError) -> String? {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -11,40 +12,76 @@ import '../../common/constants/protocol/method_names.dart';
 import '../../common/widgets/glass/native_glass.dart';
 import 'mcp_platforms.dart';
 
-class McpSettingsPage extends StatefulWidget {
+class McpSettingsPage extends StatelessWidget {
   const McpSettingsPage({
     super.key,
+    required this.previewFrameRate,
+    required this.onPreviewFrameRateChanged,
     required this.controlMode,
     required this.onControlModeChanged,
     required this.channel,
-    this.createService = defaultService,
+    this.createService = McpPlatformsCard.defaultService,
     this.onHelperPathChanged,
   });
 
+  final int previewFrameRate;
+  final ValueChanged<int> onPreviewFrameRateChanged;
   final McpControlMode controlMode;
   final ValueChanged<McpControlMode> onControlModeChanged;
   final MethodChannel channel;
   final ValueChanged<String?>? onHelperPathChanged;
   final McpPlatformService Function(String helperPath) createService;
 
-  static String clientConfig(String helperPath) =>
-      const JsonEncoder.withIndent('  ').convert({
-        McpConstants.serversKey: {
-          McpConstants.serverName: {
-            McpConstants.commandKey: helperPath,
-            McpConstants.argsKey: <String>[],
-          },
-        },
-      });
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      NativeGlassGroup(
+        dividerIndent: 0,
+        children: [
+          McpControlModeRow(
+            controlMode: controlMode,
+            onControlModeChanged: onControlModeChanged,
+          ),
+          NativeGlassSettingRow(
+            title: '预览帧率（帧/秒）',
+            child: NativeGlassSegments<int>(
+              value: previewFrameRate,
+              options: McpConstants.previewFrameRates,
+              onChanged: onPreviewFrameRateChanged,
+            ),
+          ),
+        ],
+      ),
+      McpPlatformsCard(
+        channel: channel,
+        createService: createService,
+        onHelperPathChanged: onHelperPathChanged,
+      ),
+    ],
+  );
+}
+
+class McpPlatformsCard extends StatefulWidget {
+  const McpPlatformsCard({
+    super.key,
+    required this.channel,
+    this.createService = defaultService,
+    this.onHelperPathChanged,
+  });
+
+  final MethodChannel channel;
+  final McpPlatformService Function(String helperPath) createService;
+  final ValueChanged<String?>? onHelperPathChanged;
 
   static McpPlatformService defaultService(String helperPath) =>
       McpPlatformService(helperPath: helperPath);
 
   @override
-  State<McpSettingsPage> createState() => _McpSettingsPageState();
+  State<McpPlatformsCard> createState() => _McpPlatformsCardState();
 }
 
-class _McpSettingsPageState extends State<McpSettingsPage> {
+class _McpPlatformsCardState extends State<McpPlatformsCard> {
   McpPlatformService? _service;
   bool _loadingHelper = true;
   String? _loadError;
@@ -247,6 +284,50 @@ class _McpSettingsPageState extends State<McpSettingsPage> {
     );
   }
 
+  @override
+  Widget build(BuildContext context) => NativeGlassGroup(
+    title: '接入平台',
+    bottomSpacing: 0,
+    dividerIndent: 0,
+    children: [
+      if (_loadError != null)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: GlassMetrics.space8),
+          child: NativeGlassBanner(
+            message: _loadError!,
+            actionLabel: '重试加载',
+            onAction: _loadHelper,
+          ),
+        )
+      else if (_service == null && _loadingHelper)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: GlassMetrics.space12),
+          child: const NativeGlassStatus(
+            tone: NativeGlassStatusTone.checking,
+            label: '正在检测接入平台…',
+          ),
+        )
+      else
+        for (final platform in mcpPlatforms) _platformRow(platform),
+    ],
+  );
+}
+
+class McpControlModeRow extends StatefulWidget {
+  const McpControlModeRow({
+    super.key,
+    required this.controlMode,
+    required this.onControlModeChanged,
+  });
+
+  final McpControlMode controlMode;
+  final ValueChanged<McpControlMode> onControlModeChanged;
+
+  @override
+  State<McpControlModeRow> createState() => _McpControlModeRowState();
+}
+
+class _McpControlModeRowState extends State<McpControlModeRow> {
   Future<void> _selectControlMode(McpControlMode mode) async {
     if (!mounted || mode == widget.controlMode) return;
     if (mode == McpControlMode.full) {
@@ -255,7 +336,7 @@ class _McpSettingsPageState extends State<McpSettingsPage> {
         title: '开启完全允许模式？',
         message:
             '模型打开、关闭或操控应用时不再逐个弹窗确认。'
-            '屏蔽应用、排除应用、系统核心进程及危险快捷键仍受保护，随时可按 Esc 或点击状态栏停止。',
+            '屏蔽应用、排除应用、系统核心进程及危险快捷键仍受保护，可随时点预览小窗或状态栏停止。',
         confirmLabel: '开启完全允许',
         destructive: true,
       );
@@ -265,58 +346,66 @@ class _McpSettingsPageState extends State<McpSettingsPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        NativeGlassGroup(
-          dividerIndent: 0,
-          children: [
-            NativeGlassSettingRow(
-              title: '允许操控电脑',
-              child: NativeGlassSegments<McpControlMode>(
-                key: const ValueKey('mcp-control-mode'),
-                value: widget.controlMode,
-                options: const {
-                  McpControlMode.off: '关闭',
-                  McpControlMode.ask: '确认后允许',
-                  McpControlMode.full: '完全允许',
-                },
-                onChanged: _selectControlMode,
-              ),
-            ),
-          ],
-        ),
-        NativeGlassGroup(
-          title: '接入平台',
-          dividerIndent: 0,
-          children: [
-            if (_loadError != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  vertical: GlassMetrics.space8,
-                ),
-                child: NativeGlassBanner(
-                  message: _loadError!,
-                  actionLabel: '重试加载',
-                  onAction: _loadHelper,
-                ),
-              )
-            else if (_service == null && _loadingHelper)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  vertical: GlassMetrics.space12,
-                ),
-                child: const NativeGlassStatus(
-                  tone: NativeGlassStatusTone.checking,
-                  label: '正在检测接入平台…',
-                ),
-              )
-            else
-              for (final platform in mcpPlatforms) _platformRow(platform),
-          ],
-        ),
-      ],
-    );
+  Widget build(BuildContext context) => NativeGlassSettingRow(
+    title: '允许操控电脑',
+    child: NativeGlassSegments<McpControlMode>(
+      key: const ValueKey('mcp-control-mode'),
+      value: widget.controlMode,
+      options: const {
+        McpControlMode.off: '关闭',
+        McpControlMode.ask: '确认后允许',
+        McpControlMode.full: '完全允许',
+      },
+      onChanged: _selectControlMode,
+    ),
+  );
+}
+
+class McpCopyConfigButton extends StatefulWidget {
+  const McpCopyConfigButton({super.key, required this.helperPath});
+
+  final String? helperPath;
+
+  @override
+  State<McpCopyConfigButton> createState() => _McpCopyConfigButtonState();
+}
+
+class _McpCopyConfigButtonState extends State<McpCopyConfigButton> {
+  Timer? _feedback;
+
+  Future<void> _copy() async {
+    final config = const JsonEncoder.withIndent('  ').convert({
+      McpConstants.serversKey: {
+        McpConstants.serverName: {
+          McpConstants.commandKey: widget.helperPath!,
+          McpConstants.argsKey: <String>[],
+        },
+      },
+    });
+    await Clipboard.setData(ClipboardData(text: config));
+    if (!mounted) return;
+    _feedback?.cancel();
+    setState(() {
+      _feedback = Timer(GlassMetrics.feedbackDuration, () {
+        setState(() => _feedback = null);
+      });
+    });
   }
+
+  @override
+  void dispose() {
+    _feedback?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => GlassButton.text(
+    buttonKey: const ValueKey('mcp-copy-config'),
+    onPressed: widget.helperPath == null ? null : _copy,
+    child: IndexedStack(
+      alignment: Alignment.center,
+      index: _feedback == null ? 0 : 1,
+      children: const [Text('复制客户端配置'), Text('已复制')],
+    ),
+  );
 }

@@ -1004,7 +1004,7 @@ class RunnerTests: XCTestCase {
             if passesThrough { panel.ignoresMouseEvents = true }
             panel.orderFrontRegardless()
             try await Task.sleep(for: .milliseconds(300))
-            let target = MCPControl.application(at: point)?.processIdentifier
+            let target = MCPControl.visibleWindow(at: point)?.pid
             if passesThrough || transparent {
                 XCTAssertNotEqual(target, own)
             } else {

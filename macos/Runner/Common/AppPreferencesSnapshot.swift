@@ -19,6 +19,12 @@ struct AppPreferencesSnapshot {
         (raw[AppConstants.mcpControlModeKey] as? String).flatMap(MCPControlMode.init(rawValue:)) ?? .off
     }
 
+    var mcpPreviewFrameRate: Int {
+        guard let rate = raw[AppConstants.mcpPreviewFrameRateKey] as? Int,
+              AppConstants.mcpPreviewFrameRates.contains(rate) else { return AppConstants.mcpDefaultPreviewFrameRate }
+        return rate
+    }
+
     var liveRecording: Bool {
         raw[AppConstants.liveRecordingKey] as? Bool == true
     }

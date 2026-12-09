@@ -20,12 +20,8 @@ recording() {
     (cd "$O/gif"; ffmpeg -y -v error -f concat -i l -c copy f.mp4)
     togif f 20 "$M/feature-recording.gif"
 }
-mcp-control() {
-    ffmpeg -y -v error -i "$O/g.mov" -filter_complex "[0:v]fps=30,split=2[a][b];[a]trim=1.5:18,setpts=(PTS-STARTPTS)/6[x];[b]trim=18:46,setpts=(PTS-STARTPTS)/2[y];[x][y]concat=n=2:v=1,crop=iw:ih-20:0:20,scale=800:-2:flags=lanczos,fps=12,split[p][q];[p]palettegen=max_colors=160:stats_mode=diff[r];[q][r]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" "$M/feature-mcp-control.gif"
-}
-mcp-pixel() {
-    ffmpeg -y -v error -i "$O/h.mov" -filter_complex "[0:v]fps=30,split=2[a][b];[a]trim=1:44,setpts=(PTS-STARTPTS)/15[x];[b]trim=44:127,setpts=(PTS-STARTPTS)/6[y];[x][y]concat=n=2:v=1,crop=iw:ih-60:0:60,tpad=stop_mode=clone:stop_duration=1.5,scale=800:-2:flags=lanczos,fps=12,split[p][q];[p]palettegen=max_colors=160:stats_mode=diff[r];[q][r]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" "$M/feature-mcp-pixel.gif"
-}
+mcp-control() { conv g 0 '' 2 "$M/feature-mcp-control.gif" }
+mcp-pixel()   { conv h 0 '' 2 "$M/feature-mcp-pixel.gif" }
 
 [ $# -gt 0 ] || { print "用法: make-gif.sh 动图... （selection input screenshot text live recording mcp-control mcp-pixel）"; exit 1 }
 for n in "$@"; do

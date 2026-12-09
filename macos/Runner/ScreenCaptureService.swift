@@ -140,7 +140,16 @@ enum ScreenCaptureService {
         }
     }
 
-    static func captureWindowImage(_ window: SCWindow) async throws -> CGImage {
+    static func captureWindowImage(_ window: SCWindow, size: CGSize) async throws -> CGImage {
+        let (filter, configuration) = windowConfiguration(window)
+        configuration.ignoreShadowsSingleWindow = true
+        configuration.width = Int(size.width)
+        configuration.height = Int(size.height)
+        configuration.scalesToFit = true
+        return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
+    }
+
+    static func windowConfiguration(_ window: SCWindow) -> (SCContentFilter, SCStreamConfiguration) {
         let filter = SCContentFilter(desktopIndependentWindow: window)
         let scale = CGFloat(filter.pointPixelScale)
         let configuration = imageConfiguration(
@@ -148,7 +157,7 @@ enum ScreenCaptureService {
             height: max(1, Int((filter.contentRect.height * scale).rounded())),
             showsCursor: false
         )
-        return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
+        return (filter, configuration)
     }
 
     private static func imageConfiguration(width: Int, height: Int, showsCursor: Bool) -> SCStreamConfiguration {

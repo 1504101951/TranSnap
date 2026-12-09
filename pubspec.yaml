@@ -30,6 +30,7 @@ flutter:
     - shaders/optical_prism.frag
   assets:
     - assets/fonts/licenses/
+    - docs/media/feature-mcp-control.gif
   fonts:
     - family: TranSnap Inter
       fonts:

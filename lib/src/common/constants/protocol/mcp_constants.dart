@@ -1,4 +1,12 @@
 abstract final class McpConstants {
+  static const defaultPreviewFrameRate = 10;
+  static const previewFrameRates = {5: '5', 10: '10', 15: '15', 30: '30'};
+
+  static int previewFrameRate(Object? value) =>
+      value is int && previewFrameRates.containsKey(value)
+      ? value
+      : defaultPreviewFrameRate;
+
   static const serverName = 'transnap';
   static const serversKey = 'mcpServers';
   static const commandKey = 'command';
