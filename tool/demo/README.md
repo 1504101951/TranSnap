@@ -14,7 +14,7 @@
 
 ## 费用与风险
 
-- 录制会真实操作桌面，期间不要碰键盘、鼠标，也不要切换应用。录制区域会录下桌面上的其他窗口，录制前隐藏其他应用。脚本在前台应用不是 TextEdit、TranSnap、画板时立即中止。
+- 录制会真实操作桌面，期间不要碰键盘、鼠标，也不要切换应用。每个场景开始时，脚本等录制程序成为前台，再自动隐藏除录制程序、画板、TextEdit 和 TranSnap 之外的可见普通应用。整批场景结束、失败或按 Ctrl-C 中止后，会恢复录制前可见且仍在运行的这些应用。原先隐藏的应用保持隐藏。
 - 翻译场景可能产生 TranSnap 的翻译服务费用。g、h 场景通过 Pi Agent 固定使用 `openai-codex/gpt-6.2-astra`，g 的推理强度为 `high`，h 为 `medium`，可能消耗 OpenAI Codex 额度或产生模型服务费用。
 
 ## 目录
@@ -98,7 +98,7 @@ tool/demo/make-gif.sh selection input screenshot text live recording mcp-control
 
 ### demo.swift
 
-运行方式为 `out/bin/demo <场景> <tool/demo 目录>`，由 `record.sh` 调用。
+运行方式为 `out/bin/demo <首个场景> <tool/demo 目录> [其余场景...]`，由 `record.sh` 调用。
 
 | 部分 | 作用 |
 | --- | --- |

@@ -4,11 +4,90 @@ import Darwin
 import ScreenCaptureKit
 import AVFoundation
 let args = CommandLine.arguments
-let scene = args[1], base = args[2]
+let isSceneProcess = args[2] == "--scene"
+let base = isSceneProcess ? args[1] : args[2]
 let allowed: Set<String> = ["com.apple.TextEdit", "com.coolyang.transnap", "local.demo.canvas"]
+func recordingApp(_ application: NSRunningApplication) -> Bool {
+    application == .current || allowed.contains(application.bundleIdentifier ?? "")
+}
+func otherVisibleApps() -> [NSRunningApplication] {
+    NSWorkspace.shared.runningApplications.filter {
+        $0.activationPolicy == .regular && !$0.isHidden && !recordingApp($0)
+    }
+}
+func recordScenes(_ scenes: [String]) -> Int32 {
+    let visible = otherVisibleApps()
+    var child: Process?
+    var interrupted: Int32 = 0
+    let signals = [SIGHUP, SIGINT, SIGTERM].map { number in
+        signal(number, { _ in })
+        let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
+        source.setEventHandler {
+            interrupted = number
+            if let child, child.isRunning { child.terminate() }
+        }
+        source.resume()
+        return source
+    }
+    var status: Int32 = 0
+    for (index, name) in scenes.enumerated() {
+        if index > 0 { RunLoop.current.run(until: Date(timeIntervalSinceNow: 1)) }
+        if interrupted != 0 { break }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: args[0])
+        process.arguments = [base, "--scene", name]
+        child = process
+        do {
+            try process.run()
+        } catch {
+            print("STOP:", error.localizedDescription)
+            status = 1
+            break
+        }
+        process.waitUntilExit()
+        status = process.terminationReason == .exit ? process.terminationStatus : 128 + process.terminationStatus
+        if status != 0 || interrupted != 0 { break }
+    }
+    for application in visible where !application.isTerminated {
+        if !application.unhide() && application.isHidden && !application.isTerminated {
+            print("Could not restore", application.localizedName ?? String(application.processIdentifier))
+            if status == 0 { status = 1 }
+        }
+    }
+    signals.forEach { $0.cancel() }
+    return interrupted == 0 ? status : 128 + interrupted
+}
+if !isSceneProcess { exit(recordScenes([args[1]] + args.dropFirst(3))) }
+let scene = args[3]
 func fail(_ m: String) -> Never { print("STOP:", m); try? FileManager.default.removeItem(atPath: base + "/out/" + scene + ".mov"); exit(2) }
-func front() -> String { var id = ""; DispatchQueue.main.sync { id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "" }; return id }
-func guardFront() { let f = front(); if !allowed.contains(f) && f != Bundle.main.bundleIdentifier ?? "-" { fail("frontmost \(f)") } }
+func front() -> NSRunningApplication? { DispatchQueue.main.sync { NSWorkspace.shared.frontmostApplication } }
+func guardFront() {
+    guard let application = front() else { fail("no frontmost application") }
+    if !recordingApp(application) { fail("frontmost \(application.localizedName ?? String(application.processIdentifier))") }
+}
+func hideOtherApps() {
+    let recorder = NSRunningApplication.current
+    DispatchQueue.main.sync { NSApp.activate() }
+    if front() != recorder {
+        let element = AXUIElementCreateApplication(recorder.processIdentifier)
+        AXUIElementSetAttributeValue(element, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        let deadline = Date(timeIntervalSinceNow: 3)
+        while front() != recorder && Date() < deadline { pause(0.05) }
+    }
+    guard front() == recorder else { fail("could not bring demo to the front") }
+    let others = otherVisibleApps()
+    for application in others {
+        guard front() == recorder else { fail("demo lost the foreground before hiding apps") }
+        if !application.hide() && !application.isTerminated {
+            fail("could not hide \(application.localizedName ?? String(application.processIdentifier))")
+        }
+    }
+    let deadline = Date(timeIntervalSinceNow: 3)
+    while others.contains(where: { !$0.isTerminated && !$0.isHidden }) {
+        guard Date() < deadline else { fail("apps still visible before recording") }
+        pause(0.05)
+    }
+}
 func pause(_ s: Double) { Thread.sleep(forTimeInterval: s) }
 let src = CGEventSource(stateID: .hidSystemState)
 func move(_ p: CGPoint, _ t: Double = 0.6) {
@@ -110,7 +189,7 @@ func record(_ body: () throws -> Void) throws {
     print("saved", out, FileManager.default.fileExists(atPath: out))
 }
 let cmd: CGEventFlags = .maskCommand, cs: CGEventFlags = [.maskCommand, .maskShift]
-func quitDoc() { DispatchQueue.main.sync { _ = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.TextEdit").first?.activate() }; pause(0.8); guardFront(); if front() == "com.apple.TextEdit" { key(13, cmd) } }
+func quitDoc() { DispatchQueue.main.sync { _ = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.TextEdit").first?.activate() }; pause(0.8); guardFront(); if front()?.bundleIdentifier == "com.apple.TextEdit" { key(13, cmd) } }
 var console: NSWindow!
 let log = NSTextView()
 func showConsole(_ n: [Double]) {
@@ -151,7 +230,22 @@ func runAgent(_ limit: Double) throws {
     let processDone = DispatchSemaphore(value: 0)
     let outputDone = DispatchSemaphore(value: 0)
     process.terminationHandler = { _ in processDone.signal() }
-    try process.run()
+    let stopAgent = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+    defer {
+        DispatchQueue.main.sync {
+            signal(SIGTERM, SIG_DFL)
+            stopAgent.cancel()
+        }
+    }
+    try DispatchQueue.main.sync {
+        signal(SIGTERM, { _ in })
+        stopAgent.setEventHandler {
+            if process.processIdentifier > 0 { kill(-process.processIdentifier, SIGKILL) }
+            fail("recording interrupted")
+        }
+        stopAgent.resume()
+        try process.run()
+    }
     let deadline = DispatchTime.now() + limit
     DispatchQueue.global().async {
         var pending = Data()
@@ -191,6 +285,7 @@ func runAgent(_ limit: Double) throws {
     throw AgentFailure(message: "\(failure). See out/\(scene).err and out/\(scene).log.")
 }
 DispatchQueue.global().async {
+    hideOtherApps()
     let lines = try! String(contentsOfFile: base + "/scenes/" + scene + ".txt", encoding: .utf8).split(separator: "\n").map(String.init)
     func run(_ l: String) throws {
         let w = l.split(separator: " ", maxSplits: 1).map(String.init); let rest = w.count > 1 ? w[1] : ""

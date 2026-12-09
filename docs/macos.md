@@ -124,3 +124,19 @@ security find-identity -v -p codesigning
 - 会显示窗口的原生用例只在设置 `TEST_RUNNER_TRANSNAP_WINDOW_TESTS=1` 时运行，依赖屏幕录制授权的用例在未授权时跳过。
 - GitHub 虚拟机运行器中 `RecognizeDocumentsRequest` 会抛出 `unknownError`，工作流临时跳过 `RunnerTests/testScreenCaptureOcrReadsDrawnText`、`RunnerTests/testScreenCaptureOcrLocatesEmbeddedWordSegment`、`MCPTests/testImageReplyScalesPngAndReturnsMarkdown` 三个用例，文字识别改动以本地原生测试为准；运行器镜像更新后去掉跳过参数手动验证，通过后一并删除跳过参数与本条说明。
 
+
+### 本地原生测试
+
+本地运行与 CI 相同的原生单测：
+
+```bash
+xcodebuild build-for-testing -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS,arch=arm64' -derivedDataPath build/xctest
+```
+
+```bash
+xcodebuild test-without-building -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS,arch=arm64' -derivedDataPath build/xctest
+```
+
+1. 按「`build-for-testing` → `test-without-building` → `./scripts/package-and-install-macos.sh`」的顺序执行：打包脚本会清理 `build/` 下的应用副本，先打包会让测试找不到被测 App。
+2. 打包前 `build/xctest` 仍留有测试产物时，Release 构建会输出 `warning: Stale file '…/build/xctest/…' is located outside of the allowed root paths.`。测试结束后删除 `build/xctest` 再打包。
+3. 测试运行期间测试宿主会占用 MCP socket，此时外部 MCP 客户端会连接失败，测试结束后恢复。
