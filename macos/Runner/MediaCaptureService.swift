@@ -22,7 +22,9 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
     private var temporaryDirectory: URL?
     private var video: URL?
     private var scrollTask: Task<Void, Never>?
+    private var joinTask: Task<Void, Never>?
     private var exportTask: Task<Void, Never>?
+    private var conversion: Conversion?
     private var finishScroll = false
     private var autoScrollAvailable = false
     private var autoScrollActive = false
@@ -401,13 +403,15 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
             try? await recorder.finish(discard: true)
             guard id == token else { return }
         }
-        if let exportTask {
+        if let joinTask {
             update(.finalizing)
-            exportTask.cancel()
-            await exportTask.value
+            joinTask.cancel()
+            await joinTask.value
             guard id == token else { return }
         }
-        self.exportTask = nil
+        joinTask = nil
+        exportTask?.cancel()
+        conversion = nil
         scrollTask?.cancel()
         if let scrollTask {
             await scrollTask.value
@@ -530,7 +534,7 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
         let segments = recordingSegments
         let destination = temporaryDirectory!.appendingPathComponent("recording.mp4")
         update(.finalizing)
-        exportTask = Task { [weak self] in
+        joinTask = Task { [weak self] in
             guard let self else { return }
             do {
                 let result = try await Self.joinRecordingSegments(segments, destination: destination)
@@ -849,6 +853,14 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
         return video
     }
 
+    func recordingDuration() throws -> Double {
+        _ = try recordingURL()
+        guard let duration = details["duration"] as? Double else {
+            throw GIFExporter.ExportError(message: "请先完成录制。")
+        }
+        return duration
+    }
+
     func previewURL() throws -> URL {
         guard [.videoReady, .converting].contains(phase), let video else {
             throw GIFExporter.ExportError(message: "当前没有可预览的录制。")
@@ -905,6 +917,12 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
         }
     }
 
+    private struct Conversion {
+        let id = UUID()
+        let cancelled: String
+        var publishing = false
+    }
+
     private func convert(_ kind: RecordingExport, source: URL, to target: URL, pathKey: String,
                          work: (@Sendable (URL, @escaping @Sendable (Double) -> Void) async throws -> Void)? = nil) throws {
         let token = id
@@ -915,37 +933,57 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
         } else {
             destination = source
         }
+        let current = Conversion(cancelled: work == nil ? "保存已取消，源视频保持不变。" : "转换已取消，源视频保持不变。")
+        let conversionID = current.id
+        conversion = current
         details.removeValue(forKey: "error")
         details.removeValue(forKey: "progress")
         var values: [String: Any] = ["exporting": kind.rawValue]
         if work != nil { values["progress"] = 0.0 }
         update(.converting, values)
+        let previous = exportTask
         exportTask = Task.detached { [weak self] in
+            await previous?.value
             guard let self else { return }
             defer { if work != nil { try? FileManager.default.removeItem(at: destination) } }
             let outcome: (key: String, value: String)
             do {
+                try Task.checkCancellation()
                 if let work {
                     try await work(destination) { progress in
                         DispatchQueue.main.async {
-                            guard self.id == token, self.phase == .converting else { return }
+                            guard self.id == token, self.conversion?.id == conversionID else { return }
                             self.update(.converting, ["progress": progress])
                         }
                     }
                 }
+                let publishing = await MainActor.run { () -> Bool in
+                    guard self.id == token, self.conversion?.id == conversionID else { return false }
+                    self.conversion?.publishing = true
+                    return true
+                }
+                guard publishing else { throw CancellationError() }
                 try Task.checkCancellation()
                 outcome = (pathKey, try ScreenshotStorage.publish(source: destination, target: target).path)
             } catch {
-                let cancelled = work == nil ? "保存已取消，源视频保持不变。" : "转换已取消，源视频保持不变。"
-                outcome = ("error", error is CancellationError ? cancelled : error.localizedDescription)
+                outcome = ("error", error is CancellationError ? current.cancelled : error.localizedDescription)
             }
             await MainActor.run {
-                guard self.id == token, self.phase == .converting else { return }
-                self.details.removeValue(forKey: "exporting")
-                self.update(.videoReady, [outcome.key: outcome.value])
+                guard self.id == token, self.conversion?.id == conversionID else { return }
+                self.finishConversion(outcome)
             }
         }
     }
 
-    func cancelExport() { exportTask?.cancel() }
+    private func finishConversion(_ outcome: (key: String, value: String)) {
+        conversion = nil
+        details.removeValue(forKey: "exporting")
+        update(.videoReady, [outcome.key: outcome.value])
+    }
+
+    func cancelExport() {
+        exportTask?.cancel()
+        guard phase == .converting, let current = conversion, !current.publishing else { return }
+        finishConversion(("error", current.cancelled))
+    }
 }

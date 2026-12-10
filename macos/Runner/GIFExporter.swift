@@ -1,7 +1,6 @@
 import AVFoundation
 import Foundation
 import ImageIO
-import UniformTypeIdentifiers
 
 enum GIFExporter {
     enum Format {
@@ -12,30 +11,6 @@ enum GIFExporter {
         var kind: RecordingExport { self == .gif ? .gif : .apng }
 
         var pathKey: String { self == .gif ? "gifPath" : "apngPath" }
-
-        var type: UTType { self == .gif ? .gif : .png }
-
-        var fileProperties: CFDictionary {
-            switch self {
-            case .gif: [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary
-            case .apng: [kCGImagePropertyPNGDictionary: [kCGImagePropertyAPNGLoopCount: 0]] as CFDictionary
-            }
-        }
-
-        func frameProperties(delay: Double) -> CFDictionary {
-            switch self {
-            case .gif:
-                [kCGImagePropertyGIFDictionary: [
-                    kCGImagePropertyGIFDelayTime: delay,
-                    kCGImagePropertyGIFUnclampedDelayTime: delay,
-                ]] as CFDictionary
-            case .apng:
-                [kCGImagePropertyPNGDictionary: [
-                    kCGImagePropertyAPNGDelayTime: delay,
-                    kCGImagePropertyAPNGUnclampedDelayTime: delay,
-                ]] as CFDictionary
-            }
-        }
     }
 
     struct Options {
@@ -87,7 +62,6 @@ enum GIFExporter {
     static func export(source: URL, destination: URL, options: Options, format: Format = .gif,
                        range: CMTimeRange? = nil, progress: @escaping (Double) -> Void) async throws -> Int {
         let info = try await metadata(source)
-        let start = range?.start.seconds ?? 0
         let duration = range?.duration.seconds ?? info.duration
         let count = try options.validate(duration: duration, sourceWidth: info.width)
         let outputWidth = min(info.width, options.maximumWidth ?? info.width)
@@ -96,36 +70,83 @@ enum GIFExporter {
               !FileManager.default.fileExists(atPath: destination.path) else {
             throw ExportError(message: "\(format.label)尺寸超过33554432像素，或临时输出已存在。")
         }
-        var completed = false
-        defer { if !completed { try? FileManager.default.removeItem(at: destination) } }
-        guard let encoder = CGImageDestinationCreateWithURL(destination as CFURL, format.type.identifier as CFString, count, nil) else {
-            throw ExportError(message: "无法创建\(format.label)，请检查磁盘空间与目录权限。")
+        var removeIncompleteFile = false
+        defer { if removeIncompleteFile { try? FileManager.default.removeItem(at: destination) } }
+        let asset = AVURLAsset(url: source)
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else {
+            throw ExportError(message: "录制文件没有可读取的视频画面。")
         }
-        CGImageDestinationSetProperties(encoder, format.fileProperties)
-        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: source))
-        generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: outputWidth, height: outputHeight)
-        generator.requestedTimeToleranceBefore = .zero
-        generator.requestedTimeToleranceAfter = .zero
-        for index in 0..<count {
-            try Task.checkCancellation()
-            let offset = Double(index) / Double(options.framesPerSecond)
-            let sample = try await generator.image(at: CMTime(seconds: start + offset, preferredTimescale: 60000))
-            try Task.checkCancellation()
-            let next = min(duration, Double(index + 1) / Double(options.framesPerSecond))
-            let delay = max(0.01, (round(next * 100) - round(offset * 100)) / 100)
-            CGImageDestinationAddImage(encoder, sample.image, format.frameProperties(delay: delay))
-            progress(Double(index + 1) / Double(count))
+
+        func readFrames(_ visit: (Int, CVPixelBuffer) throws -> Void) throws {
+            try sampleFrames(asset: asset, track: track, range: range, width: outputWidth, height: outputHeight,
+                             count: count, fps: options.framesPerSecond, visit: visit)
         }
-        try Task.checkCancellation()
-        guard CGImageDestinationFinalize(encoder),
-              let decoded = CGImageSourceCreateWithURL(destination as CFURL, nil),
+
+        func delay(_ index: Int) -> Int {
+            let fps = Double(options.framesPerSecond)
+            let offset = Double(index) / fps
+            let next = min(duration, Double(index + 1) / fps)
+            return max(1, Int(round(next * 100) - round(offset * 100)))
+        }
+
+        switch format {
+        case .gif:
+            try GIFEncoder.encode(width: outputWidth, height: outputHeight, frameCount: count, delay: delay,
+                                  destination: destination, progress: progress, frames: readFrames)
+        case .apng:
+            try APNGEncoder.encode(width: outputWidth, height: outputHeight, frameCount: count, delay: delay,
+                                   destination: destination, progress: progress, frames: readFrames)
+        }
+        removeIncompleteFile = true
+        guard let decoded = CGImageSourceCreateWithURL(destination as CFURL, nil),
               CGImageSourceGetCount(decoded) == count,
               CGImageSourceCreateImageAtIndex(decoded, count - 1, nil) != nil else {
             throw ExportError(message: "\(format.label)编码或文件校验失败，未发布结果。")
         }
-        completed = true
+        try Task.checkCancellation()
+        removeIncompleteFile = false
         return count
     }
 
+    private static func sampleFrames(asset: AVAsset, track: AVAssetTrack, range: CMTimeRange?, width: Int, height: Int,
+                                     count: Int, fps: Int, visit: (Int, CVPixelBuffer) throws -> Void) throws {
+        let start = range?.start.seconds ?? 0
+        let reader = try AVAssetReader(asset: asset)
+        if let range { reader.timeRange = range }
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: width,
+            kCVPixelBufferHeightKey as String: height,
+        ])
+        output.alwaysCopiesSampleData = false
+        reader.add(output)
+        guard reader.startReading() else {
+            throw ExportError(message: reader.error?.localizedDescription ?? "无法读取录制视频。")
+        }
+        defer { reader.cancelReading() }
+        var index = 0
+        var shown: CVPixelBuffer?
+        func append(_ frame: CVPixelBuffer) throws {
+            try Task.checkCancellation()
+            try autoreleasepool { try visit(index, frame) }
+            index += 1
+        }
+        func sampleTime(_ index: Int) -> CMTime {
+            CMTime(seconds: start + Double(index) / Double(fps), preferredTimescale: 60000)
+        }
+        while index < count, let sample = output.copyNextSampleBuffer() {
+            try Task.checkCancellation()
+            guard let frame = CMSampleBufferGetImageBuffer(sample) else { continue }
+            let presentation = CMSampleBufferGetPresentationTimeStamp(sample)
+            if let shown {
+                while index < count, sampleTime(index) < presentation { try append(shown) }
+            }
+            shown = frame
+        }
+        guard index == count || reader.status == .completed else {
+            throw ExportError(message: reader.error?.localizedDescription ?? "读取录制视频失败。")
+        }
+        guard let last = shown else { throw ExportError(message: "所选区间没有视频画面。") }
+        while index < count { try append(last) }
+    }
 }

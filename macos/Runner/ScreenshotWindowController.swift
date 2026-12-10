@@ -24,6 +24,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var channel: FlutterMethodChannel?
     private var pendingStartup: WindowEngine.Startup?
+    private var idleRelease: DispatchWorkItem?
     private var pendingCompact = false
     private var showRequested = false
     private var textInputActive = false
@@ -90,7 +91,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
     private var initialCrop: NSRect?
     private var initialCropSelected = false
     private var message: String?
-    private let freezeView = NSImageView()
+    private var freezeView = NSImageView()
     private var displaysFrozenScreen = true
     private let keyRouter = ScreenshotKeyRouter()
     let pins = PinOverlayController()
@@ -319,15 +320,24 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
 
     func shutdown() {
         cancelCapture()
+        releaseEngine()
+        pins.closeAll()
+    }
+
+    private func releaseEngine() {
+        idleRelease?.cancel()
+        idleRelease = nil
         if let window { DockPresence.leave(window) }
         window?.delegate = nil
         window?.close()
-        window = nil
+        freezeView.removeFromSuperview()
+        freezeView = NSImageView()
         channel?.setMethodCallHandler(nil)
         WindowEngine.shutDown(engine)
+        window?.contentViewController = nil
+        window = nil
         engine = nil
         channel = nil
-        pins.closeAll()
     }
 
     func isCurrentCapture(_ id: String) -> Bool {
@@ -752,6 +762,19 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
         installScreenshotKeys()
     }
 
+    private func scheduleIdleRelease() {
+        idleRelease?.cancel()
+        let release = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.idleRelease = nil
+            guard self.pendingStartup == nil, !self.capturing, !self.showRequested, self.captureId == nil,
+                  self.window?.isVisible != true else { return }
+            self.releaseEngine()
+        }
+        idleRelease = release
+        DispatchQueue.main.asyncAfter(deadline: .now() + AppConstants.screenshotEngineIdleReleaseDelay, execute: release)
+    }
+
     func prewarm() {
         guard engine == nil, pendingStartup == nil else { return }
         startEngine()
@@ -781,6 +804,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
                     overlay: self.showRequested ? self.pendingCompact || self.displaysFrozenScreen : true)
                 self.freezeView.imageScaling = .scaleAxesIndependently
                 self.freezeView.wantsLayer = true
+                if !self.showRequested { self.scheduleIdleRelease() }
                 guard self.showRequested, !self.capturing else { return }
                 self.showRequested = false
                 self.show(compact: self.pendingCompact)
@@ -1029,6 +1053,7 @@ extension ScreenshotWindowController {
     func windowWillClose(_ notification: Notification) {
         if let window = notification.object as? NSWindow { DockPresence.leave(window) }
         cancelCapture()
+        scheduleIdleRelease()
     }
 }
 

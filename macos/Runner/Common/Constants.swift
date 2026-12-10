@@ -27,6 +27,7 @@ enum AppConstants {
     static let windowReadyMethod = "windowReady"
     static let windowStartupTimeout: TimeInterval = 5
     static let engineReleaseDelay: TimeInterval = 1
+    static let screenshotEngineIdleReleaseDelay: TimeInterval = 3
 
     static let captureChannel = "transnap/capture"
     static let captureEntrypoint = "captureMain"

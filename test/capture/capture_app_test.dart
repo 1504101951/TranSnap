@@ -469,6 +469,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.text('正在转换 50%'), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
+    await notify(tester, {...state, 'progress': 0.996});
+    expect(find.text('正在转换 99%'), findsOneWidget);
+    await notify(tester, {...state, 'progress': 1.0});
+    expect(find.text('正在写入…'), findsOneWidget);
+    expect(find.textContaining('正在转换'), findsNothing);
     await tester.tap(find.byKey(const Key('result-cancel-export')));
     await tester.pump();
     final bubble = find.byKey(const Key('toolbar-feedback-bubble'));

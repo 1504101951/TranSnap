@@ -566,6 +566,9 @@ final class MCPTests: XCTestCase {
     @MainActor
     func testMissingWindowDismissesFullPreviewAndNextTargetReopensCompact() async throws {
         try WindowTests.require()
+        guard ScreenCaptureService.isAuthorized() else {
+            throw XCTSkip("测试进程没有屏幕录制授权，无法列出可预览的外部窗口。")
+        }
         let windows = try await ScreenCaptureService.visibleWindows()
         guard let window = windows.first(where: { window in
             guard let owner = window.owningApplication else { return false }

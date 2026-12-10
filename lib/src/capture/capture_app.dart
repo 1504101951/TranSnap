@@ -399,6 +399,7 @@ class _CaptureAppState extends State<CaptureApp> {
     final playing = _state['playing'] == true;
     final converting = _phase == CapturePhase.converting;
     final saving = converting && _state['progress'] == null;
+    final progress = (_state['progress'] as num?)?.toDouble() ?? 0;
     final enabled = !_pending && !converting;
     final exporting = converting
         ? RecordingExport.parse(_state['exporting'] as String)
@@ -632,7 +633,9 @@ class _CaptureAppState extends State<CaptureApp> {
                     _feedback ??
                     (saving
                         ? '正在保存…'
-                        : '正在转换 ${((_state['progress'] as num).toDouble() * 100).round()}%'),
+                        : progress >= 1
+                        ? '正在写入…'
+                        : '正在转换 ${(progress * 100).floor()}%'),
                 tone: _feedback == null
                     ? ToolbarFeedbackTone.neutral
                     : _feedbackTone,

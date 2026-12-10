@@ -148,6 +148,43 @@ class RunnerTests: XCTestCase {
     }
 
     @MainActor
+    func testScreenshotIdleReleaseRestartsEngineAndPreservesHiddenActiveCapture() async throws {
+        try WindowTests.require()
+        let controller = ScreenshotWindowController()
+        defer { controller.shutdown() }
+        controller.prewarm()
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            NSApp.windows.contains { $0 is ScreenshotPanel && $0.delegate === controller }
+        }, object: nil)
+        await fulfillment(of: [ready], timeout: 6)
+        let warmPanel = try XCTUnwrap(NSApp.windows.first { $0 is ScreenshotPanel && $0.delegate === controller })
+        let warmEngine = try XCTUnwrap((warmPanel.contentViewController as? FlutterViewController)?.engine)
+        XCTAssertFalse(warmPanel.isVisible)
+        let delay = AppConstants.screenshotEngineIdleReleaseDelay
+        let idle = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in warmPanel.contentViewController == nil }, object: nil)
+        await fulfillment(of: [idle], timeout: delay + 2)
+
+        let image = try ImageFixtures.solid(width: 80, height: 60, color: .blue)
+        controller.seedCaptureForTesting(image: image, id: "first", width: 80, height: 60, showEditor: true)
+        let panel = try await waitForScreenshotEditor()
+        let flutter = try XCTUnwrap(panel.contentViewController as? FlutterViewController)
+        XCTAssertTrue(panel.delegate === controller)
+        XCTAssertFalse(flutter.engine === warmEngine)
+        panel.close()
+        controller.seedCaptureForTesting(image: image, id: "second", width: 80, height: 60, showEditor: true)
+        controller.hideForCapture()
+        try await Task.sleep(for: .seconds(delay + 0.5))
+        XCTAssertFalse(panel.isVisible)
+        XCTAssertTrue(controller.isCurrentCapture("second"))
+        XCTAssertTrue(panel.contentViewController === flutter)
+        controller.restoreAfterCapturePreparation()
+        XCTAssertTrue(panel.isVisible)
+        panel.close()
+        let closed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in panel.contentViewController == nil }, object: nil)
+        await fulfillment(of: [closed], timeout: delay + 2)
+    }
+
+    @MainActor
     func testScreenshotPendingStartupCancellationKeepsOnlyLatestDraft() async throws {
         try WindowTests.require()
         let controller = ScreenshotWindowController(pasteboard: NSPasteboard.withUniqueName())
@@ -1583,14 +1620,16 @@ final class WindowStartupTests: XCTestCase {
         XCTAssertNil(released)
     }
 
+    private static func answerCapabilities(_ call: FlutterMethodCall, _ reply: @escaping FlutterResult) {
+        reply(call.method == AppConstants.capabilitiesMethod ? AppConstants.platformCapabilities : nil)
+    }
+
     @MainActor
     private func start(_ entrypoint: String) async -> WindowEngine.Started? {
         var pending: WindowEngine.Startup?
         let resources = await withCheckedContinuation { continuation in
             pending = WindowEngine.start(name: "startup-test-\(UUID().uuidString)", entrypoint: entrypoint,
-                channel: AppConstants.settingsChannel, handler: { call, reply in
-                    reply(call.method == AppConstants.capabilitiesMethod ? AppConstants.platformCapabilities : nil)
-                }) { started in
+                channel: AppConstants.settingsChannel, handler: Self.answerCapabilities) { started in
                     continuation.resume(returning: started)
                 }
         }
@@ -1656,6 +1695,7 @@ final class WindowStartupTests: XCTestCase {
     func testSettingsMergesPendingOpenAndReusesClosedWindow() async throws {
         try WindowTests.require()
         let settings = AuxiliaryWindowController.settings()
+        settings.routeRequest = Self.answerCapabilities
         settings.show()
         settings.shutdown()
         await Task.yield()
@@ -1681,6 +1721,7 @@ final class WindowStartupTests: XCTestCase {
         let title = "startup-lifecycle-test"
         let controller = AuxiliaryWindowController(engineName: "startup-lifecycle", entrypoint: AppConstants.historyEntrypoint,
             title: title, size: NSSize(width: 560, height: 720), refreshMethod: AppConstants.historyChangedMethod)
+        controller.routeRequest = Self.answerCapabilities
         defer { controller.close() }
         controller.show()
         controller.show()

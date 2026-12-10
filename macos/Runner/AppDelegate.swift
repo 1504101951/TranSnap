@@ -78,9 +78,9 @@ class AppDelegate: FlutterAppDelegate {
             forName: AppConstants.historyChangedNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.historyWindow.refresh() }
         bridge.onReady = { [weak self, weak bridge] in
+            guard !AppPreferences.isTestHost else { return }
             bridge?.screenshot.prewarm()
             ScreenCaptureService.prewarmTextRecognition()
-            guard !AppPreferences.isTestHost else { return }
             let access = AccessibilitySelection.isTrusted(prompt: false)
             let screen = ScreenCaptureService.isAuthorized()
             if access && screen {

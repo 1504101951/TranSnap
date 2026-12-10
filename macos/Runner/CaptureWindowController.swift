@@ -723,8 +723,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
     private func togglePlayback() async throws {
         let token = service.id
         let url = try service.recordingURL()
-        let info = try await GIFExporter.metadata(url)
-        guard token == service.id else { throw GIFExporter.ExportError(message: "录制会话已失效。") }
+        let duration = try service.recordingDuration()
         if player == nil || playerSession != token {
             releasePlayer()
             let nextPlayer = AVPlayer(url: url)
@@ -738,7 +737,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
             player.pause()
             return
         }
-        let range = RecordingPlayback.range(trim: service.trim, duration: info.duration)
+        let range = RecordingPlayback.range(trim: service.trim, duration: duration)
         if player.currentItem == nil {
             let item = AVPlayerItem(url: url)
             item.reversePlaybackEndTime = range.start
@@ -748,7 +747,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
             player.currentItem?.reversePlaybackEndTime = range.start
             player.currentItem?.forwardPlaybackEndTime = range.end
         }
-        if RecordingPlayback.restartsFromStart(current: currentPlaybackPosition(), range: range, duration: info.duration) {
+        if RecordingPlayback.restartsFromStart(current: currentPlaybackPosition(), range: range, duration: duration) {
             await player.seek(to: range.start, toleranceBefore: .zero, toleranceAfter: .zero)
         }
         guard token == service.id else { return }
@@ -758,8 +757,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
     private func seek(to seconds: Double) async throws {
         let token = service.id
         let url = try service.recordingURL()
-        let info = try await GIFExporter.metadata(url)
-        guard token == service.id else { throw GIFExporter.ExportError(message: "录制会话已失效。") }
+        let duration = try service.recordingDuration()
         if player == nil || playerSession != token {
             releasePlayer()
             let nextPlayer = AVPlayer(url: url)
@@ -768,7 +766,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
             playerView?.player = nextPlayer
             installPlayerObservers(on: nextPlayer)
         }
-        let clamped = RecordingPlayback.clampedSeek(seconds, duration: info.duration)
+        let clamped = RecordingPlayback.clampedSeek(seconds, duration: duration)
         await player?.seek(to: CMTime(seconds: clamped, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 

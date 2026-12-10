@@ -930,12 +930,21 @@ final class CaptureMediaTests: XCTestCase {
         service.cancelExport()
         await fulfillment(of: [cancelled], timeout: 5)
         service.onChange = nil
+        XCTAssertEqual(service.phase, .videoReady)
+        XCTAssertNil(service.snapshot()["exporting"])
+        XCTAssertEqual(service.snapshot()["error"] as? String, "保存已取消，源视频保持不变。")
         XCTAssertEqual(try service.recordingURL(), source)
-        if FileManager.default.fileExists(atPath: target.path) {
-            XCTAssertEqual(try Data(contentsOf: target), bytes)
-        } else {
-            XCTAssertEqual(service.snapshot()["error"] as? String, "保存已取消，源视频保持不变。")
+        let next = directory.appendingPathComponent("next.mp4")
+        let nextSaved = expectation(description: "放弃的保存结束后，下一次保存发布")
+        service.onChange = { state in
+            if state["phase"] as? String == CapturePhase.videoReady.rawValue { nextSaved.fulfill() }
         }
+        try service.saveVideo(to: next)
+        await fulfillment(of: [nextSaved], timeout: 5)
+        service.onChange = nil
+        XCTAssertEqual(service.snapshot()["savedPath"] as? String, next.path)
+        XCTAssertNil(service.snapshot()["error"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
         let previousID = service.id
         let closingTarget = directory.appendingPathComponent("closing.mp4")
         var closingPhases: [String] = []
@@ -945,7 +954,7 @@ final class CaptureMediaTests: XCTestCase {
         try service.saveVideo(to: closingTarget)
         await service.cancel()
         service.onChange = nil
-        XCTAssertEqual(closingPhases, [CapturePhase.converting.rawValue, CapturePhase.finalizing.rawValue, CapturePhase.idle.rawValue])
+        XCTAssertEqual(closingPhases, [CapturePhase.converting.rawValue, CapturePhase.idle.rawValue])
         XCTAssertEqual(service.phase, .idle)
         XCTAssertNotEqual(service.id, previousID)
         XCTAssertNil(service.snapshot()["savedPath"])
@@ -1029,6 +1038,30 @@ final class CaptureMediaTests: XCTestCase {
             XCTAssertEqual(image.width, 64)
             XCTAssertEqual(image.height, 48)
         }
+    }
+
+    func testAnimationSamplesLatestFrameNotAfterEachTimeAcrossGapsAndTrim() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("CaptureSampling-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let video = directory.appendingPathComponent("source.mp4")
+        try await writeMovie(video, indices: Array(0..<10) + Array(15..<30))
+        func colors(_ range: CMTimeRange?, name: String) async throws -> [Int] {
+            let output = directory.appendingPathComponent(name)
+            let count = try await GIFExporter.export(source: video, destination: output,
+                options: .init(framesPerSecond: 10, maximumWidth: 32), range: range) { _ in }
+            let source = try XCTUnwrap(CGImageSourceCreateWithURL(output as CFURL, nil))
+            return try (0..<count).map { index in
+                let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, index, nil))
+                let rgb = Array(try ImageFixtures.rgbaPixels(image).prefix(3))
+                return try XCTUnwrap(rgb.indices.max(by: { rgb[$0] < rgb[$1] }))
+            }
+        }
+        let full = try await colors(nil, name: "full.gif")
+        XCTAssertEqual(full, [0, 0, 0, 0, 0, 1, 1, 2, 2, 2])
+        let range = CMTimeRange(start: CMTime(value: 7, timescale: 20), duration: CMTime(value: 2, timescale: 5))
+        let trimmed = try await colors(range, name: "trimmed.gif")
+        XCTAssertEqual(trimmed, [0, 0, 1, 1])
     }
 
     func testAPNGExportUsesTrimRangeAndLoopsForever() async throws {
