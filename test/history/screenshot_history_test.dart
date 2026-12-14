@@ -1,6 +1,6 @@
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:transnap/src/history/screenshot/screenshot_history.dart';
@@ -384,34 +384,37 @@ INSERT INTO pinned SELECT id FROM screenshot_history;
     expect(store.list().map((item) => item.width), [2, 1]);
   });
 
-  for (final operation in ['单条删除', '清空']) {
-    test('$operation遇到不可删除的目录时保留失败项，界面同步已完成的操作，移走后可重试', () async {
-      await store.add([fakePng(2, 2), fakePng(1, 1)], now);
-      final original = visible.first;
-      final blocked = await blockDeletion(original.path);
-      final change = operation == '单条删除'
-          ? store.delete(original.id)
-          : store.clear();
-      await expectLater(
-        change,
-        throwsA(
-          isA<FileSystemException>()
-              .having((error) => error.path, '不可删除的路径', original.path)
-              .having(
-                (error) => error.osError?.errorCode,
-                '目录删除错误',
-                Platform.isWindows ? 5 : 21,
-              ),
-        ),
-      );
-      final remaining = operation == '单条删除' ? [2, 1] : [2];
-      expect(store.list().map((item) => item.width), remaining);
-      expect(visible.map((item) => item.width), remaining);
+  test('删除和清空报告无法删除的张数，清空继续删除其余图片与记录，失败项可重试', () async {
+    await store.add([
+      for (var width = 1; width <= 3; width++) fakePng(width, 1),
+    ], now);
+    final [first, removable, last] = visible;
+    final blockedFirst = await blockDeletion(first.path);
+    final blockedLast = await blockDeletion(last.path);
+
+    Matcher deletionFailure(int count) => throwsA(
+      isA<PlatformException>().having(
+        (error) => error.message,
+        '失败提示',
+        '有 $count 张截图无法删除，请稍后重试。',
+      ),
+    );
+    await expectLater(store.delete(first.id), deletionFailure(1));
+    expect(store.list().map((item) => item.id), [
+      first.id,
+      removable.id,
+      last.id,
+    ]);
+    await expectLater(store.clear(), deletionFailure(2));
+    expect(store.list().map((item) => item.id), [first.id, last.id]);
+    expect(visible.map((item) => item.id), [first.id, last.id]);
+    expect(await File(removable.path).exists(), isFalse);
+    for (final blocked in [blockedFirst, blockedLast]) {
       expect(await File('${blocked.path}/child').readAsString(), '保留');
       await blocked.delete(recursive: true);
-      await store.clear();
-      expect(visible, isEmpty);
-      expect(store.list(), isEmpty);
-    });
-  }
+    }
+    await store.clear();
+    expect(visible, isEmpty);
+    expect(store.list(), isEmpty);
+  });
 }

@@ -34,6 +34,8 @@ abstract final class ToolbarGrid {
 
   static const groupsPerLine = 2;
 
+  static const buttonSize = 32.0;
+  static const buttonGap = 4.0;
   static const blockPadding = 4.0;
   static const blockRadius = 12.0;
   static const blockGap = 8.0;
@@ -42,7 +44,7 @@ abstract final class ToolbarGrid {
   static const tabKeycapFont = 8.0;
   static const tabKeycapBorder = 1.2;
   static const tabKeycapRadius = 3.0;
-  static const blockThickness = 32 + blockPadding * 2;
+  static const blockThickness = buttonSize + blockPadding * 2;
 
   static const trayPadding = 2.0;
   static const trayButton = 28.0;

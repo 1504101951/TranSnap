@@ -7,6 +7,8 @@ abstract final class ErrorCodes {
 
   static const invalidSettings = 'invalid_settings';
 
+  static const screenshotDeleteFailed = 'screenshot_delete_failed';
+
   static const settingsConflict = 'settings_conflict';
 
   static const testFailed = 'test_failed';

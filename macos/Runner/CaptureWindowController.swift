@@ -16,7 +16,8 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
     private weak var playerView: AVPlayerView?
     private var playerSession: String?
     private var playerTimeObserver: Any?
-    private var playerEndObserver: NSObjectProtocol?
+    private var playerEndObservers: [NSObjectProtocol] = []
+    private var playerItemObservation: NSKeyValueObservation?
     private var playerStatusObservation: NSKeyValueObservation?
     private var preparingScreenshot = false
     private var shuttingDown = false
@@ -529,10 +530,10 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
             player?.removeTimeObserver(playerTimeObserver)
             self.playerTimeObserver = nil
         }
-        if let playerEndObserver {
-            NotificationCenter.default.removeObserver(playerEndObserver)
-            self.playerEndObserver = nil
-        }
+        for observer in playerEndObservers { NotificationCenter.default.removeObserver(observer) }
+        playerEndObservers.removeAll()
+        playerItemObservation?.invalidate()
+        playerItemObservation = nil
         playerStatusObservation?.invalidate()
         playerStatusObservation = nil
         player?.pause()
@@ -566,17 +567,31 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
                 self.channel?.invokeMethod(AppConstants.captureStateChangedMethod, arguments: self.captureState())
             }
         }
-        playerEndObserver = NotificationCenter.default.addObserver(
-            forName: AVPlayerItem.didPlayToEndTimeNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            MainActor.assumeIsolated {
+        playerItemObservation = target.observe(\.currentItem?.status, options: [.initial, .new]) { [weak self] _, _ in
+            Task { @MainActor in
                 guard let self, self.player === target, self.playerSession == sessionId,
-                      let item = notification.object as? AVPlayerItem, item === target.currentItem,
-                      CapturePresentation.playbackPhases.contains(self.service.phase) else { return }
-                target.pause()
-                self.channel?.invokeMethod(AppConstants.captureStateChangedMethod, arguments: self.captureState())
+                      let item = target.currentItem, item.status == .failed else { return }
+                self.service.notePlaybackFailure(item.error)
+            }
+        }
+        playerEndObservers = [AVPlayerItem.didPlayToEndTimeNotification, AVPlayerItem.failedToPlayToEndTimeNotification].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] notification in
+                MainActor.assumeIsolated {
+                    guard let self, self.player === target, self.playerSession == sessionId,
+                          let item = notification.object as? AVPlayerItem, item === target.currentItem,
+                          CapturePresentation.playbackPhases.contains(self.service.phase) else { return }
+                    target.pause()
+                    if name == AVPlayerItem.failedToPlayToEndTimeNotification {
+                        self.service.notePlaybackFailure(notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error ?? item.error)
+                        return
+                    }
+                    if let view = self.playerView, view.window?.isVisible == true, !view.isHiddenOrHasHiddenAncestor,
+                       !view.bounds.isEmpty, !view.isReadyForDisplay {
+                        self.service.notePlaybackFailure(nil)
+                        return
+                    }
+                    self.channel?.invokeMethod(AppConstants.captureStateChangedMethod, arguments: self.captureState())
+                }
             }
         }
     }
@@ -730,7 +745,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
         return directory.appendingPathComponent(RecordingFiles.outputName(kind, date: date))
     }
 
-    fileprivate func makePreview(id: String) -> NSView {
+    func makePreview(id: String) -> NSView {
         let view = AVPlayerView()
         view.controlsStyle = .none
         guard id == service.id, CapturePresentation.playbackPhases.contains(service.phase) else { return view }

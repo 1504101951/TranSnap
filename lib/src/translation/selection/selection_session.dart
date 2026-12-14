@@ -98,6 +98,7 @@ class SelectionSession extends ChangeNotifier {
   bool get areLanguagesSwapped => _directionBeforeSwap != null;
 
   bool get canSwapLanguages =>
+      mode == TextMode.translate &&
       snapshot.phase == TranslationPhase.completed &&
       _progress?.request.detectedLanguage?.isNotEmpty == true &&
       snapshot.translatedText.trim().isNotEmpty;

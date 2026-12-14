@@ -66,7 +66,7 @@ abstract final class ToolbarRules {
     required CaptureTarget recordingTarget,
     required int applicationCount,
   }) {
-    const step = ToolbarGrid.trayButton + 4;
+    const step = ToolbarGrid.trayButton + ToolbarGrid.buttonGap;
     final recording =
         row == ToolbarExpandedRow.recording && tool == ScreenshotTool.crop;
     return {
@@ -74,8 +74,11 @@ abstract final class ToolbarRules {
         'screenshot-beautify-row': (
           count:
               1 +
-              ((BeautifyMetrics.paddingMenuWidth + 4) / step).ceil() +
-              ((BeautifyMetrics.radiusMenuWidth + 4) / step).ceil(),
+              ((BeautifyMetrics.paddingMenuWidth + ToolbarGrid.buttonGap) /
+                      step)
+                  .ceil() +
+              ((BeautifyMetrics.radiusMenuWidth + ToolbarGrid.buttonGap) / step)
+                  .ceil(),
           anchor: ScreenshotActions.beautify,
           hosts: const {},
         ),

@@ -171,7 +171,7 @@ abstract final class ToolbarLayout {
     final centers = <String, double>{};
     void record(ToolbarLine line) {
       if (line.strip != null) {
-        const step = ToolbarGrid.trayButton + 4;
+        const step = ToolbarGrid.trayButton + ToolbarGrid.buttonGap;
         for (final MapEntry(:key, :value)
             in strips[line.strip]!.hosts.entries) {
           centers[key] =
@@ -185,11 +185,12 @@ abstract final class ToolbarLayout {
       final tray = isTray(line);
       var start = tray ? line.indent + ToolbarGrid.trayPadding : 0.0;
       for (final group in line.groups) {
-        final step = tray ? ToolbarGrid.trayButton + 4 : 36.0;
+        final size = tray ? ToolbarGrid.trayButton : ToolbarGrid.buttonSize;
+        final step = size + ToolbarGrid.buttonGap;
         final head = tray ? 0.0 : ToolbarGrid.blockPadding + _hintRun(group);
         for (final (slot, id) in group.cells.indexed) {
           if (id == null) continue;
-          centers[id] = start + head + slot * step + step / 2 - 2;
+          centers[id] = start + head + slot * step + size / 2;
         }
         start += tray
             ? _trayRun(group.cells.length) +
@@ -238,13 +239,16 @@ abstract final class ToolbarLayout {
   }
 
   static double _cellsLength(int count) =>
-      count * 32.0 + math.max(0, count - 1) * 4;
+      count * ToolbarGrid.buttonSize +
+      math.max(0, count - 1) * ToolbarGrid.buttonGap;
 
   static double _trayRun(int count) =>
-      count * ToolbarGrid.trayButton + math.max(0, count - 1) * 4;
+      count * ToolbarGrid.trayButton +
+      math.max(0, count - 1) * ToolbarGrid.buttonGap;
 
-  static double _hintRun(ToolbarCells group) =>
-      group.modifiers == null ? 0 : ToolbarGrid.hintExtent + 4;
+  static double _hintRun(ToolbarCells group) => group.modifiers == null
+      ? 0
+      : ToolbarGrid.hintExtent + ToolbarGrid.buttonGap;
 
   static double _blockLength(ToolbarCells group) =>
       ToolbarGrid.blockPadding * 2 +

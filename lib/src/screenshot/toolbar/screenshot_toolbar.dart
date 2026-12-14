@@ -40,7 +40,7 @@ extension _ScreenshotToolbar on _ScreenshotAppState {
               '${ScreenshotActions.brushPrefix}${_session.styleBrushMode.name}';
       final accentFill = NativeGlassTheme.accentFillOf(context);
       final onAccent = NativeGlassTheme.onAccentOf(context);
-      final size = compact ? ToolbarGrid.trayButton : 32.0;
+      final size = compact ? ToolbarGrid.trayButton : ToolbarGrid.buttonSize;
       final radius = compact ? ToolbarGrid.trayButtonRadius : 8.0;
       final line = (dark ? Colors.white : Colors.black).withValues(alpha: 0.10);
       final iconButton = AppTooltip(
@@ -223,7 +223,7 @@ extension _ScreenshotToolbar on _ScreenshotAppState {
       bool compact = false,
       ToolbarMotionState? motion,
     }) {
-      final size = compact ? ToolbarGrid.trayButton : 32.0;
+      final size = compact ? ToolbarGrid.trayButton : ToolbarGrid.buttonSize;
       final raised =
           group.modifiers != null && group.modifiers == _session.heldModifiers;
       final cells = [
@@ -279,7 +279,7 @@ extension _ScreenshotToolbar on _ScreenshotAppState {
         key: Key(group.key),
         direction: axis,
         mainAxisSize: MainAxisSize.min,
-        spacing: 4,
+        spacing: ToolbarGrid.buttonGap,
         children: cells,
       );
       if (group.modifiers == null) {
@@ -291,8 +291,12 @@ extension _ScreenshotToolbar on _ScreenshotAppState {
       }
       final label = ToolbarModifiers.label(group.modifiers!);
       final hint = SizedBox(
-        width: axis == Axis.horizontal ? ToolbarGrid.hintExtent : 32,
-        height: axis == Axis.horizontal ? 32 : ToolbarGrid.hintExtent,
+        width: axis == Axis.horizontal
+            ? ToolbarGrid.hintExtent
+            : ToolbarGrid.buttonSize,
+        height: axis == Axis.horizontal
+            ? ToolbarGrid.buttonSize
+            : ToolbarGrid.hintExtent,
         child: label.isEmpty
             ? Center(
                 child: DecoratedBox(
@@ -347,8 +351,8 @@ extension _ScreenshotToolbar on _ScreenshotAppState {
                   : '拖动移动工具栏，双击图标或连按两次 Tab 展开完整工具栏',
               lifted: _session.toolbarLifted,
               extent: axis == Axis.horizontal
-                  ? const Size(ToolbarGrid.hintExtent, 32)
-                  : const Size(32, ToolbarGrid.hintExtent),
+                  ? const Size(ToolbarGrid.hintExtent, ToolbarGrid.buttonSize)
+                  : const Size(ToolbarGrid.buttonSize, ToolbarGrid.hintExtent),
               duration: liftDuration,
               hint: hint,
               grip: LineIcon(
@@ -369,7 +373,7 @@ extension _ScreenshotToolbar on _ScreenshotAppState {
           child: Flex(
             direction: axis,
             mainAxisSize: MainAxisSize.min,
-            spacing: 4,
+            spacing: ToolbarGrid.buttonGap,
             children: [hintControl, row],
           ),
         ),

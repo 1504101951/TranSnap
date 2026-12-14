@@ -53,9 +53,6 @@ enum GIFExporter {
         let width = Int(abs(rect.width).rounded())
         let height = Int(abs(rect.height).rounded())
         guard width > 0, height > 0 else { throw ExportError(message: "视频尺寸无效。") }
-        let generator = AVAssetImageGenerator(asset: asset)
-        generator.appliesPreferredTrackTransform = true
-        _ = try await generator.image(at: .zero)
         return (duration, width, height)
     }
 

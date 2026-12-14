@@ -124,6 +124,8 @@ is_installed_path() {
 
 remove_existing_copies() {
   local path line physical
+  local xctest="$PWD/build/xctest" xctest_physical
+  xctest_physical="$(cd "$xctest" 2>/dev/null && pwd -P)" || xctest_physical="$(pwd -P)/build/xctest"
   local removed_registration=0
   echo "正在查找本机其余 TranSnap 副本…"
   candidate_file="$(mktemp)"
@@ -133,11 +135,13 @@ remove_existing_copies() {
   while IFS= read -r path || [[ -n "$path" ]]; do
     [[ -n "$path" ]] || continue
     is_installed_path "$path" && continue
+    [[ "${path#/System/Volumes/Data}" == "${xctest#/System/Volumes/Data}"/* ]] && continue
     if [[ -d "$path" ]]; then
       physical="$(cd "$path" && pwd -P)" || physical="$path"
     else
       physical="$path"
     fi
+    [[ "${physical#/System/Volumes/Data}" == "${xctest_physical#/System/Volumes/Data}"/* ]] && continue
     printf '%s\n' "$physical"
   done < "$candidate_file" | sort -u > "$normalized_file"
   while IFS= read -r path || [[ -n "$path" ]]; do

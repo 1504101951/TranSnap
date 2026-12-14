@@ -11,50 +11,49 @@ abstract final class InteractionMetrics {
     blurRadius: 6,
   );
 
-  static double _opacity(
-    bool dark, {
-    required bool hovered,
-    required bool pressed,
-  }) {
-    if (pressed) return dark ? 0.13 : 0.10;
-    if (hovered) return dark ? 0.07 : 0.05;
-    return 0;
-  }
-
   static Color layer(
     ColorScheme colors, {
     bool hovered = false,
     bool pressed = false,
-  }) => colors.onSurface.withValues(
-    alpha: _opacity(
-      colors.brightness == Brightness.dark,
-      hovered: hovered,
-      pressed: pressed,
-    ),
+    ({double hovered, double pressed})? opacity,
+    Color? idleColor,
+  }) {
+    final dark = colors.brightness == Brightness.dark;
+    if (pressed) {
+      return colors.onSurface.withValues(
+        alpha: opacity?.pressed ?? (dark ? 0.13 : 0.10),
+      );
+    }
+    if (hovered) {
+      return colors.onSurface.withValues(
+        alpha: opacity?.hovered ?? (dark ? 0.07 : 0.05),
+      );
+    }
+    return idleColor ?? colors.onSurface.withValues(alpha: 0);
+  }
+
+  static WidgetStateProperty<Color> overlay(
+    ColorScheme colors, {
+    ({double hovered, double pressed})? opacity,
+    Color? idleColor,
+  }) => WidgetStateProperty.resolveWith(
+    (states) => states.contains(WidgetState.disabled)
+        ? Colors.transparent
+        : layer(
+            colors,
+            hovered: states.contains(WidgetState.hovered),
+            pressed: states.contains(WidgetState.pressed),
+            opacity: opacity,
+            idleColor: idleColor,
+          ),
   );
 
-  static WidgetStateProperty<Color> overlay(ColorScheme colors) =>
-      WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.disabled)
-            ? Colors.transparent
-            : layer(
-                colors,
-                hovered: states.contains(WidgetState.hovered),
-                pressed: states.contains(WidgetState.pressed),
-              ),
+  static WidgetStateProperty<Color> languageSwapOverlay(ColorScheme colors) =>
+      overlay(
+        colors,
+        opacity: colors.brightness == Brightness.dark
+            ? (hovered: 0.09, pressed: 0.15)
+            : (hovered: 0.06, pressed: 0.11),
+        idleColor: Colors.transparent,
       );
-
-  static WidgetStateProperty<Color> languageSwapOverlay(ColorScheme colors) {
-    final dark = colors.brightness == Brightness.dark;
-    return WidgetStateProperty.resolveWith((states) {
-      if (states.contains(WidgetState.disabled)) return Colors.transparent;
-      if (states.contains(WidgetState.pressed)) {
-        return colors.onSurface.withValues(alpha: dark ? 0.15 : 0.11);
-      }
-      if (states.contains(WidgetState.hovered)) {
-        return colors.onSurface.withValues(alpha: dark ? 0.09 : 0.06);
-      }
-      return Colors.transparent;
-    });
-  }
 }

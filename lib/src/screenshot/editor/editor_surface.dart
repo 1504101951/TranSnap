@@ -283,7 +283,10 @@ class _EditorSurfaceState extends State<EditorSurface> {
                   ),
             image: imageSize,
             crop: widget.document.cropRect,
-            toolbarLength: [...lines.lengths, 32.0].reduce(math.max),
+            toolbarLength: [
+              ...lines.lengths,
+              ToolbarGrid.buttonSize,
+            ].reduce(math.max),
             centerLength: lines.blocks,
             thickness: math.max(lines.thickness, ToolbarGrid.blockThickness),
           );

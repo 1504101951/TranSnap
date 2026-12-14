@@ -168,6 +168,32 @@ void main() {
     expect(session.snapshot, same(failed));
   });
 
+  test('润色、纠错与解释完成后禁用交换，保留语言方向与原文', () async {
+    final session = SelectionSession(
+      provider: RecordingProvider(),
+      language: language,
+      detectLanguage: (_) async => 'en',
+    )..assistProviderFor = (_) => RecordingProvider();
+    addTearDown(session.dispose);
+    session.begin(sessionId: 'assist', text: 'Hello');
+    await session.activate();
+    for (final mode in [TextMode.polish, TextMode.correct, TextMode.explain]) {
+      await session.switchMode(mode);
+      final before = session.snapshot;
+      final target = session.outputLanguage;
+      expect(before.phase, TranslationPhase.completed);
+      expect(before.detectedLanguage, 'en');
+      expect(before.translatedText, '你好');
+      expect(session.canSwapLanguages, isFalse);
+      await session.swapLanguages();
+      expect(session.areLanguagesSwapped, isFalse);
+      expect(session.sourceOverride, isNull);
+      expect(session.targetOverride, isNull);
+      expect(session.outputLanguage, target);
+      expect(session.snapshot.sourceText, 'Hello');
+    }
+  });
+
   test('译文没有可供反向翻译的文字时禁用交换', () async {
     final session = SelectionSession(
       provider: RecordingProvider(

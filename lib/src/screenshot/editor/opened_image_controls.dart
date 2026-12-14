@@ -126,7 +126,9 @@ extension _OpenedImageControls on _ScreenshotAppState {
       bool selected = false,
       Widget? glyph,
     }) {
-      if (items.isNotEmpty) items.add(const SizedBox(width: 4));
+      if (items.isNotEmpty) {
+        items.add(const SizedBox(width: ToolbarGrid.buttonGap));
+      }
       items.add(
         ResultIconButton(
           buttonKey: Key(id),
@@ -222,8 +224,9 @@ extension _OpenedImageControls on _ScreenshotAppState {
         return const [];
     }
     if (items.isEmpty || anchorIndex < 0) return const [];
+    const step = ToolbarGrid.buttonSize + ToolbarGrid.buttonGap;
     final anchorCenterX =
-        GlassMetrics.space12 + anchorIndex * 36.0 + GlassMetrics.hitSize / 2;
+        GlassMetrics.space12 + anchorIndex * step + GlassMetrics.hitSize / 2;
     const trayLeft = GlassMetrics.space12;
     return [
       Positioned(

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import '../../common/constants/protocol/error_codes.dart';
 import '../../common/constants/protocol/method_names.dart';
 
 class ScreenshotRecord {
@@ -215,6 +216,7 @@ ON CONFLICT(key) DO NOTHING
              )''',
           [now - retention.inMilliseconds, maxEntries],
         ),
+        stopOnFileError: true,
       );
     } on FileSystemException catch (error) {
       debugPrint('清理截图历史文件失败：$error');
@@ -223,13 +225,26 @@ ON CONFLICT(key) DO NOTHING
     }
   }
 
-  Future<void> _remove(ResultSet rows) async {
+  Future<void> _remove(ResultSet rows, {bool stopOnFileError = false}) async {
+    var failures = 0;
     for (final row in rows) {
-      await _deleteFile(row['file_name'] as String);
+      try {
+        await _deleteFile(row['file_name'] as String);
+      } on FileSystemException {
+        if (stopOnFileError) rethrow;
+        failures++;
+        continue;
+      }
       database.execute('DELETE FROM screenshot_history WHERE id = ?', [
         row['id'],
       ]);
       if (database.updatedRows > 0) _recordsChanged = true;
+    }
+    if (failures > 0) {
+      throw PlatformException(
+        code: ErrorCodes.screenshotDeleteFailed,
+        message: '有 $failures 张截图无法删除，请稍后重试。',
+      );
     }
   }
 

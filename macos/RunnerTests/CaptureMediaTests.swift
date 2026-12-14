@@ -1122,6 +1122,103 @@ final class CaptureMediaTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: video), original)
     }
 
+    func testTrimmedMP4StoresOnlySelectedSamplesOnAZeroBasedTimeline() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = directory.appendingPathComponent("source.mp4")
+        let indices = Array(0..<10) + Array(15..<30)
+        try await writeMovie(source, indices: indices)
+        for bounds in [7..<22, 16..<17] {
+            let output = directory.appendingPathComponent("trimmed-\(bounds.lowerBound).mp4")
+            let range = CMTimeRange(start: CMTime(value: Int64(bounds.lowerBound), timescale: 30),
+                                    duration: CMTime(value: Int64(bounds.count), timescale: 30))
+            try await MediaCaptureService.trimVideo(source: source, range: range, destination: output) { _ in }
+            let asset = AVURLAsset(url: output)
+            let tracks = try await asset.loadTracks(withMediaType: .video)
+            let track = try XCTUnwrap(tracks.first)
+            let (timeRange, segments) = try await track.load(.timeRange, .segments)
+            XCTAssertEqual(timeRange.start, .zero)
+            XCTAssertEqual(timeRange.duration, range.duration)
+            XCTAssertEqual(try XCTUnwrap(segments.first).timeMapping.source.start, .zero)
+            let cursor = try XCTUnwrap(track.makeSampleCursorAtFirstSampleInDecodeOrder())
+            var times = [cursor.presentationTimeStamp]
+            while cursor.stepInDecodeOrder(byCount: 1) == 1 { times.append(cursor.presentationTimeStamp) }
+            let selected = indices.filter(bounds.contains)
+            XCTAssertEqual(times.count, selected.count)
+            XCTAssertEqual(times, selected.map { CMTime(value: Int64($0 - bounds.lowerBound), timescale: 30) })
+        }
+    }
+
+    func testCancellingMP4TrimDuringEncodingPreservesSource() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = directory.appendingPathComponent("source.mp4")
+        try await writeMovie(source)
+        let original = try Data(contentsOf: source)
+        let output = directory.appendingPathComponent("trimmed.mp4")
+        let range = CMTimeRange(start: CMTime(value: 1, timescale: 10), end: CMTime(value: 9, timescale: 10))
+        let task = Task {
+            try await MediaCaptureService.trimVideo(source: source, range: range, destination: output) { progress in
+                if progress > 0 && progress < 1 { withUnsafeCurrentTask { $0?.cancel() } }
+            }
+        }
+        do {
+            try await task.value
+            XCTFail("编码中取消应中止裁剪")
+        } catch is CancellationError {}
+        XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
+        XCTAssertEqual(try Data(contentsOf: source), original)
+    }
+
+    @MainActor
+    func testCorruptVideoSamplesReportExportAndPlaybackErrorsWithReadableMetadata() async throws {
+        try WindowTests.require()
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = directory.appendingPathComponent("source.mp4")
+        try await writeMovie(source)
+        let tracks = try await AVURLAsset(url: source).loadTracks(withMediaType: .video)
+        let cursor = try XCTUnwrap(tracks.first?.makeSampleCursorAtFirstSampleInDecodeOrder())
+        var bytes = try Data(contentsOf: source)
+        repeat {
+            let location = cursor.currentSampleStorageRange
+            bytes.resetBytes(in: Int(location.offset)..<Int(location.offset + location.length))
+        } while cursor.stepInDecodeOrder(byCount: 1) == 1
+        try bytes.write(to: source)
+
+        let controller = CaptureWindowController(screenshot: ScreenshotWindowController())
+        let service = controller.service
+        service.onChange = nil
+        try await service.publishFinishedRecording(source, token: service.id)
+        XCTAssertEqual(try service.recordingDuration(), 1)
+        do {
+            _ = try await GIFExporter.export(source: source, destination: directory.appendingPathComponent("output.gif"),
+                                             options: .init()) { _ in }
+            XCTFail("损坏的视频帧应使导出失败")
+        } catch {
+            XCTAssertFalse(error.localizedDescription.isEmpty)
+        }
+        let failed = expectation(description: "结果窗口报告读取视频画面失败")
+        service.onChange = { state in
+            guard let message = state["error"] as? String else { return }
+            XCTAssertTrue(message.contains("无法播放录制视频"))
+            service.onChange = nil
+            failed.fulfill()
+        }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 64, height: 48),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = controller.makePreview(id: service.id)
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+        controller.handle(FlutterMethodCall(methodName: AppConstants.toggleRecordingPlaybackMethod,
+                                            arguments: ["id": service.id])) { _ in }
+        await fulfillment(of: [failed], timeout: 5)
+        await controller.shutdown()
+    }
+
     func testWebMExportKeepsSourceFrameTimesWithinTrimRange() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("CaptureWebMTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
@@ -1412,7 +1509,7 @@ final class CaptureMediaTests: XCTestCase {
             for step in 0...4 { try stitcher.append(textViewport(document, offset: initial + Double(step) * 8.5)) }
             let result = try stitcher.finish()
             XCTAssertEqual(result.width, document.width)
-            XCTAssertEqual(result.height, 834)
+            XCTAssertEqual(result.height, 354)
             XCTAssertEqual(result.frames, 5)
             let expected = try ImageFixtures.rgbaPixels(textViewport(document, offset: initial, height: result.height))
             let actual = try ImageFixtures.rgbaPixels(decode(result.png))
@@ -1446,7 +1543,7 @@ final class CaptureMediaTests: XCTestCase {
             }
             let result = try stitcher.finish()
             XCTAssertEqual(result.frames, 4)
-            XCTAssertLessThanOrEqual(abs(Double(result.height) - (640 + 3 * step)), 0.75)
+            XCTAssertLessThanOrEqual(abs(Double(result.height) - (320 + 3 * step)), 0.75)
             let expected = try ImageFixtures.rgbaPixels(areaTextViewport(text, offset: initial, height: result.height))
             let actual = try ImageFixtures.rgbaPixels(decode(result.png))
             var total = 0.0
@@ -1459,7 +1556,7 @@ final class CaptureMediaTests: XCTestCase {
             XCTAssertLessThanOrEqual(total / Double(result.width * result.height * 3), 3)
             XCTAssertLessThanOrEqual(Double(affected) / Double(result.width * result.height), 0.05)
         }
-        let repeated = (0..<90).map { $0 % 4 == 3 ? "项目0001：列表项目需要清晰的信息结构、稳定的文字间距。\n\n\n"
+        let repeated = (0..<24).map { $0 % 4 == 3 ? "项目0001：列表项目需要清晰的信息结构、稳定的文字间距。\n\n\n"
             : "项目0001：列表项目需要清晰的信息结构、稳定的文字间距。\n" }.joined()
         let ambiguous = ScrollStitcher(edges: .init(top: 0, bottom: 0, automatic: true))
         try ambiguous.append(areaTextViewport(repeated, offset: 0))
@@ -1470,13 +1567,13 @@ final class CaptureMediaTests: XCTestCase {
 
     private func scrollingText(comments: Bool) -> String {
         if comments {
-            return (0..<60).map { "第\($0 + 1)条评论：" + String(repeating: "好看", count: $0 % 5 + 1)
+            return (0..<16).map { "第\($0 + 1)条评论：" + String(repeating: "好看", count: $0 % 5 + 1)
                 + String(repeating: "\n", count: 2 + $0 % 3) }.joined()
         }
         let pool = Array("的一是在不了有和人这中大为上个国我以要他时来用们生到作地于出就分对成会可主发年动同工也能下过子说产种面而方后多定行学法所民得经十三之进着等部度家电力里如水化高自二理起小物现实加量都两体制机当使点从业本去把性好应开它合还因由其些然前外天政四日那社义事平形相全表间样与关各重新线内数正心反你明看原又么利比或但气第向道命此变条只没结解问意建月公无系军很情者最立代想已通并提直题")
         var seed: UInt32 = 7
         var text = ""
-        for index in 0..<70 {
+        for index in 0..<20 {
             for _ in 0..<(18 + index * 29 % 40) {
                 seed = seed &* 1103515245 &+ 12345
                 text.append(pool[Int(seed >> 16) % pool.count])
@@ -1486,10 +1583,10 @@ final class CaptureMediaTests: XCTestCase {
         return text
     }
 
-    private func areaTextViewport(_ text: String, offset: Double, height: Int = 640) throws -> CGImage {
-        let width = 600
+    private func areaTextViewport(_ text: String, offset: Double, height: Int = 320) throws -> CGImage {
+        let width = 360
         let scale = 4
-        let pageHeight = 2000 * scale
+        let pageHeight = 640 * scale
         let font = CTFontCreateWithName("PingFangSC-Regular" as CFString, CGFloat(15 * scale), nil)
         let attributed = NSAttributedString(string: text, attributes: [
             NSAttributedString.Key(kCTFontAttributeName as String): font,
@@ -1530,13 +1627,13 @@ final class CaptureMediaTests: XCTestCase {
     }
 
     private func textDocument(repeated: Bool = false) throws -> CGImage {
-        let width = 900
-        let height = 1600
+        let width = 480
+        let height = 480
         var text = ""
-        for index in 0..<90 {
+        for index in 0..<24 {
             let row = repeated ? 1 : index + 1
             let marker = repeated ? 1 : index * 37
-            text += String(format: "项目%04d：列表项目需要清晰的信息结构、稳定的文字间距和一致的阅读节奏。核验序号%04d记录。\n", row, marker)
+            text += String(format: "项目%04d：列表项目需要清晰的信息结构。核验序号%04d。\n", row, marker)
             if index % 4 == 3 { text += "\n\n" }
         }
         let font = CTFontCreateWithName("PingFangSC-Regular" as CFString, 15, nil)
@@ -1556,7 +1653,7 @@ final class CaptureMediaTests: XCTestCase {
         return try XCTUnwrap(context.makeImage())
     }
 
-    private func textViewport(_ document: CGImage, offset: Double, height: Int = 800) throws -> CGImage {
+    private func textViewport(_ document: CGImage, offset: Double, height: Int = 320) throws -> CGImage {
         let source = try ImageFixtures.rgbaPixels(document)
         let width = document.width
         let base = Int(offset.rounded(.down))

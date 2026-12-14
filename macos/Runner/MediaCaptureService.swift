@@ -848,6 +848,11 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
         update(.imageReady, ["savedPath": path])
     }
 
+    func notePlaybackFailure(_ error: Error?) {
+        guard CapturePresentation.playbackPhases.contains(phase) else { return }
+        update(phase, ["error": error.map { "无法播放录制视频。\($0.localizedDescription)" } ?? "无法播放录制视频。"])
+    }
+
     func recordingURL() throws -> URL {
         guard phase == .videoReady, let video else { throw GIFExporter.ExportError(message: "请先完成录制。") }
         return video
@@ -884,20 +889,57 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
         }
     }
 
-    static func trimVideo(source: URL, range: CMTimeRange, destination: URL,
-                          progress: @escaping @Sendable (Double) -> Void) async throws {
-        guard let session = AVAssetExportSession(asset: AVURLAsset(url: source),
-                                                 presetName: AVAssetExportPresetHighestQuality) else {
-            throw GIFExporter.ExportError(message: "无法创建视频导出，请重试。")
+    nonisolated static func trimVideo(source: URL, range: CMTimeRange, destination: URL,
+                                      progress: @escaping @Sendable (Double) -> Void) async throws {
+        let asset = AVURLAsset(url: source)
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else {
+            throw GIFExporter.ExportError(message: "录制文件没有可读取的视频画面。")
         }
-        session.timeRange = range
-        let observer = Task {
-            for await state in session.states(updateInterval: 0.1) {
-                if case .exporting(let value) = state { progress(value.fractionCompleted) }
-            }
+        let reader = try AVAssetReader(asset: asset)
+        reader.timeRange = range
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+        ])
+        let frames = reader.outputProvider(for: output)
+        let (size, transform, scale) = try await track.load(.naturalSize, .preferredTransform, .naturalTimeScale)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: size.width, AVVideoHeightKey: size.height,
+            AVVideoCompressionPropertiesKey: [AVVideoAllowFrameReorderingKey: false],
+        ])
+        input.transform = transform
+        input.mediaTimeScale = scale
+        let writer = try AVAssetWriter(outputURL: destination, fileType: .mp4)
+        writer.movieTimeScale = scale
+        let receiver = writer.inputReceiver(for: input)
+        try reader.start()
+        defer { reader.cancelReading() }
+        try writer.start()
+        defer { if writer.status == .writing { writer.cancelWriting() } }
+        writer.startSession(atSourceTime: .zero)
+        var hasFrames = false
+        while let sample = try await frames.next() {
+            try Task.checkCancellation()
+            guard case .pixelBuffer(let pixels) = sample.content else { continue }
+            let start = max(range.start, sample.presentationTimeStamp)
+            let end = min(range.end, sample.presentationTimeStamp + sample.duration)
+            guard end > start else { continue }
+            let time = hasFrames ? start - range.start : .zero
+            let frame = CMReadySampleBuffer(pixelBuffer: pixels, presentationTimeStamp: time,
+                                            duration: end - range.start - time)
+            try await receiver.append(CMReadySampleBuffer(frame))
+            hasFrames = true
+            progress(time.seconds / range.duration.seconds)
         }
-        defer { observer.cancel() }
-        try await session.export(to: destination, as: .mp4)
+        try Task.checkCancellation()
+        guard hasFrames else { throw GIFExporter.ExportError(message: "所选区间没有视频画面。") }
+        writer.endSession(atSourceTime: range.duration)
+        receiver.finish()
+        await writer.finishWriting()
+        try Task.checkCancellation()
+        guard writer.status == .completed else {
+            throw writer.error ?? GIFExporter.ExportError(message: "无法完成视频导出。")
+        }
+        progress(1)
     }
 
     func exportAnimation(_ format: GIFExporter.Format, options: GIFExporter.Options, to target: URL) throws {
