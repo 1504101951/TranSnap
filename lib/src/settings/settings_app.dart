@@ -2,6 +2,7 @@ import 'dart:io';
 
 import '../common/widgets/icon/line_icon.dart';
 import '../common/constants/style/glass_metrics.dart';
+import '../common/constants/translation/system_translation.dart';
 import '../common/constants/style/drawing_metrics.dart';
 import '../common/constants/protocol/method_names.dart';
 import '../common/constants/protocol/platform_capabilities.dart';
@@ -46,11 +47,13 @@ class SettingsApp extends StatelessWidget {
   const SettingsApp({
     super.key,
     required this.capabilities,
+    this.windowState,
     this.createMcpService = McpPlatformsCard.defaultService,
     this.extraSidebarFooters = const [],
   });
 
   final Set<PlatformCapability> capabilities;
+  final Map<String, Object?>? windowState;
   final McpPlatformService Function(String helperPath) createMcpService;
   final List<NativeGlassSidebarFooter> extraSidebarFooters;
 
@@ -61,8 +64,10 @@ class SettingsApp extends StatelessWidget {
   Widget build(BuildContext context) => NativeGlassApp(
     title: generalTitle(capabilities),
     home: NativeGlassWindowPage(
+      glass: true,
       child: _SettingsPage(
         capabilities: capabilities,
+        windowState: windowState,
         createMcpService: createMcpService,
         extraSidebarFooters: extraSidebarFooters,
       ),
@@ -73,11 +78,13 @@ class SettingsApp extends StatelessWidget {
 class _SettingsPage extends StatefulWidget {
   const _SettingsPage({
     required this.capabilities,
+    required this.windowState,
     required this.createMcpService,
     required this.extraSidebarFooters,
   });
 
   final Set<PlatformCapability> capabilities;
+  final Map<String, Object?>? windowState;
   final McpPlatformService Function(String helperPath) createMcpService;
   final List<NativeGlassSidebarFooter> extraSidebarFooters;
   @override
@@ -87,6 +94,7 @@ class _SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<_SettingsPage>
     with WidgetsBindingObserver {
   final _gifMaximumWidth = TextEditingController();
+  late final ScrollController _contentScroll;
   late final SettingsSession _session;
   String? _mcpHelperPath;
 
@@ -166,11 +174,25 @@ class _SettingsPageState extends State<_SettingsPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final state = widget.windowState;
+    _contentScroll = ScrollController(
+      initialScrollOffset: state?['scrollOffset'] as double? ?? 0,
+    );
     _session = SettingsSession(
       channel: const MethodChannel(ChannelNames.settings),
       capabilities: widget.capabilities,
       gifMaximumWidth: _gifMaximumWidth,
-    )..addListener(_rebuild);
+      windowScrollOffset: () {
+        if (!mounted || ModalRoute.of(context)?.isCurrent != true) return null;
+        return _contentScroll.hasClients ? _contentScroll.offset : 0;
+      },
+    );
+    if (state != null) {
+      _session.showInputLanguages(state['inputLanguages'] as bool);
+      final page = SettingsPage.values.byName(state['page'] as String);
+      if (page != SettingsPage.general) _openPage(page);
+    }
+    _session.addListener(_rebuild);
   }
 
   void _rebuild() {
@@ -212,6 +234,7 @@ class _SettingsPageState extends State<_SettingsPage>
       ..removeListener(_rebuild)
       ..dispose();
     _gifMaximumWidth.dispose();
+    _contentScroll.dispose();
     super.dispose();
   }
 
@@ -373,6 +396,7 @@ class _SettingsPageState extends State<_SettingsPage>
                 ),
                 Expanded(
                   child: ListView(
+                    controller: _contentScroll,
                     padding: const EdgeInsets.fromLTRB(
                       GlassMetrics.pagePadding,
                       0,

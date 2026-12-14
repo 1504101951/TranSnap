@@ -9,8 +9,8 @@ String timeText(DateTime value) =>
 
 String dateGroupLabel(DateTime value, {DateTime? now}) {
   final reference = now ?? DateTime.now();
-  final today = DateTime(reference.year, reference.month, reference.day);
-  final target = DateTime(value.year, value.month, value.day);
+  final today = DateTime.utc(reference.year, reference.month, reference.day);
+  final target = DateTime.utc(value.year, value.month, value.day);
   final difference = today.difference(target).inDays;
   if (difference == 0) return '今天';
   if (difference == 1) return '昨天';

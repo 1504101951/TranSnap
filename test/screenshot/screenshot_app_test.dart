@@ -748,7 +748,7 @@ void main() {
 
     await tester.pump(const Duration(milliseconds: 1100));
     expect(find.text('已完成'), findsNothing);
-    const reason = 'Apple 系统翻译不支持「ro → 简体中文」。';
+    const reason = '系统翻译不支持「ro → 简体中文」。';
     await _publishTranslation(tester, channel, {
       'id': 'shot-ocr-overlay',
       'phase': 'running',

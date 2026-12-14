@@ -2,7 +2,36 @@ import Cocoa
 import CoreGraphics
 import FlutterMacOS
 import ImageIO
+import Synchronization
 import UniformTypeIdentifiers
+
+private final class ScreenshotPixels {
+    private static let frames = Mutex((next: Int64(0), images: [Int64: CGImage]()))
+    let token: Int64
+
+    init(_ image: CGImage) {
+        token = Self.frames.withLock { frames in
+            frames.next += 1
+            frames.images[frames.next] = image
+            return frames.next
+        }
+    }
+
+    deinit {
+        Self.frames.withLock { $0.images[token] = nil }
+    }
+
+    static func read(_ token: Int64) -> CFData? {
+        let image = frames.withLock { $0.images[token] }
+        return image?.dataProvider?.data
+    }
+}
+
+@_cdecl("TranSnapCopyScreenshotPixels")
+public func copyScreenshotPixels(_ token: Int64) -> Unmanaged<CFData>? {
+    guard let pixels = ScreenshotPixels.read(token) else { return nil }
+    return .passRetained(pixels)
+}
 
 final class ScreenshotWindowController: NSObject, NSWindowDelegate {
     private let pasteboard: NSPasteboard
@@ -34,7 +63,14 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
     private var sourceApplicationID: String?
     private var captureSources: [[String: Any]] = []
     private var targetPreviews: [NSWindow] = []
-    private var previewSource: (kind: String, applicationID: String?)?
+    private var previewSource: (kind: String, applicationID: String?)? {
+        didSet {
+            guard (oldValue == nil) != (previewSource == nil) else { return }
+            MainActor.assumeIsolated { onCapturePreviewChanged?(hasCapturePreview) }
+        }
+    }
+
+    var hasCapturePreview: Bool { previewSource != nil }
 
     private func clearTargetPreviews() {
         targetPreviews.forEach { $0.close() }
@@ -75,8 +111,10 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
     private var selectedScale: CGFloat = 1
     private var lastLoggedTranslationStatus: String?
     private var image: CGImage?
+    private var sharedPixels: ScreenshotPixels?
     private var captureId: String? {
         didSet {
+            sharedPixels = captureId == nil ? nil : image.map(ScreenshotPixels.init)
             guard let oldValue, oldValue != captureId else { return }
             bridge?.requestApplication(
                 AppConstants.cancelScreenshotTranslationMethod, arguments: ["id": oldValue]
@@ -100,7 +138,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
     var onPrepareCapture: (@MainActor ([String: Any], Bool, MediaCaptureService.Region?) async throws -> Void)?
     var onPreviewLiveRegion: (@MainActor (NSScreen?) -> Void)?
     var onCancelLivePreview: (@MainActor () -> Void)?
-    var onPrepareCaptureControls: (@MainActor () -> Void)?
+    var onCapturePreviewChanged: (@MainActor (Bool) -> Void)?
     var onCaptureSources: (@MainActor (String?) async throws -> [[String: Any]])?
     var onActionCompleted: ((String) -> Void)?
     private var highlightedActionIds: [String] = []
@@ -379,9 +417,9 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
             value["toolbarSafeHeight"] = screen.visibleFrame.height
         }
         if !displaysFrozenScreen { value["imageScale"] = selectedScale }
-        if let image, let captureId {
+        if let image, let captureId, let sharedPixels {
             value["id"] = captureId
-            value["pixels"] = FlutterStandardTypedData(bytes: image.dataProvider!.data! as Data)
+            value[AppConstants.screenshotPixelTokenKey] = sharedPixels.token
             value["rowBytes"] = image.bytesPerRow
         }
         if let initialCrop {
@@ -429,20 +467,19 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
         switch call.method {
         case AppConstants.previewCaptureTargetMethod:
             guard let id = args["id"] as? String, id == liveCaptureID,
+                  let expanded = args["expanded"] as? Bool,
                   let kind = args["kind"] as? String,
                   CaptureTarget(rawValue: kind) != nil else {
                 result(FlutterMethodCall.badArgs("录制预览已失效。"))
                 return
             }
-            previewTarget(kind: kind, applicationID: args["applicationID"] as? String)
-            Task { @MainActor in
-                guard id == self.liveCaptureID else {
-                    result(FlutterMethodCall.badArgs("录制预览已失效。"))
-                    return
-                }
-                self.onPrepareCaptureControls?()
-                result(nil)
+            if expanded {
+                previewTarget(kind: kind, applicationID: args["applicationID"] as? String)
+            } else {
+                previewSource = nil
+                clearTargetPreviews()
             }
+            result(nil)
         case AppConstants.captureSourcesMethod:
             guard let id = args["id"] as? String, id == liveCaptureID,
                   let sources = onCaptureSources else {

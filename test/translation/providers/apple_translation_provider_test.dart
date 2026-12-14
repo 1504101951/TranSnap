@@ -232,7 +232,7 @@ void main() {
         )
         .toList();
     final rejected = unsupported.single as BatchFailure;
-    expect(rejected.message, 'Apple 系统翻译不支持「简体中文 → 繁體中文」。');
+    expect(rejected.message, '系统翻译不支持「简体中文 → 繁體中文」。');
     expect(rejected.kind, TranslationFailureKind.paragraph);
 
     nativeTranslate(
@@ -249,7 +249,7 @@ void main() {
         )
         .toList();
     final transient = failed.single as BatchFailure;
-    expect(transient.message, 'Apple 系统翻译失败，请重试。');
+    expect(transient.message, '系统翻译失败，请重试。');
     expect(transient.kind, TranslationFailureKind.transient);
   });
 

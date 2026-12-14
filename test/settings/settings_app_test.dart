@@ -23,7 +23,55 @@ import '../support/settings_pages.dart';
 import '../support/mock_channel.dart';
 import '../support/window_harness.dart';
 
+Future<Map<String, Object?>?> _windowState() async {
+  const codec = StandardMethodCodec();
+  Map<String, Object?>? state;
+  await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .handlePlatformMessage(
+        ChannelNames.settings,
+        codec.encodeMethodCall(
+          const MethodCall(MethodNames.settingsWindowState),
+        ),
+        (reply) {
+          final value = codec.decodeEnvelope(reply!);
+          if (value != null) state = Map<String, Object?>.from(value as Map);
+        },
+      );
+  return state;
+}
+
 void main() {
+  testWidgets('设置引擎重建后恢复子页、输入语言分栏与正文滚动位置', (tester) async {
+    const channel = MethodChannel(ChannelNames.settings);
+    mockChannel(
+      channel,
+      (call) async => switch (call.method) {
+        MethodNames.getSettings => defaultSettingsSnapshot,
+        MethodNames.systemStatus => <String, Object>{},
+        _ => null,
+      },
+    );
+    setTestWindowSize(tester, const Size(800, 480));
+    final capabilities = PlatformCapability.values.toSet();
+    await tester.pumpWidget(SettingsApp(capabilities: capabilities));
+    await tester.pumpAndSettle();
+    await openSettingsPage(tester, '语言与服务');
+    await tester.tap(find.text('输入翻译'));
+    await tester.pumpAndSettle();
+    await tester.drag(settingsContentList(), const Offset(0, -160));
+    await tester.pumpAndSettle();
+    final state = (await _windowState())!;
+    expect(state['inputLanguages'], isTrue);
+    expect(state['scrollOffset'], greaterThan(0));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      SettingsApp(capabilities: capabilities, windowState: state),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('翻译语言'), findsOneWidget);
+    expect(await _windowState(), state);
+  });
+
   testWidgets('菜单更新不会覆盖未保存编辑，显式重新加载才替换表单', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
     const codec = StandardMethodCodec();
@@ -51,6 +99,7 @@ void main() {
       }
       if (call.method == MethodNames.getSettings) {
         return {
+          ...defaultSettingsSnapshot,
           PreferenceKeys.primaryLanguage: revision == 0 ? 'zh-CN' : 'ja',
           PreferenceKeys.secondaryLanguage: 'en',
           'revision': revision,
@@ -72,8 +121,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    var replied = false;
+    final closing = _windowState().whenComplete(() => replied = true);
+    await tester.pump();
+    expect(replied, isFalse);
     revision = 1;
     pending.complete();
+    expect(await closing, isNull);
     await messenger.handlePlatformMessage(
       ChannelNames.settings,
       codec.encodeMethodCall(const MethodCall(MethodNames.refreshSettings)),
@@ -88,6 +142,7 @@ void main() {
     );
     await openSettingsPage(tester, '语言与服务');
     expect(find.text('简体中文'), findsOneWidget);
+    expect(await _windowState(), isNull);
     await tester.scrollUntilVisible(
       find.text('重新加载设置'),
       300,
@@ -101,6 +156,7 @@ void main() {
     await tester.drag(settingsContentList(), const Offset(0, 1800));
     await tester.pumpAndSettle();
     expect(find.text('日本語'), findsOneWidget);
+    expect(await _windowState(), isNotNull);
     await openSettingsPage(tester, '快捷键');
     expect(
       tester
@@ -120,7 +176,9 @@ void main() {
       if (call.method == MethodNames.systemStatus) {
         return {'accessibility': true};
       }
-      if (call.method == MethodNames.getSettings) return {'revision': 0};
+      if (call.method == MethodNames.getSettings) {
+        return defaultSettingsSnapshot;
+      }
       if (call.method == MethodNames.saveSettings) {
         final draft = Map<String, Object?>.from(call.arguments as Map);
         return {...draft, 'revision': (draft['revision'] as int) + 1};
@@ -166,7 +224,7 @@ void main() {
   });
   testWidgets('没有预设快捷键的平台：未录制显示「未设置」，录制后可清除，有预设的平台不提供清除', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    var saved = <String, Object?>{'revision': 0};
+    var saved = {...defaultSettingsSnapshot};
     mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.getSettings:
@@ -240,7 +298,7 @@ void main() {
 
   testWidgets('添加服务、测试草稿、默认切换和删除通过保存形成实际状态', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    var state = <String, Object?>{'revision': 0};
+    var state = {...defaultSettingsSnapshot};
     var credentialIds = <String>[];
     mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
@@ -287,6 +345,7 @@ void main() {
     expect(find.text('请填写 API Key／密钥，百度翻译还需要 App ID。'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('百度 App ID')), 'test-app');
     await tester.enterText(find.byKey(const ValueKey('百度密钥')), 'test-key');
+    expect(await _windowState(), isNull);
     await tester.tap(find.text('测试连接'));
     await tester.pumpAndSettle();
     expect(find.text('连接成功：你好，世界。'), findsOneWidget);
@@ -352,7 +411,9 @@ void main() {
       if (call.method == MethodNames.systemStatus) {
         return {'accessibility': true, 'loginItems': 'enabled'};
       }
-      if (call.method == MethodNames.getSettings) return {'revision': 0};
+      if (call.method == MethodNames.getSettings) {
+        return defaultSettingsSnapshot;
+      }
       return null;
     });
     tester.view.physicalSize = const Size(680, 480);
@@ -404,7 +465,7 @@ void main() {
         return {
           PreferenceKeys.primaryLanguage: 'zh-CN',
           PreferenceKeys.secondaryLanguage: 'en',
-          'revision': 0,
+          ...defaultSettingsSnapshot,
           PreferenceKeys.screenshotSaveDirectory: '/tmp/shots',
         };
       }
@@ -518,7 +579,7 @@ void main() {
 
   testWidgets('截图子页保存GIF帧率与最大宽度，留空恢复原宽且非法值不保存', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    var settings = <String, Object?>{'revision': 0};
+    var settings = {...defaultSettingsSnapshot};
     mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
@@ -560,6 +621,7 @@ void main() {
     expect(settings[PreferenceKeys.gifFramesPerSecond], 15);
     await tester.enterText(width, '0');
     await tester.pumpAndSettle();
+    expect(await _windowState(), isNull);
     expect(settings[PreferenceKeys.gifMaximumWidth], 600);
     await tester.scrollUntilVisible(
       find.textContaining('最大宽度须为正整数'),
@@ -594,7 +656,7 @@ void main() {
           .asUint8List();
     });
     const channel = MethodChannel(ChannelNames.settings);
-    var settings = <String, Object?>{'revision': 0};
+    var settings = {...defaultSettingsSnapshot};
     final saved = <String>[];
     final deleted = <String>[];
     mockChannel(channel, (call) async {
@@ -673,7 +735,7 @@ void main() {
   testWidgets('翻译语言分段：切到输入翻译只修改输入翻译的一组语言，全局不变（#99）', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
     var settings = <String, Object?>{
-      'revision': 0,
+      ...defaultSettingsSnapshot,
       PreferenceKeys.primaryLanguage: 'zh-CN',
       PreferenceKeys.secondaryLanguage: 'en',
     };
@@ -712,7 +774,7 @@ void main() {
   testWidgets('提示词：四个字段、恢复默认、空提示词不能保存，保存后自动提交提示词与思考开关', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
     var settings = <String, Object?>{
-      'revision': 0,
+      ...defaultSettingsSnapshot,
       PreferenceKeys.prompts[TextMode.polish]!: '自定义润色',
     };
     mockChannel(channel, (call) async {
@@ -795,7 +857,7 @@ void main() {
   });
   testWidgets('截图子页确认动作：下拉只提供复制图片与复制并保存，选择后自动保存（#111）', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    var settings = <String, Object?>{'revision': 0};
+    var settings = {...defaultSettingsSnapshot};
     mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
@@ -835,7 +897,7 @@ void main() {
   testWidgets('术语表：管理弹窗内添加、编辑与删除即时自动保存，同一目标语言下重复时留在编辑弹窗提示', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
     var state = <String, Object?>{
-      'revision': 0,
+      ...defaultSettingsSnapshot,
       PreferenceKeys.primaryLanguage: 'zh-CN',
     };
     mockChannel(channel, (call) async {
@@ -927,7 +989,7 @@ void main() {
   });
   testWidgets('截图子页「长截图 → 滚动方式」默认手动滚动，选自动滚动后自动保存到偏好（#112）', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    var state = <String, Object?>{'revision': 0};
+    var state = {...defaultSettingsSnapshot};
     mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
@@ -968,7 +1030,7 @@ void main() {
     '截图录制页：指针开关默认关闭，「录制包含点击特效」默认关闭可自动保存，同页下方 6 种样式可选并保存，个性化页不再出现（#105、#143）',
     (tester) async {
       const channel = MethodChannel(ChannelNames.settings);
-      var state = <String, Object?>{'revision': 0};
+      var state = {...defaultSettingsSnapshot};
       mockChannel(channel, (call) async {
         if (call.method == MethodNames.checkSystemTranslation) {
           return languagePackInstalledStatus;
@@ -1049,83 +1111,82 @@ void main() {
     },
   );
 
-  testWidgets(
-    '默认翻译服务下拉固定先列谷歌翻译与 Apple 系统翻译，缺省为谷歌翻译，切换可保存对应内置 ID，服务列表不出现 Apple',
-    (tester) async {
-      const channel = MethodChannel(ChannelNames.settings);
-      var state = <String, Object?>{
-        'revision': 0,
-        PreferenceKeys.services: [
-          const ServiceConfig(
-            id: 'saved',
-            kind: 'openai',
-            name: 'OpenAI',
-            baseUrl: 'https://api.openai.com',
-            model: 'gpt-test',
-          ).toMap(),
-        ],
-      };
-      mockChannel(channel, (call) async {
-        switch (call.method) {
-          case MethodNames.checkSystemTranslation:
-            return languagePackInstalledStatus;
-          case MethodNames.systemStatus:
-            return {'accessibility': true};
-          case MethodNames.getSettings:
-            return {
-              ...state,
-              MethodNames.credentialIds: <String>['saved'],
-            };
-          case MethodNames.saveSettings:
-            final draft = Map<String, Object?>.from(call.arguments as Map)
-              ..remove('credentials');
-            state = {...draft, 'revision': (state['revision'] as int) + 1};
-            return {
-              ...state,
-              MethodNames.credentialIds: <String>['saved'],
-            };
-        }
-        return null;
-      });
-      await tester.pumpWidget(
-        SettingsApp(capabilities: PlatformCapability.values.toSet()),
-      );
-      await tester.pumpAndSettle();
+  testWidgets('默认翻译服务下拉固定先列谷歌翻译与系统翻译，缺省为谷歌翻译，切换可保存对应内置 ID，服务列表不出现系统翻译', (
+    tester,
+  ) async {
+    const channel = MethodChannel(ChannelNames.settings);
+    var state = <String, Object?>{
+      ...defaultSettingsSnapshot,
+      PreferenceKeys.services: [
+        const ServiceConfig(
+          id: 'saved',
+          kind: 'openai',
+          name: 'OpenAI',
+          baseUrl: 'https://api.openai.com',
+          model: 'gpt-test',
+        ).toMap(),
+      ],
+    };
+    mockChannel(channel, (call) async {
+      switch (call.method) {
+        case MethodNames.checkSystemTranslation:
+          return languagePackInstalledStatus;
+        case MethodNames.systemStatus:
+          return {'accessibility': true};
+        case MethodNames.getSettings:
+          return {
+            ...state,
+            MethodNames.credentialIds: <String>['saved'],
+          };
+        case MethodNames.saveSettings:
+          final draft = Map<String, Object?>.from(call.arguments as Map)
+            ..remove('credentials');
+          state = {...draft, 'revision': (state['revision'] as int) + 1};
+          return {
+            ...state,
+            MethodNames.credentialIds: <String>['saved'],
+          };
+      }
+      return null;
+    });
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
+    await tester.pumpAndSettle();
 
-      await openSettingsPage(tester, '语言与服务');
-      final selector = find.descendant(
-        of: find.byWidgetPredicate(
-          (w) => w is NativeGlassDropdown<String> && w.label == '默认翻译服务',
-        ),
-        matching: find.byType(TextButton),
-      );
-      await tester.tap(selector);
-      await tester.pumpAndSettle();
-      final items = find.byType(MenuItemButton);
-      expect(items, findsNWidgets(3));
-      double top(String label) =>
-          tester.getTopLeft(find.widgetWithText(MenuItemButton, label)).dy;
-      expect(top('谷歌翻译'), lessThan(top('Apple 系统翻译')));
-      expect(top('Apple 系统翻译'), lessThan(top('OpenAI')));
-      expect(find.widgetWithText(MenuItemButton, 'Apple 系统翻译'), findsOneWidget);
-      expect(find.widgetWithText(MenuItemButton, '谷歌翻译'), findsOneWidget);
-      expect(find.widgetWithText(MenuItemButton, 'OpenAI'), findsOneWidget);
-      await tester.tap(find.widgetWithText(MenuItemButton, 'Apple 系统翻译'));
-      await tester.pumpAndSettle();
-      expect(state[PreferenceKeys.defaultServiceId], ServiceConfig.systemId);
+    await openSettingsPage(tester, '语言与服务');
+    final selector = find.descendant(
+      of: find.byWidgetPredicate(
+        (w) => w is NativeGlassDropdown<String> && w.label == '默认翻译服务',
+      ),
+      matching: find.byType(TextButton),
+    );
+    await tester.tap(selector);
+    await tester.pumpAndSettle();
+    final items = find.byType(MenuItemButton);
+    expect(items, findsNWidgets(3));
+    double top(String label) =>
+        tester.getTopLeft(find.widgetWithText(MenuItemButton, label)).dy;
+    expect(top('谷歌翻译'), lessThan(top('系统翻译')));
+    expect(top('系统翻译'), lessThan(top('OpenAI')));
+    expect(find.widgetWithText(MenuItemButton, '系统翻译'), findsOneWidget);
+    expect(find.widgetWithText(MenuItemButton, '谷歌翻译'), findsOneWidget);
+    expect(find.widgetWithText(MenuItemButton, 'OpenAI'), findsOneWidget);
+    await tester.tap(find.widgetWithText(MenuItemButton, '系统翻译'));
+    await tester.pumpAndSettle();
+    expect(state[PreferenceKeys.defaultServiceId], ServiceConfig.systemId);
 
-      await tester.tap(selector);
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(MenuItemButton, '谷歌翻译'));
-      await tester.pumpAndSettle();
-      expect(state[PreferenceKeys.defaultServiceId], ServiceConfig.builtinId);
+    await tester.tap(selector);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, '谷歌翻译'));
+    await tester.pumpAndSettle();
+    expect(state[PreferenceKeys.defaultServiceId], ServiceConfig.builtinId);
 
-      await openSettingsPage(tester, '服务列表');
-      expect(find.byTooltip('编辑 OpenAI'), findsOneWidget);
-      expect(find.textContaining('Apple'), findsNothing);
-      expect(tester.takeException(), isNull);
-    },
-  );
+    await openSettingsPage(tester, '服务列表');
+    expect(find.byTooltip('编辑 OpenAI'), findsOneWidget);
+    expect(find.textContaining('系统翻译'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('通用子页显示语言包状态：查询中为检查中，成功显示说明，失败显示异常说明', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
@@ -1137,7 +1198,7 @@ void main() {
         case MethodNames.systemStatus:
           return {'accessibility': true};
         case MethodNames.getSettings:
-          return {'revision': 0};
+          return defaultSettingsSnapshot;
       }
       return null;
     });
@@ -1147,7 +1208,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.text('正在检查语言包…'), findsOneWidget);
-    expect(find.text('Apple 离线翻译语言包'), findsOneWidget);
+    expect(find.text('离线翻译语言包'), findsOneWidget);
     expect(find.text('管理'), findsOneWidget);
 
     reply.complete('语言包已安装：English → 简体中文');
@@ -1180,7 +1241,7 @@ void main() {
         case MethodNames.systemStatus:
           return {'accessibility': true};
         case MethodNames.getSettings:
-          return {'revision': 0};
+          return defaultSettingsSnapshot;
       }
       return null;
     });
@@ -1225,12 +1286,12 @@ void main() {
         case MethodNames.systemStatus:
           return {'accessibility': true, 'screenAccess': false};
         case MethodNames.getSettings:
-          return {'revision': 0};
+          return defaultSettingsSnapshot;
         case MethodNames.recordShortcut:
           return pendingShortcut.future;
         case MethodNames.saveSettings:
           saved = true;
-          return {'revision': 1};
+          return {...defaultSettingsSnapshot, 'revision': 1};
       }
       return null;
     });
@@ -1274,7 +1335,7 @@ void main() {
 
   testWidgets('服务与排除应用空态提示、录屏特效联动禁用及 GIF 最大宽度就地校验（#144）', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    var state = <String, Object?>{'revision': 0};
+    var state = {...defaultSettingsSnapshot};
     mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.checkSystemTranslation:
@@ -1298,7 +1359,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await openSettingsPage(tester, '服务列表');
-    expect(find.text('默认使用谷歌翻译或 Apple 系统翻译'), findsOneWidget);
+    expect(find.text('默认使用谷歌翻译或系统翻译'), findsOneWidget);
 
     await openSettingsPage(tester, '排除应用');
     expect(find.text('添加后，在这些应用中不会自动触发选区翻译'), findsOneWidget);
@@ -1329,7 +1390,7 @@ void main() {
           return {'accessibility': true, 'screenAccess': true};
         case MethodNames.getSettings:
           return {
-            'revision': 0,
+            ...defaultSettingsSnapshot,
             PreferenceKeys.shortcut: {
               'key': 'Digit2',
               'modifiers': ['shift', 'meta'],
@@ -1377,7 +1438,7 @@ void main() {
         case MethodNames.systemStatus:
           return {'accessibility': true, 'screenAccess': true};
         case MethodNames.getSettings:
-          return {'revision': 0};
+          return defaultSettingsSnapshot;
         case MethodNames.historyRecording:
           return translationHistoryRecording;
         case MethodNames.setHistoryRecording:

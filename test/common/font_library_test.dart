@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:transnap/src/common/constants/protocol/error_codes.dart';
 import 'package:transnap/src/common/constants/style/font_sets.dart';
 import 'package:transnap/src/common/constants/protocol/method_names.dart';
+import 'package:transnap/src/common/constants/protocol/preference_keys.dart';
 import 'package:transnap/src/common/fonts/font_library.dart';
 import 'package:transnap/src/common/fonts/font_state.dart';
 
@@ -212,6 +213,7 @@ void main() {
   test('发布的状态附带所选组合三个角色的文件：内置文件给资源键，下载文件给字体目录路径', () async {
     final harness = _Harness(directory, base, selected: FontSet.claude);
     await harness.library.noteSelection(FontSet.character);
+    expect(harness.raw.last[PreferenceKeys.fontSet], FontSet.character.name);
     expect(harness.raw.last['roles'], {
       'ui': {
         'latin': '${directory.path}/SpaceGrotesk.ttf',

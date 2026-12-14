@@ -6,6 +6,7 @@
 
 // The application's name. By default this is also the title of the Flutter window.
 PRODUCT_NAME = TranSnap
+OTHER_LDFLAGS = $(inherited) -Wl,-u,_TranSnapCopyScreenshotPixels
 
 // The application's bundle identifier
 PRODUCT_BUNDLE_IDENTIFIER = com.coolyang.transnap

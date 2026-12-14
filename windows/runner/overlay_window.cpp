@@ -78,9 +78,6 @@ OverlayWindow::OverlayWindow(HWND__* window) : window_(window) {
   ::SetWindowLongPtrW(window_, GWL_EXSTYLE, WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TOOLWINDOW);
   DWM_WINDOW_CORNER_PREFERENCE corner = DWMWCP_ROUND;
   ::DwmSetWindowAttribute(window_, DWMWA_WINDOW_CORNER_PREFERENCE, &corner, sizeof(corner));
-  if (windows_system::SupportsAcrylic()) {
-    windows_system::ApplyAcrylic(window_);
-  }
   ::SetWindowPos(window_, HWND_TOPMOST, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
   WNDCLASSW tooltip_class{};

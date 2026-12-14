@@ -109,7 +109,7 @@ class _ServiceEditorState extends State<ServiceEditor> {
             'config': draft.config.toMap(),
             'credentials': draft.credentials,
           });
-      if (mounted) {
+      if (mounted && translation != null) {
         setState(() {
           _message = '连接成功：$translation';
           _messageIsError = false;

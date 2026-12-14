@@ -14,8 +14,21 @@ abstract final class AppearanceKeys {
   static const accentLight = 'accentLight';
   static const accentDark = 'accentDark';
   static const fontsDirectory = 'fontsDirectory';
+  static const fontFamilies = 'fontFamilies';
   static const fontState = 'fontState';
   static const glassMaterial = 'glassMaterial';
+  static const prefersOpaqueGlass = 'prefersOpaqueGlass';
+  static const windowTint = 'windowTint';
+}
+
+abstract final class GlassOpacity {
+  static const defaultOpacity = 0.8;
+  static const minimumTransparencyPercent = 10.0;
+  static const maximumTransparencyPercent = 80.0;
+
+  static const lightTint = 0.66;
+  static const darkTint = 0.60;
+  static const windowFade = 0.55;
 }
 
 abstract final class GlassMaterials {
@@ -71,6 +84,7 @@ abstract final class AccentColors {
 }
 
 abstract final class AccentForegrounds {
+  static const minimumContrast = 4.5;
   static const auto = 'auto';
   static const white = 'white';
   static const black = 'black';
@@ -78,6 +92,7 @@ abstract final class AccentForegrounds {
   static const labels = {auto: '自动', white: '白色', black: '黑色'};
 
   static const colors = <String, Color>{
+    auto: Color(0xFFFFFFFF),
     white: Color(0xFFFFFFFF),
     black: AppColors.ink,
   };

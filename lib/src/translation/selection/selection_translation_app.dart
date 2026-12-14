@@ -300,6 +300,9 @@ class _TranSnapAppState extends State<TranSnapApp> {
         () => widget.session.switchLanguages(source: source, target: target),
       );
 
+  Future<void> _swapLanguages() =>
+      _switchAndRecord(widget.session.swapLanguages);
+
   void _record(
     String id,
     TranslationProvider provider,
@@ -369,6 +372,7 @@ class _TranSnapAppState extends State<TranSnapApp> {
           onService: (serviceId) => unawaited(_switchService(serviceId)),
           onLanguages: (source, target) =>
               unawaited(_switchLanguages(source, target)),
+          onSwapLanguages: () => unawaited(_swapLanguages()),
           onSpeak: (source) => unawaited(_speak(source)),
           onAddVocabulary: _addVocabulary,
           onDrag: () {

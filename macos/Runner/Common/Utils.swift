@@ -84,7 +84,16 @@ enum AppPreferences {
     }()
 
     static var current: [String: Any] {
-        store.dictionary(forKey: AppConstants.preferencesKey) ?? [:]
+        var preferences = store.dictionary(forKey: AppConstants.preferencesKey) ?? [:]
+        let key = AppConstants.glassOpacityKey
+        let range = AppConstants.glassOpacityRange
+        if let number = preferences[key] as? NSNumber,
+           CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue.isFinite {
+            preferences[key] = min(range.upperBound, max(range.lowerBound, number.doubleValue))
+        } else {
+            preferences[key] = AppConstants.glassOpacityDefault
+        }
+        return preferences
     }
 
     static func withDefaultShortcuts(_ stored: [String: Any]) -> [String: Any] {

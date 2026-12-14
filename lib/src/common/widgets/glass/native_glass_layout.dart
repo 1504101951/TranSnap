@@ -445,9 +445,8 @@ class NativeGlassSidebar<T> extends StatelessWidget {
       );
     }
 
-    return NativeGlassSurface(
-      material: true,
-      radius: 0,
+    return Material(
+      type: MaterialType.transparency,
       child: Container(
         width: GlassMetrics.sidebarWidth,
         height: double.infinity,

@@ -29,7 +29,7 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   overlay_ = std::make_unique<OverlayWindow>(GetHandle());
   bridge_ = std::make_unique<PlatformBridge>(
-      flutter_controller_->engine()->messenger(), *overlay_);
+      flutter_controller_->engine()->messenger(), *overlay_, GetHandle());
   settings_window_ = std::make_unique<AuxiliaryWindow>(
       *bridge_, AuxiliaryWindow::Options{protocol::kSettingsEntrypoint, L"设置",
                                          760, 640, protocol::kRefreshSettings});
@@ -45,6 +45,12 @@ bool FlutterWindow::OnCreate() {
                                  settings_window_->Open();
                                }
                              });
+  SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  system_settings_ = winrt::Windows::UI::ViewManagement::UISettings();
+  transparency_changed_ = system_settings_.AdvancedEffectsEnabledChanged(
+      winrt::auto_revoke, [window = GetHandle()](auto const&, auto const&) {
+        ::PostMessageW(window, kTransparencyEffectsChangedMessage, 0, 0);
+      });
   ApplyTheme();
   tray_ = std::make_unique<TrayIcon>(
       GetHandle(),
@@ -53,7 +59,6 @@ bool FlutterWindow::OnCreate() {
                         [this]() { return bridge_->Automatic(); },
                         [this]() { bridge_->ToggleAutomatic(); },
                         [this]() { ::PostMessageW(GetHandle(), WM_CLOSE, 0, 0); }});
-  SetChildContent(flutter_controller_->view()->GetNativeWindow());
   flutter_controller_->ForceRedraw();
 
   return true;
@@ -61,11 +66,14 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::ApplyTheme() {
   windows_system::SetDarkFrame(GetHandle(), bridge_->PrefersDark());
+  windows_system::SetAcrylic(GetHandle(), !windows_system::SystemPrefersOpaqueGlass());
   settings_window_->ApplyTheme();
   history_window_->ApplyTheme();
 }
 
 void FlutterWindow::OnDestroy() {
+  transparency_changed_.revoke();
+  system_settings_ = nullptr;
   tray_ = nullptr;
   settings_window_ = nullptr;
   history_window_ = nullptr;
@@ -83,6 +91,21 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  switch (message) {
+    case kTransparencyEffectsChangedMessage:
+    case WM_DWMCOLORIZATIONCOLORCHANGED:
+      if (bridge_) {
+        bridge_->SystemAppearanceChanged();
+      }
+      return 0;
+    case WM_SETTINGCHANGE:
+    case WM_THEMECHANGED:
+    case WM_DWMCOMPOSITIONCHANGED:
+      if (bridge_) {
+        ::PostMessageW(hwnd, kTransparencyEffectsChangedMessage, 0, 0);
+      }
+      break;
+  }
   if (flutter_controller_) {
     std::optional<LRESULT> result =
         flutter_controller_->HandleTopLevelWindowProc(hwnd, message, wparam,
@@ -103,11 +126,6 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   switch (message) {
     case WM_MOUSEACTIVATE:
       return MA_NOACTIVATE;
-    case WM_DWMCOLORIZATIONCOLORCHANGED:
-      if (bridge_) {
-        bridge_->SystemAppearanceChanged();
-      }
-      return 0;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;

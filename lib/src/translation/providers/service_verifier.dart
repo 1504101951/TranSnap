@@ -77,7 +77,7 @@ class DefaultTranslationServiceVerifier implements TranslationServiceVerifier {
     if (unsupported.isNotEmpty) {
       throw PlatformException(
         code: ErrorCodes.testFailed,
-        message: 'Apple 系统翻译不支持：${unsupported.join('、')}。',
+        message: '${ServiceConfig.systemName}不支持：${unsupported.join('、')}。',
       );
     }
     final missing = [

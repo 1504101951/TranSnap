@@ -129,7 +129,7 @@ extension _TutorialSteps on _TutorialPageState {
           if (appleSelected)
             NativeGlassSettingRow(
               key: const ValueKey('tutorial-apple-language-packs'),
-              title: 'Apple 离线翻译语言包',
+              title: offlineTranslationLanguagePacks,
               caption: _session.languagePackStatus ?? '正在检查语言包…',
               leading: const NativeGlassRowIcon(icon: LucideIcons.download),
               child: GlassButton.text(

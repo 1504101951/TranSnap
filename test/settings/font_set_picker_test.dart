@@ -27,6 +27,7 @@ void main() {
       (_) async => {
         PreferenceKeys.glassAppearance: AppearanceModes.light,
         PreferenceKeys.glassOpacity: 0.8,
+        AppearanceKeys.prefersOpaqueGlass: false,
         AppearanceKeys.accentLight: 0xFF007AFF,
         AppearanceKeys.accentDark: 0xFF0A84FF,
         AppearanceKeys.fontState: fonts.toMap(),
@@ -68,7 +69,7 @@ void main() {
 
   setUp(() {
     calls = [];
-    saved = {'revision': 0};
+    saved = {...defaultSettingsSnapshot};
     fonts = const FontState(downloaded: {FontFile.geist});
     failure = null;
   });

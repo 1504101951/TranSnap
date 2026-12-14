@@ -18,6 +18,8 @@ abstract final class GlassMetrics {
   static const iconButton = 28.0;
   static const iconButtonRadius = 7.0;
   static const iconButtonIcon = 15.0;
+  static const languageSwapSize = 26.0;
+  static const languageSwapDisabledOpacity = 0.35;
   static const icon = 16.0;
   static const iconGap = 6.0;
   static const actionGap = 8.0;

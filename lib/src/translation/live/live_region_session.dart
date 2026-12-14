@@ -521,7 +521,7 @@ class LiveRegionSession {
       items.add(paragraph);
       chars += length;
     }
-    _startBatch(items, settings);
+    _startBatch(items, settings, limit);
     if (ready.length > items.length) {
       clock.schedule(LiveRegionSchedule.requestStartInterval, _evaluate);
     } else if (nextDue != null) {
@@ -531,7 +531,7 @@ class LiveRegionSession {
     }
   }
 
-  void _startBatch(List<_Paragraph> items, AppSettings latest) {
+  void _startBatch(List<_Paragraph> items, AppSettings latest, int limit) {
     final settings = AppSettings.fromMap(latest.toMap());
     final texts = [for (final item in items) item.text];
     final now = clock.now();
@@ -583,11 +583,10 @@ class LiveRegionSession {
         );
         _inflight.remove(batch);
         final passthrough = same.isEmpty ? null : part(same);
-        final sent = providerFor(settings).allowsParallelBatches
-            ? groups.entries
-            : groups.entries.take(1);
+        final capacity = (limit - _inflight.length).clamp(0, limit);
         final requests = {
-          for (final entry in sent) entry.key: part(entry.value),
+          for (final entry in groups.entries.take(capacity))
+            entry.key: part(entry.value),
         };
         _inflight.addAll([?passthrough, ...requests.values]);
         if (passthrough != null) {

@@ -10,6 +10,7 @@ import '../../common/constants/style/motion_metrics.dart';
 import '../../common/constants/translation/text_mode.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -33,6 +34,7 @@ class TranslationOverlay extends StatefulWidget {
     required this.onMode,
     required this.onService,
     required this.onLanguages,
+    required this.onSwapLanguages,
     required this.onSpeak,
     required this.onAddVocabulary,
     this.onCollapse,
@@ -55,6 +57,7 @@ class TranslationOverlay extends StatefulWidget {
 
   final ValueChanged<String> onService;
   final void Function(String? source, String target) onLanguages;
+  final VoidCallback onSwapLanguages;
 
   final ValueChanged<bool> onSpeak;
 
@@ -105,6 +108,7 @@ class _TranslationOverlayState extends State<TranslationOverlay>
   TranslationPhase? _lastPhase;
   String? _lastSessionId;
   int _sweepCount = 0;
+  int _paneLanguageSwitch = 0;
   bool? _localSpeakingSource;
   final Map<String, int> _copyTriggers = {};
   final ScrollController _sourceScroll = ScrollController();
@@ -174,6 +178,7 @@ class _TranslationOverlayState extends State<TranslationOverlay>
       _localSpeakingSource = null;
       _copyTriggers.clear();
       _hoveredParagraph = null;
+      _paneLanguageSwitch = 0;
       Tooltip.dismissAllToolTips();
       if (_sourceScroll.hasClients) _sourceScroll.jumpTo(0);
       if (_resultScroll.hasClients) _resultScroll.jumpTo(0);
@@ -243,6 +248,21 @@ class _TranslationOverlayState extends State<TranslationOverlay>
           child: Stack(
             fit: StackFit.expand,
             children: [
+              if (_morph.value > 0)
+                IgnorePointer(
+                  key: const ValueKey('overlay-material'),
+                  child: ClipRSuperellipse(
+                    borderRadius: BorderRadius.circular(radius),
+                    child: NativeGlassSurface(
+                      material: true,
+                      windowTint: true,
+                      radius: appearance.overlayRadius(
+                        GlassMetrics.panelRadius,
+                      ),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                ),
               IgnorePointer(
                 ignoring: expanded,
                 child: NativeGlassButtonFeedback(
@@ -253,9 +273,7 @@ class _TranslationOverlayState extends State<TranslationOverlay>
                     decoration: ShapeDecoration(
                       color: Color.lerp(
                         AppColors.panel(dark),
-                        colors.surface.withValues(
-                          alpha: GlassMetrics.surfaceOpacity,
-                        ),
+                        AppColors.panel(dark).withValues(alpha: 0),
                         _morph.value,
                       ),
                       shape: RoundedSuperellipseBorder(
@@ -376,10 +394,6 @@ class _TranslationOverlayState extends State<TranslationOverlay>
       TranslationPhase.sizeLimited => '选区过长',
       _ => null,
     };
-    final choices = widget.session.serviceChoices();
-    final currentService =
-        widget.session.serviceOverride ??
-        choices.firstWhere((choice) => choice.isDefault).id;
     final resultLabel = mode == TextMode.translate ? '译文' : modeLabel;
     final skeleton = busy && snap.translatedText.isEmpty;
     final sourceOnly = widget.session.sourceIsTarget;
@@ -617,108 +631,7 @@ class _TranslationOverlayState extends State<TranslationOverlay>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(
-              height: 44,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: GlassMetrics.space8,
-                ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Positioned.fill(
-                      child: MouseRegion(
-                        cursor: SystemMouseCursors.move,
-                        child: GestureDetector(
-                          key: const ValueKey('result-drag-area'),
-                          behavior: HitTestBehavior.opaque,
-                          onPanStart: (_) => widget.onDrag(),
-                        ),
-                      ),
-                    ),
-                    Row(
-                      children: [
-                        _CardDragHandle(
-                          onDrag: widget.onDrag,
-                          onCollapse:
-                              widget.onCollapse ?? widget.session.collapse,
-                        ),
-                        const SizedBox(width: GlassMetrics.space4),
-                        NativeGlassMenuButton<TextMode>(
-                          key: const ValueKey('card-mode-menu'),
-                          quiet: true,
-                          quietTextStyle: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
-                          value: mode,
-                          items: TranslationOverlay.modeLabels,
-                          onChanged: busy ? null : widget.onMode,
-                        ),
-                        if (status != null)
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 120),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const SizedBox(width: GlassMetrics.space8),
-                                TranslationStatusIcon(
-                                  phase: snap.phase,
-                                  size: 14,
-                                ),
-                                const SizedBox(width: GlassMetrics.space4),
-                                Flexible(
-                                  child: AppTooltip(
-                                    message: status,
-                                    child: Text(
-                                      status,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall!
-                                          .copyWith(
-                                            color: _statusColor(snap.phase),
-                                          ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        const Spacer(),
-                        NativeGlassMenuButton<String>(
-                          quiet: true,
-                          value: currentService,
-                          items: {
-                            for (final choice in choices)
-                              if (mode == TextMode.translate ||
-                                  choice.isModel ||
-                                  choice.id == currentService)
-                                choice.id: choice.name,
-                          },
-                          onChanged: busy ? null : widget.onService,
-                        ),
-                        const SizedBox(width: GlassMetrics.space4),
-                        GlassIconButton(
-                          key: const ValueKey('overlay-close-button'),
-                          tooltip: '关闭',
-                          icon: const LineIcon(LucideIcons.x),
-                          onPressed: widget.onDismiss,
-                          iconSize: GlassMetrics.icon,
-                        ),
-                      ],
-                    ),
-                    Center(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: _languageMenus(busy),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            _titleBar(context, busy: busy, status: status),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(
@@ -836,7 +749,22 @@ class _TranslationOverlayState extends State<TranslationOverlay>
         right: title == null ? paddingX - _hitOutset : paddingX,
         bottom: footerActions.isEmpty ? GlassMetrics.cardPaneBottom : 0,
       ),
-      child: body,
+      child: AnimatedSwitcher(
+        duration: AppMotion.reduced(context)
+            ? Duration.zero
+            : MotionMetrics.languageSwapFadeDuration,
+        layoutBuilder: (current, previous) => Stack(
+          alignment: Alignment.topLeft,
+          children: [
+            for (final outgoing in previous)
+              ExcludeFocus(
+                child: ExcludeSemantics(child: IgnorePointer(child: outgoing)),
+              ),
+            ?current,
+          ],
+        ),
+        child: KeyedSubtree(key: ValueKey(_paneLanguageSwitch), child: body),
+      ),
     );
     final column = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -891,7 +819,139 @@ class _TranslationOverlayState extends State<TranslationOverlay>
     );
   }
 
-  List<Widget> _languageMenus(bool busy) {
+  Widget _titleBar(
+    BuildContext context, {
+    required bool busy,
+    required String? status,
+  }) {
+    final mode = widget.session.mode;
+    final phase = widget.session.snapshot.phase;
+    final choices = widget.session.serviceChoices();
+    final currentService =
+        widget.session.serviceOverride ??
+        choices.firstWhere((choice) => choice.isDefault).id;
+    final (source, swap, target) = _languageMenus(busy);
+    final modeMenu = NativeGlassMenuButton<TextMode>(
+      key: const ValueKey('card-mode-menu'),
+      quiet: true,
+      quietTextStyle: TextStyle(
+        fontWeight: FontWeight.w600,
+        color: Theme.of(context).colorScheme.onSurface,
+      ),
+      value: mode,
+      items: TranslationOverlay.modeLabels,
+      onChanged: busy ? null : widget.onMode,
+    );
+    final serviceMenu = NativeGlassMenuButton<String>(
+      quiet: true,
+      value: currentService,
+      items: {
+        for (final choice in choices)
+          if (mode == TextMode.translate ||
+              choice.isModel ||
+              choice.id == currentService)
+            choice.id: choice.name,
+      },
+      onChanged: busy ? null : widget.onService,
+    );
+    final statusLabel = status == null
+        ? null
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: GlassMetrics.space4,
+            children: [
+              TranslationStatusIcon(
+                phase: phase,
+                size: GlassMetrics.statusIcon,
+              ),
+              Flexible(
+                child: AppTooltip(
+                  message: status,
+                  child: Text(
+                    status,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall!
+                        .copyWith(color: _statusColor(phase)),
+                  ),
+                ),
+              ),
+            ],
+          );
+
+    Widget menuSpace(Widget? left, Widget right) => Expanded(
+      child: Row(
+        mainAxisAlignment: left == null
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.spaceBetween,
+        spacing: GlassMetrics.space8,
+        children: [
+          if (left != null) Flexible(child: left),
+          Flexible(child: right),
+        ],
+      ),
+    );
+
+    return SizedBox(
+      key: const ValueKey('card-title-bar'),
+      height: GlassMetrics.rowHeight,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: GlassMetrics.space8),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned.fill(
+              child: MouseRegion(
+                cursor: SystemMouseCursors.move,
+                child: GestureDetector(
+                  key: const ValueKey('result-drag-area'),
+                  behavior: HitTestBehavior.opaque,
+                  onPanStart: (_) => widget.onDrag(),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: Row(
+                    children: [
+                      _CardDragHandle(
+                        onDrag: widget.onDrag,
+                        onCollapse:
+                            widget.onCollapse ?? widget.session.collapse,
+                      ),
+                      const SizedBox(width: GlassMetrics.space4),
+                      modeMenu,
+                      const SizedBox(width: GlassMetrics.space8),
+                      menuSpace(statusLabel, source),
+                    ],
+                  ),
+                ),
+                swap,
+                Expanded(
+                  child: Row(
+                    children: [
+                      menuSpace(target, serviceMenu),
+                      const SizedBox(width: GlassMetrics.space4),
+                      GlassIconButton(
+                        key: const ValueKey('overlay-close-button'),
+                        tooltip: '关闭',
+                        icon: const LineIcon(LucideIcons.x),
+                        onPressed: widget.onDismiss,
+                        iconSize: GlassMetrics.icon,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  (Widget, Widget, Widget) _languageMenus(bool busy) {
     final session = widget.session;
     final detected = session.snapshot.detectedLanguage;
     final detectedName = detected == null
@@ -899,20 +959,24 @@ class _TranslationOverlayState extends State<TranslationOverlay>
         : AppSettings.languages[detected] ?? detected;
     final target =
         session.outputLanguage ??
+        session.targetOverride ??
         session.activeLanguage.resolve(detected).targetLanguage;
+    final source = session.sourceOverride;
     final onChanged = busy || !session.isExpanded
         ? null
         : (String? source, String target) => widget.onLanguages(source, target);
-    return [
+    return (
       NativeGlassMenuButton<String>(
         key: const ValueKey('card-source-language'),
         quiet: true,
-        value: session.sourceOverride ?? TranslationOverlay.autoLanguage,
+        value: source ?? TranslationOverlay.autoLanguage,
         items: {
           TranslationOverlay.autoLanguage:
-              detectedName == null || session.sourceOverride != null
+              detectedName == null || source != null
               ? '自动检测'
               : '自动检测（$detectedName）',
+          if (source != null && !AppSettings.languages.containsKey(source))
+            source: source,
           ...AppSettings.languages,
         },
         onChanged: onChanged == null
@@ -922,12 +986,14 @@ class _TranslationOverlayState extends State<TranslationOverlay>
                 target,
               ),
       ),
-      Text(
-        '→',
-        style: TextStyle(
-          fontSize: GlassMetrics.bodyFont,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
+      _LanguageSwapButton(
+        swapped: session.areLanguagesSwapped,
+        onPressed: session.canSwapLanguages
+            ? () {
+                setState(() => _paneLanguageSwitch += 1);
+                widget.onSwapLanguages();
+              }
+            : null,
       ),
       NativeGlassMenuButton<String>(
         key: const ValueKey('card-target-language'),
@@ -941,7 +1007,7 @@ class _TranslationOverlayState extends State<TranslationOverlay>
             ? null
             : (value) => onChanged(session.sourceOverride, value),
       ),
-    ];
+    );
   }
 
   TextStyle _paragraphStyle({
@@ -1048,6 +1114,110 @@ class _TranslationOverlayState extends State<TranslationOverlay>
           borderRadius: BorderRadius.circular(GlassMetrics.smallRadius),
         ),
         child: Text(pairs[index].source, style: style),
+      ),
+    );
+  }
+}
+
+class _LanguageSwapButton extends StatefulWidget {
+  const _LanguageSwapButton({required this.swapped, required this.onPressed});
+
+  final bool swapped;
+  final VoidCallback? onPressed;
+
+  @override
+  State<_LanguageSwapButton> createState() => _LanguageSwapButtonState();
+}
+
+class _LanguageSwapButtonState extends State<_LanguageSwapButton>
+    with SingleTickerProviderStateMixin {
+  double get _target => widget.swapped ? 0.5 : 0;
+
+  late final _rotation = AnimationController.unbounded(
+    vsync: this,
+    value: _target,
+  );
+
+  @override
+  void didUpdateWidget(_LanguageSwapButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.swapped == widget.swapped) return;
+    if (AppMotion.reduced(context)) {
+      _rotation.value = _target;
+      return;
+    }
+    _rotation.animateWith(
+      SpringSimulation(
+        AppMotion.bouncySpring,
+        _rotation.value,
+        _target,
+        _rotation.velocity,
+        snapToEnd: true,
+      ),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AppMotion.reduced(context)) _rotation.value = _target;
+  }
+
+  @override
+  void dispose() {
+    _rotation.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final enabled = widget.onPressed != null;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: GlassMetrics.space8),
+      child: Opacity(
+        opacity: enabled ? 1 : GlassMetrics.languageSwapDisabledOpacity,
+        child: AppTooltip(
+          message: enabled ? '交换语言' : '检测出语言后可交换',
+          child: NativeGlassButtonFeedback(
+            radius: GlassMetrics.iconButtonRadius,
+            enabled: enabled,
+            hoverFeedback: false,
+            pressScale: 1,
+            child: SizedBox.square(
+              dimension: GlassMetrics.languageSwapSize,
+              child: Semantics(
+                label: '交换语言',
+                child: TextButton(
+                  key: const ValueKey('card-swap-languages'),
+                  onPressed: widget.onPressed,
+                  style:
+                      TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: const RoundedSuperellipseBorder(
+                          borderRadius: BorderRadius.all(
+                            Radius.circular(GlassMetrics.iconButtonRadius),
+                          ),
+                        ),
+                      ).copyWith(
+                        overlayColor: InteractionMetrics.languageSwapOverlay(
+                          colors,
+                        ),
+                      ),
+                  child: RotationTransition(
+                    turns: _rotation,
+                    child: LineIcon(
+                      LucideIcons.arrowLeftRight,
+                      color: colors.onSurfaceVariant,
+                      size: GlassMetrics.iconButtonIcon,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

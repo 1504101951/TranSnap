@@ -73,10 +73,9 @@ class SelectionCapture {
   void ReadText(unsigned long process, bool allow_copy, bool keyboard, bool input,
                 std::function<void(const Outcome&)> done);
   void ReadInput(const Pending& pending);
-  void Paste(unsigned long process, const std::string& text, std::function<void(std::optional<std::string>)> done);
-  void PasteIntoCandidate(unsigned long process, const flutter::EncodableMap& facts,
-                          const std::string& text,
-                          std::function<void(std::optional<std::string>)> done);
+  struct Replacement;
+  static void Paste(const Replacement& replacement);
+  void PasteIntoCandidate(const Replacement& replacement, const flutter::EncodableMap& facts);
   void Copy(unsigned long process, flutter::EncodableMap request, Outcome base,
             std::function<void(const Outcome&)> done);
   void Finish(const Pending& pending, const Outcome& outcome);
@@ -93,7 +92,7 @@ class SelectionCapture {
   std::vector<int> input_selection_;
   HWINEVENTHOOK__* foreground_hook_ = nullptr;
   std::shared_ptr<char> alive_ = std::make_shared<char>();
-  std::optional<std::string> session_;
+  std::shared_ptr<const std::string> session_;
   unsigned long source_process_ = 0;
   unsigned long observed_process_ = 0;
   unsigned long foreground_process_ = 0;

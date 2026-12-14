@@ -228,11 +228,11 @@ class AppleTranslationProvider implements BatchTranslationProvider {
           TranslationFailureKind.paragraph,
         ),
         ErrorCodes.translationUnsupported => _SystemFailure(
-          'Apple 系统翻译不支持「$label」。',
+          '${ServiceConfig.systemName}不支持「$label」。',
           TranslationFailureKind.paragraph,
         ),
         _ => const _SystemFailure(
-          'Apple 系统翻译失败，请重试。',
+          '${ServiceConfig.systemName}失败，请重试。',
           TranslationFailureKind.transient,
         ),
       };

@@ -1,3 +1,4 @@
+import '../common/constants/history.dart';
 import '../common/utils/date_text.dart';
 import 'translation/translation_history.dart';
 
@@ -10,8 +11,6 @@ typedef HistoryPickerRange = ({
 });
 
 abstract final class HistoryRules {
-  static const pageSize = 10;
-
   static Map<String, Object?> pageArguments({
     required String query,
     required String source,
@@ -19,7 +18,6 @@ abstract final class HistoryRules {
     required DateTime? to,
     required TranslationRecord? after,
   }) => {
-    'limit': pageSize,
     'query': query,
     'source': source,
     if (from != null) 'from': from.millisecondsSinceEpoch,
@@ -29,7 +27,7 @@ abstract final class HistoryRules {
       'before': {'completedAt': after.completedAt, 'id': after.id},
   };
 
-  static bool isLastPage(int count) => count < pageSize;
+  static bool isLastPage(int count) => count < translationHistoryPageSize;
 
   static bool hasChoiceFilters({
     required String source,

@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import '../../common/constants/history.dart';
 import '../../common/ports/history_sinks.dart';
 
 typedef HistoryCursor = ({int completedAt, int id});
@@ -159,7 +161,9 @@ ON CONFLICT(key) DO NOTHING;
 
   int? _cutoff() {
     if (!retentionConfirmed || retentionDays == 0) return null;
-    return _now().subtract(Duration(days: retentionDays)).millisecondsSinceEpoch;
+    return _now()
+        .subtract(Duration(days: retentionDays))
+        .millisecondsSinceEpoch;
   }
 
   void _prune() {
@@ -220,34 +224,41 @@ ON CONFLICT(key) DO NOTHING;
     String? sourceLabel,
   }) {
     if (!recordingEnabled) return;
-    database.execute(
-      '''INSERT INTO translation_history(
+    try {
+      database.execute(
+        '''INSERT INTO translation_history(
         source_text, translated_text, detected_language, target_language, provider_id, model, completed_at, source_label
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)''',
-      [
-        sourceText,
-        translatedText,
-        detectedLanguage,
-        targetLanguage,
-        providerId,
-        model,
-        completedAt,
-        sourceLabel,
-      ],
-    );
-    _prune();
+        [
+          sourceText,
+          translatedText,
+          detectedLanguage,
+          targetLanguage,
+          providerId,
+          model,
+          completedAt,
+          sourceLabel,
+        ],
+      );
+    } on SqliteException catch (error) {
+      debugPrint('写入翻译历史失败：${error.message}');
+      return;
+    }
+    try {
+      _prune();
+    } on SqliteException catch (error) {
+      debugPrint('清理过期翻译历史失败：${error.message}');
+    }
     onChanged?.call();
   }
 
   List<TranslationRecord> page({
     HistoryCursor? before,
-    int limit = 10,
     String? query,
     String? source,
     int? from,
     int? to,
   }) {
-    if (limit < 1) throw ArgumentError.value(limit, 'limit', '必须为正数');
     final conditions = <String>[];
     final parameters = <Object?>[];
     final cutoff = _cutoff();
@@ -282,7 +293,7 @@ ON CONFLICT(key) DO NOTHING;
          FROM translation_history
          ${conditions.isEmpty ? '' : 'WHERE ${conditions.join(' AND ')}'}
          ORDER BY completed_at DESC, id DESC LIMIT ?''',
-      [...parameters, limit],
+      [...parameters, translationHistoryPageSize],
     );
     return [
       for (final row in rows)

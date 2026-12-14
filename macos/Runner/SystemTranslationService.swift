@@ -4,6 +4,7 @@ import Translation
 
 @MainActor
 final class SystemTranslationService {
+    private let pool = TranslationSessionPool()
     private var sessions: [String: TranslationSession] = [:]
 
     struct IncompleteResponse: Error {}
@@ -17,7 +18,8 @@ final class SystemTranslationService {
         Self.log.notice("start id=\(requestId, privacy: .public) count=\(texts.count) \(source, privacy: .public)->\(target, privacy: .public)")
         let started = ContinuousClock.now
         do {
-            let translations = try await translateWithRetry(requestId: requestId, texts: texts, source: source, target: target, strategy: strategy)
+            let key = TranslationSessionPool.Key(source: source, target: target, strategy: strategy)
+            let translations = try await translateWithRetry(requestId: requestId, texts: texts, key: key)
             Self.log.notice("end id=\(requestId, privacy: .public) ms=\(Self.milliseconds(since: started)) ok")
             return translations
         } catch {
@@ -27,18 +29,27 @@ final class SystemTranslationService {
     }
 
     private func translateWithRetry(
-        requestId: String, texts: [String], source: String, target: String, strategy: String
+        requestId: String, texts: [String], key: TranslationSessionPool.Key
     ) async throws -> [String] {
+        func attempt(fresh: Bool) async throws -> [String] {
+            try await pool.withSession(for: key, fresh: fresh) { session in
+                sessions[requestId] = session
+                let translations = try await Self.run(session: session, texts: texts)
+                guard sessions.removeValue(forKey: requestId) === session else { throw CancellationError() }
+                return translations
+            }
+        }
+
         do {
-            return try await run(requestId: requestId, texts: texts, source: source, target: target, strategy: strategy)
+            return try await attempt(fresh: false)
         } catch {
             guard case TranslationError.notInstalled = error else { throw error }
             let status = await LanguageAvailability().status(
-                from: Locale.Language(identifier: source), to: Locale.Language(identifier: target)
+                from: Locale.Language(identifier: key.source), to: Locale.Language(identifier: key.target)
             )
             guard status == .installed else { throw error }
             guard sessions[requestId] != nil else { throw CancellationError() }
-            return try await run(requestId: requestId, texts: texts, source: source, target: target, strategy: strategy)
+            return try await attempt(fresh: true)
         }
     }
 
@@ -47,11 +58,7 @@ final class SystemTranslationService {
         return Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
     }
 
-    private func run(
-        requestId: String, texts: [String], source: String, target: String, strategy: String
-    ) async throws -> [String] {
-        let session = Self.makeSession(source: source, target: target, strategy: strategy)
-        sessions[requestId] = session
+    private static func run(session: TranslationSession, texts: [String]) async throws -> [String] {
         let requests = texts.indices.map {
             TranslationSession.Request(sourceText: texts[$0], clientIdentifier: String($0))
         }
@@ -104,17 +111,5 @@ final class SystemTranslationService {
         default:
             return AppConstants.translateFailedError
         }
-    }
-
-    private static func makeSession(source: String, target: String, strategy: String) -> TranslationSession {
-        let from = Locale.Language(identifier: source)
-        let to = Locale.Language(identifier: target)
-        guard #available(macOS 26.4, *) else {
-            return TranslationSession(installedSource: from, target: to)
-        }
-        let preferred: TranslationSession.Strategy = strategy == AppConstants.systemTranslationHighFidelity
-            ? .highFidelity
-            : .lowLatency
-        return TranslationSession(installedSource: from, target: to, preferredStrategy: preferred)
     }
 }

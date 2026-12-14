@@ -116,7 +116,7 @@ void main() {
       }
       if (call.method == MethodNames.getSettings) {
         return <String, Object?>{
-          'revision': 0,
+          ...defaultSettingsSnapshot,
           MethodNames.credentialIds: <String>[],
         };
       }

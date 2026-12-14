@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:transnap/src/common/constants/history.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:transnap/src/history/translation/translation_history.dart';
 
@@ -12,7 +13,7 @@ void main() {
       database,
       now: () => DateTime.fromMillisecondsSinceEpoch(0),
     );
-    for (var i = 0; i < 12; i++) {
+    for (var i = 0; i < translationHistoryPageSize + 2; i++) {
       store.insert(
         sourceText: 'same source',
         translatedText: 't$i',
@@ -25,8 +26,8 @@ void main() {
       );
     }
     final first = store.page();
-    expect(first, hasLength(10));
-    expect(first.first.translatedText, 't11');
+    expect(first, hasLength(translationHistoryPageSize));
+    expect(first.first.translatedText, 't${translationHistoryPageSize + 1}');
     expect(first.last.translatedText, 't2');
     expect(first.first.sourceLabel, 'Safari');
     expect(first.first.model, 'example-model');
@@ -43,6 +44,40 @@ void main() {
     expect(second.map((item) => item.translatedText), ['t1', 't0']);
     expect(store.page(before: second.last.cursor), isEmpty);
     expect(store.page().first.sourceLabel, '截图');
+  });
+
+  test('过期记录因外键被保留时，新译文仍可见且保留期过滤生效', () {
+    final database = sqlite3.openInMemory();
+    addTearDown(database.close);
+    var now = DateTime(2026, 11, 3);
+    late TranslationHistoryStore store;
+    var visible = <String>[];
+    store = TranslationHistoryStore(
+      database,
+      now: () => now,
+      onChanged: () =>
+          visible = store.page().map((item) => item.translatedText).toList(),
+    );
+    void insert(String text) => store.insert(
+      sourceText: 'source',
+      translatedText: text,
+      detectedLanguage: 'en',
+      targetLanguage: 'zh',
+      providerId: 'test',
+      completedAt: now.millisecondsSinceEpoch,
+    );
+    insert('旧译文');
+    expect(visible, ['旧译文']);
+    database.execute('''
+PRAGMA foreign_keys = ON;
+CREATE TABLE pinned(id INTEGER REFERENCES translation_history(id));
+INSERT INTO pinned SELECT id FROM translation_history;
+''');
+    now = now.add(const Duration(days: 31));
+    insert('新译文');
+    expect(visible, ['新译文']);
+    expect(store.expiredCount(30), 1);
+    expect(store.page().single.translatedText, '新译文');
   });
 
   test('关闭并重开数据库后保留记录及关闭开关，重新启用后可继续记录', () {
@@ -132,7 +167,7 @@ void main() {
     );
     final from = DateTime(2026, 11, 2).millisecondsSinceEpoch;
     final to = DateTime(2026, 11, 3).millisecondsSinceEpoch;
-    for (var index = 0; index < 11; index++) {
+    for (var index = 0; index <= translationHistoryPageSize; index++) {
       store.insert(
         sourceText: index.isEven ? 'Needle_%' : 'other',
         translatedText: index.isOdd ? 'needle_%译文' : 'other',
@@ -191,7 +226,7 @@ void main() {
       to: to,
       before: first.last.cursor,
     );
-    expect(first, hasLength(10));
+    expect(first, hasLength(translationHistoryPageSize));
     expect(second.single.completedAt, from);
     expect(store.page(source: '未记录来源').single.translatedText, 'unknown');
     expect(store.sources(), ['Safari', '未记录来源']);
@@ -264,7 +299,9 @@ void main() {
     expect(store.page(), isEmpty);
     expect(store.sources(), isEmpty);
     expect(
-      database.select('SELECT COUNT(*) AS c FROM translation_history').single['c'],
+      database
+          .select('SELECT COUNT(*) AS c FROM translation_history')
+          .single['c'],
       1,
     );
     store.setRetention(0);

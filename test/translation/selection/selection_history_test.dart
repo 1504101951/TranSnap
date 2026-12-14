@@ -5,6 +5,7 @@ import 'package:transnap/src/common/constants/protocol/bridge_event_types.dart';
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:transnap/src/common/constants/style/glass_metrics.dart';
 import 'package:transnap/src/common/constants/translation/text_mode.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,6 +22,7 @@ import 'package:transnap/src/common/preferences/language_direction.dart';
 import 'package:transnap/src/translation/engine/translation_types.dart';
 
 import '../../support/mock_channel.dart';
+import '../../support/window_harness.dart';
 
 class _Provider extends TranslationProvider {
   _Provider(this.id, this.events);
@@ -33,6 +35,133 @@ class _Provider extends TranslationProvider {
 }
 
 void main() {
+  testWidgets('交换按钮在长顶栏内可点击，两栏淡换，历史保存两次交换的实际方向', (tester) async {
+    const methods = MethodChannel('test/swap-history/methods');
+    const events = EventChannel('test/swap-history/events');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    mockChannel(methods, (_) async => null);
+    mockChannel(MethodChannel(events.name), (_) async => null);
+    setTestWindowSize(tester, TranslationOverlay.cardSize);
+    final database = sqlite3.openInMemory();
+    final history = TranslationHistoryStore(database);
+    final results = [
+      '你好。',
+      'Good afternoon.',
+      '下午好。',
+      'Hello once more.',
+    ].iterator;
+    final session =
+        SelectionSession(
+            provider: _Provider(
+              'test-model',
+              Stream.multi((controller) {
+                results.moveNext();
+                controller.add(TranslationUpdate(results.current));
+                controller.add(const TranslationCompleted());
+                controller.close();
+              }),
+            ),
+            detectLanguage: (_) async => 'en',
+            language: const LanguageDirection(primaryCode: 'zh-CN'),
+          )
+          ..serviceChoices = () => const [
+            (
+              id: 'test-model',
+              name: '带很长很长很长很长很长很长标题的翻译服务',
+              isModel: true,
+              isDefault: true,
+            ),
+          ];
+    addTearDown(() {
+      session.dispose();
+      database.close();
+    });
+    final bridge = ChannelPlatformBridge(methods: methods, events: events);
+    await tester.pumpWidget(
+      TranSnapApp(
+        bridge: bridge,
+        session: session,
+        history: history,
+        vocabulary: VocabularyStore(database),
+      ),
+    );
+    await tester.pump();
+    await messenger.handlePlatformMessage(
+      events.name,
+      const StandardMethodCodec().encodeSuccessEnvelope({
+        'type': BridgeEventTypes.selectionCaptured,
+        'sessionId': 'swap-history',
+        'gesture': SelectionGestureTypes.hotkey,
+        'text': 'Hello from the editor.',
+        'sourceAppName': 'Notes',
+        'x': 0,
+        'y': 0,
+      }),
+      (_) {},
+    );
+    await tester.pumpAndSettle();
+    final swap = find.byKey(const ValueKey('card-swap-languages'));
+    final rotation = find.descendant(
+      of: swap,
+      matching: find.byType(RotationTransition),
+    );
+    expect(find.text('自动检测（English）'), findsOneWidget);
+    expect(
+      tester.getSize(swap),
+      const Size.square(GlassMetrics.languageSwapSize),
+    );
+    expect(swap.hitTestable(), findsOneWidget);
+    expect(tester.widget<RotationTransition>(rotation).turns.value, 0);
+
+    await tester.tap(swap);
+    await tester.pump();
+    expect(find.text('Hello from the editor.'), findsOneWidget);
+    expect(find.text('你好。'), findsWidgets);
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(
+      tester.widget<RotationTransition>(rotation).turns.value,
+      allOf(greaterThan(0), lessThan(0.5)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Hello from the editor.'), findsNothing);
+    expect(tester.widget<RotationTransition>(rotation).turns.value, 0.5);
+
+    await tester.tap(swap);
+    await tester.pumpAndSettle();
+    expect(tester.widget<RotationTransition>(rotation).turns.value, 0);
+    expect(find.text('自动检测（English）'), findsOneWidget);
+    expect(
+      history.page().reversed.map(
+        (row) => (
+          row.sourceText,
+          row.translatedText,
+          row.detectedLanguage,
+          row.targetLanguage,
+          row.providerId,
+          row.sourceLabel,
+        ),
+      ),
+      [
+        ('Hello from the editor.', '你好。', 'en', 'zh-CN', 'test-model', 'Notes'),
+        ('你好。', 'Good afternoon.', 'zh-CN', 'en', 'test-model', 'Notes'),
+        ('Good afternoon.', '下午好。', 'en', 'zh-CN', 'test-model', 'Notes'),
+      ],
+    );
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pump();
+    await tester.tap(swap);
+    await tester.pump();
+    expect(tester.widget<RotationTransition>(rotation).turns.value, 0.5);
+    expect(find.text('Good afternoon.'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(session.snapshot.sourceText, '下午好。');
+    expect(session.snapshot.translatedText, 'Hello once more.');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('选区历史保留来源和激活配置，失败、未完成与关闭不写记录', (tester) async {
     const methods = MethodChannel('test/selection-history/methods');
     const events = EventChannel('test/selection-history/events');
@@ -142,12 +271,23 @@ void main() {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     String? replaceFailure;
-    final calls = <MethodCall>[];
+    var editor = '你好';
+    Object? failureBubble;
+    Object? card;
     mockChannel(methods, (call) async {
-      calls.add(call);
-      return call.method == MethodNames.replaceSelection
-          ? replaceFailure
-          : null;
+      switch (call.method) {
+        case MethodNames.replaceSelection:
+          if (replaceFailure == null) {
+            editor = (call.arguments as Map)['text'] as String;
+          }
+          return replaceFailure;
+        case MethodNames.showInputFailure:
+          failureBubble = call.arguments;
+        case MethodNames.showOverlay:
+        case MethodNames.setOverlaySize:
+          card = call.arguments;
+      }
+      return null;
     });
     mockChannel(MethodChannel(events.name), (_) async => null);
     final database = sqlite3.openInMemory();
@@ -198,32 +338,30 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Set<String> methodNames() => calls.map((call) => call.method).toSet();
-
     await sendInput('replaced');
+    expect(editor, 'Hello');
     expect(session.snapshot.phase, TranslationPhase.idle);
     expect(history.page(), hasLength(1));
-    expect(
-      methodNames(),
-      isNot(
-        anyOf(
-          contains(MethodNames.showOverlay),
-          contains(MethodNames.setOverlaySize),
-          contains(MethodNames.showInputFailure),
-        ),
-      ),
-    );
+    expect(card, isNull);
+    expect(failureBubble, isNull);
 
-    calls.clear();
+    editor = '你好';
+    database.execute('PRAGMA query_only = ON');
+    await sendInput('read-only-history');
+    expect(editor, 'Hello');
+    expect(session.snapshot.phase, TranslationPhase.idle);
+    expect(history.page(), hasLength(1));
+    expect(tester.takeException(), isNull);
+    database.execute('PRAGMA query_only = OFF');
+
+    editor = '你好';
     replaceFailure = '来源应用已切换，未替换原文。';
     await sendInput('kept');
+    expect(editor, '你好');
     expect(session.snapshot.phase, TranslationPhase.idle);
     expect(history.page(), hasLength(2));
-    expect(methodNames(), isNot(contains(MethodNames.showOverlay)));
-    final failure = calls.singleWhere(
-      (call) => call.method == MethodNames.showInputFailure,
-    );
-    expect(failure.arguments, {
+    expect(card, isNull);
+    expect(failureBubble, {
       'sessionId': 'kept',
       'message': '来源应用已切换，未替换原文。',
     });

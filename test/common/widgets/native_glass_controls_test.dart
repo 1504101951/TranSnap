@@ -281,9 +281,7 @@ void main() {
         MaterialApp(
           theme: NativeGlassTheme.data(brightness),
           home: Scaffold(
-            body: Center(
-              child: NativeGlassStatus.permission(granted: granted),
-            ),
+            body: Center(child: NativeGlassStatus.permission(granted: granted)),
           ),
         ),
       );
@@ -324,43 +322,46 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('NativeGlassStatus：五种状态的文字色取各自语义色，在内容面上不低于 4.5，检测中显示 14pt 进度环（#67）', (
-    tester,
-  ) async {
-    for (final dark in [false, true]) {
-      for (final (tone, color) in [
-        (NativeGlassStatusTone.done, AppColors.success(dark)),
-        (NativeGlassStatusTone.pending, AppColors.warning(dark)),
-        (NativeGlassStatusTone.failed, AppColors.error(dark)),
-        (NativeGlassStatusTone.absent, AppColors.onSurfaceTertiary(dark)),
-        (NativeGlassStatusTone.checking, AppColors.onSurfaceVariant(dark)),
-      ]) {
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: NativeGlassTheme.data(
-              dark ? Brightness.dark : Brightness.light,
+  testWidgets(
+    'NativeGlassStatus：五种状态的文字色取各自语义色，在内容面上不低于 4.5，检测中显示 14pt 进度环（#67）',
+    (tester) async {
+      for (final dark in [false, true]) {
+        for (final (tone, color) in [
+          (NativeGlassStatusTone.done, AppColors.success(dark)),
+          (NativeGlassStatusTone.pending, AppColors.warning(dark)),
+          (NativeGlassStatusTone.failed, AppColors.error(dark)),
+          (NativeGlassStatusTone.absent, AppColors.onSurfaceTertiary(dark)),
+          (NativeGlassStatusTone.checking, AppColors.onSurfaceVariant(dark)),
+        ]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: NativeGlassTheme.data(
+                dark ? Brightness.dark : Brightness.light,
+              ),
+              themeAnimationDuration: Duration.zero,
+              home: Scaffold(
+                body: Center(
+                  child: NativeGlassStatus(tone: tone, label: '状态'),
+                ),
+              ),
             ),
-            themeAnimationDuration: Duration.zero,
-            home: Scaffold(
-              body: Center(child: NativeGlassStatus(tone: tone, label: '状态')),
-            ),
-          ),
-        );
-        await tester.pump();
-        expect(tester.widget<Text>(find.text('状态')).style!.color, color);
-        expect(
-          NativeGlassTheme.contrastRatio(color, AppColors.face(dark)),
-          greaterThanOrEqualTo(4.5),
-        );
-        final ring = find.byType(CircularProgressIndicator);
-        if (tone == NativeGlassStatusTone.checking) {
-          expect(tester.getSize(ring), const Size.square(14));
-        } else {
-          expect(ring, findsNothing);
+          );
+          await tester.pump();
+          expect(tester.widget<Text>(find.text('状态')).style!.color, color);
+          expect(
+            NativeGlassTheme.contrastRatio(color, AppColors.face(dark)),
+            greaterThanOrEqualTo(4.5),
+          );
+          final ring = find.byType(CircularProgressIndicator);
+          if (tone == NativeGlassStatusTone.checking) {
+            expect(tester.getSize(ring), const Size.square(14));
+          } else {
+            expect(ring, findsNothing);
+          }
         }
       }
-    }
-  });
+    },
+  );
 
   testWidgets('NativeGlassGroup 在相邻子项之间自动插入 0.5pt 分割线，单行无分割线（#142）', (
     tester,
@@ -407,37 +408,20 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  test('动态强调色文字对比度与静息边框全达 WCAG 2.2 AA 标准（U-12、U-23）', () {
-    const accents = [
-      Color(0xFF007AFF),
-      Color(0xFF0A84FF),
-      Color(0xFFFFCC00),
-      Color(0xFF28CD41),
-      Color(0xFFFF9500),
-      Color(0xFFAF52DE),
-      Color(0xFF953D96),
-      Color(0xFF8E8E93),
-      Color(0xFF4C8DFF),
-    ];
+  test('强调色实底与前景保留所选颜色，包括对比度不足的组合', () {
+    const accents = [Color(0xFF007AFF), Color(0xFF0A84FF), Color(0xFFFFCC00)];
     for (final accent in accents) {
-      final pair = NativeGlassTheme.accentColorsFor(accent);
-      expect(
-        NativeGlassTheme.contrastRatio(pair.foreground, pair.fill),
-        greaterThanOrEqualTo(4.5),
-        reason: 'accent=$accent',
-      );
+      expect(NativeGlassTheme.accentColorsFor(accent), (
+        fill: accent,
+        foreground: Colors.white,
+      ));
     }
     expect(
-      NativeGlassTheme.accentColorsFor(const Color(0xFF007AFF)).foreground,
-      Colors.white,
-    );
-    expect(
-      NativeGlassTheme.accentColorsFor(const Color(0xFF0A84FF)).foreground,
-      Colors.white,
-    );
-    expect(
-      NativeGlassTheme.accentColorsFor(const Color(0xFFFFCC00)).foreground,
-      const Color(0xFF1C1C1E),
+      NativeGlassTheme.accentColorsFor(
+        const Color(0xFFFFCC00),
+        foreground: AccentForegrounds.black,
+      ),
+      (fill: const Color(0xFFFFCC00), foreground: const Color(0xFF1C1C1E)),
     );
     expect(
       NativeGlassTheme.accentColorsFor(
@@ -453,7 +437,9 @@ void main() {
       ),
       (fill: const Color(0xFF2F6FE4), foreground: const Color(0xFFFF0000)),
     );
+  });
 
+  test('窗口和控件的静息边框维持可辨认的对比度', () {
     final lightTheme = NativeGlassTheme.data(Brightness.light);
     final darkTheme = NativeGlassTheme.data(Brightness.dark);
     for (final (theme, dark) in [(lightTheme, false), (darkTheme, true)]) {
@@ -891,7 +877,10 @@ void main() {
                 actionLabel: '重试',
                 onAction: () => retries++,
               ),
-              const NativeGlassBanner(message: '已导出', tone: NativeGlassBannerTone.info),
+              const NativeGlassBanner(
+                message: '已导出',
+                tone: NativeGlassBannerTone.info,
+              ),
             ],
           ),
         ),

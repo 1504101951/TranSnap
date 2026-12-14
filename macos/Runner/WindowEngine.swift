@@ -130,7 +130,8 @@ enum WindowEngine {
                            delegate: NSWindowDelegate,
                            autosaveName: NSWindow.FrameAutosaveName? = nil,
                            fullSizeTitlebar: Bool = false,
-                           compactToolbar: Bool = false) -> NSWindow {
+                           compactToolbar: Bool = false,
+                           usesWindowGlass: Bool = false) -> NSWindow {
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -147,9 +148,10 @@ enum WindowEngine {
         }
         if let minSize { window.minSize = minSize }
         window.isReleasedWhenClosed = false
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        NativeGlassFactory.installContent(flutter, in: window, edgeToEdgeTop: fullSizeTitlebar)
+        window.isOpaque = !usesWindowGlass
+        window.backgroundColor = usesWindowGlass ? .clear : .windowBackgroundColor
+        NativeGlassFactory.installContent(flutter, in: window, edgeToEdgeTop: fullSizeTitlebar,
+                                          usesWindowGlass: usesWindowGlass)
         window.setContentSize(size)
         if let autosaveName {
             let restored = window.setFrameUsingName(autosaveName)

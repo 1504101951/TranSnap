@@ -107,7 +107,6 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
   final settings = SettingsController(
     initial: initial,
     platform: bridge,
-    capabilities: capabilities,
     verifier: const DefaultTranslationServiceVerifier(),
     onSaved: (candidate) {
       final closedId = session.dismissIfServiceRemoved({
@@ -306,9 +305,14 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
 Future<void> settingsMain() async {
   WidgetsFlutterBinding.ensureInitialized();
   final capabilities = await _windowCapabilities();
+  final windowState = Platform.isMacOS
+      ? await const MethodChannel(ChannelNames.settings)
+            .invokeMapMethod<String, Object?>(MethodNames.settingsWindowState)
+      : null;
   await _runWindow(
     SettingsApp(
       capabilities: capabilities,
+      windowState: windowState,
       extraSidebarFooters: TutorialHost.settingsFooters(capabilities),
     ),
   );

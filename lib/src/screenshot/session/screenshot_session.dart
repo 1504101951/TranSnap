@@ -36,6 +36,7 @@ import '../stickers/sticker_placement.dart';
 import '../toolbar/toolbar_feedback_rules.dart';
 import '../toolbar/toolbar_layout.dart';
 import '../toolbar/toolbar_rules.dart';
+import 'screenshot_pixels.dart';
 
 part 'export.dart';
 part 'gestures.dart';

@@ -2,7 +2,7 @@
 
 **TranSnap** 采用 **Flutter/Dart + 平台原生宿主** 双层架构，macOS 宿主为 Swift，Windows 宿主为 C++/WinRT：
 - **Dart 层**：承载多窗口 UI、翻译编排、历史/生词本、截图标注与编辑文档状态，以及设置事务与校验。
-- **Swift 原生层**：负责 macOS 系统权限、全局事件监控、非激活悬浮面板、ScreenCaptureKit 采集与编码、Vision OCR / 条码识别、系统离线翻译 / 语音朗读，以及液态玻璃材料桥接。
+- **Swift 原生层**：负责 macOS 系统权限、全局事件监控、非激活悬浮面板、ScreenCaptureKit 采集与编码、Vision OCR / 条码识别、系统翻译 / 语音朗读，以及液态玻璃材料桥接。
 - **Windows 原生层**：负责托盘、设置与历史窗口、低级钩子与 UI Automation 选区读取、非激活浮层、全局快捷键、输入替换、凭据管理器与朗读；启动时上报能力清单，Dart 按清单隐藏未提供的入口。模块清单见 [windows/runner](../windows/runner/)。
 
 > 协议约束：跨模块通道名、方法名、偏好键、错误码与枚举在 Dart 端集中定义于 `lib/src/common/constants/`，在 Swift 端统一定义于 `macos/Runner/Common/Constants.swift`，在 Windows 端统一定义于 `windows/runner/protocol.h`，各端字面量保持严格一致。
@@ -15,11 +15,11 @@
 | 窗口 / 模块 | 引擎归属 | 说明 |
 | --- | --- | --- |
 | 选区划词 / 翻译浮层 / 输入替换气泡 | 主引擎（`TranSnapApp`） | 持有唯一偏好状态、当前 `SelectionSession`、主翻译队列与实时翻译 `LiveRegionSession` |
-| 设置窗口（`settingsMain`） | 独立附属引擎 | 按需创建并预热，配置变更经 `transnap/settings` 通道提交到主引擎 |
+| 设置窗口（`settingsMain`） | 独立附属引擎 | 配置变更经 `transnap/settings` 提交到主引擎。macOS 关闭后 30 秒内复用，确认保存完成且没有冲突、草稿或编辑操作后回收。重建时通过 `settingsWindowState` 恢复本次运行中的子页、语言选项卡和滚动位置 |
 | 权限向导（`permissionWizardMain`） | 独立附属引擎 | 独立引导权限授权；授权完成直接进入主应用状态 |
 | 历史管理窗口（`historyMain`） | 独立附属引擎 | 承载翻译历史、生词本与截图历史三大分段，由数据库变更事件自动刷新 |
 | 截图与图片编辑（`screenshotMain`） | 独立附属引擎 | 承载 `ScreenshotApp` 画布与工具栏，文字识别与贴图等系统调用经控制器路由 |
-| 采集控制与结果窗（`captureMain`） | 独立附属引擎 | 承载录制悬浮四气泡控制条，以及视频与长截图结果窗 |
+| 采集控制与结果窗（`captureMain`） | 独立附属引擎 | 承载录制悬浮四气泡控制条，以及视频与长截图结果窗。macOS 根据 `previewCaptureTarget` 的 `expanded` 字段在展开录制目标时预热，窗口隐藏且连续空闲 10 秒后回收。目标展开、采集准备、录制、暂停、长截图、预览、导出及实时翻译期间保留引擎 |
 
 ### 2. 请求路由与数据唯一所有权
 - Swift 侧所有附属窗口由 `WindowEngine.start` 统一创建引擎、安装通道与注册原生玻璃平台视图。
@@ -32,9 +32,9 @@
 
 ### 1. 平台通道（`lib/src/common/constants/protocol/channel_names.dart` ↔ `AppConstants`）
 - `transnap/platform` & `transnap/platform/events`：主引擎核心请求（能力声明、权限、选区读取、替换输入、浮层尺寸与显隐、系统翻译、语音朗读、历史读写、热键状态、性能打点）。
-- 能力声明：原生以 `capabilities` 上报支持的能力（`PlatformCapability`：Apple 系统翻译、词典、权限、截图、录制、MCP、预设快捷键）；主引擎、设置窗口与历史窗口启动时读取，按声明隐藏不支持的入口，内置翻译服务由 `ServiceConfig.builtins` 按能力列出，首项为默认服务。macOS 上报全部能力。
+- 能力声明：原生以 `capabilities` 上报支持的能力（`PlatformCapability`：系统翻译、词典、权限、截图、录制、MCP、预设快捷键）；主引擎、设置窗口与历史窗口启动时读取，按声明隐藏不支持的入口，内置翻译服务由 `ServiceConfig.builtins` 按能力列出，首项为默认服务。macOS 上报全部能力。
 - 快捷键表示：全局翻译、输入翻译、区域截图快捷键在偏好中各存为 `{key, modifiers, label}`，`key` 为 W3C UI Events `code` 键名（如 `KeyT`、`Digit1`），`modifiers` 为 `control`、`alt`、`shift`、`meta` 名称列表；截图工具栏列的组合同样以名称列表保存。Dart 端以 `Shortcut` 记录与 `ShortcutModifiers` 位（control 1、alt 2、shift 4、meta 8）校验与比较；原生端以 `ShortcutNames` 在键名与本平台键码、修饰键之间转换。macOS 启动时把以键码保存的旧偏好规范化一次，并在 `loadSettings` 为缺失的快捷键补上默认值；Windows 不补，缺失即未设置。`AppSettings` 的快捷键可空，未设置的不写入偏好、不参与校验；没有「预设快捷键」能力时设置页提供「清除」。键帽与校验说明按平台显示修饰键名称。
-- 界面字体：`FontSet`（8 套组合）与 `FontFile`（字体文件的下载地址、字节数、SHA-256）定义在 `font_sets.dart`。「中性」与各组合的名称子集字体作为 Flutter 资源随包分发，其余文件由主引擎 `FontLibrary` 下载到应用数据目录 `Fonts`：逐文件校验后原子移入，可取消、可卸载，启动时校验所选组合的文件，不符则切回「中性」。字体状态（已下载文件、下载进度）由主引擎经 `publishFontState` 交给原生，原生把所选组合、字体目录与字体状态放入外观快照广播；每个引擎经 `FontRegistry` 用 `FontLoader` 注册所需文件，主题按界面、标题角色设置字体族，正文经 `GlassFonts.bodyFor` 取用，日文、韩文、繁体中文正文的汉字回退系统字体。原生端 `AppFonts` 读取字体状态中所选组合三个角色的文件（内置文件为 Flutter 资源键，下载文件为字体目录路径），经 Core Text 注册后为悬停提示、输入进度与失败气泡、录制提示、实时翻译盖层、MCP 授权面板、菜单栏与贴图菜单以及本应用提示框提供字体；系统绘制的文件面板与通知保持系统字体。
+- 界面字体：`FontSet`（8 套组合）与 `FontFile`（字体文件的下载地址、字节数、SHA-256）定义在 `font_sets.dart`。「中性」与各组合的名称子集字体作为 Flutter 资源随包分发，其余文件由主引擎 `FontLibrary` 下载到应用数据目录 `Fonts`：逐文件校验后原子移入，可取消、可卸载，启动时校验所选组合的文件，不符则切回「中性」。主引擎经 `publishFontState` 发布所选组合、各角色文件、已下载文件与进度。macOS 的 `AppFonts` 通过 Core Text 在进程内注册字体，切换组合时注销不再使用的下载字体。外观快照中的 `fontFamilies` 按下载文件名提供已核对文件路径的字体族，各 Flutter 引擎直接共用。Windows 和 macOS 无法匹配的下载文件由各引擎的 `FontRegistry` 经 `FontLoader` 加载。主题按界面、标题角色设置字体族，正文经 `GlassFonts.bodyFor` 取用，日文、韩文、繁体中文正文的汉字回退系统字体。macOS 原生端使用同一组字体，为悬停提示、输入进度与失败气泡、录制提示、实时翻译盖层、MCP 授权面板、菜单栏与贴图菜单以及本应用提示框提供字体；系统绘制的文件面板与通知保持系统字体。
 - `transnap/settings`：设置页面草稿读取与序列化自动保存；侧边栏底部「在 GitHub 点星」经 `openLink` 交由原生校验 http/https 后用默认浏览器打开。
 - `transnap/screenshot`：截图快照、本地图片导入、OCR/条码、图内段落翻译、贴图、标注保存与确认操作。
 - `transnap/capture` & `transnap/capture_video_preview`：录制/长截图会话控制、实时帧预览与结果导出。
@@ -53,7 +53,10 @@
   - `ScreenshotStorage`：统一管理 `~/Library/Application Support/TranSnap/` 下分类日期目录与防重名写入。
   - `RecordingClickOverlay`：采集期间透明点击穿透层，绘制光学点击波纹与拖动轨迹。
   - `LiveRegionCapture` & `LiveRegionCoordinator`：实时区域画面采集（画面不变时跳过识别）、段落按阅读顺序回传与原位译文叠加渲染；OCR 结果以 `ScreenCaptureService.OCRBlock` 流转（段落位置及按空白与字符类别切出的分段位置），只在 Flutter 通道出口转为字典。
-- **系统服务**：`SystemTranslationService`（Apple 离线翻译会话与语言包检查）、`SpeechService`（离线 TTS）。
+- **系统服务**
+  - `SystemTranslationService` 执行系统翻译、按请求 ID 取消翻译并检查离线语言包。语言包确认已安装后重试时使用新会话。
+  - `TranslationSessionPool` 按源语言、目标语言和翻译策略复用空闲会话。每个在途请求独占一个会话，无匹配时按需创建。仅成功返回完整译文的会话可归还，取消或失败的会话不再复用。池内最多保留 4 个空闲会话，超出时淘汰最早归还的一个。该上限不限制在途请求数。
+  - `SpeechService` 负责离线语音朗读。
 
 ---
 
@@ -70,6 +73,7 @@
 ## 四、截图编辑、工具栏与统一结果窗
 
 ### 1. 编辑文档与渲染一致（`EditDocument`）
+- **macOS 截图源图**。冻结画面与导入图片沿用原分辨率、BGRA 像素与行跨度。截图快照携带 `pixelToken`、`width`、`height`、`rowBytes`，不传整帧字节。截图引擎通过 `TranSnapCopyScreenshotPixels` 取得进程内只读数据，在 Flutter 完成 `ImmutableBuffer` 复制后释放读取引用。换图、取消或关闭会撤销旧标识，已开始的读取独立持有数据，迟到结果按截图 ID 丢弃。源图传输不写临时文件。
 - **矢量标注与撤销栈**：图形（矩形/椭圆/箭头/直线）、普通/荧光/马赛克画笔、序号、文本、贴纸与渐变美化样式均使用同一条基于命令历史的 `EditDocument`；拖动预览层与 `Export` 使用统一 `paintAnnotation`、`paintBeautifyBackdrop`（渐变背景 + 外圆角阴影）和 `ratioRect`（`lib/src/common/utils/geometry.dart`）。
 - **性能隔离**：画布绘制使用 `RepaintBoundary` 隔离，马赛克针对每张源图仅做一次 12px 对齐整图栅格化缓存；取色器基于缓存非预乘 RGBA 读取像素，标尺与取色悬停状态不进入撤销历史。
 - **对角光标桥接**：斜向缩放命中由 `NativeCursor.resize` 通知 Swift 通过 `NSCursor.frameResize` 渲染原生双向光标。
@@ -83,15 +87,15 @@
 录制、长截图与「打开方式」导入图片复用 `ResultWindowCanvas`、`ResultWindowBar`、`ResultBarDivider`、`ResultTextButton`、`ResultIconButton` 与 `ResultUpwardTray`：
 - **画布与底栏**：媒体四周固定 `24pt` 中性衬底留白，底部工具栏固定 `52pt` 高度；最小窗口尺寸为录制 `600×200`、长截图与导入图片 `600×240`。
 - **播放器集成**：录制结果内嵌 `AVPlayerView` 并设置 `controlsStyle = .none`，由自定义进度条与 KVO 播放观察器同步时长与循环播放。
-- **截图历史入库条件**：仅当用户保存成功或主动选择「保留在历史」时写入 SQLite 历史表与归档目录；列表使用共享只读卡片容器 `HistoryGroupCard` 与统一悬浮操作按钮，保证大数据量下滚动稳定。
+- **截图历史入库条件**：「记录截图历史」默认关闭。开启后，截图编辑中复制、保存或贴图成功的导出图写入归档目录与 SQLite，同一次截图只保留最后一次成功导出，取消或失败不记录。拼接和拆分结果独立入库；列表使用共享只读卡片容器 `HistoryGroupCard` 与统一悬浮操作按钮，保证大数据量下滚动稳定。
 
 ---
 
 ## 五、视觉体系、动效与图标系统
 
 - **视觉规范集中**：`GlassMetrics`（`lib/src/common/constants/style/glass_metrics.dart`）与 `MotionMetrics`（`motion_metrics.dart`）集中管理圆角、间距、字体尺寸与弹簧阻尼。
-- **玻璃材质来源**：外观快照的 `glassMaterial` 声明材质：macOS 为 `native`（`AppKitView` 原生玻璃）；Windows 11 22H2 及以上为 `acrylic`（窗口系统亚克力背景，`NativeGlassSurface` 叠加白或黑 16% 色调并乘以窗口透明度），更早的 Windows 为 `opaque`（以阅读底色绘制）。
-- **跨层材料原则**：外层容器由 `NativeGlassSurface` 提供单层原生玻璃或 `NativeReadingCanvas` 绘制连续 sRGB 阅读底色（`contentLayoutGuide` 仅避让红绿灯等安全区），禁止嵌套多层玻璃导致双重折射。
+- macOS 设置与历史窗口由 `NativeGlassWindowContent` 在 Flutter 下方铺一层 `.regular` 原生磨砂玻璃。设置侧边栏与正文共用这层材料。译文卡片由 `NativeGlassSurface` 提供相同的磨砂外壳，其他普通窗口使用连续的阅读底色。
+- Windows 11 22H2 及以上由 DWM 提供亚克力，外观快照的 `glassMaterial` 按窗口报告材料状态。窗口透明度控制 macOS 材料层整体淡出，Flutter 在 Windows 上将同一淡出系数乘入亚克力染色。两端的设置分组、历史记录与译文卡片阅读面均为不透明的 `face`。早期 Windows、系统减少透明度或增强对比度时使用不透明的窗口底色和卡片底色。透明度范围和计算公式见 [#67「窗口玻璃与透明度」](https://github.com/1504101951/TranSnap/issues/67)。
 - **统一图标体系**：全局功能图标统一使用 **`lucide_icons_flutter`（`LucideIcons`）**；翻译状态、声波、生词收藏、复制打勾、录制脉冲与 `BusyRing` 加载环由纯 Dart `CustomPainter` 驱动；所有动效遵循系统「减少动态效果」设置（无应用内开关）。
 - **逐字显影与棱镜高光**：译文与实时翻译分别由 Dart `CharReveal` 与 Swift `LiveFitTextView` 按相同节奏逐字显影；`OpticalPrismOverlay` 在前景叠加 Impeller 着色器 `shaders/optical_prism.frag` 实现随指针变动的 `1.25pt` 银白倒角与完成扫光。
 

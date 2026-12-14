@@ -74,8 +74,9 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             guard let self else { throw CancellationError() }
             return try await self.capture.sources(preferredApplicationID: preferred)
         }
-        screenshot.onPrepareCaptureControls = { [weak self] in
-            self?.capture.prepareControls()
+        screenshot.onCapturePreviewChanged = { [weak self] expanded in
+            if expanded { self?.capture.prepareControls() }
+            else { self?.capture.scheduleIdleRelease() }
         }
         screenshot.onCapturingChanged = { [weak self] active in
             self?.selectionMonitor.isCapturingScreenshot = active

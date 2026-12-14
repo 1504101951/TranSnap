@@ -78,8 +78,19 @@ ON CONFLICT(key) DO NOTHING
 
   Future<void> _changes = Future<void>.value();
 
+  bool _recordsChanged = false;
+
   Future<void> _serial(Future<void> Function() change) {
-    final next = _changes.then((_) => change());
+    final next = _changes.then((_) async {
+      try {
+        await change();
+      } finally {
+        if (_recordsChanged) {
+          _recordsChanged = false;
+          onChanged?.call();
+        }
+      }
+    });
     _changes = next.catchError((_) {});
     return next;
   }
@@ -108,7 +119,6 @@ ON CONFLICT(key) DO NOTHING
     if (!recordingEnabled) return;
     await _write(captureId, png, capturedAt);
     await _prune(now);
-    onChanged?.call();
   });
 
   Future<void> add(List<Uint8List> images, int now) => _serial(() async {
@@ -117,42 +127,52 @@ ON CONFLICT(key) DO NOTHING
       await _write('composed-$now-$_composed', png, now);
     }
     await _prune(now);
-    onChanged?.call();
   });
 
   Future<void> _write(String captureId, Uint8List png, int capturedAt) async {
     final (width, height) = pngSize(png);
     await directory.create(recursive: true);
-    final fileName = '$captureId.png';
-    final temporary = await File('${directory.path}/.$fileName.tmp')
-        .writeAsBytes(png, flush: true);
-    var inTransaction = false;
+    final names = database
+        .select(
+          '''SELECT lower(hex(randomblob(16))) AS name,
+         (SELECT file_name FROM screenshot_history WHERE capture_id = ?) AS previous''',
+          [captureId],
+        )
+        .single;
+    final previous = names['previous'] as String?;
+    final fileName = "${names['name']}.png";
+    final image = await File('${directory.path}/$fileName')
+        .create(exclusive: true);
     try {
-      database.execute('BEGIN IMMEDIATE');
-      inTransaction = true;
+      await image.writeAsBytes(png, flush: true);
       database.execute(
         '''INSERT INTO screenshot_history(capture_id, file_name, width, height, captured_at) VALUES (?, ?, ?, ?, ?)
-           ON CONFLICT(capture_id) DO UPDATE SET width = excluded.width, height = excluded.height''',
+           ON CONFLICT(capture_id) DO UPDATE SET file_name = excluded.file_name,
+           width = excluded.width, height = excluded.height''',
         [captureId, fileName, width, height, capturedAt],
       );
-      await temporary.rename('${directory.path}/$fileName');
-      database.execute('COMMIT');
-      inTransaction = false;
-    } catch (error) {
-      if (inTransaction) {
-        try {
-          database.execute('ROLLBACK');
-        } catch (_) {}
+    } catch (_) {
+      try {
+        await image.delete();
+      } on FileSystemException catch (error) {
+        debugPrint('清理未入库的截图失败：$error');
       }
-      if (await temporary.exists()) {
-        try {
-          await temporary.delete();
-        } on FileSystemException catch (cleanupError) {
-          debugPrint('回滚删除截图文件失败: $cleanupError');
-        }
-      }
-      debugPrint('写入截图历史失败: $error');
       rethrow;
+    }
+    _recordsChanged = true;
+    if (previous == null) return;
+    try {
+      await _deleteFile(previous);
+    } on FileSystemException catch (error) {
+      debugPrint('清理旧截图失败：$error');
+    }
+  }
+
+  Future<void> _deleteFile(String name) async {
+    try {
+      await File('${directory.path}/$name').delete();
+    } on PathNotFoundException {
+      return;
     }
   }
 
@@ -177,39 +197,39 @@ ON CONFLICT(key) DO NOTHING
         [id],
       ),
     );
-    onChanged?.call();
   });
 
   Future<void> clear() => _serial(() async {
     await _remove(
       database.select('SELECT id, file_name FROM screenshot_history'),
     );
-    onChanged?.call();
   });
 
-  Future<void> _prune(int now) {
-    return _remove(
-      database.select(
-        '''SELECT id, file_name FROM screenshot_history
-           WHERE captured_at < ? OR id NOT IN (
-             SELECT id FROM screenshot_history ORDER BY captured_at DESC, id DESC LIMIT ?
-           )''',
-        [now - retention.inMilliseconds, maxEntries],
-      ),
-    );
+  Future<void> _prune(int now) async {
+    try {
+      await _remove(
+        database.select(
+          '''SELECT id, file_name FROM screenshot_history
+             WHERE captured_at < ? OR id NOT IN (
+               SELECT id FROM screenshot_history ORDER BY captured_at DESC, id DESC LIMIT ?
+             )''',
+          [now - retention.inMilliseconds, maxEntries],
+        ),
+      );
+    } on FileSystemException catch (error) {
+      debugPrint('清理截图历史文件失败：$error');
+    } on SqliteException catch (error) {
+      debugPrint('清理截图历史记录失败：${error.message}');
+    }
   }
 
   Future<void> _remove(ResultSet rows) async {
     for (final row in rows) {
-      final file = File('${directory.path}/${row['file_name']}');
-      try {
-        if (await file.exists()) await file.delete();
-      } on FileSystemException catch (error) {
-        debugPrint('删除截图文件失败: $error');
-      }
+      await _deleteFile(row['file_name'] as String);
       database.execute('DELETE FROM screenshot_history WHERE id = ?', [
         row['id'],
       ]);
+      if (database.updatedRows > 0) _recordsChanged = true;
     }
   }
 

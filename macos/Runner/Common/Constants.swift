@@ -28,6 +28,8 @@ enum AppConstants {
     static let windowStartupTimeout: TimeInterval = 5
     static let engineReleaseDelay: TimeInterval = 1
     static let screenshotEngineIdleReleaseDelay: TimeInterval = 3
+    static let settingsEngineIdleReleaseDelay: TimeInterval = 30
+    static let captureEngineIdleReleaseDelay: TimeInterval = 10
 
     static let captureChannel = "transnap/capture"
     static let captureEntrypoint = "captureMain"
@@ -229,6 +231,9 @@ enum AppConstants {
     static let getScreenshotMethod = "getScreenshot"
     static let glassAppearanceKey = "glassAppearance"
     static let glassOpacityKey = "glassOpacity"
+    static let glassOpacityRange = 0.2...0.9
+    static let glassOpacityDefault = 0.8
+    static let maximumWindowTransparency = 0.8
     static let accentColorKey = "accentColor"
     static let accentForegroundKey = "accentForeground"
     static let accentSystem = "system"
@@ -246,9 +251,12 @@ enum AppConstants {
     static let fontSetKey = "fontSet"
     static let fontSetFallback = "neutral"
     static let fontsDirectoryKey = "fontsDirectory"
+    static let fontFamiliesKey = "fontFamilies"
     static let fontStateKey = "fontState"
     static let glassMaterialKey = "glassMaterial"
     static let glassMaterialNative = "native"
+    static let prefersOpaqueGlassKey = "prefersOpaqueGlass"
+    static let windowTintKey = "windowTint"
     static let publishFontStateMethod = "publishFontState"
     static let hideOverlayMethod = "hideOverlay"
     static let hideOverlayTooltipMethod = "hideOverlayTooltip"
@@ -280,6 +288,7 @@ enum AppConstants {
     static let recordShortcutMethod = "recordShortcut"
     static let redoPressedMethod = "redoPressed"
     static let refreshSettingsMethod = "refreshSettings"
+    static let settingsWindowStateMethod = "settingsWindowState"
     static let requestScreenAccessMethod = "requestScreenAccess"
     static let retainOverlayMethod = "retainOverlay"
     static let setWindowTitleMethod = "setWindowTitle"
@@ -317,6 +326,7 @@ enum AppConstants {
     static let saveScreenshotMethod = "saveScreenshot"
     static let saveFailedError = "save_failed"
     static let screenshotChangedMethod = "screenshotChanged"
+    static let screenshotPixelTokenKey = "pixelToken"
     static let screenshotShortcutKey = "screenshotShortcut"
     static let selectionCapturedEvent = "selectionCaptured"
     static let selectionInvalidatedEvent = "selectionInvalidated"
@@ -385,6 +395,10 @@ enum AppConstants {
     static let historyWindowMinSize = NSSize(width: 480, height: 480)
     static let surfaceLight = (red: 246.0 / 255.0, green: 247.0 / 255.0, blue: 248.0 / 255.0)
     static let surfaceDark = (red: 28.0 / 255.0, green: 29.0 / 255.0, blue: 32.0 / 255.0)
+    static let windowTintLight = NSColor(srgbRed: 250.0 / 255.0, green: 250.0 / 255.0, blue: 252.0 / 255.0, alpha: 0.66)
+    static let windowTintDark = NSColor(srgbRed: 28.0 / 255.0, green: 29.0 / 255.0, blue: 33.0 / 255.0, alpha: 0.60)
+    static let windowFade = 0.55
+    static let controlGlassTintAlpha: CGFloat = 0.16
     static let errorLight = NSColor(srgbRed: 200.0 / 255.0, green: 16.0 / 255.0, blue: 46.0 / 255.0, alpha: 1)
     static let errorDark = NSColor(srgbRed: 1, green: 119.0 / 255.0, blue: 112.0 / 255.0, alpha: 1)
     static let overlayTriggerCornerRadius: CGFloat = 8

@@ -213,6 +213,7 @@ void main() {
             onMode: session.switchMode,
             onService: session.switchService,
             onLanguages: (_, _) {},
+            onSwapLanguages: session.swapLanguages,
             onSpeak: (_) {},
             onAddVocabulary: () {},
           ),
@@ -261,6 +262,7 @@ void main() {
             onMode: session.switchMode,
             onService: session.switchService,
             onLanguages: (_, _) {},
+            onSwapLanguages: session.swapLanguages,
             onSpeak: (_) {},
             onAddVocabulary: () {},
           ),
@@ -296,11 +298,6 @@ void main() {
       final sourceLangRect = tester.getRect(
         find.byKey(const ValueKey('card-source-language')),
       );
-      final targetLangRect = tester.getRect(
-        find.byKey(const ValueKey('card-target-language')),
-      );
-      final langCenterX = (sourceLangRect.left + targetLangRect.right) / 2;
-      expect((langCenterX - 360).abs(), lessThan(12));
       expect(find.byKey(const ValueKey('card-copy-source')), findsOneWidget);
       expect(find.byKey(const ValueKey('card-copy')), findsOneWidget);
       expect(find.text('复制原文'), findsNothing);
@@ -394,6 +391,7 @@ void main() {
           onMode: (_) {},
           onService: (_) {},
           onLanguages: (_, _) {},
+          onSwapLanguages: session.swapLanguages,
           onSpeak: spoken.add,
           onAddVocabulary: () {},
         ),
@@ -441,6 +439,7 @@ void main() {
           onMode: (_) {},
           onService: (_) {},
           onLanguages: (_, _) {},
+          onSwapLanguages: session.swapLanguages,
           onSpeak: (_) {},
           onAddVocabulary: () {},
         ),
@@ -498,6 +497,7 @@ void main() {
           onMode: session.switchMode,
           onService: session.switchService,
           onLanguages: (_, _) {},
+          onSwapLanguages: session.swapLanguages,
           onSpeak: (_) {},
           onAddVocabulary: () {},
         ),
@@ -506,6 +506,66 @@ void main() {
     await session.activate();
     await tester.pumpAndSettle();
   }
+
+  testWidgets('译文、词典和只显示原文时的阅读面始终不透明', (tester) async {
+    GlassAppearance.current.value = const GlassAppearance(opacity: 0.2);
+    addTearDown(() => GlassAppearance.current.value = const GlassAppearance());
+    final dispatcher = tester.platformDispatcher;
+    addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+
+    Color? readingFace(String text) {
+      final decoration =
+          tester
+                  .widget<DecoratedBox>(
+                    find.ancestor(
+                      of: find.text(text),
+                      matching: find.byWidgetPredicate(
+                        (widget) => switch (widget) {
+                          DecoratedBox(
+                            decoration: ShapeDecoration(
+                              shape: RoundedSuperellipseBorder(
+                                :final borderRadius,
+                              ),
+                            ),
+                          ) =>
+                            borderRadius ==
+                                BorderRadius.circular(
+                                  GlassMetrics.readingFaceRadius,
+                                ),
+                          _ => false,
+                        },
+                      ),
+                    ),
+                  )
+                  .decoration
+              as ShapeDecoration;
+      return decoration.color;
+    }
+
+    for (final (source, sourceLanguage, definition, readingText) in [
+      ('Hello', 'en', null, '你好'),
+      ('pot', 'en', 'pot | BrE pɒt | A. noun ① 锅 guō', '词典'),
+      ('今天天气很好', 'zh-CN', null, '今天天气很好'),
+    ]) {
+      final session = SelectionSession(
+        provider: _Provider(),
+        detectLanguage: (_) async => sourceLanguage,
+        language: const LanguageDirection(primaryCode: 'zh-CN'),
+        lookupDefinition: (_) async => definition,
+      );
+      addTearDown(session.dispose);
+      session.begin(sessionId: source, text: source);
+      await pumpCard(tester, session);
+      expect(readingFace(readingText), AppColors.face(false));
+
+      dispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(highContrast: true);
+      await tester.pumpAndSettle();
+      expect(readingFace(readingText), AppColors.face(false));
+      dispatcher.clearAccessibilityFeaturesTestValue();
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
 
   testWidgets('单段结果也是左右对照，悬停译文只在多段时以浅灰底高亮对应原文段落（#134、#67）', (tester) async {
     final session = SelectionSession(
@@ -555,6 +615,78 @@ void main() {
     expect(sourceDecoration(1).color, Colors.transparent);
   });
 
+  testWidgets('语言文字宽度不同时交换按钮始终居中，两侧下拉各隔 8pt，窄标题区不重叠', (tester) async {
+    const service = '带很长很长很长很长很长很长标题的翻译服务';
+    final session =
+        SelectionSession(
+            provider: _Provider(),
+            detectLanguage: (_) async => 'en',
+            language: const LanguageDirection(primaryCode: 'zh-CN'),
+          )
+          ..serviceChoices = () => const [
+            (id: 'local-test', name: service, isModel: false, isDefault: true),
+          ];
+    addTearDown(session.dispose);
+    session.begin(sessionId: 'header', text: 'Hello');
+    await pumpCard(tester, session);
+
+    Rect rect(String key) => tester.getRect(find.byKey(ValueKey(key)));
+    void checkHeader(double width) {
+      final header = rect('card-title-bar');
+      final swap = rect('card-swap-languages');
+      final source = rect('card-source-language');
+      final target = rect('card-target-language');
+      final mode = rect('card-mode-menu');
+      final menu = tester.getRect(
+        find.widgetWithText(NativeGlassMenuButton<String>, service),
+      );
+      expect(header.width, width);
+      expect(swap.center.dx, header.center.dx);
+      expect(swap.left - source.right, 8);
+      expect(target.left - swap.right, 8);
+      expect(rect('card-drag-handle').right, lessThanOrEqualTo(mode.left));
+      expect(mode.right, lessThanOrEqualTo(source.left));
+      expect(target.right, lessThanOrEqualTo(menu.left));
+      expect(menu.right, lessThanOrEqualTo(rect('overlay-close-button').left));
+    }
+
+    expect(find.text('自动检测（English）'), findsOneWidget);
+    final originalWidth = rect('card-source-language').width;
+    expect(originalWidth, greaterThan(rect('card-target-language').width));
+    checkHeader(720);
+    await session.swapLanguages();
+    await tester.pumpAndSettle();
+    expect(rect('card-source-language').width, lessThan(originalWidth));
+    checkHeader(720);
+    await session.swapLanguages();
+    await tester.pumpAndSettle();
+    expect(rect('card-source-language').width, originalWidth);
+    session.snapshot = session.snapshot.copyWith(
+      phase: TranslationPhase.failed,
+      message: '服务连接超时',
+    );
+    session.notifyListeners();
+    await tester.pumpAndSettle();
+    checkHeader(720);
+    final titleBar = tester.widget(
+      find.byKey(const ValueKey('card-title-bar')),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Material(
+          child: Center(child: SizedBox(width: 480, child: titleBar)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(rect('card-source-language').width, lessThan(originalWidth));
+    expect(
+      tester.getRect(find.text('翻译失败')).right,
+      lessThanOrEqualTo(rect('card-source-language').left),
+    );
+    checkHeader(480);
+  });
+
   testWidgets('顶栏模式与语言下拉：选目标语言后回传当前源语言覆盖与所选目标语言', (tester) async {
     final session = SelectionSession(
       provider: _Provider(),
@@ -574,6 +706,7 @@ void main() {
           onMode: session.switchMode,
           onService: session.switchService,
           onLanguages: (source, target) => picks.add((source, target)),
+          onSwapLanguages: session.swapLanguages,
           onSpeak: (_) {},
           onAddVocabulary: () {},
         ),
@@ -689,7 +822,7 @@ void main() {
           ..serviceChoices = () => const [
             (id: 'google', name: '谷歌翻译', isModel: false, isDefault: true),
             (id: 'gpt', name: 'GPT', isModel: true, isDefault: false),
-            (id: 'apple', name: 'Apple', isModel: false, isDefault: false),
+            (id: 'apple', name: '系统翻译', isModel: false, isDefault: false),
           ];
     addTearDown(session.dispose);
     session.snapshot = const TranslationSnapshot(
@@ -709,6 +842,7 @@ void main() {
           onMode: (_) {},
           onService: chosen.add,
           onLanguages: (_, _) {},
+          onSwapLanguages: session.swapLanguages,
           onSpeak: (_) {},
           onAddVocabulary: () {},
         ),
@@ -716,7 +850,7 @@ void main() {
     );
     await tester.tap(find.text('谷歌翻译'));
     await tester.pumpAndSettle();
-    expect(find.text('Apple'), findsOneWidget);
+    expect(find.text('系统翻译'), findsOneWidget);
     await tester.tapAt(Offset.zero);
     await tester.pumpAndSettle();
 
@@ -725,7 +859,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('谷歌翻译'));
     await tester.pumpAndSettle();
-    expect(find.text('Apple'), findsNothing);
+    expect(find.text('系统翻译'), findsNothing);
     await tester.tap(find.text('GPT'));
     await tester.pumpAndSettle();
     expect(chosen, ['gpt']);
@@ -786,6 +920,7 @@ void main() {
           onMode: (_) {},
           onService: (_) {},
           onLanguages: (_, _) {},
+          onSwapLanguages: session.swapLanguages,
           onSpeak: (_) {},
           onAddVocabulary: () {},
         ),
@@ -861,6 +996,7 @@ void main() {
         onMode: session.switchMode,
         onService: session.switchService,
         onLanguages: (_, _) {},
+        onSwapLanguages: session.swapLanguages,
         onSpeak: spoken.add,
         onAddVocabulary: () {},
       ),
@@ -934,6 +1070,7 @@ void main() {
           onMode: (_) {},
           onService: (_) {},
           onLanguages: (_, _) {},
+          onSwapLanguages: session.swapLanguages,
           onSpeak: (_) {},
           onAddVocabulary: () {},
         ),
@@ -1158,6 +1295,7 @@ void main() {
             onMode: (_) {},
             onService: (_) {},
             onLanguages: (_, _) {},
+            onSwapLanguages: session.swapLanguages,
             onSpeak: (_) {},
             onAddVocabulary: () {},
           ),
@@ -1215,6 +1353,7 @@ void main() {
           onMode: (_) {},
           onService: (_) {},
           onLanguages: (_, _) {},
+          onSwapLanguages: session.swapLanguages,
           onSpeak: (_) {},
           onAddVocabulary: () {},
           onCollapse: session.collapse,

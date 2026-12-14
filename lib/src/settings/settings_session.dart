@@ -48,6 +48,7 @@ class SettingsSession extends ChangeNotifier {
     required this.channel,
     required this.capabilities,
     required this.gifMaximumWidth,
+    this.windowScrollOffset,
     this.onUnhandledCall,
   }) {
     channel.setMethodCallHandler(_handleCall);
@@ -61,6 +62,7 @@ class SettingsSession extends ChangeNotifier {
   final MethodChannel channel;
   final Set<PlatformCapability> capabilities;
   final TextEditingController gifMaximumWidth;
+  final double? Function()? windowScrollOffset;
   final Future<void> Function(MethodCall call)? onUnhandledCall;
   bool _disposed = false;
 
@@ -117,12 +119,32 @@ class SettingsSession extends ChangeNotifier {
     _changed();
   }
 
-  Future<void> _handleCall(MethodCall call) async {
+  Future<Object?> _handleCall(MethodCall call) async {
+    if (call.method == MethodNames.settingsWindowState) {
+      if (_autosave.saving) await _saveCompletion!.future;
+      if (_disposed ||
+          !_autosave.settled ||
+          _autosave.saving ||
+          _adjustingOpacity ||
+          _recordingTarget != null ||
+          _savingHistoryRecording ||
+          _savingScreenshotHistoryRecording) {
+        return null;
+      }
+      final offset = windowScrollOffset?.call();
+      if (offset == null) return null;
+      return {
+        'page': _page.name,
+        'inputLanguages': _inputLanguages,
+        'scrollOffset': offset,
+      };
+    }
     if (call.method == MethodNames.refreshSettings) {
       await load();
-      return;
+      return null;
     }
     await onUnhandledCall?.call(call);
+    return null;
   }
 
   void openPage(SettingsPage page, String title) {
@@ -191,13 +213,12 @@ class SettingsSession extends ChangeNotifier {
   }
 
   Future<void> _checkLanguagePacks() async {
-    String status;
+    String? status;
     try {
-      status =
-          await channel.invokeMethod<String>(
-            MethodNames.checkSystemTranslation,
-          ) ??
-          '无法检查语言包状态';
+      status = await channel.invokeMethod<String>(
+        MethodNames.checkSystemTranslation,
+      );
+      if (status == null) return;
     } on PlatformException catch (error) {
       status = error.message ?? '无法检查语言包状态';
     } on MissingPluginException {
@@ -317,12 +338,11 @@ class SettingsSession extends ChangeNotifier {
         error: map['error'] as String?,
       );
       _settings = AppSettings.fromMap(map);
-      _systemLanguage =
-          (map['systemLanguage'] as String?) ?? _systemLanguage;
+      _systemLanguage = (map['systemLanguage'] as String?) ?? _systemLanguage;
       gifMaximumWidth.text = _settings!.gifMaximumWidth?.toString() ?? '';
-      _credentialIds = Set<String>.from(
-        map[MethodNames.credentialIds] as List? ?? [],
-      );
+      if (map[MethodNames.credentialIds] case final List ids) {
+        _credentialIds = Set<String>.from(ids);
+      }
       _credentials.clear();
       _changed();
     } on PlatformException catch (error) {
@@ -382,9 +402,13 @@ class SettingsSession extends ChangeNotifier {
           revision: saved['revision'] as int,
           generation: generation,
         );
-        _credentialIds = Set<String>.from(
-          saved[MethodNames.credentialIds] as List? ?? [],
-        );
+        if (saved[MethodNames.credentialIds] case final List ids) {
+          _credentialIds = Set<String>.from(ids);
+        }
+        if (saved['error'] case final String warning
+            when !_autosave.conflicted) {
+          _autosave = AutosaveRules.report(_autosave, warning, failed: false);
+        }
         for (final entry in credentials.entries) {
           if (_credentials.containsKey(entry.key) &&
               mapEquals(_credentials[entry.key], entry.value)) {

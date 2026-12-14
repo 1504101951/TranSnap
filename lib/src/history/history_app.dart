@@ -668,47 +668,48 @@ class _HistoryAppState extends State<HistoryApp> {
   Widget build(BuildContext context) {
     return NativeGlassApp(
       title: HistorySession.sectionTitle(_session.section),
-      home: Builder(key: _pageKey, builder: _buildPage),
+      home: NativeGlassWindowPage(
+        glass: true,
+        child: Builder(key: _pageKey, builder: _buildPage),
+      ),
     );
   }
 
   Widget _buildPage(BuildContext context) {
-    return NativeGlassWindowPage(
-      child: Scaffold(
-        body: Column(
-          children: [
-            _buildHeader(context),
-            Expanded(
-              child: IndexedStack(
-                index: _session.section.index,
-                children: [
-                  Column(
-                    children: [
-                      _buildManagement(context),
-                      Expanded(child: _buildHistoryBody(context)),
-                    ],
-                  ),
-                  if (_session.visited(HistorySection.vocabulary))
-                    VocabularyPage(
-                      channel: widget.channel,
-                      version: _session.changeVersion,
-                    )
-                  else
-                    const SizedBox.shrink(),
-                  if (_session.visited(HistorySection.screenshots))
-                    ScreenshotHistoryPage(
-                      channel: widget.channel,
-                      version: _session.changeVersion,
-                      screenshotShortcutTokens:
-                          _session.shortcuts?.screenshot ?? const [],
-                    )
-                  else
-                    const SizedBox.shrink(),
-                ],
-              ),
+    return Scaffold(
+      body: Column(
+        children: [
+          _buildHeader(context),
+          Expanded(
+            child: IndexedStack(
+              index: _session.section.index,
+              children: [
+                Column(
+                  children: [
+                    _buildManagement(context),
+                    Expanded(child: _buildHistoryBody(context)),
+                  ],
+                ),
+                if (_session.visited(HistorySection.vocabulary))
+                  VocabularyPage(
+                    channel: widget.channel,
+                    version: _session.changeVersion,
+                  )
+                else
+                  const SizedBox.shrink(),
+                if (_session.visited(HistorySection.screenshots))
+                  ScreenshotHistoryPage(
+                    channel: widget.channel,
+                    version: _session.changeVersion,
+                    screenshotShortcutTokens:
+                        _session.shortcuts?.screenshot ?? const [],
+                  )
+                else
+                  const SizedBox.shrink(),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -737,7 +738,7 @@ class _DateGroupHeaderDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) => ColoredBox(
-    color: background,
+    color: overlapsContent ? background : Colors.transparent,
     child: Padding(
       padding: const EdgeInsets.fromLTRB(
         GlassMetrics.pagePadding + GlassMetrics.groupHeaderIndent,

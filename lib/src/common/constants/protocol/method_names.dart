@@ -96,6 +96,7 @@ abstract final class MethodNames {
   static const getAppearance = 'getAppearance';
 
   static const getScreenshot = 'getScreenshot';
+  static const copyScreenshotPixels = 'TranSnapCopyScreenshotPixels';
 
   static const getSettings = 'getSettings';
 
@@ -150,6 +151,7 @@ abstract final class MethodNames {
   static const redoPressed = 'redoPressed';
 
   static const refreshSettings = 'refreshSettings';
+  static const settingsWindowState = 'settingsWindowState';
 
   static const requestScreenAccess = 'requestScreenAccess';
 

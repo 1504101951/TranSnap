@@ -9,8 +9,8 @@
 ```
 
 执行前请注意：
-1. **自动终止旧进程**：脚本会强制结束正在运行的 **TranSnap**（5 秒内未能退出则会中止流程），因此请提前保存未完成的录屏或长截图。
-2. **清理与安装路径**：构建前会先清理本仓库 `build/`、`dist/` 及本机其他目录中残留的 `com.coolyang.transnap`（与历史测试产物）副本，完成 Release 构建、逐层严格签名、ZIP 打包并校验解包后再覆盖安装至 **`/Applications/TranSnap.app`**，交付压缩包输出到 `dist/TranSnap.zip`。
+1. **结束进程的时机**。Release 构建、逐层签名、ZIP 打包、解包验签及 Bundle ID 校验全部通过后，脚本才强制结束正在运行的 **TranSnap**。5 秒内未退出则中止安装。请提前保存未完成的录屏或长截图。
+2. **清理与安装路径**。唯一安装目标为 `/Applications/TranSnap.app`。构建期间保留现有应用，替换前备份目标。复制或验签失败时恢复备份，首次安装失败则清除残留目标。目标验签成功后才清理其他同身份且未运行的副本，包括 `~/Applications/TranSnap.app` 和两个 Applications 目录中的 `TranSnap 2.app`。清理、注册或在 Finder 中显示应用失败时保留新版。交付压缩包为 `dist/TranSnap.zip`。
 3. **环境变量覆写签名身份**（可选）：
 
 ```bash
@@ -52,6 +52,7 @@ gh secret set MACOS_SIGNING_P12_PASSWORD
 | 提示 | 来源 | 保留原因 |
 | --- | --- | --- |
 | `xcodebuild[…] [MT] IDESchemeActionsInvocationRecord: Device <IDEOSXSupportCore.IDEMacPlaceholder …> is missing operatingSystemVersion, operatingSystemVersionWithBuildNumber.` | Xcode 27 内部日志，`flutter build macos --release` 以通用 macOS 目标调用 xcodebuild 时打印 | 构建目标由 Flutter 工具决定，项目配置无法改变，不影响产物 |
+| `Warning: unknown environment variable SWIFT_DEBUG_INFORMATION_FORMAT`、`Warning: unknown environment variable SWIFT_DEBUG_INFORMATION_VERSION` | Xcode 27.2 的 `Swift.xcspec` 定义这两项调试设置，Xcode 将其导出到 scheme 的 Flutter 预处理环境。macOS 27.2.1 的 Swift 运行库 `libswiftCore.dylib` 在 Apple Git、Dart 等子进程初始化时将同前缀的构建设置识别为未知运行时变量 | 系统运行库独立加载时亦可复现。项目未定义这两个变量，保留编译器调试设置和 Flutter 预处理步骤。升级 Xcode 或 macOS 后复查 |
 
 ---
 

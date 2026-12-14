@@ -11,15 +11,65 @@ import 'package:transnap/src/common/constants/protocol/preference_keys.dart';
 import 'package:transnap/src/common/widgets/glass/native_glass.dart';
 import 'package:transnap/src/common/preferences/app_settings.dart';
 import 'package:transnap/src/settings/settings_app.dart';
+import 'package:transnap/src/settings/settings_session.dart';
 
 import '../support/settings_pages.dart';
 import '../support/mock_channel.dart';
 
 void main() {
+  testWidgets('保存回包缺少凭据状态时保留有效标记，提示可见且下一次编辑使用已提交修订', (tester) async {
+    const channel = MethodChannel('test/credential-status');
+    final width = TextEditingController();
+    addTearDown(width.dispose);
+    mockChannel(channel, (call) async {
+      switch (call.method) {
+        case MethodNames.getSettings:
+          return {
+            ...defaultSettingsSnapshot,
+            MethodNames.credentialIds: ['saved'],
+          };
+        case MethodNames.systemStatus:
+          return <String, Object>{};
+        case MethodNames.saveSettings:
+          final draft = Map<Object?, Object?>.from(call.arguments as Map);
+          final revision = (draft['revision'] as int) + 1;
+          return {
+            ...draft,
+            'revision': revision,
+            if (revision == 1)
+              'error': '无法读取凭据状态'
+            else
+              MethodNames.credentialIds: ['saved'],
+          };
+        default:
+          return null;
+      }
+    });
+    final session = SettingsSession(
+      channel: channel,
+      capabilities: const {},
+      gifMaximumWidth: width,
+    );
+    addTearDown(session.dispose);
+    await tester.pumpAndSettle();
+    session.edit(() => session.settings!.automatic = false, submit: false);
+    expect(await session.save(), isTrue);
+    expect(session.autosave.revision, 1);
+    expect(session.autosave.failed, isFalse);
+    expect(session.autosave.retryable, isFalse);
+    expect(session.autosave.showsBanner, isTrue);
+    expect(session.autosave.message, '无法读取凭据状态');
+    expect(session.hasCredentials('saved'), isTrue);
+    session.edit(() => session.settings!.automatic = true, submit: false);
+    expect(await session.save(), isTrue);
+    expect(session.autosave.revision, 2);
+    expect(session.autosave.message, isNull);
+  });
+
   testWidgets('保存期间继续修改时，旧回包不覆盖新选择', (tester) async {
     final gate = Completer<void>();
     var first = true;
-    var saved = <String, Object?>{'revision': 0};
+    var saved = {...defaultSettingsSnapshot};
     const channel = MethodChannel(ChannelNames.settings);
     mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
@@ -139,7 +189,7 @@ void main() {
   testWidgets('延迟返回的加载快照不回退已自动保存的设置版本', (tester) async {
     final statusGate = Completer<void>();
     var delayStatus = false;
-    var saved = <String, Object?>{'revision': 0};
+    var saved = {...defaultSettingsSnapshot};
     const channel = MethodChannel(ChannelNames.settings);
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;

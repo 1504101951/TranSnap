@@ -35,7 +35,7 @@ class AppSettings {
     this.mcpControlMode = McpControlMode.off,
     this.gifMaximumWidth,
     this.glassAppearance = AppearanceModes.system,
-    this.glassOpacity = 0.8,
+    this.glassOpacity = GlassOpacity.defaultOpacity,
     this.fontSet = FontSet.fallback,
     this.accentColor = AccentColors.system,
     this.accentForeground = AccentForegrounds.auto,
@@ -199,8 +199,7 @@ class AppSettings {
       glassAppearance:
           map[PreferenceKeys.glassAppearance] as String? ??
           AppearanceModes.system,
-      glassOpacity:
-          (map[PreferenceKeys.glassOpacity] as num?)?.toDouble() ?? 0.8,
+      glassOpacity: (map[PreferenceKeys.glassOpacity] as num).toDouble(),
       fontSet: FontSet.parse(map[PreferenceKeys.fontSet]),
       accentColor:
           map[PreferenceKeys.accentColor] as String? ?? AccentColors.system,
@@ -246,11 +245,8 @@ class AppSettings {
     if (!RecordingOptions.delays.contains(recordingDelay)) {
       throw const FormatException('录制延时须为 0、3、5 或 10 秒。');
     }
-    if (!AppearanceModes.values.contains(glassAppearance) ||
-        !glassOpacity.isFinite ||
-        glassOpacity < 0.2 ||
-        glassOpacity > 1) {
-      throw const FormatException('外观模式或玻璃透明度无效。');
+    if (!AppearanceModes.values.contains(glassAppearance)) {
+      throw const FormatException('外观模式无效。');
     }
     if (!AccentColors.values.contains(accentColor) &&
         !AccentColors.isCustom(accentColor)) {

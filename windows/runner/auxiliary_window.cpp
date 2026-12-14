@@ -75,12 +75,9 @@ bool AuxiliaryWindow::OnCreate() {
       [this](const PlatformBridge::Call& call, PlatformBridge::Result result) {
         HandleWindowRequest(call, std::move(result));
       });
-  appearance_token_ = bridge_.AddAppearanceEngine(messenger);
-  ApplyTheme();
-  if (windows_system::SupportsAcrylic()) {
-    windows_system::ApplyAcrylic(GetHandle());
-  }
   SetChildContent(controller_->view()->GetNativeWindow());
+  ApplyTheme();
+  appearance_token_ = bridge_.AddAppearanceEngine(messenger, GetHandle());
   ::SetTimer(GetHandle(), kStartupTimer, kStartupTimeoutMilliseconds, nullptr);
   return true;
 }
@@ -113,6 +110,7 @@ void AuxiliaryWindow::Refresh() {
 void AuxiliaryWindow::ApplyTheme() {
   if (GetHandle()) {
     windows_system::SetDarkFrame(GetHandle(), bridge_.PrefersDark());
+    windows_system::SetAcrylic(GetHandle(), !windows_system::SystemPrefersOpaqueGlass());
   }
 }
 

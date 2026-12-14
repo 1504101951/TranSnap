@@ -481,8 +481,8 @@ class _ColorPickerState extends State<ColorPicker> {
                   child: const Text('取消'),
                 ),
                 const SizedBox(width: DrawingMetrics.gap),
-                FilledButton(
-                  key: const Key('apply-color'),
+                GlassButton.primary(
+                  buttonKey: const Key('apply-color'),
                   onPressed: _invalid ? null : () => widget.onApply(_value),
                   child: const Text('应用'),
                 ),

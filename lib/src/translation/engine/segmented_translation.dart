@@ -66,13 +66,25 @@ List<String> splitTranslationSegments(String source) {
   return packed;
 }
 
+Iterable<String> _sentences(String text) sync* {
+  var sentence = StringBuffer();
+  var ended = false;
+  for (final unit in text.characters) {
+    final punctuation = '。！？.!?'.contains(unit[0]);
+    if (ended && !punctuation) {
+      yield sentence.toString();
+      sentence = StringBuffer();
+    }
+    sentence.write(unit);
+    ended = punctuation;
+  }
+  if (sentence.isNotEmpty) yield sentence.toString();
+}
+
 Iterable<String> _splitOversized(String text, int max) sync* {
-  final sentences = RegExp(r'[\s\S]+?(?:[。！？.!?]+|$)')
-      .allMatches(text)
-      .map((m) => m.group(0)!);
   var buffer = StringBuffer();
   var chars = 0;
-  for (final sentence in sentences) {
+  for (final sentence in _sentences(text)) {
     final len = sentence.characters.length;
     if (len > max) {
       if (buffer.isNotEmpty) {
@@ -99,15 +111,17 @@ Iterable<String> _splitOversized(String text, int max) sync* {
 
 class TranslationProgress {
   TranslationProgress(this.request)
-    : segments = splitTranslationSegments(request.sourceText);
+    : segments = splitTranslationSegments(request.sourceText),
+      sourceTail = request.previousSourceTail,
+      translationTail = request.previousTranslationTail;
 
   final TranslationRequest request;
   final List<String> segments;
   final List<TranslationPair> pairs = [];
   int nextIndex = 0;
   String completedText = '';
-  String sourceTail = '';
-  String translationTail = '';
+  String? sourceTail;
+  String? translationTail;
 }
 
 Stream<TranslationEvent> translateSegmented(
@@ -140,17 +154,22 @@ Stream<TranslationEvent> translateSegmented(
         for (var i = checkpoint.nextIndex; i < segments.length; i++) {
           if (cancelled) return;
           final segment = segments[i];
+          if (segment.trim().isEmpty) {
+            checkpoint.pairs.add(TranslationPair(segment, segment));
+            checkpoint.completedText += segment;
+            checkpoint.nextIndex = i + 1;
+            output.add(TranslationUpdate(segment));
+            continue;
+          }
           final sliding = TranslationRequest(
             sourceText: segment,
             detectedLanguage: request.detectedLanguage,
             targetLanguage: request.targetLanguage,
             previousSourceTail: usesSlidingContext
-                ? (i > 0 ? checkpoint.sourceTail : request.previousSourceTail)
+                ? checkpoint.sourceTail
                 : null,
             previousTranslationTail: usesSlidingContext
-                ? (i > 0
-                      ? checkpoint.translationTail
-                      : request.previousTranslationTail)
+                ? checkpoint.translationTail
                 : null,
           );
           current = StreamIterator(translate(sliding));

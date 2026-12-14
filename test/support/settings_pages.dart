@@ -1,5 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:transnap/src/common/constants/protocol/preference_keys.dart';
+import 'package:transnap/src/common/constants/style/appearance_modes.dart';
+
+const defaultSettingsSnapshot = <String, Object?>{
+  'revision': 0,
+  PreferenceKeys.glassOpacity: GlassOpacity.defaultOpacity,
+};
 
 Finder settingsSidebarRow(String label) => find.descendant(
   of: find.byKey(const ValueKey('settings-sidebar')),

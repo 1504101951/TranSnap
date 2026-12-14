@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:transnap/src/common/constants/history.dart';
 import 'package:transnap/src/history/history_rules.dart';
 import 'package:transnap/src/history/translation/translation_history.dart';
 
@@ -24,7 +25,6 @@ void main() {
         after: last,
       ),
       {
-        'limit': HistoryRules.pageSize,
         'query': 'hello',
         'source': 'Safari',
         'from': DateTime(2026, 4, 1).millisecondsSinceEpoch,
@@ -40,13 +40,13 @@ void main() {
         to: null,
         after: null,
       ).keys,
-      ['limit', 'query', 'source'],
+      ['query', 'source'],
     );
   });
 
-  test('一页不足 10 条时视为已到末尾，恰好 10 条时继续加载', () {
-    expect(HistoryRules.isLastPage(HistoryRules.pageSize - 1), isTrue);
-    expect(HistoryRules.isLastPage(HistoryRules.pageSize), isFalse);
+  test('不足一页时视为已到末尾，恰好满页时继续加载', () {
+    expect(HistoryRules.isLastPage(translationHistoryPageSize - 1), isTrue);
+    expect(HistoryRules.isLastPage(translationHistoryPageSize), isFalse);
   });
 
   test('只含空白的搜索不算筛选条件；来源菜单保留已选但不在列表中的来源', () {

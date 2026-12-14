@@ -10,6 +10,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
     private var engine: FlutterEngine?
     private var channel: FlutterMethodChannel?
     private var pendingStartup: WindowEngine.Startup?
+    private var idleRelease: DispatchWorkItem?
     private var window: NSWindow?
     private var player: AVPlayer?
     private weak var playerView: AVPlayerView?
@@ -78,6 +79,8 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
 
     func shutdown() async {
         shuttingDown = true
+        idleRelease?.cancel()
+        idleRelease = nil
         tooltip.hide()
         pendingStartup?.cancel()
         pendingStartup = nil
@@ -85,14 +88,37 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
         screenshot.cancelCapture()
         releasePlayer()
         await service.cancel()
+        releaseEngine()
+    }
+
+    private func releaseEngine() {
         window?.delegate = nil
         window?.close()
         DockPresence.leave(self)
         channel?.setMethodCallHandler(nil)
         WindowEngine.shutDown(engine)
+        window?.contentViewController = nil
         engine = nil
         channel = nil
         window = nil
+    }
+
+    private var canReleaseEngine: Bool {
+        engine != nil && pendingStartup == nil && !shuttingDown && !discarding && !preparingScreenshot &&
+            !screenshot.hasCapturePreview && window?.isVisible != true &&
+            CapturePresentation.hidden(live: liveControlID != nil, phase: service.phase)
+    }
+
+    func scheduleIdleRelease() {
+        guard canReleaseEngine, idleRelease == nil else { return }
+        let release = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.idleRelease = nil
+            guard self.canReleaseEngine else { return }
+            self.releaseEngine()
+        }
+        idleRelease = release
+        DispatchQueue.main.asyncAfter(deadline: .now() + AppConstants.captureEngineIdleReleaseDelay, execute: release)
     }
 
     func prepare(source: [String: Any], scrolling: Bool, region: MediaCaptureService.Region?) throws {
@@ -149,6 +175,8 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
     }
 
     private func createPanel() {
+        idleRelease?.cancel()
+        idleRelease = nil
         guard window == nil, pendingStartup == nil, !shuttingDown, !discarding else { return }
         let started = ContinuousClock.now
         defer { CaptureStartupLog.record("capture-ui-create-sync", since: started) }
@@ -296,6 +324,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
                 DockPresence.leave(alert)
             }
             DockPresence.leave(self)
+            scheduleIdleRelease()
             return
         }
         createPanel()

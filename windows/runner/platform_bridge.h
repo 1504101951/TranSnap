@@ -21,7 +21,8 @@
 
 class PlatformBridge {
  public:
-  PlatformBridge(flutter::BinaryMessenger* messenger, OverlayWindow& overlay);
+  PlatformBridge(flutter::BinaryMessenger* messenger, OverlayWindow& overlay,
+                 HWND__* overlay_window);
 
   void Emit(const flutter::EncodableMap& event);
 
@@ -44,7 +45,7 @@ class PlatformBridge {
 
   void RouteWindowRequest(const Call& call, Result result);
 
-  int AddAppearanceEngine(flutter::BinaryMessenger* messenger);
+  int AddAppearanceEngine(flutter::BinaryMessenger* messenger, HWND__* window);
 
   void RemoveAppearanceEngine(int token);
 
@@ -56,12 +57,12 @@ class PlatformBridge {
   void HandlePlatform(const Call& call, Result result);
   bool HandleLocal(const Call& call, Result& result);
   bool HandleOverlay(const Call& call, Result& result);
-  void HandleAppearance(const Call& call, Result result);
+  void HandleAppearance(const Call& call, Result result, HWND__* window);
   void ApplySettings(const flutter::EncodableMap& arguments, Result& result);
   void ReadCredentials(const flutter::EncodableMap& arguments, Result& result);
   void CredentialIds(const flutter::EncodableMap& arguments, Result& result);
   flutter::EncodableMap LoadSettings() const;
-  flutter::EncodableMap AppearanceSnapshot() const;
+  flutter::EncodableMap AppearanceSnapshot(HWND__* window) const;
   void RequestApplication(const char* method, flutter::EncodableValue arguments,
                           SelectionMonitor::Reply reply);
   bool Excluded(const std::wstring& executable) const;
@@ -71,13 +72,17 @@ class PlatformBridge {
   void BroadcastAppearance();
 
   OverlayWindow& overlay_;
+  HWND__* overlay_window_;
   std::filesystem::path data_directory_;
   flutter::EncodableMap preferences_;
   std::string preferences_error_;
   flutter::EncodableMap font_state_;
   flutter::EncodableMap preview_;
-  std::map<int, std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>>
-      window_appearance_;
+  struct AppearanceEngine {
+    HWND__* window;
+    std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel;
+  };
+  std::map<int, AppearanceEngine> window_appearance_;
   int next_appearance_token_ = 1;
   std::function<void()> settings_changed_;
   std::function<void()> history_changed_;

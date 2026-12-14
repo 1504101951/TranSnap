@@ -11,16 +11,22 @@ class GlassFonts extends ThemeExtension<GlassFonts> {
   final TextStyle body;
   final TextStyle title;
 
-  static TextStyle _style(FontPair pair) => TextStyle(
-    fontFamily: pair.latin.family,
-    fontFamilyFallback: [pair.cjk.family],
-  );
-
-  factory GlassFonts.of(FontSet set) => GlassFonts(
-    ui: _style(set.ui),
-    body: _style(set.body),
-    title: _style(set.title),
-  );
+  factory GlassFonts.of(
+    FontSet set, {
+    Map<String, String> sharedFamilies = const {},
+  }) {
+    String family(FontFile file) =>
+        sharedFamilies[file.fileName] ?? file.family;
+    TextStyle style(FontPair pair) => TextStyle(
+      fontFamily: family(pair.latin),
+      fontFamilyFallback: [family(pair.cjk)],
+    );
+    return GlassFonts(
+      ui: style(set.ui),
+      body: style(set.body),
+      title: style(set.title),
+    );
+  }
 
   static const _systemCjkLanguages = {'ja', 'ko', 'zh-TW', 'zh-HK', 'zh-Hant'};
 

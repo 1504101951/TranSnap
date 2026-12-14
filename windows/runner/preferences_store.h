@@ -4,13 +4,14 @@
 #include <flutter/encodable_value.h>
 
 #include <filesystem>
-#include <optional>
 #include <string>
 
 namespace preferences_store {
 
-std::optional<flutter::EncodableMap> Load(const std::filesystem::path& file,
-                                          std::string& error);
+flutter::EncodableMap Load(const std::filesystem::path& file, std::string& error);
+
+flutter::EncodableMap WindowGlass(const flutter::EncodableMap& visual, bool supports_acrylic,
+                                 bool prefers_opaque);
 
 bool Save(const std::filesystem::path& file,
           const flutter::EncodableMap& preferences,

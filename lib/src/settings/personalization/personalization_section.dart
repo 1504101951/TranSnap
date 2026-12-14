@@ -117,14 +117,17 @@ List<Widget> buildPersonalizationGroups(
               width: GlassMetrics.sliderMinWidth,
               height: GlassMetrics.sliderHeight,
               child: Slider(
-                value: 1 - settings.glassOpacity,
-                min: 0,
-                max: 0.8,
-                divisions: 80,
+                value: 100 - 100 * settings.glassOpacity,
+                min: GlassOpacity.minimumTransparencyPercent,
+                max: GlassOpacity.maximumTransparencyPercent,
+                divisions:
+                    (GlassOpacity.maximumTransparencyPercent -
+                            GlassOpacity.minimumTransparencyPercent)
+                        .toInt(),
+                semanticFormatterCallback: (value) => '${value.round()}%',
                 onChanged: (value) {
                   session.edit(
-                    () => settings.glassOpacity =
-                        (100 - (value * 100).round()) / 100,
+                    () => settings.glassOpacity = (100 - value.round()) / 100,
                     submit: false,
                   );
                   session.previewAppearance({
@@ -139,7 +142,7 @@ List<Widget> buildPersonalizationGroups(
             SizedBox(
               width: GlassMetrics.sliderValueWidth,
               child: Text(
-                '${(100 * (1 - settings.glassOpacity)).round()}%',
+                '${(100 - 100 * settings.glassOpacity).round()}%',
                 textAlign: TextAlign.right,
                 style: Theme.of(context).textTheme.bodySmall!.copyWith(
                   fontFeatures: const [FontFeature.tabularFigures()],
@@ -157,7 +160,8 @@ List<Widget> buildPersonalizationGroups(
           onSelect: (set) => session.edit(() => settings.fontSet = set),
           onDownload: (set) =>
               session.fontRequest(MethodNames.downloadFontSet, set.name),
-          onCancel: () => session.openSystemPane(MethodNames.cancelFontDownload),
+          onCancel: () =>
+              session.openSystemPane(MethodNames.cancelFontDownload),
           onUninstall: (set) =>
               session.fontRequest(MethodNames.uninstallFontSet, set.name),
         ),
@@ -167,14 +171,14 @@ List<Widget> buildPersonalizationGroups(
 ];
 
 String? _foregroundWarning(BuildContext context, AppSettings settings) {
-  final foreground = AccentForegrounds.colorOf(settings.accentForeground);
-  if (foreground == null) return null;
+  final foreground = AccentForegrounds.colorOf(settings.accentForeground)!;
   final ratio = NativeGlassTheme.contrastRatio(
     foreground,
-    NativeGlassTheme.accentOf(context),
+    NativeGlassTheme.accentFillOf(context),
   );
-  if (ratio >= 4.5) return null;
-  return '与当前强调色对比度 ${ratio.toStringAsFixed(1)}:1，低于 4.5:1，可能看不清';
+  const minimum = AccentForegrounds.minimumContrast;
+  if (ratio >= minimum) return null;
+  return '与当前强调色对比度 ${ratio.toStringAsFixed(1)}:1，低于 $minimum:1，可能看不清';
 }
 
 typedef _SwatchOption = ({

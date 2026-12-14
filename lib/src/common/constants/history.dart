@@ -1,0 +1,1 @@
+const translationHistoryPageSize = 10;

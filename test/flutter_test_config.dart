@@ -17,6 +17,7 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
           (_) async => {
             PreferenceKeys.glassAppearance: 'system',
             PreferenceKeys.glassOpacity: 0.8,
+            AppearanceKeys.prefersOpaqueGlass: false,
             AppearanceKeys.accentLight: 0xFF007AFF,
             AppearanceKeys.accentDark: 0xFF0A84FF,
           },

@@ -61,8 +61,8 @@ class _StrokeWidthPickerState extends State<StrokeWidthPicker> {
               child: const Text('取消'),
             ),
             const SizedBox(width: DrawingMetrics.gap),
-            FilledButton(
-              key: const Key('apply-stroke-width'),
+            GlassButton.primary(
+              buttonKey: const Key('apply-stroke-width'),
               onPressed: () => widget.onApply(_value),
               child: const Text('应用'),
             ),

@@ -24,9 +24,13 @@ bool SystemPrefersDark();
 
 bool SupportsAcrylic();
 
+bool SystemPrefersOpaqueGlass();
+
 void SetDarkFrame(HWND__* window, bool dark);
 
-void ApplyAcrylic(HWND__* window);
+void SetAcrylic(HWND__* window, bool enabled);
+
+bool HasAcrylic(HWND__* window);
 
 std::pair<double, double> LogicalPoint(long x, long y);
 

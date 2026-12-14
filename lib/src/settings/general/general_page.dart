@@ -32,7 +32,7 @@ extension _GeneralPage on _SettingsPageState {
           if (_has(PlatformCapability.appleTranslation))
             NativeGlassSettingRow(
               key: const ValueKey('离线翻译语言'),
-              title: 'Apple 离线翻译语言包',
+              title: offlineTranslationLanguagePacks,
               caption: _session.languagePackStatus ?? '正在检查语言包…',
               leading: const NativeGlassRowIcon(icon: LucideIcons.languages),
               child: GlassButton.text(

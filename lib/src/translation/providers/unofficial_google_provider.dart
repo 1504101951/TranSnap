@@ -41,6 +41,14 @@ class UnofficialGoogleProvider implements BatchTranslationProvider {
     final events = StreamController<BatchTranslationEvent>();
     var active = true;
     HttpClientRequest? pending;
+    StreamIterator<String>? responseBody;
+
+    Future<void> stop() async {
+      if (!active) return;
+      active = false;
+      pending?.abort();
+      await responseBody?.cancel();
+    }
 
     void emit(BatchTranslationEvent event) {
       if (active && !events.isClosed) events.add(event);
@@ -54,14 +62,27 @@ class UnofficialGoogleProvider implements BatchTranslationProvider {
         detected: request.detectedLanguage,
         target: request.targetLanguage,
       );
+      if (!active) {
+        connection.abort();
+        return;
+      }
       pending = connection;
-      if (!active) return;
       final response = await connection.close();
-      final body = await utf8.decodeStream(response);
+      if (!active) {
+        await response.listen(null).cancel();
+        return;
+      }
+      final chunks = StreamIterator(utf8.decoder.bind(response));
+      responseBody = chunks;
+      final body = StringBuffer();
+      while (await chunks.moveNext()) {
+        body.write(chunks.current);
+      }
       if (!active) return;
       final status = response.statusCode;
       if (status < 200 || status >= 300) {
-        final location = response.headers.value(HttpHeaders.locationHeader) ?? '';
+        final location =
+            response.headers.value(HttpHeaders.locationHeader) ?? '';
         emit(
           BatchFailure(
             _statusMessage(status, location),
@@ -75,7 +96,7 @@ class UnofficialGoogleProvider implements BatchTranslationProvider {
         );
         return;
       }
-      final text = parseTranslatedText(body);
+      final text = parseTranslatedText(body.toString());
       final translations = request.texts.length == 1
           ? [text]
           : text.split('\n');
@@ -112,22 +133,13 @@ class UnofficialGoogleProvider implements BatchTranslationProvider {
           ),
         );
       } catch (_) {
-        emit(
-          const BatchFailure(
-            '谷歌翻译请求失败。',
-            TranslationFailureKind.transient,
-          ),
-        );
+        emit(const BatchFailure('谷歌翻译请求失败。', TranslationFailureKind.transient));
       } finally {
-        active = false;
-        pending?.abort();
+        await stop();
         await events.close();
       }
     };
-    events.onCancel = () {
-      active = false;
-      pending?.abort();
-    };
+    events.onCancel = stop;
     return events.stream;
   }
 

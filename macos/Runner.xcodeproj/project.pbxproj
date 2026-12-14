@@ -54,6 +54,7 @@
 		A11200000000000000000002 /* AutoScroll.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11200000000000000000001 /* AutoScroll.swift */; };
 		A12000000000000000000002 /* WindowEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A12000000000000000000001 /* WindowEngine.swift */; };
 		A98T00000000000000000002 /* SystemTranslationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A98T00000000000000000001 /* SystemTranslationService.swift */; };
+		CA74CF0F9CE341918E7C537D /* TranslationSessionPool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 986529553DB140C89F0AC413 /* TranslationSessionPool.swift */; };
 		A98U00000000000000000002 /* SpeechService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A98U00000000000000000001 /* SpeechService.swift */; };
 		A15P00000000000000000002 /* PinOverlayController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15P00000000000000000001 /* PinOverlayController.swift */; };
 		A16C00000000000000000002 /* ScreenCaptureService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A16C00000000000000000001 /* ScreenCaptureService.swift */; };
@@ -79,6 +80,7 @@
 		A96M00000000000000000009 /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = A18C00000000000000000001 /* Constants.swift */; };
 		A96M00000000000000000017 /* transnap-mcp in Embed MCP Helper */ = {isa = PBXBuildFile; fileRef = A96M0000000000000000000C /* transnap-mcp */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		A96M00000000000000000019 /* MCPTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A96M00000000000000000018 /* MCPTests.swift */; };
+		889257DC4A084B178078FFB8 /* TranslationSessionPoolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DBE37A61AA44ED0BA647E11 /* TranslationSessionPoolTests.swift */; };
 		A96M0000000000000000001B /* MCPCaptureServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A96M0000000000000000001A /* MCPCaptureServer.swift */; };
 		A96M0000000000000000001D /* MCPImageOutput.swift in Sources */ = {isa = PBXBuildFile; fileRef = A96M0000000000000000001C /* MCPImageOutput.swift */; };
 		A140000000000000000000A2 /* MCPAccessibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = A140000000000000000000A1 /* MCPAccessibility.swift */; };
@@ -176,6 +178,7 @@
 		A11200000000000000000001 /* AutoScroll.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoScroll.swift; sourceTree = "<group>"; };
 		A12000000000000000000001 /* WindowEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowEngine.swift; sourceTree = "<group>"; };
 		A98T00000000000000000001 /* SystemTranslationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemTranslationService.swift; sourceTree = "<group>"; };
+		986529553DB140C89F0AC413 /* TranslationSessionPool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationSessionPool.swift; sourceTree = "<group>"; };
 		A98U00000000000000000001 /* SpeechService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechService.swift; sourceTree = "<group>"; };
 		A15P00000000000000000001 /* PinOverlayController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinOverlayController.swift; sourceTree = "<group>"; };
 		A16C00000000000000000001 /* ScreenCaptureService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenCaptureService.swift; sourceTree = "<group>"; };
@@ -206,6 +209,7 @@
 		A96M00000000000000000005 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		A96M0000000000000000000C /* transnap-mcp */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = "transnap-mcp"; sourceTree = BUILT_PRODUCTS_DIR; };
 		A96M00000000000000000018 /* MCPTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPTests.swift; sourceTree = "<group>"; };
+		2DBE37A61AA44ED0BA647E11 /* TranslationSessionPoolTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationSessionPoolTests.swift; sourceTree = "<group>"; };
 		A96M0000000000000000001A /* MCPCaptureServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPCaptureServer.swift; sourceTree = "<group>"; };
 		A96M0000000000000000001C /* MCPImageOutput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPImageOutput.swift; sourceTree = "<group>"; };
 		A140000000000000000000A1 /* MCPAccessibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPAccessibility.swift; sourceTree = "<group>"; };
@@ -251,6 +255,7 @@
 				7F1D8BE2810B47DEBB410007 /* APNGEncoderTests.swift */,
 				A28000000000000000000021 /* ImageFixtures.swift */,
 				A96M00000000000000000018 /* MCPTests.swift */,
+				2DBE37A61AA44ED0BA647E11 /* TranslationSessionPoolTests.swift */,
 			);
 			path = RunnerTests;
 			sourceTree = "<group>";
@@ -354,6 +359,7 @@
 				A28000000000000000000001 /* ScrollStitcher.swift */,
 				A10900000000000000000001 /* ScreenshotComposer.swift */,
 				A98T00000000000000000001 /* SystemTranslationService.swift */,
+				986529553DB140C89F0AC413 /* TranslationSessionPool.swift */,
 				A98U00000000000000000001 /* SpeechService.swift */,
 				A15P00000000000000000001 /* PinOverlayController.swift */,
 				A16C00000000000000000001 /* ScreenCaptureService.swift */,
@@ -600,6 +606,7 @@
 				7F1D8BE2810B47DEBB410008 /* APNGEncoderTests.swift in Sources */,
 				A28000000000000000000022 /* ImageFixtures.swift in Sources */,
 				A96M00000000000000000019 /* MCPTests.swift in Sources */,
+				889257DC4A084B178078FFB8 /* TranslationSessionPoolTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -633,6 +640,7 @@
 				A28000000000000000000002 /* ScrollStitcher.swift in Sources */,
 				A10900000000000000000002 /* ScreenshotComposer.swift in Sources */,
 				A98T00000000000000000002 /* SystemTranslationService.swift in Sources */,
+				CA74CF0F9CE341918E7C537D /* TranslationSessionPool.swift in Sources */,
 				A98U00000000000000000002 /* SpeechService.swift in Sources */,
 				A15P00000000000000000002 /* PinOverlayController.swift in Sources */,
 				A16C00000000000000000002 /* ScreenCaptureService.swift in Sources */,

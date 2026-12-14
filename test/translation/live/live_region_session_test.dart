@@ -454,7 +454,7 @@ void main() {
     expect(provider.requests, hasLength(2));
   });
 
-  test('Apple 系统翻译不支持某段的语言对时，只含拉丁字母的段改用整屏语言再发一次，其他文字只放弃该段', () async {
+  test('系统翻译不支持某段的语言对时，只含拉丁字母的段改用整屏语言再发一次，其他文字只放弃该段', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     const channel = MethodChannel(ChannelNames.platform);
     final calls = <(String, String)>[];
@@ -899,6 +899,38 @@ void main() {
     expect(empty.requests, isEmpty);
     expect(blank.view.status, '未识别到文字');
   });
+
+  for (final parallel in [true, false]) {
+    test('同屏五种语言按剩余容量调度，最多同时 ${parallel ? 3 : 1} 批且所有可见段落均完成', () async {
+      const languages = {
+        'Open the settings window now': 'en',
+        'Ouvrez la fenêtre des paramètres': 'fr',
+        'Öffnen Sie jetzt das Fenster': 'de',
+        'Abra la ventana de ajustes': 'es',
+        'Aprire la finestra delle impostazioni': 'it',
+      };
+      final clock = ManualClock();
+      final provider = ScriptedProvider(parallel: parallel);
+      final session = LiveRegionSession(
+        providerFor: (_) => provider,
+        detectLanguage: (text) async => languages[text],
+        clock: clock,
+      );
+      session.start(_settings(), 1);
+      await session.onOcr(_frame(1, languages.keys.toList()));
+      final limit = parallel ? 3 : 1;
+      for (var i = 0; i < languages.length; i++) {
+        clock.elapse(_halfSecond);
+        await _delivered(session);
+        final active = provider.controllers.skip(i).where((c) => c.hasListener);
+        expect(active.length, (languages.length - i).clamp(1, limit));
+        provider.complete(i, ['译文 $i']);
+        await _delivered(session);
+      }
+      expect(_overlayTexts(session), [for (var i = 0; i < 5; i++) '译文 $i']);
+      expect(session.view.status, '已完成');
+    });
+  }
 
   test('同批段落按原文语言分组，每组请求带各自原文语言；不允许并行的服务每次只发一组，其余留到下一批', () async {
     const english = 'Open the settings window now';

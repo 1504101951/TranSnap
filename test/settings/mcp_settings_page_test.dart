@@ -77,6 +77,7 @@ void main() {
           return {'accessibility': true};
         case MethodNames.getSettings:
           return {
+            ...defaultSettingsSnapshot,
             'revision': revision,
             PreferenceKeys.mcpControlMode: ?storedMode,
             PreferenceKeys.mcpPreviewFrameRate: ?storedFrameRate,

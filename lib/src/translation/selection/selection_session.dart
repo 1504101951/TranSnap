@@ -93,6 +93,14 @@ class SelectionSession extends ChangeNotifier {
   String? serviceOverride;
   String? sourceOverride;
   String? targetOverride;
+  ({String? source, String target})? _directionBeforeSwap;
+
+  bool get areLanguagesSwapped => _directionBeforeSwap != null;
+
+  bool get canSwapLanguages =>
+      snapshot.phase == TranslationPhase.completed &&
+      _progress?.request.detectedLanguage?.isNotEmpty == true &&
+      snapshot.translatedText.trim().isNotEmpty;
 
   static const assistUnavailable =
       '润色、纠错与解释需要模型服务（OpenAI、DeepSeek 或 Anthropic）；可在卡片上切换服务，或把默认翻译服务设为模型服务。';
@@ -170,6 +178,7 @@ class SelectionSession extends ChangeNotifier {
     serviceOverride = null;
     sourceOverride = null;
     targetOverride = null;
+    _directionBeforeSwap = null;
     if (!awaitSelection && (text == null || text.trim().isEmpty)) {
       snapshot = TranslationSnapshot.idle;
       notifyListeners();
@@ -244,22 +253,54 @@ class SelectionSession extends ChangeNotifier {
     }
     sourceOverride = source;
     targetOverride = target;
+    _directionBeforeSwap = null;
     return _reprocess(mode, serviceOverride);
   }
 
-  Future<void> _reprocess(TextMode mode, String? serviceId) async {
+  Future<void> swapLanguages() {
+    if (!canSwapLanguages) return Future.value();
+    final previous = _directionBeforeSwap;
+    if (previous == null) {
+      final request = _progress!.request;
+      _directionBeforeSwap = (
+        source: sourceOverride,
+        target: request.targetLanguage,
+      );
+      sourceOverride = request.targetLanguage;
+      targetOverride = request.detectedLanguage;
+    } else {
+      sourceOverride = previous.source;
+      targetOverride = previous.target;
+      _directionBeforeSwap = null;
+    }
+    return _reprocess(
+      mode,
+      serviceOverride,
+      source: snapshot.translatedText,
+      selectedProvider: activeProvider,
+    );
+  }
+
+  Future<void> _reprocess(
+    TextMode mode,
+    String? serviceId, {
+    String? source,
+    TranslationProvider? selectedProvider,
+  }) async {
     if (!isExpanded || snapshot.phase == TranslationPhase.translating) return;
-    final source = snapshot.sourceText;
+    source ??= snapshot.sourceText;
     final language = activeLanguage;
     _cancelTranslation();
     this.mode = mode;
     serviceOverride = serviceId;
     final generation = _generation;
-    final provider = serviceId != null
-        ? serviceProviderFor(serviceId, mode)
-        : mode == TextMode.translate
-        ? this.provider
-        : assistProviderFor(mode);
+    final provider =
+        selectedProvider ??
+        (serviceId != null
+            ? serviceProviderFor(serviceId, mode)
+            : mode == TextMode.translate
+            ? this.provider
+            : assistProviderFor(mode));
     if (provider == null) {
       snapshot = TranslationSnapshot(
         phase: TranslationPhase.failed,
@@ -443,6 +484,7 @@ class SelectionSession extends ChangeNotifier {
     serviceOverride = null;
     sourceOverride = null;
     targetOverride = null;
+    _directionBeforeSwap = null;
     snapshot = TranslationSnapshot.idle;
     notifyListeners();
   }

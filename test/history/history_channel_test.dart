@@ -1,6 +1,8 @@
 import 'package:transnap/src/common/constants/protocol/method_names.dart';
 import 'package:transnap/src/common/constants/protocol/channel_names.dart';
 import 'package:transnap/src/common/constants/protocol/platform_capabilities.dart';
+import 'package:transnap/src/common/constants/protocol/preference_keys.dart';
+import 'package:transnap/src/common/constants/style/appearance_modes.dart';
 
 import 'dart:async';
 import 'dart:io';
@@ -31,7 +33,7 @@ void main() {
         case MethodNames.capabilities:
           return [for (final c in PlatformCapability.values) c.name];
         case MethodNames.loadSettings:
-          return <String, Object>{};
+          return {PreferenceKeys.glassOpacity: GlassOpacity.defaultOpacity};
         case MethodNames.applicationSupportPath:
           return directory.path;
         case MethodNames.applySettings:
@@ -101,7 +103,7 @@ void main() {
     await saveStarted.future;
     await request(MethodNames.setHistoryRecording, {'enabled': false});
     expect(history.recordingEnabled, isFalse);
-    expect(await request(MethodNames.historyPage, {'limit': 10}), isEmpty);
+    expect(await request(MethodNames.historyPage), isEmpty);
     await request(MethodNames.setHistoryRetention, {'days': 0});
     await request(MethodNames.setHistoryRecording, {'enabled': true});
     for (final stamp in [1, DateTime.now().millisecondsSinceEpoch]) {

@@ -97,13 +97,12 @@ std::optional<EncodableMap> StringMap(const EncodableValue& value) {
 
 }
 
-PlatformBridge::PlatformBridge(flutter::BinaryMessenger* messenger, OverlayWindow& overlay)
-    : overlay_(overlay), data_directory_(windows_system::DataDirectory()) {
-  auto loaded = preferences_store::Load(
+PlatformBridge::PlatformBridge(flutter::BinaryMessenger* messenger, OverlayWindow& overlay,
+                               HWND__* overlay_window)
+    : overlay_(overlay), overlay_window_(overlay_window),
+      data_directory_(windows_system::DataDirectory()) {
+  preferences_ = preferences_store::Load(
       data_directory_ / protocol::kPreferencesFile, preferences_error_);
-  if (loaded) {
-    preferences_ = std::move(*loaded);
-  }
   const auto& codec = flutter::StandardMethodCodec::GetInstance();
   platform_ = std::make_unique<flutter::MethodChannel<EncodableValue>>(
       messenger, protocol::kPlatformChannel, &codec);
@@ -113,7 +112,7 @@ PlatformBridge::PlatformBridge(flutter::BinaryMessenger* messenger, OverlayWindo
   appearance_ = std::make_unique<flutter::MethodChannel<EncodableValue>>(
       messenger, protocol::kAppearanceChannel, &codec);
   appearance_->SetMethodCallHandler([this](const Call& call, Result result) {
-    HandleAppearance(call, std::move(result));
+    HandleAppearance(call, std::move(result), overlay_window_);
   });
   events_ = std::make_unique<flutter::EventChannel<EncodableValue>>(
       messenger, protocol::kPlatformEventsChannel, &codec);
@@ -235,7 +234,10 @@ bool PlatformBridge::RecordKey(unsigned scan_code, const key_names::Modifiers& m
 }
 
 bool PlatformBridge::PrefersDark() const {
-  auto mode = Get<std::string>(AppearanceSnapshot(), protocol::kGlassAppearanceKey);
+  auto mode = Get<std::string>(preview_, protocol::kGlassAppearanceKey);
+  if (!mode) {
+    mode = Get<std::string>(preferences_, protocol::kGlassAppearanceKey);
+  }
   if (mode == protocol::kAppearanceDark) {
     return true;
   }
@@ -332,15 +334,15 @@ void PlatformBridge::RouteWindowRequest(const Call& call, Result result) {
           [shared]() { shared->NotImplemented(); }));
 }
 
-int PlatformBridge::AddAppearanceEngine(flutter::BinaryMessenger* messenger) {
+int PlatformBridge::AddAppearanceEngine(flutter::BinaryMessenger* messenger, HWND__* window) {
   int token = next_appearance_token_++;
   auto channel = std::make_unique<flutter::MethodChannel<EncodableValue>>(
       messenger, protocol::kAppearanceChannel,
       &flutter::StandardMethodCodec::GetInstance());
-  channel->SetMethodCallHandler([this](const Call& call, Result result) {
-    HandleAppearance(call, std::move(result));
+  channel->SetMethodCallHandler([this, window](const Call& call, Result result) {
+    HandleAppearance(call, std::move(result), window);
   });
-  window_appearance_[token] = std::move(channel);
+  window_appearance_.emplace(token, AppearanceEngine{window, std::move(channel)});
   return token;
 }
 
@@ -349,7 +351,7 @@ void PlatformBridge::RemoveAppearanceEngine(int token) {
   if (entry == window_appearance_.end()) {
     return;
   }
-  entry->second->SetMethodCallHandler(nullptr);
+  entry->second.channel->SetMethodCallHandler(nullptr);
   window_appearance_.erase(entry);
 }
 
@@ -631,9 +633,9 @@ bool PlatformBridge::HandleLocal(const Call& call, Result& result) {
   return true;
 }
 
-void PlatformBridge::HandleAppearance(const Call& call, Result result) {
+void PlatformBridge::HandleAppearance(const Call& call, Result result, HWND__* window) {
   if (call.method_name() == protocol::kGetAppearance) {
-    result->Success(EncodableValue(AppearanceSnapshot()));
+    result->Success(EncodableValue(AppearanceSnapshot(window)));
     return;
   }
   result->NotImplemented();
@@ -653,7 +655,8 @@ void PlatformBridge::ApplySettings(const EncodableMap& arguments, Result& result
   auto credentials = Get<EncodableMap>(arguments, "credentials");
   auto login = settings ? Get<bool>(*settings, protocol::kLaunchAtLoginKey)
                         : std::nullopt;
-  if (!settings || !credentials || !login) {
+  if (!settings || !credentials || !login ||
+      !Get<double>(*settings, protocol::kGlassOpacityKey)) {
     result->Error(protocol::kBadSettingsError, "系统设置参数不完整。");
     return;
   }
@@ -776,7 +779,7 @@ void PlatformBridge::CredentialIds(const EncodableMap& arguments, Result& result
   result->Success(EncodableValue(saved));
 }
 
-EncodableMap PlatformBridge::AppearanceSnapshot() const {
+EncodableMap PlatformBridge::AppearanceSnapshot(HWND__* window) const {
   EncodableMap visual = preferences_;
   for (const auto& [key, value] : preview_) {
     visual[key] = value;
@@ -784,13 +787,13 @@ EncodableMap PlatformBridge::AppearanceSnapshot() const {
   auto accent = AccentPair(Get<std::string>(visual, protocol::kAccentColorKey)
                                .value_or(protocol::kAppearanceSystem));
   int64_t system = windows_system::SystemAccent();
-  return EncodableMap{
+  auto snapshot = preferences_store::WindowGlass(
+      visual, windows_system::SupportsAcrylic(),
+      windows_system::SystemPrefersOpaqueGlass() || !windows_system::HasAcrylic(window));
+  snapshot.insert({
       {EncodableValue(protocol::kGlassAppearanceKey),
        EncodableValue(Get<std::string>(visual, protocol::kGlassAppearanceKey)
                           .value_or(protocol::kAppearanceSystem))},
-      {EncodableValue(protocol::kGlassOpacityKey),
-       EncodableValue(Get<double>(visual, protocol::kGlassOpacityKey)
-                          .value_or(protocol::kGlassOpacityFallback))},
       {EncodableValue(protocol::kAccentForegroundKey),
        EncodableValue(Get<std::string>(visual, protocol::kAccentForegroundKey)
                           .value_or(protocol::kAccentForegroundAuto))},
@@ -804,22 +807,19 @@ EncodableMap PlatformBridge::AppearanceSnapshot() const {
       {EncodableValue(protocol::kFontsDirectoryKey),
        EncodableValue(Utf8FromUtf16((data_directory_ / protocol::kFontsDirectoryName).wstring().c_str()))},
       {EncodableValue(protocol::kFontStateKey), EncodableValue(font_state_)},
-      {EncodableValue(protocol::kGlassMaterialKey),
-       EncodableValue(windows_system::SupportsAcrylic()
-                          ? protocol::kGlassMaterialAcrylic
-                          : protocol::kGlassMaterialOpaque)},
-  };
+  });
+  return snapshot;
 }
 
 void PlatformBridge::BroadcastAppearance() {
-  EncodableMap snapshot = AppearanceSnapshot();
-  appearance_->InvokeMethod(protocol::kAppearanceChanged,
-                            std::make_unique<EncodableValue>(snapshot));
-  for (const auto& entry : window_appearance_) {
-    entry.second->InvokeMethod(protocol::kAppearanceChanged,
-                               std::make_unique<EncodableValue>(snapshot));
-  }
   if (appearance_changed_) {
     appearance_changed_();
+  }
+  appearance_->InvokeMethod(protocol::kAppearanceChanged,
+                            std::make_unique<EncodableValue>(AppearanceSnapshot(overlay_window_)));
+  for (const auto& entry : window_appearance_) {
+    entry.second.channel->InvokeMethod(
+        protocol::kAppearanceChanged,
+        std::make_unique<EncodableValue>(AppearanceSnapshot(entry.second.window)));
   }
 }

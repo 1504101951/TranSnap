@@ -86,46 +86,80 @@ abstract final class NativeGlassTheme {
     return (math.max(l1, l2) + 0.05) / (math.min(l1, l2) + 0.05);
   }
 
+  static Color? accentHoverFill(Color fill, Color foreground) {
+    const target = InteractionMetrics.accentHoverContrast;
+    var bestContrast = math.min(
+      AccentForegrounds.minimumContrast,
+      contrastRatio(fill, foreground),
+    );
+    Color? best;
+    for (final end in [Colors.black, Colors.white]) {
+      if (contrastRatio(fill, end) < target) continue;
+      var low = 1;
+      var high = 255;
+      var candidate = end;
+      while (low < high) {
+        final mid = (low + high) ~/ 2;
+        final color = Color(Color.lerp(fill, end, mid / 255)!.toARGB32());
+        if (contrastRatio(fill, color) < target) {
+          low = mid + 1;
+        } else {
+          high = mid;
+          candidate = color;
+        }
+      }
+      final contrast = contrastRatio(candidate, foreground);
+      if (contrast < bestContrast) continue;
+      best = candidate;
+      bestContrast = contrast;
+    }
+    return best;
+  }
+
   static ({Color fill, Color foreground}) accentColorsFor(
     Color accent, {
     String foreground = AccentForegrounds.auto,
-  }) {
-    final fixed = AccentForegrounds.colorOf(foreground);
-    if (fixed != null) return (fill: accent, foreground: fixed);
-    if (contrastRatio(Colors.white, accent) >= 4.5) {
-      return (fill: accent, foreground: Colors.white);
-    }
-    if (accent.computeLuminance() >= 0.27 &&
-        contrastRatio(AppColors.ink, accent) >= 4.5) {
-      return (fill: accent, foreground: AppColors.ink);
-    }
-    var low = 0.0;
-    var high = 1.0;
-    var best = Colors.black;
-    for (var i = 0; i < 16; i++) {
-      final mid = (low + high) / 2;
-      final candidate = Color.lerp(accent, Colors.black, mid)!;
-      if (contrastRatio(Colors.white, candidate) >= 4.55) {
-        best = candidate;
-        high = mid;
-      } else {
-        low = mid;
-      }
-    }
-    return (fill: best, foreground: Colors.white);
-  }
+  }) => (fill: accent, foreground: AccentForegrounds.colorOf(foreground)!);
 
   static Color accentOf(BuildContext context) =>
       Theme.of(context).extension<GlassAccent>()?.color ??
       Theme.of(context).colorScheme.primary;
 
-  static Color accentFillOf(BuildContext context) =>
-      Theme.of(context).extension<GlassAccent>()?.fill ??
-      accentColorsFor(accentOf(context)).fill;
+  static Color accentFillOf(BuildContext context) => accentOf(context);
 
   static Color onAccentOf(BuildContext context) =>
       Theme.of(context).extension<GlassAccent>()?.onAccent ??
-      accentColorsFor(accentOf(context)).foreground;
+      AccentForegrounds.colorOf(GlassAppearance.of(context).accentForeground)!;
+
+  static Color _windowTintOf(BuildContext context, GlassAppearance appearance) {
+    if (appearance.material == GlassMaterials.native) return Colors.transparent;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    if (_needsOpaqueGlass(context, appearance)) return AppColors.surface(dark);
+    final tint = dark ? GlassOpacity.darkTint : GlassOpacity.lightTint;
+    final alpha =
+        1 - GlassOpacity.windowFade * appearance._relativeTransparency;
+    return AppColors.glassTint(dark).withValues(alpha: tint * alpha);
+  }
+
+  static Color _acrylicControlTintOf(
+    BuildContext context,
+    GlassAppearance appearance,
+  ) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return (dark ? Colors.black : Colors.white).withValues(
+      alpha:
+          GlassMetrics.glassTint *
+          (MediaQuery.highContrastOf(context) ? 1 : appearance.opacity),
+    );
+  }
+
+  static bool _needsOpaqueGlass(
+    BuildContext context,
+    GlassAppearance appearance,
+  ) =>
+      appearance.material == GlassMaterials.opaque ||
+      appearance.prefersOpaqueGlass ||
+      MediaQuery.highContrastOf(context);
 
   static ShapeDecoration faceDecoration(
     Brightness brightness, {
@@ -198,7 +232,10 @@ abstract final class NativeGlassTheme {
     final controlShape = RoundedSuperellipseBorder(
       borderRadius: BorderRadius.circular(GlassMetrics.controlRadius),
     );
-    final fonts = GlassFonts.of(appearance.fontSet);
+    final fonts = GlassFonts.of(
+      appearance.fontSet,
+      sharedFamilies: appearance.fontFamilies,
+    );
     final text = fonts.ui.copyWith(
       fontSize: GlassMetrics.bodyFont,
       letterSpacing: 0,
@@ -507,13 +544,15 @@ abstract final class NativeGlassTheme {
 class GlassAppearance {
   const GlassAppearance({
     this.mode = AppearanceModes.system,
-    this.opacity = 0.8,
+    this.opacity = GlassOpacity.defaultOpacity,
     this.accentLight = SystemHues.blue,
     this.accentDark = SystemHues.blueDark,
     this.accentForeground = AccentForegrounds.auto,
     this.fontSet = FontSet.fallback,
     this.fontsDirectory = '',
+    this.fontFamilies = const {},
     this.material = GlassMaterials.native,
+    this.prefersOpaqueGlass = false,
   });
   final String mode;
   final double opacity;
@@ -523,21 +562,26 @@ class GlassAppearance {
   final String accentForeground;
   final FontSet fontSet;
   final String fontsDirectory;
+  final Map<String, String> fontFamilies;
   final String material;
+  final bool prefersOpaqueGlass;
+  double get _relativeTransparency =>
+      (1 - opacity) / (GlassOpacity.maximumTransparencyPercent / 100);
   static final current = ValueNotifier(const GlassAppearance());
+
+  static GlassAppearance of(BuildContext context) {
+    context.dependOnInheritedWidgetOfExactType<_GlassAppearanceScope>();
+    return current.value;
+  }
+
   static const channel = MethodChannel(ChannelNames.appearance);
 
   factory GlassAppearance.fromMap(Map<Object?, Object?> map) {
     final mode =
         map[PreferenceKeys.glassAppearance] as String? ??
         AppearanceModes.system;
-    final opacity =
-        (map[PreferenceKeys.glassOpacity] as num?)?.toDouble() ?? 0.8;
-    if (!AppearanceModes.values.contains(mode) ||
-        !opacity.isFinite ||
-        opacity < 0.2 ||
-        opacity > 1) {
-      throw const FormatException('外观模式或玻璃透明度无效。');
+    if (!AppearanceModes.values.contains(mode)) {
+      throw const FormatException('外观模式无效。');
     }
     final accentLight = map[AppearanceKeys.accentLight];
     final accentDark = map[AppearanceKeys.accentDark];
@@ -557,13 +601,17 @@ class GlassAppearance {
     }
     return GlassAppearance(
       mode: mode,
-      opacity: opacity,
+      opacity: (map[PreferenceKeys.glassOpacity] as num).toDouble(),
       accentLight: Color(accentLight),
       accentDark: Color(accentDark),
       accentForeground: foreground,
       fontSet: FontSet.parse(map[PreferenceKeys.fontSet]),
       fontsDirectory: map[AppearanceKeys.fontsDirectory] as String? ?? '',
+      fontFamilies: Map<String, String>.unmodifiable(
+        map[AppearanceKeys.fontFamilies] as Map? ?? const {},
+      ),
       material: material,
+      prefersOpaqueGlass: map[AppearanceKeys.prefersOpaqueGlass] as bool,
     );
   }
 
@@ -579,7 +627,9 @@ class GlassAppearance {
     accentForeground: accentForeground,
     fontSet: value,
     fontsDirectory: fontsDirectory,
+    fontFamilies: fontFamilies,
     material: material,
+    prefersOpaqueGlass: prefersOpaqueGlass,
   );
 
   @override
@@ -592,7 +642,9 @@ class GlassAppearance {
       other.accentForeground == accentForeground &&
       other.fontSet == fontSet &&
       other.fontsDirectory == fontsDirectory &&
-      other.material == material;
+      mapEquals(other.fontFamilies, fontFamilies) &&
+      other.material == material &&
+      other.prefersOpaqueGlass == prefersOpaqueGlass;
 
   @override
   int get hashCode => Object.hash(
@@ -603,7 +655,11 @@ class GlassAppearance {
     accentForeground,
     fontSet,
     fontsDirectory,
+    Object.hashAllUnordered(
+      fontFamilies.entries.map((e) => Object.hash(e.key, e.value)),
+    ),
     material,
+    prefersOpaqueGlass,
   );
 
   ThemeMode get themeMode => switch (mode) {
@@ -648,6 +704,7 @@ class _NativeGlassAppState extends State<NativeGlassApp> {
     final loaded = await FontRegistry.ensure(
       appearance.fontSet,
       appearance.fontsDirectory,
+      appearance.fontFamilies,
     );
     if (!mounted) return;
     GlassAppearance.current.value = loaded
@@ -674,23 +731,25 @@ class _NativeGlassAppState extends State<NativeGlassApp> {
       theme: NativeGlassTheme.data(Brightness.light, appearance),
       darkTheme: NativeGlassTheme.data(Brightness.dark, appearance),
       builder: (context, child) => _GlassAppearanceScope(
-        child: switch (appearance.material) {
-          GlassMaterials.opaque => ColoredBox(
-            color: Theme.of(context).colorScheme.surface,
-            child: child,
-          ),
-          GlassMaterials.acrylic => ColoredBox(
-            color:
-                (Theme.of(context).brightness == Brightness.dark
-                        ? Colors.black
-                        : Colors.white)
-                    .withValues(
-                      alpha: GlassMetrics.glassTint * appearance.opacity,
-                    ),
-            child: child,
-          ),
-          _ => child!,
-        },
+        child: widget.home is NativeGlassWindowPage
+            ? child!
+            : switch (appearance.material) {
+                GlassMaterials.opaque => ColoredBox(
+                  color: Theme.of(context).colorScheme.surface,
+                  child: child,
+                ),
+                GlassMaterials.acrylic => ColoredBox(
+                  color:
+                      (Theme.of(context).brightness == Brightness.dark
+                              ? Colors.black
+                              : Colors.white)
+                          .withValues(
+                            alpha: GlassMetrics.glassTint * appearance.opacity,
+                          ),
+                  child: child,
+                ),
+                _ => child!,
+              },
       ),
       home: widget.home,
     ),
@@ -715,13 +774,7 @@ class GlassAccent extends ThemeExtension<GlassAccent> {
   final Color color;
   final String foreground;
 
-  Color get fill =>
-      NativeGlassTheme.accentColorsFor(color, foreground: foreground).fill;
-
-  Color get onAccent => NativeGlassTheme.accentColorsFor(
-    color,
-    foreground: foreground,
-  ).foreground;
+  Color get onAccent => AccentForegrounds.colorOf(foreground)!;
 
   @override
   GlassAccent copyWith({Color? color, String? foreground}) => GlassAccent(

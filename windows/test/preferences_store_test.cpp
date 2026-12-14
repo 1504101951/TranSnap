@@ -4,6 +4,8 @@
 
 #include <fstream>
 
+#include "protocol.h"
+
 using flutter::EncodableMap;
 using flutter::EncodableValue;
 
@@ -17,25 +19,50 @@ std::filesystem::path TemporaryDirectory(const char* name) {
 
 }
 
-TEST(PreferencesStore, MissingFileLoadsAsEmptyPreferences) {
+TEST(PreferencesStore, MissingFileLoadsDefaultGlassOpacity) {
   std::string error;
   auto loaded = preferences_store::Load(TemporaryDirectory("missing") / "preferences.json", error);
-  ASSERT_TRUE(loaded.has_value());
-  EXPECT_TRUE(loaded->empty());
+  EXPECT_TRUE(error.empty()) << error;
+  ASSERT_EQ(loaded.size(), 1u);
+  EXPECT_EQ(loaded.at(EncodableValue(protocol::kGlassOpacityKey)), EncodableValue(0.8));
 }
 
 TEST(PreferencesStore, SaveCreatesDirectoryAndLoadsBackTheSameValues) {
   auto file = TemporaryDirectory("round-trip") / "nested" / "preferences.json";
   EncodableMap preferences{
       {EncodableValue("primaryLanguage"), EncodableValue("zh-CN")},
-      {EncodableValue("glassOpacity"), EncodableValue(0.8)},
+      {EncodableValue(protocol::kGlassOpacityKey), EncodableValue(0.8)},
   };
   std::string error;
   ASSERT_TRUE(preferences_store::Save(file, preferences, error)) << error;
   EXPECT_FALSE(std::filesystem::exists(file.string() + ".tmp"));
   auto loaded = preferences_store::Load(file, error);
-  ASSERT_TRUE(loaded.has_value());
-  EXPECT_EQ(*loaded, preferences);
+  EXPECT_TRUE(error.empty()) << error;
+  EXPECT_EQ(loaded, preferences);
+}
+
+TEST(PreferencesStore, DefaultsMissingAndInvalidOpacityAndClampsStoredNumbers) {
+  auto directory = TemporaryDirectory("glass-opacity");
+  std::filesystem::create_directories(directory);
+  auto file = directory / "preferences.json";
+  auto key = EncodableValue(protocol::kGlassOpacityKey);
+  std::string error;
+  std::ofstream(file, std::ios::binary) << "{\"primaryLanguage\":\"zh-CN\"}";
+  auto loaded = preferences_store::Load(file, error);
+  EXPECT_TRUE(error.empty()) << error;
+  EXPECT_EQ(loaded.at(key), EncodableValue(0.8));
+  EXPECT_EQ(loaded.at(EncodableValue("primaryLanguage")), EncodableValue("zh-CN"));
+
+  for (const auto& [stored, expected] :
+       {std::pair{"0", 0.2}, std::pair{"0.2", 0.2}, std::pair{"0.55", 0.55},
+        std::pair{"0.9", 0.9}, std::pair{"2147483648", 0.9},
+        std::pair{"true", 0.8}, std::pair{"\"0.55\"", 0.8}, std::pair{"1e999", 0.8}}) {
+    std::ofstream(file, std::ios::binary | std::ios::trunc)
+        << "{\"" << protocol::kGlassOpacityKey << "\":" << stored << "}";
+    loaded = preferences_store::Load(file, error);
+    ASSERT_TRUE(error.empty()) << error;
+    EXPECT_EQ(loaded.at(key), EncodableValue(expected)) << stored;
+  }
 }
 
 TEST(PreferencesStore, MalformedOrNonObjectFileReportsInvalidFormat) {
@@ -45,7 +72,30 @@ TEST(PreferencesStore, MalformedOrNonObjectFileReportsInvalidFormat) {
     auto file = directory / "preferences.json";
     std::ofstream(file, std::ios::binary | std::ios::trunc) << content;
     std::string error;
-    EXPECT_FALSE(preferences_store::Load(file, error).has_value()) << content;
-    EXPECT_NE(error.find("设置文件格式无效"), std::string::npos);
+    auto loaded = preferences_store::Load(file, error);
+    EXPECT_NE(error.find("设置文件格式无效"), std::string::npos) << content;
+    ASSERT_EQ(loaded.size(), 1u);
+    EXPECT_EQ(loaded.at(EncodableValue(protocol::kGlassOpacityKey)), EncodableValue(0.8));
+  }
+}
+
+TEST(PreferencesStore, WindowGlassKeepsThePreferenceWhenAccessibilityDisablesAcrylic) {
+  const EncodableValue opacity(protocol::kGlassOpacityKey);
+  const EncodableValue material(protocol::kGlassMaterialKey);
+  const EncodableValue opaque(protocol::kPrefersOpaqueGlassKey);
+  for (double stored : {0.9, 0.55, 0.2}) {
+    const EncodableMap visual{{opacity, EncodableValue(stored)}};
+    auto normal = preferences_store::WindowGlass(visual, true, false);
+    EXPECT_EQ(normal.at(material), EncodableValue(protocol::kGlassMaterialAcrylic));
+    EXPECT_EQ(normal.at(opaque), EncodableValue(false));
+    EXPECT_EQ(normal.at(opacity), EncodableValue(stored));
+    auto reduced = preferences_store::WindowGlass(visual, true, true);
+    EXPECT_EQ(reduced.at(material), EncodableValue(protocol::kGlassMaterialAcrylic));
+    EXPECT_EQ(reduced.at(opaque), EncodableValue(true));
+    EXPECT_EQ(reduced.at(opacity), EncodableValue(stored));
+    auto unsupported = preferences_store::WindowGlass(visual, false, false);
+    EXPECT_EQ(unsupported.at(material), EncodableValue(protocol::kGlassMaterialOpaque));
+    EXPECT_EQ(unsupported.at(opaque), EncodableValue(true));
+    EXPECT_EQ(unsupported.at(opacity), EncodableValue(stored));
   }
 }

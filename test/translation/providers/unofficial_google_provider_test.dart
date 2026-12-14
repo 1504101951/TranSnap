@@ -8,6 +8,76 @@ import 'package:transnap/src/translation/providers/unofficial_google_provider.da
 import 'package:transnap/src/translation/engine/translation_types.dart';
 
 void main() {
+  for (final cancel in [true, false]) {
+    test('接收部分正文后${cancel ? '取消' : '超时'}断开该连接，共享客户端可继续翻译', () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final client = HttpClient();
+      final partial = Completer<void>();
+      final disconnected = Completer<void>();
+      final sockets = <Socket>[];
+      addTearDown(() async {
+        client.close(force: true);
+        for (final socket in sockets) {
+          socket.destroy();
+        }
+        await server.close();
+      });
+      server.listen((socket) {
+        sockets.add(socket);
+        final first = sockets.length == 1;
+        var sent = false;
+        socket.listen(
+          (_) async {
+            if (sent) return;
+            sent = true;
+            final payload = utf8.encode('[[["你好"]]]');
+            socket.write(
+              'HTTP/1.1 200 OK\r\nContent-Length: ${payload.length}\r\nConnection: close\r\n\r\n',
+            );
+            socket.add(first ? payload.sublist(0, 5) : payload);
+            await socket.flush();
+            if (first) partial.complete();
+          },
+          onDone: () {
+            if (first) disconnected.complete();
+          },
+        );
+      });
+      final provider = UnofficialGoogleProvider(
+        endpoint: 'http://127.0.0.1:${server.port}/translate',
+        requestTimeout: cancel
+            ? const Duration(seconds: 10)
+            : const Duration(seconds: 1),
+      );
+      const request = BatchTranslationRequest(
+        texts: ['Hello'],
+        targetLanguage: 'zh-CN',
+      );
+      final events = <BatchTranslationEvent>[];
+      final subscription = provider
+          .translateBatch(request, client: client)
+          .listen(events.add);
+      await partial.future.timeout(const Duration(seconds: 4));
+      if (cancel) {
+        await Future<void>.delayed(const Duration(milliseconds: 40));
+        await subscription.cancel();
+        expect(events, isEmpty);
+      } else {
+        await subscription.asFuture<void>().timeout(const Duration(seconds: 4));
+        expect(
+          (events.single as BatchFailure).message,
+          translationTimeoutMessage,
+        );
+      }
+      await disconnected.future.timeout(const Duration(seconds: 3));
+      final next = await provider
+          .translateBatch(request, client: client)
+          .toList();
+      expect((next.first as BatchItemUpdate).addition, '你好');
+      expect(next.last, isA<BatchCompleted>());
+    });
+  }
+
   test('dismissing a selection closes its in-flight HTTP connection', () async {
     final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     final requested = Completer<void>();
@@ -252,38 +322,41 @@ void main() {
     expect(genericFailure.message, contains('被重定向拦截（HTTP 302）'));
   });
 
-  test('302 redirects to /sorry are not followed and report rate limit', () async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    addTearDown(() => server.close(force: true));
-    server.listen((incoming) async {
-      if (incoming.uri.path == '/sorry/index') {
-        incoming.response.statusCode = 200;
-        incoming.response.write('<html>captcha</html>');
+  test(
+    '302 redirects to /sorry are not followed and report rate limit',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((incoming) async {
+        if (incoming.uri.path == '/sorry/index') {
+          incoming.response.statusCode = 200;
+          incoming.response.write('<html>captcha</html>');
+          await incoming.response.close();
+          return;
+        }
+        incoming.response.statusCode = 302;
+        incoming.response.headers.set(
+          HttpHeaders.locationHeader,
+          'http://127.0.0.1:${server.port}/sorry/index',
+        );
         await incoming.response.close();
-        return;
-      }
-      incoming.response.statusCode = 302;
-      incoming.response.headers.set(
-        HttpHeaders.locationHeader,
-        'http://127.0.0.1:${server.port}/sorry/index',
+      });
+      final provider = UnofficialGoogleProvider(
+        endpoint: 'http://127.0.0.1:${server.port}/translate',
       );
-      await incoming.response.close();
-    });
-    final provider = UnofficialGoogleProvider(
-      endpoint: 'http://127.0.0.1:${server.port}/translate',
-    );
-    final events = await provider
-        .translate(
-          const TranslationRequest(
-            sourceText: 'Hello',
-            detectedLanguage: 'en',
-            targetLanguage: 'zh-CN',
-          ),
-        )
-        .toList();
-    expect(
-      (events.single as TranslationFailure).message,
-      contains('触发风控验证（HTTP 302）'),
-    );
-  });
+      final events = await provider
+          .translate(
+            const TranslationRequest(
+              sourceText: 'Hello',
+              detectedLanguage: 'en',
+              targetLanguage: 'zh-CN',
+            ),
+          )
+          .toList();
+      expect(
+        (events.single as TranslationFailure).message,
+        contains('触发风控验证（HTTP 302）'),
+      );
+    },
+  );
 }

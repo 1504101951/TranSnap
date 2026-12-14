@@ -27,7 +27,7 @@ class ServiceConfig {
 
   static const systemId = 'apple-system';
 
-  static const systemName = 'Apple 系统翻译';
+  static const systemName = '系统翻译';
 
   static Map<String, String> builtins(Set<PlatformCapability> capabilities) => {
     builtinId: builtinName,

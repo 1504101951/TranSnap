@@ -41,8 +41,150 @@ class RecordingProvider implements TranslationProvider {
   }
 }
 
+class _DirectionalProvider extends TranslationProvider {
+  @override
+  String get id => 'directional';
+
+  @override
+  Stream<TranslationEvent> translate(TranslationRequest request) async* {
+    yield TranslationUpdate(
+      '${request.detectedLanguage}→${request.targetLanguage}: ${request.sourceText}',
+    );
+    yield const TranslationCompleted();
+  }
+}
+
 void main() {
   final language = LanguageDirection(primaryCode: 'zh-CN', secondaryCode: 'en');
+
+  test('自动检测交换使用原译文和检测语言，再次交换恢复自动与原目标，下次翻译恢复设置', () async {
+    final session = SelectionSession(
+      provider: _DirectionalProvider(),
+      language: language,
+      detectLanguage: (text) async => text == 'Hello' ? 'en' : 'zh-CN',
+    );
+    addTearDown(session.dispose);
+    session.begin(sessionId: 'first', text: 'Hello');
+    await session.activate();
+    expect(session.snapshot.translatedText, 'en→zh-CN: Hello');
+    expect(session.canSwapLanguages, isTrue);
+
+    session.provider = RecordingProvider();
+    await session.swapLanguages();
+    expect(session.areLanguagesSwapped, isTrue);
+    expect(session.sourceOverride, 'zh-CN');
+    expect(session.snapshot.sourceText, 'en→zh-CN: Hello');
+    expect(session.snapshot.translatedText, 'zh-CN→en: en→zh-CN: Hello');
+
+    await session.swapLanguages();
+    expect(session.areLanguagesSwapped, isFalse);
+    expect(session.sourceOverride, isNull);
+    expect(session.snapshot.sourceText, 'zh-CN→en: en→zh-CN: Hello');
+    expect(session.snapshot.translatedText, startsWith('zh-CN→zh-CN: '));
+    expect(session.outputLanguage, 'zh-CN');
+
+    await session.swapLanguages();
+    expect(session.areLanguagesSwapped, isTrue);
+    session.begin(sessionId: 'next', text: '回到设置');
+    await session.activate();
+    expect(session.areLanguagesSwapped, isFalse);
+    expect(session.sourceOverride, isNull);
+    expect(session.targetOverride, isNull);
+    expect(session.snapshot.sourceText, '回到设置');
+    expect(session.outputLanguage, 'en');
+    expect(session.snapshot.translatedText, '你好');
+  });
+
+  test('具体源语言和目标语言互换，再次交换恢复两项具体语言', () async {
+    final session = SelectionSession(
+      provider: _DirectionalProvider(),
+      language: language,
+      detectLanguage: (_) async => 'en',
+    );
+    addTearDown(session.dispose);
+    session.begin(sessionId: 'custom', text: 'Bonjour');
+    await session.activate();
+    await session.switchLanguages(source: 'fr', target: 'ja');
+    expect(session.snapshot.translatedText, 'fr→ja: Bonjour');
+
+    await session.swapLanguages();
+    expect(session.sourceOverride, 'ja');
+    expect(session.snapshot.detectedLanguage, 'ja');
+    expect(session.outputLanguage, 'fr');
+    expect(session.snapshot.sourceText, 'fr→ja: Bonjour');
+    expect(session.snapshot.translatedText, 'ja→fr: fr→ja: Bonjour');
+
+    await session.swapLanguages();
+    expect(session.sourceOverride, 'fr');
+    expect(session.snapshot.sourceText, 'ja→fr: fr→ja: Bonjour');
+    expect(session.snapshot.translatedText, 'fr→ja: ja→fr: fr→ja: Bonjour');
+  });
+
+  test('未检测出源语言或原文为空时禁用交换，数值直出同样无法交换', () async {
+    final session = SelectionSession(
+      provider: RecordingProvider(),
+      language: language,
+      detectLanguage: (_) async => null,
+    );
+    addTearDown(session.dispose);
+    for (final source in ['未知语言', '  ', '42']) {
+      session.begin(sessionId: source, text: source, awaitSelection: true);
+      await session.activate();
+      final before = session.snapshot;
+      expect(before.detectedLanguage, isNull);
+      expect(session.canSwapLanguages, isFalse);
+      await session.swapLanguages();
+      expect(session.snapshot, same(before));
+      expect(session.areLanguagesSwapped, isFalse);
+    }
+  });
+
+  test('处理进行中和处理失败时禁用交换，包括已识别源语言的失败', () async {
+    final detected = Completer<String?>();
+    final events = StreamController<TranslationEvent>();
+    final session = SelectionSession(
+      provider: _StreamingProvider('kept', events.stream),
+      language: language,
+      detectLanguage: (_) => detected.future,
+    );
+    addTearDown(session.dispose);
+    session.begin(sessionId: 'busy', text: 'Hello');
+    final translation = session.activate();
+    final busy = session.snapshot;
+    expect(busy.phase, TranslationPhase.translating);
+    expect(session.canSwapLanguages, isFalse);
+    await session.swapLanguages();
+    expect(session.snapshot, same(busy));
+
+    detected.complete('en');
+    events.add(const TranslationFailure('服务不可用'));
+    await events.close();
+    await translation;
+    final failed = session.snapshot;
+    expect(failed.phase, TranslationPhase.failed);
+    expect(failed.detectedLanguage, 'en');
+    expect(session.canSwapLanguages, isFalse);
+    await session.swapLanguages();
+    expect(session.snapshot, same(failed));
+  });
+
+  test('译文没有可供反向翻译的文字时禁用交换', () async {
+    final session = SelectionSession(
+      provider: RecordingProvider(
+        events: const [TranslationUpdate(' \n'), TranslationCompleted()],
+      ),
+      language: language,
+      detectLanguage: (_) async => 'en',
+    );
+    addTearDown(session.dispose);
+    session.begin(sessionId: 'blank', text: 'Hello');
+    await session.activate();
+    final before = session.snapshot;
+    expect(before.phase, TranslationPhase.completed);
+    expect(session.canSwapLanguages, isFalse);
+    await session.swapLanguages();
+    expect(session.snapshot, same(before));
+  });
 
   test('普通选区的整段数值保留格式并完成，含单位或文字的选区正常翻译', () async {
     final session = SelectionSession(

@@ -6,7 +6,7 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private let engineName: String
     private let entrypoint: String
-    private let title: String
+    private var title: String
     private let size: NSSize
     private let minSize: NSSize?
     private let autosaveName: NSWindow.FrameAutosaveName?
@@ -14,8 +14,10 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
     private let refreshesOnFocus: Bool
     private let fullSizeTitlebar: Bool
     private let compactToolbar: Bool
+    private let usesWindowGlass: Bool
     private let startFailureName: String
-    private let retainsEngineOnClose: Bool
+    private var idleTimer: Timer?
+    private var settingsWindowState: [String: Any]?
     let shortcutRecorder: ShortcutRecorder?
     private let onClose: (() -> Void)?
     var routeRequest: ((FlutterMethodCall, @escaping FlutterResult) -> Void)?
@@ -26,7 +28,8 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
          minSize: NSSize? = nil, autosaveName: NSWindow.FrameAutosaveName? = nil,
          refreshMethod: String? = nil, refreshesOnFocus: Bool = false,
          fullSizeTitlebar: Bool = false, compactToolbar: Bool = false,
-         startFailureName: String? = nil, retainsEngineOnClose: Bool = false,
+         usesWindowGlass: Bool = false,
+         startFailureName: String? = nil,
          shortcutRecorder: ShortcutRecorder? = nil, onClose: (() -> Void)? = nil) {
         self.engineName = engineName
         self.entrypoint = entrypoint
@@ -38,14 +41,16 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
         self.refreshesOnFocus = refreshesOnFocus
         self.fullSizeTitlebar = fullSizeTitlebar
         self.compactToolbar = compactToolbar
+        self.usesWindowGlass = usesWindowGlass
         self.startFailureName = startFailureName ?? "\(title)窗口"
-        self.retainsEngineOnClose = retainsEngineOnClose
         self.shortcutRecorder = shortcutRecorder
         self.onClose = onClose
         super.init()
     }
 
     func show() {
+        idleTimer?.invalidate()
+        idleTimer = nil
         if let window {
             refresh()
             WindowEngine.present(window)
@@ -55,6 +60,10 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
         host.start(
             name: engineName, entrypoint: entrypoint, channelName: AppConstants.settingsChannel,
             handler: { [weak self] call, result in
+                if call.method == AppConstants.settingsWindowStateMethod {
+                    result(self?.settingsWindowState)
+                    return
+                }
                 if call.method == AppConstants.setWindowTitleMethod {
                     guard let title = call.argumentsDictionary["title"] as? String else {
                         result(FlutterMethodCall.badArgs("缺少窗口标题"))
@@ -92,7 +101,8 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
                 let window = WindowEngine.makeWindow(
                     flutter: started.flutter, title: self.title, size: self.size,
                     minSize: self.minSize, delegate: self, autosaveName: self.autosaveName,
-                    fullSizeTitlebar: self.fullSizeTitlebar, compactToolbar: self.compactToolbar)
+                    fullSizeTitlebar: self.fullSizeTitlebar, compactToolbar: self.compactToolbar,
+                    usesWindowGlass: self.usesWindowGlass)
                 self.window = window
                 WindowEngine.present(window)
             })
@@ -124,12 +134,36 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         if let window { DockPresence.leave(window) }
         onClose?()
-        guard !retainsEngineOnClose else { return }
-        host.release()
-        window = nil
+        guard entrypoint == AppConstants.settingsEntrypoint else {
+            host.release()
+            window = nil
+            return
+        }
+        idleTimer?.invalidate()
+        idleTimer = Timer.scheduledTimer(
+            timeInterval: AppConstants.settingsEngineIdleReleaseDelay,
+            target: self, selector: #selector(releaseIdleSettings), userInfo: nil, repeats: false)
+    }
+
+    @objc private func releaseIdleSettings(_ timer: Timer) {
+        guard idleTimer === timer, let window, !window.isVisible, window.attachedSheet == nil else { return }
+        host.channel?.invokeMethod(AppConstants.settingsWindowStateMethod, arguments: nil) { [weak self, weak window] reply in
+            guard let self, let window, self.idleTimer === timer, self.window === window,
+                  !window.isVisible, window.attachedSheet == nil else { return }
+            self.idleTimer = nil
+            guard let state = reply as? [String: Any] else { return }
+            self.settingsWindowState = state
+            self.title = window.title
+            window.delegate = nil
+            self.host.release()
+            window.contentViewController = nil
+            self.window = nil
+        }
     }
 
     func shutdown() {
+        idleTimer?.invalidate()
+        idleTimer = nil
         host.cancelPending()
         shortcutRecorder?.finish(nil)
         if let window { DockPresence.leave(window) }
@@ -154,8 +188,8 @@ extension AuxiliaryWindowController {
             autosaveName: AppConstants.settingsWindowAutosaveName,
             refreshMethod: AppConstants.refreshSettingsMethod,
             fullSizeTitlebar: true,
+            usesWindowGlass: true,
             startFailureName: "设置窗口",
-            retainsEngineOnClose: true,
             shortcutRecorder: ShortcutRecorder()
         )
     }

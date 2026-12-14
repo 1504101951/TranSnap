@@ -1,6 +1,6 @@
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/services.dart';
 
-import '../common/constants/protocol/platform_capabilities.dart';
 import '../common/constants/protocol/error_codes.dart';
 import '../common/constants/protocol/method_names.dart';
 import '../common/constants/protocol/preference_keys.dart';
@@ -14,13 +14,11 @@ class SettingsController {
   SettingsController({
     required AppSettings initial,
     required this.platform,
-    required this.capabilities,
     required this.onSaved,
     this.verifier,
   }) : _current = AppSettings.fromMap(initial.toMap());
 
   final SettingsPlatform platform;
-  final Set<PlatformCapability> capabilities;
   final void Function(AppSettings) onSaved;
   final TranslationServiceVerifier? verifier;
   AppSettings _current;
@@ -30,15 +28,27 @@ class SettingsController {
 
   AppSettings get current => AppSettings.fromMap(_current.toMap());
 
-  Future<Map<String, Object>> _snapshot() async => {
-    ..._current.toMap(),
-    PreferenceKeys.excludedApps: Map<String, String>.of(_current.excludedApps),
-    'revision': _revision,
-    MethodNames.credentialIds: await platform.credentialIds(
-      _current.services.map((service) => service.id).toList(),
-    ),
-    'error': ?error,
-  };
+  Future<Map<String, Object>> _snapshot() async {
+    final snapshot = <String, Object>{
+      ..._current.toMap(),
+      PreferenceKeys.excludedApps: Map<String, String>.of(
+        _current.excludedApps,
+      ),
+      'revision': _revision,
+      'error': ?error,
+    };
+    try {
+      snapshot[MethodNames.credentialIds] = await platform.credentialIds(
+        _current.services.map((service) => service.id).toList(),
+      );
+    } on Exception catch (failure) {
+      snapshot['error'] = switch (failure) {
+        PlatformException(:final message?) => message,
+        _ => '无法读取凭据状态，请稍后重新加载设置。',
+      };
+    }
+    return snapshot;
+  }
 
   Future<Map<String, Object>> _save(
     AppSettings candidate,
@@ -59,8 +69,21 @@ class SettingsController {
     return _snapshot();
   }
 
+  Future<T> _enqueue<T>(Future<T> Function() task) {
+    final operation = _queue.then((_) => task());
+    _queue = operation.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stack) {},
+    );
+    return operation;
+  }
+
   Future<Object?> handle(MethodCall call) {
-    final operation = _queue.then<Object?>((_) async {
+    if (call.method == MethodNames.testService ||
+        call.method == MethodNames.checkSystemTranslation) {
+      return _verify(call);
+    }
+    return _enqueue(() async {
       switch (call.method) {
         case MethodNames.getSettings:
           return _snapshot();
@@ -122,47 +145,58 @@ class SettingsController {
             }),
             {},
           );
-        case MethodNames.testService:
-          return _testService(call.arguments);
-        case MethodNames.checkSystemTranslation:
-          return _checkSystemTranslation();
         default:
           throw MissingPluginException('未知设置操作：${call.method}');
       }
     });
-    _queue = operation.then<void>(
-      (_) {},
-      onError: (Object error, StackTrace stack) {},
-    );
-    return operation;
   }
 
-  Future<String> _testService(Object? arguments) async {
+  Future<String?> _verify(MethodCall call) async {
     final serviceVerifier = verifier;
     if (serviceVerifier == null) {
       throw MissingPluginException('未配置翻译验证器');
     }
-    final map = Map<Object?, Object?>.from(arguments as Map);
-    final config = ServiceConfig.fromMap(
-      Map<Object?, Object?>.from(map['config'] as Map),
-    );
-    final credentials = {
-      ...await platform.readCredentials(config.id),
-      ...Map<String, String>.from(map['credentials'] as Map),
-    };
-    return serviceVerifier.testService(
-      config: config,
-      credentials: credentials,
-      prompt: _current.prompts[TextMode.translate]!,
-      thinking: _current.thinking[TextMode.translate]!,
-    );
-  }
-
-  Future<String> _checkSystemTranslation() async {
-    final serviceVerifier = verifier;
-    if (serviceVerifier == null) {
-      throw MissingPluginException('未配置翻译验证器');
+    final check = await _enqueue(() async {
+      if (call.method == MethodNames.checkSystemTranslation) {
+        final direction = _current.direction;
+        return (
+          run: () => serviceVerifier.checkSystemTranslation(direction),
+          applicable: () =>
+              direction.primaryCode == _current.primaryLanguage &&
+              direction.secondaryCode == _current.secondaryLanguage,
+        );
+      }
+      final map = Map<Object?, Object?>.from(call.arguments as Map);
+      final config = ServiceConfig.fromMap(
+        Map<Object?, Object?>.from(map['config'] as Map),
+      );
+      final credentials = {
+        ...await platform.readCredentials(config.id),
+        ...Map<String, String>.from(map['credentials'] as Map),
+      };
+      Map<String, Object>? savedService() => _current.services
+          .where((service) => service.id == config.id)
+          .firstOrNull
+          ?.toMap();
+      final saved = savedService();
+      final prompt = _current.prompts[TextMode.translate]!;
+      final thinking = _current.thinking[TextMode.translate]!;
+      return (
+        run: () => serviceVerifier.testService(
+          config: config,
+          credentials: credentials,
+          prompt: prompt,
+          thinking: thinking,
+        ),
+        applicable: () => mapEquals(saved, savedService()),
+      );
+    });
+    try {
+      final result = await check.run();
+      return check.applicable() ? result : null;
+    } on PlatformException {
+      if (!check.applicable()) return null;
+      rethrow;
     }
-    return serviceVerifier.checkSystemTranslation(_current.direction);
   }
 }

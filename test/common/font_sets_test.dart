@@ -110,11 +110,58 @@ void main() {
     expect(AppSettings.fromMap(settings.toMap()).fontSet, FontSet.legible);
     expect(
       () => AppSettings.fromMap({
-        PreferenceKeys.primaryLanguage: 'zh-CN',
+        ...settings.toMap(),
         PreferenceKeys.fontSet: 'serif',
       }),
       throwsArgumentError,
     );
+  });
+
+  testWidgets('共享字体无需读取目录，切换组合时保留内置字体并清除旧字体族', (tester) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    Map<String, Object> snapshot(FontSet set, Map<String, String> families) => {
+      PreferenceKeys.glassOpacity: 0.8,
+      AppearanceKeys.prefersOpaqueGlass: false,
+      AppearanceKeys.accentLight: 0xFF007AFF,
+      AppearanceKeys.accentDark: 0xFF0A84FF,
+      PreferenceKeys.fontSet: set.name,
+      AppearanceKeys.fontFamilies: families,
+    };
+    mockChannel(
+      GlassAppearance.channel,
+      (_) async => snapshot(FontSet.bookish, {
+        FontFile.literata.fileName: 'Literata',
+        FontFile.lxgwWenKai.fileName: 'LXGW WenKai',
+      }),
+    );
+    await tester.pumpWidget(const NativeGlassApp(home: Text('字体')));
+    await tester.pumpAndSettle();
+    GlassFonts fonts() => GlassFonts.resolve(tester.element(find.text('字体')));
+    expect(fonts().ui.fontFamily, 'Literata');
+    expect(fonts().body.fontFamilyFallback, ['LXGW WenKai']);
+    expect(fonts().bodyFor('ja').fontFamilyFallback, isNull);
+    Future<void> push(FontSet set, Map<String, String> families) async {
+      await messenger.handlePlatformMessage(
+        ChannelNames.appearance,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall(MethodNames.appearanceChanged, snapshot(set, families)),
+        ),
+        (_) {},
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await push(FontSet.character, {
+      FontFile.spaceGrotesk.fileName: 'Space Grotesk',
+      FontFile.smileySans.fileName: 'Smiley Sans',
+    });
+    expect(fonts().ui.fontFamily, 'Space Grotesk');
+    expect(fonts().ui.fontFamilyFallback, [FontFile.notoSansSC.family]);
+    expect(fonts().title.fontFamilyFallback, ['Smiley Sans']);
+    await push(FontSet.neutral, {});
+    expect(fonts().body.fontFamily, FontFile.inter.family);
+    expect(fonts().body.fontFamilyFallback, [FontFile.notoSansSC.family]);
   });
 
   testWidgets('外观快照所选组合的文件可读时注册并应用，文件缺失时退回中性', (tester) async {
@@ -128,6 +175,7 @@ void main() {
     Map<String, Object> snapshot(FontSet set, String fonts) => {
       PreferenceKeys.glassAppearance: AppearanceModes.light,
       PreferenceKeys.glassOpacity: 0.8,
+      AppearanceKeys.prefersOpaqueGlass: false,
       AppearanceKeys.accentLight: 0xFF007AFF,
       AppearanceKeys.accentDark: 0xFF0A84FF,
       PreferenceKeys.fontSet: set.name,

@@ -161,7 +161,10 @@ extension ScreenshotSessionLoad on ScreenshotSession {
     );
     _textStyle = _drawing.styles[ScreenshotTool.text]!;
     _fontSize = _drawing.fontSize;
-    _showError(value['error'] as String?, autoDismiss: value['pixels'] != null);
+    _showError(
+      value['error'] as String?,
+      autoDismiss: value['pixelToken'] != null || value['pixels'] != null,
+    );
     _savedPath = null;
     _busy = false;
     _dragStart = null;
@@ -186,16 +189,21 @@ extension ScreenshotSessionLoad on ScreenshotSession {
   }
 
   Future<void> _loadSource(Map<Object?, Object?> value) async {
+    final token = value['pixelToken'] as int?;
     final pixels = value['pixels'] as Uint8List?;
-    if (pixels == null) return;
+    if (token == null && pixels == null) return;
     final width = (value['width'] as num).toInt();
     final height = (value['height'] as num).toInt();
     final watch = Stopwatch()..start();
-    final buffer = await ui.ImmutableBuffer.fromUint8List(pixels);
+    ui.ImmutableBuffer? buffer;
     ui.ImageDescriptor? descriptor;
     ui.Codec? codec;
     final ui.Image image;
     try {
+      buffer = token == null
+          ? await ui.ImmutableBuffer.fromUint8List(pixels!)
+          : await readScreenshotPixels(token);
+      if (buffer == null || !_isCurrent(value['id'])) return;
       descriptor = ui.ImageDescriptor.raw(
         buffer,
         width: width,
@@ -222,7 +230,7 @@ extension ScreenshotSessionLoad on ScreenshotSession {
     } finally {
       codec?.dispose();
       descriptor?.dispose();
-      buffer.dispose();
+      buffer?.dispose();
     }
     unawaited(_perfMark('screenshot-dart-image', watch));
     if (!_isCurrent(value['id'])) {

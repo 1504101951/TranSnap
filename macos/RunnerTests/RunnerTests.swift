@@ -21,6 +21,52 @@ enum WindowTests {
 
 class RunnerTests: XCTestCase {
     @MainActor
+    func testSharedFontSnapshotTracksRegistrationConflictAndReinstall() throws {
+        let manager = FileManager.default
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("test/support/fonts/AtkinsonHyperlegibleNext.ttf")
+        let directory = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        let previous = NativeGlassFactory.fontState
+        defer {
+            NativeGlassFactory.fontState = previous
+            AppFonts.update(previous)
+            try? manager.removeItem(at: directory)
+        }
+        let file = directory.appendingPathComponent(fixture.lastPathComponent)
+        let duplicate = directory.appendingPathComponent("duplicate.ttf")
+        try manager.copyItem(at: fixture, to: file)
+        try manager.copyItem(at: fixture, to: duplicate)
+        func snapshot(_ url: URL) throws -> [String: String] {
+            NativeGlassFactory.fontState = [
+                AppConstants.fontSetKey: "legible",
+                "roles": ["ui": ["latin": url.path, "cjk": url.path]],
+            ]
+            AppFonts.update(NativeGlassFactory.fontState)
+            let values = NativeGlassFactory.appearanceSnapshot()
+            XCTAssertEqual(values[AppConstants.fontSetKey] as? String, "legible")
+            return try XCTUnwrap(values[AppConstants.fontFamiliesKey] as? [String: String])
+        }
+        let first = try snapshot(file)
+        XCTAssertEqual(first.keys.sorted(), [file.lastPathComponent])
+        XCTAssertEqual(first[file.lastPathComponent], AppFonts.font(.ui, size: 14).familyName)
+        XCTAssertEqual(try snapshot(file), first)
+        XCTAssertTrue(CTFontManagerRegisterFontsForURL(duplicate as CFURL, .process, nil))
+        let conflict = try snapshot(file)
+        let actual = CTFontCopyAttribute(AppFonts.font(.ui, size: 14), kCTFontURLAttribute) as? URL
+        XCTAssertEqual(conflict, actual?.lastPathComponent == file.lastPathComponent ? first : [:])
+        XCTAssertTrue(CTFontManagerUnregisterFontsForURL(duplicate as CFURL, .process, nil))
+        NativeGlassFactory.fontState = [:]
+        AppFonts.update([:])
+        XCTAssertTrue(AppFonts.sharedFamilies.isEmpty)
+        try manager.removeItem(at: file)
+        XCTAssertTrue(try snapshot(file).isEmpty)
+        try manager.copyItem(at: fixture, to: file)
+        XCTAssertEqual(try snapshot(file), first)
+    }
+
+    @MainActor
     func testImportedImageDecodePreservesPixelsOrientationAndFirstFrame() throws {
         let transparent = try ImageFixtures.solid(width: 3, height: 2, color: NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 0.5))
         let png = NSMutableData()
@@ -124,7 +170,7 @@ class RunnerTests: XCTestCase {
         defer { window.close() }
         NativeGlassFactory.installContent(flutter, in: window)
         let content = try XCTUnwrap(window.contentViewController as? NativeGlassWindowContent)
-        for (mode, opacity) in [("dark", 0.2), ("light", 1.0), ("system", 0.8)] {
+        for (mode, opacity) in [("dark", 0.2), ("light", 0.9), ("system", 0.8)] {
             AppPreferences.store.set([AppConstants.glassAppearanceKey: mode, AppConstants.glassOpacityKey: opacity], forKey: AppConstants.preferencesKey)
             NativeGlassFactory.applyAppearance(to: window)
             XCTAssertEqual(window.appearance?.name, mode == "system" ? nil : (mode == "dark" ? NSAppearance.Name.darkAqua : NSAppearance.Name.aqua))
@@ -144,6 +190,112 @@ class RunnerTests: XCTestCase {
             XCTAssertEqual(flutter.view.frame.maxY, window.contentLayoutRect.maxY, accuracy: 0.5)
             XCTAssertNil(content.windowCanvas.hitTest(.zero))
             XCTAssertEqual(flutter.view.frame.width, content.windowCanvas.frame.width, accuracy: 0.5)
+        }
+    }
+
+    @MainActor
+    func testWindowGlassCoversTheTitlebarBelowOpaqueFlutterContent() throws {
+        let engine = FlutterEngine(name: "glass-window-material-test", project: nil, allowHeadlessExecution: false)
+        defer { WindowEngine.shutDown(engine) }
+        let flutter = FlutterViewController(engine: engine, nibName: nil, bundle: nil)
+        let delegate = AuxiliaryWindowController.settings()
+        let window = WindowEngine.makeWindow(flutter: flutter, title: "", size: NSSize(width: 760, height: 640),
+                                             minSize: nil, delegate: delegate, fullSizeTitlebar: true, usesWindowGlass: true)
+        defer { window.close() }
+        let content = try XCTUnwrap(window.contentViewController as? NativeGlassWindowContent)
+        let container = try XCTUnwrap(content.windowCanvas as? NativeWindowGlassView)
+        XCTAssertFalse(window.isOpaque)
+        XCTAssertEqual(window.backgroundColor, .clear)
+        XCTAssertEqual(content.view.subviews, [container, flutter.view])
+        XCTAssertEqual(container.subviews, [container.glassView, container.tintView])
+        XCTAssertEqual(container.glassView.style, .regular)
+        XCTAssertNil(container.glassView.tintColor)
+        XCTAssertEqual(container.tintView.layer?.cornerRadius, container.glassView.cornerRadius)
+        XCTAssertNil(container.hitTest(.zero))
+        for size in [NSSize(width: 760, height: 640), NSSize(width: 920, height: 720)] {
+            window.setContentSize(size)
+            content.view.layoutSubtreeIfNeeded()
+            XCTAssertEqual(container.frame, content.view.bounds)
+            XCTAssertEqual(container.glassView.frame, container.bounds)
+            XCTAssertEqual(container.tintView.frame, container.bounds)
+            XCTAssertEqual(flutter.view.frame, content.view.bounds)
+            XCTAssertEqual(flutter.view.alphaValue, 1)
+            XCTAssertEqual(window.alphaValue, 1)
+        }
+    }
+
+    @MainActor
+    func testOverlayTintLayerAndControlApplyIndependentOpacityRules() throws {
+        let previous = NativeGlassFactory.preview
+        defer { NativeGlassFactory.preview = previous }
+        let engine = FlutterEngine(name: "glass-overlay-test", project: nil, allowHeadlessExecution: false)
+        defer { WindowEngine.shutDown(engine) }
+        let flutter = FlutterViewController(engine: engine, nibName: nil, bundle: nil)
+        let factory = NativeGlassFactory(controller: flutter)
+        for dark in [false, true] {
+            var arguments: [String: Any] = [
+                "cornerRadius": AppConstants.overlayCardCornerRadius,
+                "brightness": dark ? AppConstants.appearanceDark : AppConstants.appearanceLight,
+                "highContrast": false,
+                AppConstants.windowTintKey: true,
+            ]
+            let container = try XCTUnwrap(factory.create(withViewIdentifier: 0, arguments: arguments) as? NativeWindowGlassView)
+            arguments[AppConstants.windowTintKey] = false
+            let control = try XCTUnwrap(factory.create(withViewIdentifier: 1, arguments: arguments) as? NativeGlassView)
+            container.setFrameSize(NSSize(width: 360, height: 240))
+            XCTAssertEqual(container.subviews, [container.glassView, container.tintView])
+            XCTAssertEqual(container.glassView.frame, container.bounds)
+            XCTAssertEqual(container.tintView.frame, container.bounds)
+            XCTAssertEqual(container.glassView.cornerRadius, AppConstants.overlayCardCornerRadius)
+            XCTAssertEqual(container.tintView.layer?.cornerRadius, container.glassView.cornerRadius)
+            XCTAssertNil(container.glassView.tintColor)
+            for (opacity, alpha) in [(0.9, 0.93125), (0.55, 0.690625), (0.2, 0.45)] {
+                NativeGlassFactory.preview[AppConstants.glassOpacityKey] = opacity
+                container.updateTint(opaque: false)
+                XCTAssertEqual(container.alphaValue, alpha, accuracy: 0.0001)
+                XCTAssertEqual(container.glassView.alphaValue, 1)
+                XCTAssertEqual(container.tintView.alphaValue, 1)
+                let tint = try XCTUnwrap(container.tintView.layer?.backgroundColor)
+                let color = try XCTUnwrap(NSColor(cgColor: tint)?.usingColorSpace(.sRGB))
+                XCTAssertEqual(color.alphaComponent, dark ? 0.60 : 0.66, accuracy: 0.0001)
+                XCTAssertEqual(color.redComponent * 255, dark ? 28 : 250, accuracy: 0.001)
+                XCTAssertEqual(color.greenComponent * 255, dark ? 29 : 250, accuracy: 0.001)
+                XCTAssertEqual(color.blueComponent * 255, dark ? 33 : 252, accuracy: 0.001)
+                container.updateTint(opaque: true)
+                XCTAssertEqual(container.alphaValue, 1)
+                XCTAssertEqual(container.tintView.layer?.backgroundColor, NativeGlassFactory.surfaceColor(dark: dark).cgColor)
+                XCTAssertEqual(container.tintView.layer?.backgroundColor?.alpha, 1)
+                control.updateTint()
+                XCTAssertEqual(control.alphaValue, NativeGlassFactory.prefersOpaqueGlass ? 1 : opacity, accuracy: 0.0001)
+                XCTAssertEqual(control.tintColor, (dark ? NSColor.black : NSColor.white).withAlphaComponent(0.16))
+            }
+        }
+    }
+
+    @MainActor
+    func testCurrentPreferencesDefaultAndClampOnlyTheStoredGlassOpacity() throws {
+        let store = AppPreferences.store
+        let preferencesKey = AppConstants.preferencesKey
+        let opacityKey = AppConstants.glassOpacityKey
+        let previous = store.object(forKey: preferencesKey)
+        defer {
+            if let previous { store.set(previous, forKey: preferencesKey) }
+            else { store.removeObject(forKey: preferencesKey) }
+        }
+        store.removeObject(forKey: preferencesKey)
+        XCTAssertEqual(AppPreferences.current[opacityKey] as? Double, 0.8)
+
+        let cases: [(stored: Any?, expected: Double)] = [
+            (nil, 0.8), ("0.55", 0.8), (true, 0.8), (Double.nan, 0.8),
+            (0, 0.2), (0.2, 0.2), (0.55, 0.55), (0.9, 0.9), (1, 0.9),
+        ]
+        for (stored, expected) in cases {
+            var preferences: [String: Any] = [AppConstants.glassAppearanceKey: AppConstants.appearanceDark]
+            preferences[opacityKey] = stored
+            store.set(preferences, forKey: preferencesKey)
+            let current = AppPreferences.current
+            XCTAssertEqual(try XCTUnwrap(current[opacityKey] as? Double), expected)
+            XCTAssertEqual(current[AppConstants.glassAppearanceKey] as? String, AppConstants.appearanceDark)
         }
     }
 
@@ -203,7 +355,9 @@ class RunnerTests: XCTestCase {
             state = $0 as? [String: Any]
         }
         XCTAssertEqual(state?["id"] as? String, "latest")
-        XCTAssertEqual((state?["pixels"] as? FlutterStandardTypedData)?.data, image.dataProvider?.data as Data?)
+        let token = try XCTUnwrap(state?[AppConstants.screenshotPixelTokenKey] as? Int64)
+        let data = try XCTUnwrap(copyScreenshotPixels(token)?.takeRetainedValue())
+        XCTAssertEqual(data as Data, image.dataProvider?.data as Data?)
         XCTAssertEqual(state?["rowBytes"] as? Int, image.bytesPerRow)
         XCTAssertEqual(NSApp.windows.filter { $0 is ScreenshotPanel && $0.isVisible }.count, 1)
     }
@@ -221,6 +375,48 @@ class RunnerTests: XCTestCase {
         XCTAssertTrue(after.subtracting(before).isEmpty)
         XCTAssertEqual(capture.service.phase, .idle)
         screenshot.shutdown()
+    }
+
+    @MainActor
+    func testCapturePreviewKeepsHiddenControlsUntilIdleAndRecreatesThem() async throws {
+        let bridge = MacPlatformBridge.register(with: Messenger(), overlay: OverlayPanelController(),
+                                                selectionMonitor: SelectionMonitor())
+        let screenshot = bridge.screenshot
+        let capture = bridge.capture
+        defer { bridge.screenshot.shutdown() }
+        let image = try ImageFixtures.solid(width: 80, height: 60, color: .blue)
+        screenshot.seedCaptureForTesting(image: image, id: "preview", width: 80, height: 60)
+        func preview(_ expanded: Bool) {
+            screenshot.handle(FlutterMethodCall(methodName: AppConstants.previewCaptureTargetMethod,
+                arguments: ["id": "preview", "kind": CaptureTarget.region.rawValue, "expanded": expanded])) {
+                XCTAssertNil($0)
+            }
+        }
+        func controls() async throws -> NSWindow {
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                NSApp.windows.contains { $0.delegate === capture }
+            }, object: nil)
+            await fulfillment(of: [ready], timeout: 6)
+            return try XCTUnwrap(NSApp.windows.first { $0.delegate === capture })
+        }
+        preview(true)
+        let panel = try await controls()
+        XCTAssertFalse(panel.isVisible)
+        preview(false)
+        preview(true)
+        let delay = AppConstants.captureEngineIdleReleaseDelay
+        try await Task.sleep(for: .seconds(delay + 0.5))
+        XCTAssertNotNil(panel.contentViewController)
+        preview(false)
+        let released = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            panel.contentViewController == nil
+        }, object: nil)
+        await fulfillment(of: [released], timeout: delay + 3)
+        preview(true)
+        let recreated = try await controls()
+        XCTAssertFalse(recreated === panel)
+        XCTAssertEqual(capture.service.phase, .idle)
+        await capture.shutdown()
     }
 
     @MainActor
@@ -638,17 +834,18 @@ class RunnerTests: XCTestCase {
         }
     }
 
+    private final class Messenger: NSObject, FlutterBinaryMessenger {
+        func send(onChannel channel: String, message: Data?) {}
+        func send(onChannel channel: String, message: Data?, binaryReply callback: FlutterBinaryReply?) {
+            callback?(FlutterStandardMethodCodec.sharedInstance().encodeSuccessEnvelope("from-main"))
+        }
+        func setMessageHandlerOnChannel(_ channel: String,
+                                        binaryMessageHandler handler: FlutterBinaryMessageHandler?) -> FlutterBinaryMessengerConnection { 0 }
+        func cleanUpConnection(_ connection: FlutterBinaryMessengerConnection) {}
+    }
+
     @MainActor
     func testWindowRequestsRouteLocalFirstThenToApplication() throws {
-        final class Messenger: NSObject, FlutterBinaryMessenger {
-            func send(onChannel channel: String, message: Data?) {}
-            func send(onChannel channel: String, message: Data?, binaryReply callback: FlutterBinaryReply?) {
-                callback?(FlutterStandardMethodCodec.sharedInstance().encodeSuccessEnvelope("from-main"))
-            }
-            func setMessageHandlerOnChannel(_ channel: String,
-                                            binaryMessageHandler handler: FlutterBinaryMessageHandler?) -> FlutterBinaryMessengerConnection { 0 }
-            func cleanUpConnection(_ connection: FlutterBinaryMessengerConnection) {}
-        }
         let bridge = MacPlatformBridge.register(with: Messenger(), overlay: OverlayPanelController(),
                                                 selectionMonitor: SelectionMonitor())
         var forwarded: Any?
@@ -1423,7 +1620,40 @@ class RunnerTests: XCTestCase {
         let body = try XCTUnwrap(snapshot)
         XCTAssertNotNil(body["screenAccess"] as? Bool)
         XCTAssertNil(body["pixels"])
+        XCTAssertNil(body[AppConstants.screenshotPixelTokenKey])
         XCTAssertNil(body["id"])
+    }
+
+    @MainActor
+    func testScreenshotPixelLifetimeAcrossReplacementCancellationAndShutdown() throws {
+        let controller = ScreenshotWindowController()
+        defer { controller.shutdown() }
+        func publish(_ image: CGImage, id: String) throws -> Int64 {
+            controller.seedCaptureForTesting(image: image, id: id, width: CGFloat(image.width), height: CGFloat(image.height))
+            var snapshot: [String: Any]?
+            controller.handle(FlutterMethodCall(methodName: AppConstants.getScreenshotMethod, arguments: nil)) {
+                snapshot = $0 as? [String: Any]
+            }
+            let frame = try XCTUnwrap(snapshot)
+            XCTAssertNil(frame["pixels"])
+            XCTAssertEqual(frame["id"] as? String, id)
+            XCTAssertEqual(frame["rowBytes"] as? Int, image.bytesPerRow)
+            return try XCTUnwrap(frame[AppConstants.screenshotPixelTokenKey] as? Int64)
+        }
+        let red = try ImageFixtures.solid(width: 3, height: 2, color: NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 0.5))
+        let blue = try ImageFixtures.solid(width: 7, height: 3, color: .blue)
+        let first = try publish(red, id: "first")
+        let reading = try XCTUnwrap(copyScreenshotPixels(first)?.takeRetainedValue())
+        let second = try publish(blue, id: "second")
+        XCTAssertNil(copyScreenshotPixels(first)?.takeRetainedValue())
+        let current = try XCTUnwrap(copyScreenshotPixels(second)?.takeRetainedValue())
+        controller.cancelCapture()
+        XCTAssertNil(copyScreenshotPixels(second)?.takeRetainedValue())
+        XCTAssertEqual(reading as Data, red.dataProvider?.data as Data?)
+        XCTAssertEqual(current as Data, blue.dataProvider?.data as Data?)
+        let last = try publish(red, id: "last")
+        controller.shutdown()
+        XCTAssertNil(copyScreenshotPixels(last)?.takeRetainedValue())
     }
 
     @MainActor

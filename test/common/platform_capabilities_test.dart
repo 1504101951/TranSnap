@@ -21,7 +21,7 @@ const _withoutApple = {
 };
 
 void main() {
-  test('内置服务按能力列出：谷歌翻译固定排在首位作为默认，有 Apple 系统翻译时紧随其后', () {
+  test('内置服务按能力列出：谷歌翻译固定排在首位作为默认，有系统翻译时紧随其后', () {
     expect(ServiceConfig.builtins(PlatformCapability.values.toSet()).keys, [
       ServiceConfig.builtinId,
       ServiceConfig.systemId,
@@ -32,7 +32,7 @@ void main() {
     expect(ServiceConfig.builtins(const {}).keys, [ServiceConfig.builtinId]);
   });
 
-  test('卡片服务菜单不列出平台不提供的 Apple 系统翻译', () {
+  test('卡片服务菜单不列出平台不提供的系统翻译', () {
     final settings = AppSettings(
       primaryLanguage: 'zh-CN',
       defaultServiceId: ServiceConfig.builtinId,

@@ -6,6 +6,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:transnap/src/common/constants/history.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:transnap/src/common/constants/style/appearance_modes.dart';
 import 'package:transnap/src/common/constants/protocol/method_names.dart';
@@ -336,7 +337,7 @@ void main() {
   });
 
   testWidgets('悬停出现复制删除，筛选标签可单独移除，清空全部经「⋯」菜单确认覆盖全部记录', (tester) async {
-    for (var index = 0; index < 11; index++) {
+    for (var index = 0; index <= translationHistoryPageSize; index++) {
       store.insert(
         sourceText: 'source-$index',
         translatedText: '译文-$index',
@@ -370,7 +371,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('来源：Notes'), findsOneWidget);
     expect(find.text('unique'), findsOneWidget);
-    expect(find.text('source-10'), findsNothing);
+    expect(find.text('source-$translationHistoryPageSize'), findsNothing);
 
     final mouse = await _startMouse(tester);
     await _hoverRow(tester, mouse, find.text('unique'));
@@ -378,25 +379,30 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
-    expect(store.page(limit: 20), hasLength(12));
+    expect(store.page(source: 'Notes').single.sourceText, 'unique');
+    expect(store.page(before: store.page().last.cursor), hasLength(2));
     await tester.tap(find.byTooltip('删除翻译记录'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('确认'));
     await tester.pumpAndSettle();
-    expect(store.page(limit: 20), hasLength(11));
+    expect(store.page(source: 'Notes'), isEmpty);
+    expect(
+      store.page(before: store.page().last.cursor).single.sourceText,
+      'source-0',
+    );
 
     await tester.tap(find.byTooltip('移除来源：Notes筛选'));
     await tester.pumpAndSettle();
     expect(find.text('来源：Notes'), findsNothing);
-    expect(find.text('source-10'), findsOneWidget);
+    expect(find.text('source-$translationHistoryPageSize'), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const ValueKey('history-search')),
-      '译文-10',
+      '译文-$translationHistoryPageSize',
     );
     await tester.pump(const Duration(milliseconds: 220));
     await tester.pumpAndSettle();
-    expect(find.text('source-10'), findsOneWidget);
+    expect(find.text('source-$translationHistoryPageSize'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('history-more-button')));
     await tester.pumpAndSettle();
@@ -405,7 +411,11 @@ void main() {
     expect(find.textContaining('不受当前筛选范围限制'), findsOneWidget);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
-    expect(store.page(limit: 20), hasLength(11));
+    expect(store.page(source: 'Notes'), isEmpty);
+    expect(
+      store.page(before: store.page().last.cursor).single.sourceText,
+      'source-0',
+    );
 
     await tester.tap(find.byKey(const ValueKey('history-more-button')));
     await tester.pumpAndSettle();
@@ -419,7 +429,7 @@ void main() {
   });
 
   testWidgets('分页失败后重试原游标，保留已加载记录并追加剩余记录', (tester) async {
-    for (var index = 0; index < 11; index++) {
+    for (var index = 0; index <= translationHistoryPageSize; index++) {
       store.insert(
         sourceText: 'source-$index',
         translatedText: 'result-$index',
@@ -453,7 +463,7 @@ void main() {
     expect(find.text('已显示全部历史'), findsOneWidget);
     await tester.drag(find.byType(CustomScrollView), const Offset(0, 5000));
     await tester.pumpAndSettle();
-    expect(find.text('source-10'), findsOneWidget);
+    expect(find.text('source-$translationHistoryPageSize'), findsOneWidget);
   });
 
   testWidgets('首次默认期限显示计数，未确认状态在「⋯」菜单标注，选择永久保留后持久生效', (tester) async {
@@ -627,7 +637,7 @@ void main() {
       completedAt: 2000,
       sourceLabel: 'Safari',
     );
-    final itemId = store.page(limit: 1).single.id;
+    final itemId = store.page().single.id;
     await tester.pumpWidget(
       HistoryApp(
         capabilities: PlatformCapability.values.toSet(),

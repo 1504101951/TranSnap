@@ -20,14 +20,14 @@ import '../support/line_icons.dart';
 import '../support/mock_channel.dart';
 
 void main() {
-  testWidgets('侧边栏滚动后仍固定，权限仅在通用，新建服务为四类且不含 Apple', (tester) async {
+  testWidgets('侧边栏滚动后仍固定，权限仅在通用，新建服务为四类且不含系统翻译', (tester) async {
     tester.view.physicalSize = const Size(760, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     const channel = MethodChannel(ChannelNames.settings);
     mockChannel(channel, (call) async {
-      if (call.method == MethodNames.getSettings) return {'revision': 0};
+      if (call.method == MethodNames.getSettings) return defaultSettingsSnapshot;
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
@@ -103,7 +103,7 @@ void main() {
     for (final label in ['谷歌翻译', '百度翻译', 'OpenAI', 'Anthropic']) {
       expect(find.widgetWithText(MenuItemButton, label), findsOneWidget);
     }
-    expect(find.widgetWithText(MenuItemButton, 'Apple 系统翻译'), findsNothing);
+    expect(find.widgetWithText(MenuItemButton, '系统翻译'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -246,7 +246,7 @@ void main() {
       }
       if (call.method == MethodNames.getSettings) {
         return {
-          'revision': 0,
+          ...defaultSettingsSnapshot,
           'services': [
             const ServiceConfig(
               id: 'saved',

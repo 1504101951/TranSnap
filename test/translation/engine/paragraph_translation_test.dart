@@ -288,6 +288,70 @@ void main() {
     },
   );
 
+  test('句末标点与组合符号组成的第 6000 个字素、连续标点和无断点表情都保持完整', () {
+    for (final end in ['。\u0301', '!\u0308', '?。\u0301', '👩🏽‍💻']) {
+      final first = '${'a' * (6000 - end.characters.length)}$end';
+      final source = '${first}bc';
+      expect(splitTranslationSegments(source), [first, 'bc']);
+    }
+    final sentence = '${'a' * 3999}。\u0301';
+    final next = 'b' * 3000;
+    expect(splitTranslationSegments('$sentence$next'), [sentence, next]);
+  });
+
+  for (final separator in ['\n', '\r\n']) {
+    test(
+      '4000 字、${separator.length} 个换行码元、6000 字在续翻时保留换行和前片 1000 字上下文',
+      () async {
+        final first = '甲' * 4000;
+        final last = '乙' * 6000;
+        final request = TranslationRequest(
+          sourceText: '$first$separator$last',
+          targetLanguage: 'en',
+        );
+        final checkpoint = TranslationProgress(request);
+        final failed = await translateSegmented(
+          (part) => part.sourceText == first
+              ? Stream.fromIterable([
+                  TranslationUpdate('A' * 1500),
+                  const TranslationCompleted(),
+                ])
+              : Stream.value(const TranslationFailure('未完成')),
+          request,
+          progress: checkpoint,
+          usesSlidingContext: true,
+        ).toList();
+        expect(failed.last, isA<TranslationFailure>());
+        expect(
+          failed.whereType<TranslationUpdate>().map((e) => e.addition).join(),
+          '${'A' * 1500}$separator',
+        );
+        expect(checkpoint.nextIndex, 2);
+        expect(checkpoint.sourceTail, '甲' * 1000);
+        expect(checkpoint.translationTail, 'A' * 1000);
+        final resumed = await translateSegmented(
+          (part) => Stream.fromIterable([
+            TranslationUpdate(
+              '${part.previousSourceTail}:${part.previousTranslationTail}',
+            ),
+            const TranslationCompleted(),
+          ]),
+          request,
+          progress: checkpoint,
+          usesSlidingContext: true,
+        ).toList();
+        final pairs = (resumed.last as TranslationCompleted).pairs;
+        expect(pairs.map((p) => p.source).join(), request.sourceText);
+        expect(pairs[1].translation, separator);
+        expect(pairs.last.translation, '${'甲' * 1000}:${'A' * 1000}');
+        expect(
+          checkpoint.completedText,
+          pairs.map((p) => p.translation).join(),
+        );
+      },
+    );
+  }
+
   test('长文按 4000/6000 分包，超长段先句再硬切', () {
     final short = 'a' * 5000;
     expect(splitTranslationSegments(short), [short]);

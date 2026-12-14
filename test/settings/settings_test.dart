@@ -19,6 +19,11 @@ import '../translation/selection/selection_session_test.dart'
     show RecordingProvider;
 
 void main() {
+  const storedPreferences = {
+    PreferenceKeys.primaryLanguage: 'zh-CN',
+    PreferenceKeys.glassOpacity: GlassOpacity.defaultOpacity,
+  };
+
   test('普通设置不读取密钥，凭据修改只合并对应服务，删除保留删除标记', () async {
     const saved = ServiceConfig(
       id: 'saved',
@@ -140,7 +145,7 @@ void main() {
 
   test('输入翻译语言：未设置时复制全局两项，设置后与全局隔离，次要语言「不设置」可往返（#99）', () {
     final legacy = AppSettings.fromMap({
-      'primaryLanguage': 'zh-CN',
+      ...storedPreferences,
       'secondaryLanguage': 'en',
     });
     expect(legacy.inputPrimaryLanguage, 'zh-CN');
@@ -231,7 +236,7 @@ void main() {
     }
   });
 
-  test('Apple 系统翻译是内置默认服务：可作默认并往返，未知 ID 与 apple 类型的配置服务被拒绝', () {
+  test('系统翻译是内置默认服务：可作默认并往返，未知 ID 与 apple 类型的配置服务被拒绝', () {
     final settings = AppSettings(
       primaryLanguage: 'zh-CN',
       defaultServiceId: ServiceConfig.systemId,
@@ -250,7 +255,7 @@ void main() {
     const apple = ServiceConfig(
       id: 'apple-local',
       kind: 'apple',
-      name: 'Apple 系统翻译',
+      name: '系统翻译',
       baseUrl: 'https://example.com',
     );
     expect(apple.validate, throwsFormatException);
@@ -377,7 +382,7 @@ void main() {
   });
 
   test('录屏点击特效默认关闭、样式默认光学涟漪，6 种样式与开关可往返保存，未知样式拒绝（#143）', () {
-    final defaults = AppSettings.fromMap({'primaryLanguage': 'zh-CN'});
+    final defaults = AppSettings.fromMap(storedPreferences);
     expect(defaults.recordingClickEffectEnabled, isFalse);
     expect(defaults.recordingClickEffect, RecordingClickEffect.optical);
     expect(RecordingClickEffect.values, hasLength(6));
@@ -395,7 +400,7 @@ void main() {
 
     expect(
       () => AppSettings.fromMap({
-        'primaryLanguage': 'zh-CN',
+        ...storedPreferences,
         PreferenceKeys.recordingClickEffect: 'rainbowNeon',
       }),
       throwsFormatException,
@@ -403,7 +408,7 @@ void main() {
   });
 
   test('强调色偏好默认跟随系统，支持全部 6 种经典色往返保存，未知值拒绝（#144）', () {
-    final defaults = AppSettings.fromMap({'primaryLanguage': 'zh-CN'});
+    final defaults = AppSettings.fromMap(storedPreferences);
     expect(defaults.accentColor, AccentColors.system);
 
     for (final color in AccentColors.values) {
@@ -425,7 +430,7 @@ void main() {
 
   test('前景色偏好默认自动，接受自动、白色、黑色与大写 #RRGGBB，其余拒绝（#144）', () {
     expect(
-      AppSettings.fromMap({'primaryLanguage': 'zh-CN'}).accentForeground,
+      AppSettings.fromMap(storedPreferences).accentForeground,
       AccentForegrounds.auto,
     );
     for (final value in ['auto', 'white', 'black', '#00FF00']) {

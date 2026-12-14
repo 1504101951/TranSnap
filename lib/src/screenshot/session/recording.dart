@@ -22,6 +22,7 @@ extension ScreenshotSessionRecording on ScreenshotSession {
     try {
       await channel.invokeMethod<void>(MethodNames.previewCaptureTarget, {
         'id': id,
+        'expanded': recordingExpanded,
         'kind':
             (recordingExpanded ? _recordingTarget : CaptureTarget.region).name,
         'applicationID': _recordingApplication?['applicationID'],

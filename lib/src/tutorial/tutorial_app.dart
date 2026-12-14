@@ -10,6 +10,7 @@ import '../common/constants/protocol/platform_capabilities.dart';
 import '../common/constants/protocol/shortcut_keys.dart';
 import '../common/constants/screenshot/screenshot_actions.dart';
 import '../common/constants/style/glass_metrics.dart';
+import '../common/constants/translation/system_translation.dart';
 import '../common/preferences/app_settings.dart';
 import '../common/preferences/language_direction.dart';
 import '../common/preferences/service_config.dart';

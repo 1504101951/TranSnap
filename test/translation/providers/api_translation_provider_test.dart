@@ -876,7 +876,7 @@ void main() {
     ]);
   });
 
-  test('内置服务：菜单先列 Apple 系统翻译与谷歌翻译，Apple 对应本机 Provider 且不是模型服务', () {
+  test('内置服务：菜单依次列出谷歌翻译、系统翻译和自定义服务，系统翻译使用本机非模型服务', () {
     const openai = ServiceConfig(
       id: 'saved',
       kind: 'openai',
@@ -899,7 +899,7 @@ void main() {
       ),
       (
         id: ServiceConfig.systemId,
-        name: 'Apple 系统翻译',
+        name: '系统翻译',
         isModel: false,
         isDefault: true,
       ),
@@ -929,7 +929,7 @@ void main() {
     }
   });
 
-  test('预热地址跟随默认服务：内置谷歌为接口地址，配置型服务为 API 地址，Apple 不预热（#68）', () {
+  test('预热地址跟随默认服务：内置谷歌为接口地址，配置型服务为 API 地址，系统翻译不预热（#68）', () {
     final service = ServiceConfig(
       id: 'deepseek',
       kind: 'openai',

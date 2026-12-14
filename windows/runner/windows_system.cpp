@@ -8,6 +8,7 @@
 #include <uxtheme.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.System.UserProfile.h>
+#include <winrt/Windows.UI.ViewManagement.h>
 
 #include <cctype>
 #include <cmath>
@@ -21,6 +22,19 @@
 #include "text_encoding.h"
 
 namespace windows_system {
+
+bool SupportsAcrylic() {
+  static const bool supported = [] {
+    using RtlGetVersion = LONG(WINAPI*)(PRTL_OSVERSIONINFOW);
+    auto get_version = reinterpret_cast<RtlGetVersion>(
+        ::GetProcAddress(::GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion"));
+    RTL_OSVERSIONINFOW version = {};
+    version.dwOSVersionInfoSize = sizeof(version);
+    return get_version && get_version(&version) == 0 &&
+           version.dwBuildNumber >= protocol::kAcrylicMinimumBuild;
+  }();
+  return supported;
+}
 
 std::filesystem::path DataDirectory() {
   PWSTR roaming = nullptr;
@@ -95,14 +109,12 @@ bool SystemPrefersDark() {
   return light == 0;
 }
 
-bool SupportsAcrylic() {
-  using RtlGetVersion = LONG(WINAPI*)(PRTL_OSVERSIONINFOW);
-  auto get_version = reinterpret_cast<RtlGetVersion>(
-      ::GetProcAddress(::GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion"));
-  RTL_OSVERSIONINFOW version = {};
-  version.dwOSVersionInfoSize = sizeof(version);
-  return get_version && get_version(&version) == 0 &&
-         version.dwBuildNumber >= protocol::kAcrylicMinimumBuild;
+bool SystemPrefersOpaqueGlass() {
+  HIGHCONTRASTW contrast{};
+  contrast.cbSize = sizeof(contrast);
+  return (::SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast), &contrast, 0) &&
+          (contrast.dwFlags & HCF_HIGHCONTRASTON) != 0) ||
+         !winrt::Windows::UI::ViewManagement::UISettings().AdvancedEffectsEnabled();
 }
 
 void SetDarkFrame(HWND__* window, bool dark) {
@@ -111,12 +123,29 @@ void SetDarkFrame(HWND__* window, bool dark) {
                           sizeof(enabled));
 }
 
-void ApplyAcrylic(HWND__* window) {
-  MARGINS margins = {-1, -1, -1, -1};
-  ::DwmExtendFrameIntoClientArea(window, &margins);
-  DWM_SYSTEMBACKDROP_TYPE backdrop = DWMSBT_TRANSIENTWINDOW;
-  ::DwmSetWindowAttribute(window, DWMWA_SYSTEMBACKDROP_TYPE, &backdrop,
-                          sizeof(backdrop));
+void SetAcrylic(HWND__* window, bool enabled) {
+  if (!SupportsAcrylic()) {
+    return;
+  }
+  DWM_SYSTEMBACKDROP_TYPE backdrop = enabled ? DWMSBT_TRANSIENTWINDOW : DWMSBT_NONE;
+  if (FAILED(::DwmSetWindowAttribute(window, DWMWA_SYSTEMBACKDROP_TYPE, &backdrop,
+                                     sizeof(backdrop)))) {
+    return;
+  }
+  const int inset = enabled ? -1 : 0;
+  MARGINS margins{inset, inset, inset, inset};
+  if (FAILED(::DwmExtendFrameIntoClientArea(window, &margins)) && enabled) {
+    backdrop = DWMSBT_NONE;
+    ::DwmSetWindowAttribute(window, DWMWA_SYSTEMBACKDROP_TYPE, &backdrop, sizeof(backdrop));
+  }
+}
+
+bool HasAcrylic(HWND__* window) {
+  DWM_SYSTEMBACKDROP_TYPE backdrop = DWMSBT_NONE;
+  return SupportsAcrylic() &&
+         SUCCEEDED(::DwmGetWindowAttribute(window, DWMWA_SYSTEMBACKDROP_TYPE, &backdrop,
+                                          sizeof(backdrop))) &&
+         backdrop == DWMSBT_TRANSIENTWINDOW;
 }
 
 std::pair<double, double> LogicalPoint(long x, long y) {

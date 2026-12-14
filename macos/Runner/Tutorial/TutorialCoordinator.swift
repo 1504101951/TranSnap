@@ -54,7 +54,6 @@ final class TutorialCoordinator: NSObject {
             refreshMethod: AppConstants.refreshSettingsMethod,
             fullSizeTitlebar: true,
             startFailureName: "使用教程窗口",
-            retainsEngineOnClose: false,
             shortcutRecorder: recorder,
             onClose: { [weak self] in
                 Task { @MainActor [weak self] in

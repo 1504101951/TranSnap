@@ -124,11 +124,6 @@ abstract final class ToolbarEdits {
     return (column: column, slot: slot);
   }
 
-  static ({int modifiers, int digit}) shortcutOf(
-    ScreenshotToolbarPreferences value,
-    ToolbarSlotRef slot,
-  ) => (modifiers: value.columns[slot.column].modifiers, digit: slot.slot + 1);
-
   static ScreenshotToolbarPreferences? shiftChild(
     ScreenshotToolbarPreferences value,
     String id,

@@ -1,6 +1,5 @@
 #!/bin/bash
 set -euo pipefail
-cd "$(dirname "$0")/.."
 
 built_app="build/macos/Build/Products/Release/TranSnap.app"
 archive="dist/TranSnap.zip"
@@ -10,28 +9,11 @@ target="/Applications/TranSnap.app"
 lsregister="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 package_stage=""
 install_stage=""
+installing=0
 candidate_file=""
 normalized_file=""
 ordered_file=""
-build_pid=""
 package_only=0
-case "${1:-}" in
-  "") ;;
-  --package-only) package_only=1 ;;
-  *)
-    echo "未知参数：$1（仅支持 --package-only）" >&2
-    exit 1
-    ;;
-esac
-if [[ "$identity" == "-" ]]; then
-  echo "禁止ad-hoc交付；请配置固定代码签名证书。" >&2
-  exit 1
-fi
-identities="$(security find-identity -v -p codesigning)"
-if ! /usr/bin/grep -Fq "\"$identity\"" <<< "$identities"; then
-  echo "未找到有效代码签名身份：$identity。请在钥匙串中完成证书和私钥配置。" >&2
-  exit 1
-fi
 
 is_target_app_name() {
   local base
@@ -67,32 +49,27 @@ should_remove_app() {
 }
 
 list_app_candidates() {
-  local scope="$1"
-  local path root
+  local root
   local -a roots
-  if [[ "$scope" == "external" ]]; then
-    mdfind "kMDItemCFBundleIdentifier == '${bundle_id}'" 2>/dev/null || true
-    mdfind 'kMDItemFSName == "TranSnap.app"' 2>/dev/null || true
-    for path in /Applications/TranSnap.app "$HOME/Applications/TranSnap.app"; do
-      if [[ -e "$path" ]]; then
-        printf '%s\n' "$path"
-      fi
-    done
-    roots=(
-      "$HOME/.Trash"
-      "$HOME/Library/Developer/Xcode/DerivedData"
-      /private/tmp
-      /tmp
-      /var/folders
-    )
-  else
-    roots=("$PWD/build" "$PWD/dist")
-  fi
+  mdfind "kMDItemCFBundleIdentifier == '${bundle_id}'" 2>/dev/null || true
+  mdfind 'kMDItemFSName == "TranSnap.app"' 2>/dev/null || true
+  for root in /Applications "$HOME/Applications"; do
+    [[ -d "$root" ]] || continue
+    find "$root" -maxdepth 1 \( -iname 'TranSnap.app' -o -iname 'TranSnap *.app' \) -print
+  done
+  roots=(
+    "$PWD/build"
+    "$PWD/dist"
+    "$HOME/.Trash"
+    "$HOME/Library/Developer/Xcode/DerivedData"
+    /private/tmp
+    /tmp
+    /var/folders
+  )
   for root in "${roots[@]}"; do
     [[ -d "$root" ]] || continue
     find "$root" \( -iname 'TranSnap.app' -o -iname 'TranSnap *.app' \) -prune -print 2>/dev/null || true
   done
-  [[ "$scope" == "external" ]] || return 0
   "$lsregister" -dump 2>/dev/null | /usr/bin/awk -v bundle="$bundle_id" '
     function emit() {
       if (matched && path != "") print path
@@ -113,10 +90,19 @@ list_app_candidates() {
   '
 }
 
+app_is_running() {
+  local pid executable
+  while IFS= read -r pid; do
+    executable="$(ps -p "$pid" -o comm=)" || continue
+    [[ "$executable" -ef "$1/Contents/MacOS/TranSnap" ]] && return 0
+  done < <(pgrep -x TranSnap || true)
+  return 1
+}
+
 remove_app_copy() {
   local app="$1"
-  local escaped
   if [[ -d "$app" ]]; then
+    app_is_running "$app" && return 0
     echo "删除旧副本：$app"
     "$lsregister" -u "$app" >/dev/null 2>&1 || true
     removed_registration=1
@@ -132,26 +118,21 @@ remove_app_copy() {
   removed_registration=1
 }
 
+is_installed_path() {
+  [[ "${1#/System/Volumes/Data}" == "$target" || "$1" -ef "$target" ]]
+}
+
 remove_existing_copies() {
-  local scope="$1"
-  local path line physical prefix skipped build_physical stage_physical
-  local -a skip_prefixes
-  if [[ "$scope" != "build" && "$scope" != "external" ]]; then
-    echo "未知副本清理范围：$scope" >&2
-    exit 1
-  fi
-  removed_registration=0
-  if [[ "$scope" == "build" ]]; then
-    echo "正在清除构建目录中的旧副本…"
-  else
-    echo "正在查找本机其余 TranSnap 副本…"
-  fi
+  local path line physical
+  local removed_registration=0
+  echo "正在查找本机其余 TranSnap 副本…"
   candidate_file="$(mktemp)"
   normalized_file="$(mktemp)"
   ordered_file="$(mktemp)"
-  list_app_candidates "$scope" > "$candidate_file"
+  list_app_candidates > "$candidate_file"
   while IFS= read -r path || [[ -n "$path" ]]; do
     [[ -n "$path" ]] || continue
+    is_installed_path "$path" && continue
     if [[ -d "$path" ]]; then
       physical="$(cd "$path" && pwd -P)" || physical="$path"
     else
@@ -163,38 +144,20 @@ remove_existing_copies() {
     [[ -n "$path" ]] || continue
     printf '%07d %s\n' "${#path}" "$path"
   done < "$normalized_file" | sort -nr > "$ordered_file"
-  skip_prefixes=()
-  if [[ "$scope" == "external" ]]; then
-    skip_prefixes+=("$PWD/build")
-    if [[ -d "$PWD/build" ]]; then
-      build_physical="$(cd "$PWD/build" && pwd -P)"
-      [[ "$build_physical" == "$PWD/build" ]] || skip_prefixes+=("$build_physical")
-    fi
-    if [[ -n "$package_stage" && -d "$package_stage" ]]; then
-      skip_prefixes+=("$package_stage")
-      stage_physical="$(cd "$package_stage" && pwd -P)"
-      [[ "$stage_physical" == "$package_stage" ]] || skip_prefixes+=("$stage_physical")
-    fi
-  fi
   while IFS= read -r line || [[ -n "$line" ]]; do
     [[ -n "$line" ]] || continue
     path="${line:8}"
     [[ -n "$path" ]] || continue
+    is_installed_path "$path" && continue
     case "$path" in
       /Volumes/.timemachine/*|*/Backups.backupdb/*|*/.MobileBackups/*)
         echo "跳过备份卷：$path" >&2
         continue
         ;;
     esac
-    skipped=0
-    if [[ "${#skip_prefixes[@]}" -gt 0 ]]; then
-      for prefix in "${skip_prefixes[@]}"; do
-        case "$path" in
-          "$prefix"|"$prefix"/*) skipped=1 ;;
-        esac
-      done
+    if [[ "$path" -ef "$built_app" || "$path" -ef "$package_stage/TranSnap.app" || "$path" -ef "$install_stage/TranSnap.app" ]]; then
+      continue
     fi
-    [[ "$skipped" == 0 ]] || continue
     if [[ -d "$path" ]]; then
       if should_remove_app "$path"; then
         remove_app_copy "$path"
@@ -218,7 +181,7 @@ install_bundle() {
   local src="$1"
   local dest="$2"
   if [[ -e "$dest" ]]; then
-    rm -rf "$dest" 2>/dev/null || true
+    rm -rf "$dest" 2>/dev/null || admin_remove "$dest" || return 1
   fi
   if ditto "$src" "$dest" 2>/dev/null; then
     return 0
@@ -232,27 +195,15 @@ end run
 EOF
 }
 
-kill_process_tree() {
-  local pid="$1"
-  local child
-  [[ "$pid" =~ ^[0-9]+$ ]] || return 0
-  [[ "$pid" -gt 1 ]] || return 0
-  while IFS= read -r child; do
-    [[ -n "$child" ]] || continue
-    kill_process_tree "$child"
-  done < <(pgrep -P "$pid" || true)
-  kill -9 "$pid" 2>/dev/null || true
-}
-
 cleanup_on_exit() {
   local status=$?
-  if [[ -n "$build_pid" ]]; then
-    kill_process_tree "$build_pid"
-    wait "$build_pid" 2>/dev/null || true
-    build_pid=""
-  fi
-  if [[ "$status" != 0 && -n "$install_stage" && -d "$install_stage/previous" ]]; then
-    install_bundle "$install_stage/previous" "$target" || true
+  if [[ "$installing" == 1 ]]; then
+    if [[ ! -d "$install_stage/previous" ]]; then
+      rm -rf "$target" 2>/dev/null || admin_remove "$target"
+    elif ! install_bundle "$install_stage/previous" "$target"; then
+      echo "恢复失败，旧版保留在 $install_stage/previous" >&2
+      install_stage=""
+    fi
   fi
   if [[ -n "$install_stage" ]]; then
     rm -rf "$install_stage"
@@ -260,13 +211,13 @@ cleanup_on_exit() {
   if [[ -n "$package_stage" && -d "$package_stage/TranSnap.app" ]]; then
     "$lsregister" -u "$package_stage/TranSnap.app" >/dev/null 2>&1 || true
   fi
-  if [[ -d "$built_app" ]]; then
-    "$lsregister" -u "$PWD/$built_app" >/dev/null 2>&1 || true
-  fi
   if [[ -n "$package_stage" ]]; then
     rm -rf "$package_stage"
+    if [[ -d "$built_app" ]] && ! app_is_running "$built_app"; then
+      "$lsregister" -u "$PWD/$built_app" >/dev/null 2>&1 || true
+      rm -rf "$built_app"
+    fi
   fi
-  rm -rf "$built_app"
   [[ -n "$candidate_file" ]] && rm -f "$candidate_file"
   [[ -n "$normalized_file" ]] && rm -f "$normalized_file"
   [[ -n "$ordered_file" ]] && rm -f "$ordered_file"
@@ -294,22 +245,57 @@ quit_running_apps() {
   done
 }
 
-[[ "$package_only" == 1 ]] || quit_running_apps
+replace_installed_app() {
+  if [[ -e "$target" ]]; then
+    [[ "$(bundle_id_of "$target")" == "$bundle_id" ]] || {
+      echo "目标位置存在其他应用，停止安装。" >&2
+      exit 1
+    }
+    ditto "$target" "$install_stage/previous"
+  fi
+  installing=1
+  install_bundle "$install_stage/TranSnap.app" "$target"
+  codesign --verify --deep --strict "$target"
+  installing=0
+}
+
+cd "$(dirname "$0")/.."
+case "${1:-}" in
+  "") ;;
+  --package-only) package_only=1 ;;
+  *)
+    echo "未知参数：$1（仅支持 --package-only）" >&2
+    exit 1
+    ;;
+esac
+if [[ "$identity" == "-" ]]; then
+  echo "禁止ad-hoc交付；请配置固定代码签名证书。" >&2
+  exit 1
+fi
+identities="$(security find-identity -v -p codesigning)"
+if ! /usr/bin/grep -Fq "\"$identity\"" <<< "$identities"; then
+  echo "未找到有效代码签名身份：$identity。请在钥匙串中完成证书和私钥配置。" >&2
+  exit 1
+fi
+
 trap cleanup_on_exit EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-remove_existing_copies build
+if [[ -e "$built_app" ]]; then
+  if ! should_remove_app "$built_app"; then
+    echo "构建目标存在其他应用，停止打包：$built_app" >&2
+    exit 1
+  fi
+  if app_is_running "$built_app"; then
+    echo "构建目标正在运行，停止打包：$built_app" >&2
+    exit 1
+  fi
+fi
 
 mkdir -p dist
 package_stage="$(mktemp -d dist/package.XXXXXX)"
-flutter build macos --release &
-build_pid=$!
-[[ "$package_only" == 1 ]] || remove_existing_copies external
-build_status=0
-wait "$build_pid" || build_status=$?
-build_pid=""
-[[ "$build_status" == 0 ]] || exit "$build_status"
+flutter build macos --release
 ditto "$built_app" "$package_stage/TranSnap.app"
 sign_flags=(--force --sign "$identity")
 if [[ "$identity" == "Developer ID Application:"* ]]; then
@@ -346,7 +332,6 @@ mv -f "$package_stage/TranSnap.zip" "$archive"
 echo "Archive: $PWD/$archive"
 [[ "$package_only" == 0 ]] || exit 0
 
-quit_running_apps
 install_stage="$(mktemp -d "${TMPDIR:-/tmp}/transnap-install.XXXXXX")"
 ditto -x -k "$archive" "$install_stage"
 codesign --verify --deep --strict "$install_stage/TranSnap.app"
@@ -355,17 +340,9 @@ codesign --verify --deep --strict "$install_stage/TranSnap.app"
   exit 1
 }
 
-if [[ -e "$target" ]]; then
-  [[ "$(bundle_id_of "$target")" == "$bundle_id" ]] || {
-    echo "目标位置存在其他应用，停止安装。" >&2
-    exit 1
-  }
-  mv "$target" "$install_stage/previous" 2>/dev/null || {
-    ditto "$target" "$install_stage/previous"
-    rm -rf "$target" 2>/dev/null || admin_remove "$target"
-  }
-fi
-install_bundle "$install_stage/TranSnap.app" "$target"
+quit_running_apps
+replace_installed_app
+remove_existing_copies
 "$lsregister" -f "$target"
 echo "已安装：$target"
 open -R "$target"

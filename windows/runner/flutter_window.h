@@ -3,6 +3,7 @@
 
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
+#include <winrt/Windows.UI.ViewManagement.h>
 
 #include <memory>
 
@@ -24,6 +25,8 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  static constexpr UINT kTransparencyEffectsChangedMessage = WM_APP + 2;
+
   void ApplyTheme();
 
   flutter::DartProject project_;
@@ -35,6 +38,9 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<AuxiliaryWindow> settings_window_;
   std::unique_ptr<AuxiliaryWindow> history_window_;
   std::unique_ptr<TrayIcon> tray_;
+  winrt::Windows::UI::ViewManagement::UISettings system_settings_{nullptr};
+  winrt::Windows::UI::ViewManagement::UISettings::AdvancedEffectsEnabledChanged_revoker
+      transparency_changed_;
 };
 
 #endif

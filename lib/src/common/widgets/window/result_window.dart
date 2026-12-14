@@ -209,66 +209,57 @@ class ResultTextButton extends StatelessWidget {
         ? colors.onSurfaceVariant
         : colors.onSurface;
     final effectiveFg = enabled ? fg : fg.withValues(alpha: 0.42);
-    final bg = primary
-        ? (enabled ? accentFill : accentFill.withValues(alpha: 0.42))
-        : Colors.transparent;
-
-    Widget button = DecoratedBox(
-      decoration: ShapeDecoration(
-        color: bg,
-        shape: RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(GlassMetrics.controlRadius),
-        ),
-      ),
+    Widget button = SizedBox(
+      height: GlassMetrics.buttonHeight,
       child: NativeGlassButtonFeedback(
         radius: GlassMetrics.controlRadius,
         enabled: enabled,
-        child: SizedBox(
-          height: GlassMetrics.buttonHeight,
-          child: TextButton(
-            key: buttonKey,
-            onPressed: onPressed,
-            style: ButtonStyle(
-              padding: const WidgetStatePropertyAll(
-                EdgeInsets.symmetric(horizontal: GlassMetrics.space12),
-              ),
-              minimumSize: const WidgetStatePropertyAll(
-                Size(0, GlassMetrics.buttonHeight),
-              ),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
-              overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-              foregroundColor: WidgetStatePropertyAll(effectiveFg),
-              shape: WidgetStatePropertyAll(
-                RoundedSuperellipseBorder(
-                  borderRadius: BorderRadius.circular(
-                    GlassMetrics.controlRadius,
-                  ),
+        accentButton: primary,
+        child: TextButton(
+          key: buttonKey,
+          onPressed: onPressed,
+          style: ButtonStyle(
+            padding: const WidgetStatePropertyAll(
+              EdgeInsets.symmetric(horizontal: GlassMetrics.space12),
+            ),
+            minimumSize: const WidgetStatePropertyAll(
+              Size(0, GlassMetrics.buttonHeight),
+            ),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            backgroundColor: primary && !enabled
+                ? WidgetStatePropertyAll(accentFill.withValues(alpha: 0.42))
+                : null,
+            overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+            foregroundColor: WidgetStatePropertyAll(effectiveFg),
+            shape: WidgetStatePropertyAll(
+              RoundedSuperellipseBorder(
+                borderRadius: BorderRadius.circular(
+                  GlassMetrics.controlRadius,
                 ),
               ),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (icon != null) ...[
-                  LineIcon(icon, size: 14, color: effectiveFg),
-                  const SizedBox(width: GlassMetrics.iconGap),
-                ],
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: GlassMetrics.bodyFont,
-                    height: GlassMetrics.bodyLine / GlassMetrics.bodyFont,
-                    fontWeight: primary ? FontWeight.w500 : FontWeight.w400,
-                    color: effectiveFg,
-                  ),
-                ),
-                if (trailing != null) ...[
-                  const SizedBox(width: 2),
-                  LineIcon(trailing, size: 14, color: effectiveFg),
-                ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                LineIcon(icon, size: 14, color: effectiveFg),
+                const SizedBox(width: GlassMetrics.iconGap),
               ],
-            ),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: GlassMetrics.bodyFont,
+                  height: GlassMetrics.bodyLine / GlassMetrics.bodyFont,
+                  fontWeight: primary ? FontWeight.w500 : FontWeight.w400,
+                  color: effectiveFg,
+                ),
+              ),
+              if (trailing != null) ...[
+                const SizedBox(width: 2),
+                LineIcon(trailing, size: 14, color: effectiveFg),
+              ],
+            ],
           ),
         ),
       ),

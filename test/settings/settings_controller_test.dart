@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,7 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:transnap/src/common/constants/protocol/channel_names.dart';
 import 'package:transnap/src/common/constants/protocol/error_codes.dart';
 import 'package:transnap/src/common/constants/protocol/method_names.dart';
-import 'package:transnap/src/common/constants/protocol/platform_capabilities.dart';
+import 'package:transnap/src/common/ports/service_verifier.dart';
+import 'package:transnap/src/common/preferences/service_config.dart';
+import 'package:transnap/src/common/preferences/language_direction.dart';
 import 'package:transnap/src/common/constants/protocol/preference_keys.dart';
 import 'package:transnap/src/common/constants/screenshot/screenshot_enums.dart';
 import 'package:transnap/src/platform/settings_platform.dart';
@@ -29,7 +32,6 @@ void main() {
     controller = SettingsController(
       initial: AppSettings(primaryLanguage: 'zh-CN'),
       platform: _FileSettingsPlatform(saved),
-      capabilities: PlatformCapability.values.toSet(),
       onSaved: (_) {},
     );
   });
@@ -43,7 +45,6 @@ void main() {
     controller = SettingsController(
       initial: initial,
       platform: _FileSettingsPlatform(saved),
-      capabilities: PlatformCapability.values.toSet(),
       onSaved: (published) {
         published.primaryLanguage = 'ja';
         published.excludedApps.clear();
@@ -107,7 +108,7 @@ void main() {
     expect(controller.current.recordingClickEffectEnabled, isTrue);
   });
 
-  test('全局快捷键与截图工具栏格位相同时在所有平台上均允许提交保存', () async {
+  test('全局快捷键与截图工具栏格位相同时保存成功并写入同一修订', () async {
     final toolbarSlot = {
       ...controller.current.toMap(),
       'revision': 0,
@@ -117,34 +118,138 @@ void main() {
         'label': '1',
       },
     };
-    final savedWithScreenshot =
-        await controller.handle(MethodCall(MethodNames.saveSettings, toolbarSlot))
-            as Map;
-    expect(savedWithScreenshot['revision'], 1);
+    final committed = await controller.handle(
+      MethodCall(MethodNames.saveSettings, toolbarSlot),
+    ) as Map;
+    expect(committed['revision'], 1);
     expect(controller.current.shortcut?.key, 'Digit1');
+    expect(
+      AppSettings.fromMap(jsonDecode(saved.readAsStringSync()) as Map)
+          .shortcut
+          ?.key,
+      'Digit1',
+    );
+  });
 
-    final withoutScreenshot = SettingsController(
+  test('凭据索引文件不可读时提交仍返回新修订，恢复后下一次保存继续成功', () async {
+    final index = File('${directory.path}/credential-ids');
+    controller = SettingsController(
       initial: AppSettings(primaryLanguage: 'zh-CN'),
-      platform: _FileSettingsPlatform(saved),
-      capabilities: const {},
+      platform: _FileSettingsPlatform(saved, index: index),
       onSaved: (_) {},
     );
-    final committed =
-        await withoutScreenshot.handle(
-              MethodCall(MethodNames.saveSettings, {
-                ...withoutScreenshot.current.toMap(),
-                'revision': 0,
-                PreferenceKeys.shortcut: {
-                  'key': 'Digit1',
-                  'modifiers': ['meta'],
-                  'label': '1',
-                },
-              }),
-            )
-            as Map;
-    expect(committed['revision'], 1);
-    expect(withoutScreenshot.current.shortcut?.key, 'Digit1');
+    final first = await controller.handle(
+      MethodCall(MethodNames.saveSettings, {
+        ...controller.current.toMap(),
+        'revision': 0,
+        PreferenceKeys.automatic: false,
+      }),
+    ) as Map;
+    expect(first['revision'], 1);
+    expect(first['error'], contains('凭据状态'));
+    expect(first.containsKey(MethodNames.credentialIds), isFalse);
+    expect(
+      jsonDecode(await saved.readAsString())[PreferenceKeys.automatic],
+      isFalse,
+    );
+    await index.writeAsString('');
+    final second = await controller.handle(
+      MethodCall(MethodNames.saveSettings, {
+        ...controller.current.toMap(),
+        'revision': first['revision'],
+        PreferenceKeys.automatic: true,
+      }),
+    ) as Map;
+    expect(second['revision'], 2);
+    expect(second['error'], isNull);
+    expect(second[MethodNames.credentialIds], isEmpty);
+    expect(controller.current.automatic, isTrue);
   });
+
+  test('检查期间可保存语言变化，旧语言结果失效，未保存的服务草稿仍可用', () async {
+    final pending = _PendingVerifier();
+    controller = SettingsController(
+      initial: AppSettings(primaryLanguage: 'zh-CN'),
+      platform: _FileSettingsPlatform(saved),
+      onSaved: (_) {},
+      verifier: pending,
+    );
+    final service = controller.handle(
+      const MethodCall(MethodNames.testService, {
+        'config': {
+          'id': 'api',
+          'kind': 'openai',
+          'name': 'model',
+          'baseUrl': 'https://example.org',
+          'model': 'example',
+        },
+        'credentials': <String, String>{},
+      }),
+    );
+    final packs = controller.handle(
+      const MethodCall(MethodNames.checkSystemTranslation),
+    );
+    final updated =
+        await controller
+                .handle(
+                  MethodCall(MethodNames.saveSettings, {
+                    ...controller.current.toMap(),
+                    'revision': 0,
+                    PreferenceKeys.primaryLanguage: 'ja',
+                  }),
+                )
+                .timeout(const Duration(seconds: 2))
+            as Map;
+    expect(updated['revision'], 1);
+    expect(controller.current.primaryLanguage, 'ja');
+    final current = controller.handle(
+      const MethodCall(MethodNames.checkSystemTranslation),
+    );
+    expect(await current, 'ja');
+    pending.result.complete('旧配置的结果');
+    expect(await packs, isNull);
+    expect(await service, '旧配置的结果');
+  });
+
+  for (final change in ['其他设置', '模型变更', '服务删除']) {
+    test('连接测试期间保存$change，仅被测服务配置变化时丢弃结果', () async {
+      const config = ServiceConfig(
+        id: 'api',
+        kind: 'openai',
+        name: 'model',
+        baseUrl: 'https://example.org',
+        model: 'before',
+      );
+      final pending = _PendingVerifier();
+      controller = SettingsController(
+        initial: AppSettings(primaryLanguage: 'zh-CN', services: [config]),
+        platform: _FileSettingsPlatform(saved),
+        onSaved: (_) {},
+        verifier: pending,
+      );
+      final service = controller.handle(
+        MethodCall(MethodNames.testService, {
+          'config': {...config.toMap(), 'model': 'draft'},
+          'credentials': <String, String>{},
+        }),
+      );
+      await controller
+          .handle(
+            MethodCall(MethodNames.saveSettings, {
+              ...controller.current.toMap(),
+              'revision': 0,
+              PreferenceKeys.automatic: false,
+              PreferenceKeys.services: [
+                if (change != '服务删除')
+                  {...config.toMap(), if (change == '模型变更') 'model': 'after'},
+              ],
+            }),
+          )
+          .timeout(const Duration(seconds: 2));
+      pending.result.complete('测试成功');
+      expect(await service, change == '其他设置' ? '测试成功' : null);
+    });
+  }
 
   test('存储目录不可用时不发布配置，修复目录后下一次提交成功', () async {
     saved.parent.deleteSync();
@@ -242,7 +347,7 @@ void main() {
     expect(controller.current.gifFramesPerSecond, 30);
   });
 
-  group('Apple 系统翻译语言包检查', () {
+  group('系统翻译语言包检查', () {
     const methods = MethodChannel(ChannelNames.platform);
 
     void nativeStatuses(Map<String, String> statuses) {
@@ -262,7 +367,6 @@ void main() {
             secondaryLanguage: secondary,
           ),
           platform: _FileSettingsPlatform(saved),
-          capabilities: PlatformCapability.values.toSet(),
           verifier: const DefaultTranslationServiceVerifier(),
           onSaved: (_) {},
         ).handle(const MethodCall(MethodNames.checkSystemTranslation));
@@ -294,7 +398,7 @@ void main() {
           isA<PlatformException>().having(
             (error) => error.message,
             'message',
-            'Apple 系统翻译不支持：简体中文 → 繁體中文、繁體中文 → 简体中文。',
+            '系统翻译不支持：简体中文 → 繁體中文、繁體中文 → 简体中文。',
           ),
         ),
       );
@@ -313,7 +417,9 @@ void main() {
 }
 
 class _FileSettingsPlatform implements SettingsPlatform {
-  _FileSettingsPlatform(this.destination);
+  _FileSettingsPlatform(this.destination, {this.index});
+
+  final File? index;
 
   final File destination;
   final Map<String, Map<String, String>> _credentials = {};
@@ -339,6 +445,25 @@ class _FileSettingsPlatform implements SettingsPlatform {
       Map.of(_credentials[id] ?? {});
 
   @override
-  Future<List<String>> credentialIds(List<String> ids) async =>
-      ids.where(_credentials.containsKey).toList();
+  Future<List<String>> credentialIds(List<String> ids) async {
+    final stored = index;
+    if (stored != null) return stored.readAsLines();
+    return ids.where(_credentials.containsKey).toList();
+  }
+}
+
+class _PendingVerifier implements TranslationServiceVerifier {
+  final result = Completer<String>();
+
+  @override
+  Future<String> checkSystemTranslation(LanguageDirection direction) async =>
+      direction.primaryCode == 'ja' ? 'ja' : result.future;
+
+  @override
+  Future<String> testService({
+    required ServiceConfig config,
+    required Map<String, String> credentials,
+    required String prompt,
+    required bool thinking,
+  }) => result.future;
 }

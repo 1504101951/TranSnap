@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <iterator>
 
+#include "protocol.h"
+
 namespace selection_context {
 namespace {
 
@@ -34,6 +36,14 @@ bool Contains(const T& values, const V& value) {
   return std::find(std::begin(values), std::end(values), value) != std::end(values);
 }
 
+}
+
+const char* ReplacementTarget::Failure(unsigned long foreground) const {
+  const auto current = session.lock();
+  if (!current || *current != session_id) {
+    return protocol::kInputEndedMessage;
+  }
+  return process == foreground ? nullptr : protocol::kSourceChangedMessage;
 }
 
 const char* Kind(long control_type, const std::wstring& framework_id) {

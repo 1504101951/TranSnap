@@ -1,39 +1,75 @@
 #include "preferences_store.h"
 
+#include <algorithm>
+#include <cmath>
 #include <fstream>
+#include <optional>
 #include <sstream>
 #include <system_error>
+#include <utility>
 
 #include "json_codec.h"
+#include "protocol.h"
 #include "text_encoding.h"
 #include "text_file.h"
 
 namespace preferences_store {
+namespace {
 
-std::optional<flutter::EncodableMap> Load(const std::filesystem::path& file,
-                                          std::string& error) {
+double ReadGlassOpacity(const flutter::EncodableValue& value) {
+  std::optional<double> opacity;
+  if (const auto* number = std::get_if<double>(&value)) {
+    opacity = *number;
+  } else if (const auto* number = std::get_if<int32_t>(&value)) {
+    opacity = *number;
+  } else if (const auto* number = std::get_if<int64_t>(&value)) {
+    opacity = static_cast<double>(*number);
+  }
+  return opacity && std::isfinite(*opacity)
+             ? std::clamp(*opacity, protocol::kGlassOpacityMinimum, protocol::kGlassOpacityMaximum)
+             : protocol::kGlassOpacityFallback;
+}
+
+}
+
+flutter::EncodableMap Load(const std::filesystem::path& file, std::string& error) {
+  error.clear();
+  flutter::EncodableMap preferences;
   std::error_code code;
-  if (!std::filesystem::exists(file, code)) {
-    if (code) {
-      error = "无法读取设置文件：" + code.message();
-      return std::nullopt;
+  if (std::filesystem::exists(file, code)) {
+    std::ifstream stream(file, std::ios::binary);
+    if (!stream) {
+      error = "无法读取设置文件。";
+    } else {
+      std::ostringstream buffer;
+      buffer << stream.rdbuf();
+      auto value = json_codec::Parse(buffer.str());
+      auto* map = value ? std::get_if<flutter::EncodableMap>(&*value) : nullptr;
+      if (map) {
+        preferences = std::move(*map);
+      } else {
+        error = "设置文件格式无效：" + Utf8FromUtf16(file.wstring().c_str());
+      }
     }
-    return flutter::EncodableMap{};
+  } else if (code) {
+    error = "无法读取设置文件：" + code.message();
   }
-  std::ifstream stream(file, std::ios::binary);
-  std::ostringstream buffer;
-  buffer << stream.rdbuf();
-  if (!stream) {
-    error = "无法读取设置文件。";
-    return std::nullopt;
-  }
-  auto value = json_codec::Parse(buffer.str());
-  const auto* map = value ? std::get_if<flutter::EncodableMap>(&*value) : nullptr;
-  if (!map) {
-    error = "设置文件格式无效：" + Utf8FromUtf16(file.wstring().c_str());
-    return std::nullopt;
-  }
-  return *map;
+  auto& opacity = preferences[flutter::EncodableValue(protocol::kGlassOpacityKey)];
+  opacity = flutter::EncodableValue(ReadGlassOpacity(opacity));
+  return preferences;
+}
+
+flutter::EncodableMap WindowGlass(const flutter::EncodableMap& visual, bool supports_acrylic,
+                                 bool prefers_opaque) {
+  using flutter::EncodableValue;
+  const bool opaque = prefers_opaque || !supports_acrylic;
+  const EncodableValue opacity(protocol::kGlassOpacityKey);
+  return {
+      {opacity, visual.at(opacity)},
+      {EncodableValue(protocol::kGlassMaterialKey),
+       EncodableValue(supports_acrylic ? protocol::kGlassMaterialAcrylic : protocol::kGlassMaterialOpaque)},
+      {EncodableValue(protocol::kPrefersOpaqueGlassKey), EncodableValue(opaque)},
+  };
 }
 
 bool Save(const std::filesystem::path& file,

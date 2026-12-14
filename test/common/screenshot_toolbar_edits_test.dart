@@ -23,6 +23,13 @@ ScreenshotToolbarPreferences grid({
 );
 
 void main() {
+  test('跨列移动到第六格后，快捷键标签和按键目标都跟随新格位', () {
+    final moved = ToolbarEdits.placeInSlot(grid(), 'a', (column: 1, slot: 5))!;
+    expect(moved.shortcutLabel('a'), '⌥6');
+    expect(moved.actionAt(ToolbarModifiers.allowed[1], 6), 'a');
+    expect(moved.actionAt(ToolbarModifiers.allowed[0], 1), isNull);
+  });
+
   test('格位之间互换占用项，拖到自身所在格位视为无变化', () {
     final value = grid();
     final swapped = ToolbarEdits.placeInSlot(value, 'a', (column: 0, slot: 1))!;

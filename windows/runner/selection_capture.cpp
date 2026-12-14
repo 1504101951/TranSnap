@@ -8,6 +8,7 @@
 #include "clipboard.h"
 #include "main_thread.h"
 #include "protocol.h"
+#include "selection_context.h"
 #include "synthetic_input.h"
 #include "text_encoding.h"
 #include "uia_selection.h"
@@ -118,14 +119,14 @@ void SelectionCapture::Capture(const std::string& gesture) {
 
 void SelectionCapture::ReadForTranslation(const std::string& session_id,
                                           std::function<void(const Outcome&)> done) {
-  if (session_ != session_id || !source_process_) {
+  if (!IsCurrent(session_id) || !source_process_) {
     done(Outcome{});
     return;
   }
   unsigned generation = ++generation_;
   ReadText(source_process_, true, false, false,
            [this, session_id, generation, done](const Outcome& outcome) {
-             done(generation_ == generation && session_ == session_id ? outcome : Outcome{});
+             done(generation_ == generation && IsCurrent(session_id) ? outcome : Outcome{});
            });
 }
 
@@ -260,7 +261,7 @@ void SelectionCapture::Emit(const std::string& gesture, unsigned long process,
   }
   retains_result_ = false;
   Invalidate(protocol::kSelectionInvalidatedEvent);
-  session_ = NewSessionId();
+  session_ = std::make_shared<const std::string>(NewSessionId());
   source_process_ = process;
   input_anchor_ = anchor;
   input_selection_ = input_selection;
@@ -310,13 +311,13 @@ void SelectionCapture::Invalidate(const char* event_type) {
 }
 
 void SelectionCapture::Retain(const std::string& session_id) {
-  if (session_ == session_id) {
+  if (IsCurrent(session_id)) {
     retains_result_ = true;
   }
 }
 
 bool SelectionCapture::Hide(const std::string& session_id) {
-  if (session_ != session_id) {
+  if (!IsCurrent(session_id)) {
     return false;
   }
   ++generation_;
@@ -329,7 +330,7 @@ bool SelectionCapture::Hide(const std::string& session_id) {
 }
 
 bool SelectionCapture::IsCurrent(const std::string& session_id) const {
-  return session_ == session_id;
+  return session_ && *session_ == session_id;
 }
 
 void SelectionCapture::ForegroundChanged(unsigned long process) {
@@ -378,27 +379,46 @@ void SelectionCapture::Decide(const char* method, EncodableMap request,
                     });
 }
 
+struct SelectionCapture::Replacement {
+  selection_context::ReplacementTarget target;
+  std::weak_ptr<char> alive;
+  std::string text;
+  std::function<void(std::optional<std::string>)> done;
+
+  bool Ready() const {
+    if (alive.expired()) {
+      return false;
+    }
+    const char* failure = target.Failure(uia_selection::ForegroundProcess());
+    if (!failure) {
+      return true;
+    }
+    main_thread::Post([lifetime = alive, finish = done, failure]() {
+      if (!lifetime.expired()) {
+        finish(failure);
+      }
+    });
+    return false;
+  }
+};
+
 void SelectionCapture::Replace(const std::string& session_id, const std::string& text,
                                std::function<void(std::optional<std::string> failure)> done) {
-  if (session_ != session_id || !source_process_) {
-    done("输入已结束，未替换原文。");
+  Replacement replacement{{session_, session_id, source_process_}, alive_, text, std::move(done)};
+  if (!replacement.Ready()) {
     return;
   }
-  unsigned long process = source_process_;
-  if (uia_selection::ForegroundProcess() != process) {
-    done(protocol::kSourceChangedMessage);
-    return;
-  }
-  std::weak_ptr<char> alive = alive_;
-  std::vector<int> selection = input_selection_;
-  main_thread::Background([this, alive, process, selection, text, done]() {
-    uia_selection::PasteFacts facts = uia_selection::Facts(process, selection);
-    main_thread::Post([this, alive, process, facts, text, done]() {
-      if (alive.expired()) {
+  main_thread::Background([this, replacement, selection = input_selection_]() {
+    if (!replacement.Ready()) {
+      return;
+    }
+    auto facts = uia_selection::Facts(replacement.target.process, selection);
+    main_thread::Post([this, replacement, facts]() {
+      if (!replacement.Ready()) {
         return;
       }
       if (facts.focus_is_secure) {
-        done("安全输入已开启，未替换原文。");
+        replacement.done(protocol::kSecureInputMessage);
         return;
       }
       bubble_.CloseProgress();
@@ -410,62 +430,63 @@ void SelectionCapture::Replace(const std::string& session_id, const std::string&
       };
       delegate_.request(
           protocol::kPasteTarget, EncodableValue(request),
-          [this, alive, process, request, text, done](const EncodableValue* reply) {
-            const auto* action = reply ? std::get_if<std::string>(reply) : nullptr;
-            if (alive.expired()) {
+          [this, replacement, request](const EncodableValue* reply) {
+            if (!replacement.Ready()) {
               return;
             }
+            const auto* action = reply ? std::get_if<std::string>(reply) : nullptr;
             if (action && *action == protocol::kPasteTargetPaste) {
-              Paste(process, text, done);
+              Paste(replacement);
               return;
             }
             if (action && *action == protocol::kPasteTargetSearch) {
-              PasteIntoCandidate(process, request, text, done);
+              PasteIntoCandidate(replacement, request);
               return;
             }
-            done(protocol::kNoWritableInputMessage);
+            replacement.done(protocol::kNoWritableInputMessage);
           });
     });
   });
 }
 
-void SelectionCapture::PasteIntoCandidate(unsigned long process, const EncodableMap& facts,
-                                          const std::string& text,
-                                          std::function<void(std::optional<std::string>)> done) {
-  std::weak_ptr<char> alive = alive_;
-  main_thread::Background([this, alive, process, facts, text, done]() {
-    uia_selection::CandidateSearch search = uia_selection::FindWritableInputs(process);
-    main_thread::Post([this, alive, process, facts, text, done, search]() {
-      if (alive.expired()) {
+void SelectionCapture::PasteIntoCandidate(const Replacement& replacement, const EncodableMap& facts) {
+  main_thread::Background([this, replacement, facts]() {
+    if (!replacement.Ready()) {
+      return;
+    }
+    auto search = uia_selection::FindWritableInputs(replacement.target.process);
+    main_thread::Post([this, replacement, facts, search]() {
+      if (!replacement.Ready()) {
         return;
       }
       EncodableMap request = facts;
       request[EncodableValue("candidates")] = EncodableValue(search.count);
       delegate_.request(
           protocol::kPasteTarget, EncodableValue(request),
-          [this, alive, process, text, done, search](const EncodableValue* reply) {
+          [this, replacement, search](const EncodableValue* reply) {
+            if (!replacement.Ready()) {
+              return;
+            }
             const auto* action = reply ? std::get_if<std::string>(reply) : nullptr;
-            if (alive.expired()) {
-              return;
-            }
             if (!action || *action != protocol::kPasteTargetFocusCandidate || !search.first) {
-              done(protocol::kNoWritableInputMessage);
+              replacement.done(protocol::kNoWritableInputMessage);
               return;
             }
-            main_thread::Background([this, alive, process, text, done, search]() {
+            main_thread::Background([replacement, search]() {
+              if (!replacement.Ready()) {
+                return;
+              }
               bool focused = uia_selection::Focus(search.first);
-              main_thread::Post([this, alive, process, text, done, focused]() {
-                if (alive.expired()) {
+              main_thread::Post([replacement, focused]() {
+                if (!replacement.Ready()) {
                   return;
                 }
                 if (!focused) {
-                  done(protocol::kNoWritableInputMessage);
+                  replacement.done(protocol::kNoWritableInputMessage);
                   return;
                 }
-                main_thread::After(kSettleMilliseconds, [this, alive, process, text, done]() {
-                  if (!alive.expired()) {
-                    Paste(process, text, done);
-                  }
+                main_thread::After(kSettleMilliseconds, [replacement]() {
+                  Paste(replacement);
                 });
               });
             });
@@ -474,33 +495,38 @@ void SelectionCapture::PasteIntoCandidate(unsigned long process, const Encodable
   });
 }
 
-void SelectionCapture::Paste(unsigned long process, const std::string& text,
-                             std::function<void(std::optional<std::string>)> done) {
-  if (uia_selection::ForegroundProcess() != process) {
-    done(protocol::kSourceChangedMessage);
+void SelectionCapture::Paste(const Replacement& replacement) {
+  if (!replacement.Ready()) {
     return;
   }
   auto captured = clipboard::Capture();
   if (!captured) {
-    done(protocol::kClipboardFailedMessage);
+    replacement.done(protocol::kClipboardFailedMessage);
+    return;
+  }
+  if (!replacement.Ready()) {
     return;
   }
   auto snapshot = std::make_shared<const clipboard::Snapshot>(std::move(*captured));
-  if (!clipboard::SetText(text)) {
+  if (!clipboard::SetText(replacement.text)) {
     clipboard::Restore(snapshot, clipboard::Sequence());
-    done(protocol::kClipboardFailedMessage);
+    replacement.done(protocol::kClipboardFailedMessage);
     return;
   }
   unsigned long written = clipboard::Sequence();
+  if (!replacement.Ready()) {
+    clipboard::Restore(snapshot, written);
+    return;
+  }
   synthetic_input::SendControlShortcut('V');
-  main_thread::After(kPasteRestoreMilliseconds, [snapshot, written, done]() {
+  main_thread::After(kPasteRestoreMilliseconds, [snapshot, written, done = replacement.done]() {
     clipboard::Restore(snapshot, written);
     done(std::nullopt);
   });
 }
 
 void SelectionCapture::ShowInputFailure(const std::string& session_id, const std::string& message) {
-  if (session_ == session_id && input_anchor_) {
+  if (IsCurrent(session_id) && input_anchor_) {
     bubble_.ShowFailure(message, *input_anchor_);
   }
 }

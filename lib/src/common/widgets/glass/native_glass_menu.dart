@@ -98,7 +98,7 @@ class _NativeGlassMenuButtonState<T> extends State<NativeGlassMenuButton<T>> {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      const LineIcon(LucideIcons.unfoldVertical, size: 12),
+                      const LineIcon(LucideIcons.chevronDown, size: 12),
                     ],
                   ),
                 ),

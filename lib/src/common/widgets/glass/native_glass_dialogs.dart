@@ -35,9 +35,9 @@ class NativeGlassDialog extends StatelessWidget {
           ),
           GlassButton.primary(
             style: destructive
-                ? FilledButton.styleFrom(
-                    backgroundColor: colors.error,
-                    foregroundColor: colors.onError,
+                ? ButtonStyle(
+                    backgroundColor: WidgetStatePropertyAll(colors.error),
+                    foregroundColor: WidgetStatePropertyAll(colors.onError),
                   )
                 : null,
             onPressed: () => Navigator.of(dialogContext).pop(true),

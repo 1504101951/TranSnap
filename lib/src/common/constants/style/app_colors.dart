@@ -19,6 +19,9 @@ abstract final class AppColors {
   static Color surface(bool dark) =>
       dark ? const Color(0xFF1C1D20) : const Color(0xFFF6F7F8);
 
+  static Color glassTint(bool dark) =>
+      dark ? const Color(0xFF1C1D21) : const Color(0xFFFAFAFC);
+
   static Color face(bool dark) =>
       dark ? const Color(0xFF34353A) : const Color(0xFFFFFFFF);
 

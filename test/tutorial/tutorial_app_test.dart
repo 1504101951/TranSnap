@@ -92,7 +92,7 @@ void main() {
     expect(closed, isTrue);
   });
 
-  testWidgets('步骤 2 默认内置谷歌翻译、展示最新 Tips、切 Apple 时提供语言包入口，并完成步骤 3 至 8 全流程与返回', (
+  testWidgets('步骤 2 默认内置谷歌翻译、展示最新 Tips、切换到系统翻译时提供语言包入口，并完成步骤 3 至 8 全流程与返回', (
     tester,
   ) async {
     setTestWindowSize(tester, const Size(960, 760));
@@ -171,12 +171,13 @@ void main() {
 
     await tester.tap(find.text(ServiceConfig.builtinName));
     await pumpFrames(tester, 4);
-    await tester.tap(find.widgetWithText(MenuItemButton, ServiceConfig.systemName));
+    await tester.tap(find.widgetWithText(MenuItemButton, '系统翻译'));
     await pumpFrames(tester, 4);
     expect(
       find.byKey(const ValueKey('tutorial-apple-language-packs')),
       findsOneWidget,
     );
+    expect(find.text('离线翻译语言包'), findsOneWidget);
     await tester.tap(find.text('安装或管理语言包'));
     await pumpFrames(tester, 2);
     expect(openedLanguages, isTrue);

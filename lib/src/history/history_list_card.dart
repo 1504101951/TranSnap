@@ -101,7 +101,9 @@ class _HistoryHoverIconButtonState extends State<HistoryHoverIconButton> {
               onFocusChange: (value) => setState(
                 () => _focused = value && FocusVisibility.fromKeyboard,
               ),
-              borderRadius: BorderRadius.circular(GlassMetrics.iconButtonRadius),
+              borderRadius: BorderRadius.circular(
+                GlassMetrics.iconButtonRadius,
+              ),
               hoverColor: Colors.transparent,
               highlightColor: Colors.transparent,
               splashColor: Colors.transparent,

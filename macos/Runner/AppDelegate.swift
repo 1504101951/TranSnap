@@ -23,7 +23,8 @@ class AppDelegate: FlutterAppDelegate {
         autosaveName: AppConstants.historyWindowAutosaveName,
         refreshMethod: AppConstants.historyChangedMethod,
         fullSizeTitlebar: true,
-        compactToolbar: true
+        compactToolbar: true,
+        usesWindowGlass: true
     )
     private var launchedAtLogin = false
     private var historyObserver: NSObjectProtocol?

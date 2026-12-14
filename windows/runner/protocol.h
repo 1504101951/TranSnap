@@ -39,6 +39,8 @@ inline constexpr char kPasteTargetPaste[] = "paste";
 inline constexpr char kPasteTargetSearch[] = "search";
 inline constexpr char kPasteTargetFocusCandidate[] = "focusCandidate";
 inline constexpr char kNoWritableInputMessage[] = "没有可写入的输入框，未替换原文。";
+inline constexpr char kSecureInputMessage[] = "安全输入已开启，未替换原文。";
+inline constexpr char kInputEndedMessage[] = "输入已结束，未替换原文。";
 inline constexpr char kSourceChangedMessage[] = "来源应用已切换，未替换原文。";
 inline constexpr char kClipboardFailedMessage[] = "无法写入剪贴板，未替换原文。";
 inline constexpr char kReadSelectionForTranslation[] = "readSelectionForTranslation";
@@ -100,6 +102,7 @@ inline constexpr char kFontSetKey[] = "fontSet";
 inline constexpr char kFontsDirectoryKey[] = "fontsDirectory";
 inline constexpr char kFontStateKey[] = "fontState";
 inline constexpr char kGlassMaterialKey[] = "glassMaterial";
+inline constexpr char kPrefersOpaqueGlassKey[] = "prefersOpaqueGlass";
 
 inline constexpr char kAppearanceDark[] = "dark";
 inline constexpr char kAppearanceLight[] = "light";
@@ -111,6 +114,8 @@ inline constexpr char kAppearanceSystem[] = "system";
 inline constexpr char kAccentForegroundAuto[] = "auto";
 inline constexpr char kFontSetFallback[] = "neutral";
 inline constexpr double kGlassOpacityFallback = 0.8;
+inline constexpr double kGlassOpacityMinimum = 0.2;
+inline constexpr double kGlassOpacityMaximum = 0.9;
 inline constexpr double kAccentCustomDarkLift = 0.35;
 
 inline constexpr wchar_t kDataDirectoryName[] = L"TranSnap";

@@ -107,7 +107,7 @@ extension _TranslationPages on _SettingsPageState {
             icon: LucideIcons.server,
             title: '还没有自定义翻译服务',
             prefix: _has(PlatformCapability.appleTranslation)
-                ? '默认使用${ServiceConfig.builtinName}或 ${ServiceConfig.systemName}'
+                ? '默认使用${ServiceConfig.builtinName}或${ServiceConfig.systemName}'
                 : '默认使用${ServiceConfig.builtinName}',
           ),
         for (final service in settings.services)

@@ -8,6 +8,7 @@ import 'package:transnap/src/common/constants/protocol/channel_names.dart';
 import 'package:transnap/src/common/constants/protocol/method_names.dart';
 import 'package:transnap/src/common/constants/protocol/preference_keys.dart';
 import 'package:transnap/src/common/widgets/glass/native_glass.dart';
+import 'package:transnap/src/history/history_list_card.dart';
 import 'package:transnap/src/settings/settings_app.dart';
 
 import '../../support/settings_pages.dart';
@@ -16,7 +17,7 @@ import '../../support/mock_channel.dart';
 void main() {
   testWidgets('透明度两端经过表单校验后成功保存并重新加载', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    var saved = <String, Object?>{'revision': 0};
+    var saved = {...defaultSettingsSnapshot};
     mockChannel(channel, (call) async {
       if (call.method == MethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
@@ -40,7 +41,7 @@ void main() {
     await openSettingsPage(tester, '个性化');
     expect(find.text('保存设置'), findsNothing);
     final slider = find.byType(Slider);
-    for (final transparency in [0.8, 0.0]) {
+    for (final transparency in [0.8, 0.1]) {
       final bounds = tester.getRect(slider);
       await tester.tapAt(
         Offset(
@@ -51,7 +52,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         saved[PreferenceKeys.glassOpacity],
-        transparency == 0.8 ? 0.2 : 1.0,
+        transparency == 0.8 ? 0.2 : 0.9,
       );
       expect(find.text('已自动保存'), findsNothing);
       expect(find.text('正在自动保存…'), findsNothing);
@@ -64,6 +65,18 @@ void main() {
       expect(find.text('窗口透明度'), findsOneWidget);
       expect(find.text('${(transparency * 100).round()}%'), findsOneWidget);
     }
+    final focus = tester.widget<FocusableActionDetector>(
+      find.descendant(
+        of: slider,
+        matching: find.byType(FocusableActionDetector),
+      ),
+    );
+    focus.focusNode!.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(find.text('11%'), findsOneWidget);
+    expect(saved[PreferenceKeys.glassOpacity], 0.89);
   });
 
   testWidgets('保存外观广播更新材料与明暗，不覆盖未保存表单', (tester) async {
@@ -78,7 +91,9 @@ void main() {
       if (call.method == MethodNames.systemStatus) {
         return {'accessibility': true};
       }
-      if (call.method == MethodNames.getSettings) return {'revision': 0};
+      if (call.method == MethodNames.getSettings) {
+        return defaultSettingsSnapshot;
+      }
       return null;
     });
     await tester.pumpWidget(
@@ -87,7 +102,7 @@ void main() {
     await tester.pumpAndSettle();
     await openSettingsPage(tester, '个性化');
     final slider = find.byType(Slider);
-    tester.widget<Slider>(slider).onChanged!(0.6);
+    tester.widget<Slider>(slider).onChanged!(60);
     await tester.pump();
     expect(find.text('60%'), findsOneWidget);
     await messenger.handlePlatformMessage(
@@ -96,6 +111,7 @@ void main() {
         const MethodCall(MethodNames.appearanceChanged, {
           PreferenceKeys.glassAppearance: 'dark',
           PreferenceKeys.glassOpacity: 0.2,
+          AppearanceKeys.prefersOpaqueGlass: false,
           AppearanceKeys.accentLight: 0xFF007AFF,
           AppearanceKeys.accentDark: 0xFF0A84FF,
         }),
@@ -107,18 +123,28 @@ void main() {
     expect(Theme.of(context).brightness, Brightness.dark);
     expect(Theme.of(context).colorScheme.onSurface, Colors.white);
     expect(find.text('60%'), findsOneWidget);
-    final materials = tester.widgetList<AppKitView>(find.byType(AppKitView));
-    expect(materials, isNotEmpty);
-    expect(
-      materials.every((view) => (view.creationParams as Map)['opacity'] == 0.2),
-      isTrue,
-    );
+    expect(find.byType(AppKitView), findsNothing);
+    Color groupFill() =>
+        (tester
+                    .widget<DecoratedBox>(
+                      find
+                          .descendant(
+                            of: find.byType(NativeGlassGroup).first,
+                            matching: find.byType(DecoratedBox),
+                          )
+                          .first,
+                    )
+                    .decoration
+                as ShapeDecoration)
+            .color!;
+    expect(groupFill(), AppColors.face(true));
     await messenger.handlePlatformMessage(
       ChannelNames.appearance,
       codec.encodeMethodCall(
         const MethodCall(MethodNames.appearanceChanged, {
           PreferenceKeys.glassAppearance: 'light',
-          PreferenceKeys.glassOpacity: 1.0,
+          PreferenceKeys.glassOpacity: 0.9,
+          AppearanceKeys.prefersOpaqueGlass: false,
           AppearanceKeys.accentLight: 0xFF953D96,
           AppearanceKeys.accentDark: 0xFFA550A7,
         }),
@@ -129,6 +155,7 @@ void main() {
     expect(Theme.of(context).brightness, Brightness.light);
     expect(Theme.of(context).colorScheme.onSurface, Colors.black);
     expect(find.text('60%'), findsOneWidget);
+    expect(groupFill(), AppColors.face(false));
     expect(NativeGlassTheme.accentOf(context), const Color(0xFF953D96));
     expect(
       Theme.of(context).colorScheme.primary,
@@ -140,6 +167,7 @@ void main() {
     Map<String, Object> snapshot([String? material]) => {
       PreferenceKeys.glassAppearance: AppearanceModes.system,
       PreferenceKeys.glassOpacity: 0.8,
+      AppearanceKeys.prefersOpaqueGlass: false,
       AppearanceKeys.accentLight: 0xFF007AFF,
       AppearanceKeys.accentDark: 0xFF0A84FF,
       AppearanceKeys.glassMaterial: ?material,
@@ -154,20 +182,31 @@ void main() {
     );
   });
 
-  testWidgets('非原生材质由 Flutter 绘制底色：亚克力叠加 16% 色调乘以透明度，不透明用阅读底色，均不创建原生玻璃视图', (
-    tester,
-  ) async {
+  testWidgets('普通控件按原不透明度和高对比度染色，译文外壳按窗口公式染色', (tester) async {
     addTearDown(() => GlassAppearance.current.value = const GlassAppearance());
-    Future<void> pump(String material, Brightness brightness) async {
+    Future<void> pump(
+      String material,
+      Brightness brightness, {
+      bool windowTint = false,
+      bool highContrast = false,
+      double opacity = 0.5,
+    }) async {
       GlassAppearance.current.value = GlassAppearance(
-        opacity: 0.5,
+        opacity: opacity,
         material: material,
       );
       await tester.pumpWidget(
         MaterialApp(
           theme: NativeGlassTheme.data(brightness),
-          home: const Center(
-            child: NativeGlassSurface(material: true, child: Text('玻璃')),
+          home: MediaQuery(
+            data: MediaQueryData(highContrast: highContrast),
+            child: Center(
+              child: NativeGlassSurface(
+                material: true,
+                windowTint: windowTint,
+                child: const Text('玻璃'),
+              ),
+            ),
           ),
         ),
       );
@@ -185,20 +224,81 @@ void main() {
 
     await pump(GlassMaterials.acrylic, Brightness.light);
     expect(find.byType(AppKitView), findsNothing);
-    expect(fills(), contains(Colors.white.withValues(alpha: 0.08)));
-    await pump(GlassMaterials.acrylic, Brightness.dark);
-    expect(fills(), contains(Colors.black.withValues(alpha: 0.08)));
-    await pump(GlassMaterials.opaque, Brightness.dark);
+    expect(fills().single, Colors.white.withValues(alpha: 0.08));
+    await pump(GlassMaterials.acrylic, Brightness.dark, opacity: 0.9);
+    expect(fills().single.a, closeTo(0.144, 1e-12));
+    await pump(GlassMaterials.acrylic, Brightness.dark, highContrast: true);
+    expect(fills().single, Colors.black.withValues(alpha: 0.16));
+    await pump(
+      GlassMaterials.acrylic,
+      Brightness.light,
+      windowTint: true,
+      highContrast: true,
+    );
+    expect(fills().single, AppColors.surface(false));
+    await pump(GlassMaterials.acrylic, Brightness.dark, windowTint: true);
+    final darkTint = fills().single;
+    expect(darkTint.withValues(alpha: 1), const Color(0xFF1C1D21));
+    expect(darkTint.a, closeTo(0.39375, 1e-12));
+    await pump(GlassMaterials.opaque, Brightness.dark, windowTint: true);
     expect(find.byType(AppKitView), findsNothing);
     expect(fills(), contains(const Color(0xFF1C1D20)));
-    await pump(GlassMaterials.native, Brightness.light);
+    await pump(GlassMaterials.native, Brightness.light, windowTint: true);
     expect(find.byType(AppKitView), findsOneWidget);
+    expect(
+      (tester.widget<AppKitView>(find.byType(AppKitView)).creationParams
+          as Map)[AppearanceKeys.windowTint],
+      isTrue,
+    );
+  });
+
+  testWidgets('非整窗页面保留亚克力和不透明应用底色，原生材料不加底色', (tester) async {
+    addTearDown(() => GlassAppearance.current.value = const GlassAppearance());
+    mockChannel(GlassAppearance.channel, (_) async => null);
+    for (final material in [
+      GlassMaterials.acrylic,
+      GlassMaterials.opaque,
+      GlassMaterials.native,
+    ]) {
+      GlassAppearance.current.value = GlassAppearance(
+        material: material,
+        mode: AppearanceModes.light,
+        opacity: 0.5,
+      );
+      await tester.pumpWidget(const NativeGlassApp(home: Text('非整窗页')));
+      await tester.pumpAndSettle();
+      final boxes = tester.widgetList<ColoredBox>(
+        find.ancestor(of: find.text('非整窗页'), matching: find.byType(ColoredBox)),
+      );
+      if (material == GlassMaterials.native) {
+        expect(boxes, isEmpty);
+      } else {
+        expect(
+          boxes.single.color,
+          material == GlassMaterials.opaque
+              ? AppColors.surface(false)
+              : Colors.white.withValues(alpha: 0.08),
+        );
+      }
+    }
+  });
+
+  testWidgets('未安装强调色主题扩展时遵循所选前景色', (tester) async {
+    addTearDown(() => GlassAppearance.current.value = const GlassAppearance());
+    GlassAppearance.current.value = const GlassAppearance(
+      accentForeground: AccentForegrounds.black,
+    );
+    await tester.pumpWidget(const MaterialApp(home: Text('前景色')));
+    expect(
+      NativeGlassTheme.onAccentOf(tester.element(find.text('前景色'))),
+      AppColors.ink,
+    );
   });
 
   testWidgets('侧边栏右缘分隔线取 hairline，窗口透明度两端一致', (tester) async {
     addTearDown(() => GlassAppearance.current.value = const GlassAppearance());
     for (final brightness in Brightness.values) {
-      for (final opacity in [0.2, 1.0]) {
+      for (final opacity in [0.2, 0.9]) {
         GlassAppearance.current.value = GlassAppearance(
           opacity: opacity,
           material: GlassMaterials.acrylic,
@@ -249,39 +349,87 @@ void main() {
     }
   });
 
-  testWidgets('应用根组件按材质绘制窗口底色：不透明用阅读底色，亚克力叠加 16% 色调乘以透明度，原生不绘制', (
-    tester,
-  ) async {
+  testWidgets('整窗亚克力只染一层，历史卡片始终不透明，辅助功能恢复实色', (tester) async {
     const channel = MethodChannel(ChannelNames.appearance);
     addTearDown(() {
       GlassAppearance.current.value = const GlassAppearance();
     });
-    Future<Color?> rootFill(String material) async {
+    Future<(Color, Color)> fills(
+      String material,
+      double opacity, {
+      bool dark = false,
+      bool prefersOpaque = false,
+    }) async {
       mockChannel(
         channel,
         (_) async => {
-          PreferenceKeys.glassAppearance: AppearanceModes.light,
-          PreferenceKeys.glassOpacity: 0.5,
+          PreferenceKeys.glassAppearance: dark
+              ? AppearanceModes.dark
+              : AppearanceModes.light,
+          PreferenceKeys.glassOpacity: opacity,
           AppearanceKeys.accentLight: 0xFF007AFF,
           AppearanceKeys.accentDark: 0xFF0A84FF,
           AppearanceKeys.glassMaterial: material,
+          AppearanceKeys.prefersOpaqueGlass: prefersOpaque,
         },
       );
       await tester.pumpWidget(const SizedBox());
-      await tester.pumpWidget(const NativeGlassApp(home: Text('窗口')));
+      await tester.pumpWidget(
+        const NativeGlassApp(
+          home: NativeGlassWindowPage(
+            glass: true,
+            child: HistoryGroupCard(children: [Text('记录')]),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
       final boxes = tester.widgetList<ColoredBox>(
-        find.ancestor(of: find.text('窗口'), matching: find.byType(ColoredBox)),
+        find.ancestor(of: find.text('记录'), matching: find.byType(ColoredBox)),
       );
-      return boxes.isEmpty ? null : boxes.last.color;
+      final card = tester.widget<DecoratedBox>(
+        find
+            .descendant(
+              of: find.byType(HistoryGroupCard),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      );
+      return (boxes.single.color, (card.decoration as ShapeDecoration).color!);
     }
 
-    expect(await rootFill(GlassMaterials.opaque), const Color(0xFFF6F7F8));
-    expect(
-      await rootFill(GlassMaterials.acrylic),
-      Colors.white.withValues(alpha: 0.08),
-    );
-    expect(await rootFill(GlassMaterials.native), isNull);
+    for (final (opacity, light, dark) in [
+      (0.9, 0.614625, 0.55875),
+      (0.55, 0.4558125, 0.414375),
+      (0.2, 0.297, 0.27),
+    ]) {
+      for (final isDark in [false, true]) {
+        final (window, card) = await fills(
+          GlassMaterials.acrylic,
+          opacity,
+          dark: isDark,
+        );
+        expect(window.withValues(alpha: 1), AppColors.glassTint(isDark));
+        expect(window.a, closeTo(isDark ? dark : light, 1e-12));
+        expect(card, AppColors.face(isDark));
+        expect(
+          await fills(
+            GlassMaterials.acrylic,
+            opacity,
+            dark: isDark,
+            prefersOpaque: true,
+          ),
+          (AppColors.surface(isDark), AppColors.face(isDark)),
+        );
+      }
+    }
+    expect(await fills(GlassMaterials.opaque, 0.2), (
+      AppColors.surface(false),
+      AppColors.face(false),
+    ));
+    expect(await fills(GlassMaterials.native, 0.2, prefersOpaque: true), (
+      Colors.transparent,
+      AppColors.face(false),
+    ));
   });
 
   test('外观快照缺少系统强调色时拒绝，系统蓝时 primary 与原定值一致', () {
@@ -289,6 +437,7 @@ void main() {
       () => GlassAppearance.fromMap({
         PreferenceKeys.glassAppearance: 'system',
         PreferenceKeys.glassOpacity: 0.8,
+        AppearanceKeys.prefersOpaqueGlass: false,
         AppearanceKeys.accentLight: 0xFF007AFF,
       }),
       throwsFormatException,
@@ -303,7 +452,7 @@ void main() {
 
   testWidgets('个性化页切换强调色后立即持久化，支持 6 种经典色与跟随系统（#144）', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    var saved = <String, Object?>{'revision': 0};
+    var saved = {...defaultSettingsSnapshot};
     mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.checkSystemTranslation:
@@ -337,9 +486,18 @@ void main() {
     expect(saved[PreferenceKeys.accentColor], AccentColors.system);
   });
 
-  testWidgets('前景色：选「白色」保存 white 并改变强调色实底前景；对比不足时说明行提示（#144）', (tester) async {
+  testWidgets('前景色对比不足时说明行提示，更换颜色后可正常保存', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    var saved = <String, Object?>{'revision': 0};
+    mockChannel(
+      const MethodChannel(ChannelNames.appearance),
+      (_) async => {
+        PreferenceKeys.glassOpacity: 0.8,
+        AppearanceKeys.prefersOpaqueGlass: false,
+        AppearanceKeys.accentLight: 0xFFFFCC00,
+        AppearanceKeys.accentDark: 0xFFFFCC00,
+      },
+    );
+    var saved = {...defaultSettingsSnapshot};
     mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.checkSystemTranslation:
@@ -363,7 +521,7 @@ void main() {
     await tester.pumpAndSettle();
     await openSettingsPage(tester, '个性化');
     expect(saved[PreferenceKeys.accentForeground], isNull);
-    expect(find.text('强调色实底上的图标线条与文字'), findsOneWidget);
+    expect(find.textContaining('低于 4.5:1，可能看不清'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('accent-foreground-white')));
     await tester.pumpAndSettle();
@@ -373,12 +531,17 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('accent-foreground-auto')));
     await tester.pumpAndSettle();
     expect(saved[PreferenceKeys.accentForeground], AccentForegrounds.auto);
-    expect(find.textContaining('低于 4.5:1'), findsNothing);
+    expect(find.textContaining('低于 4.5:1，可能看不清'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('accent-foreground-black')));
+    await tester.pumpAndSettle();
+    expect(saved[PreferenceKeys.accentForeground], AccentForegrounds.black);
+    expect(find.text('强调色实底上的图标线条与文字'), findsOneWidget);
   });
 
   testWidgets('自定义强调色：调色盘「应用」保存大写 HEX，「取消」不改变已保存值（#144）', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    var saved = <String, Object?>{'revision': 0};
+    var saved = {...defaultSettingsSnapshot};
     mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.checkSystemTranslation:

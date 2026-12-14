@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../constants/protocol/error_codes.dart';
 import '../constants/style/font_sets.dart';
 import '../constants/protocol/method_names.dart';
+import '../constants/protocol/preference_keys.dart';
 import 'font_state.dart';
 
 class FontLibrary {
@@ -44,6 +45,7 @@ class FontLibrary {
 
   Future<void> noteSelection(FontSet set) => publish({
     ..._state.toMap(),
+    PreferenceKeys.fontSet: set.name,
     'roles': {
       for (final (role, pair) in [
         ('ui', set.ui),

@@ -7,9 +7,14 @@ import '../constants/style/font_sets.dart';
 abstract final class FontRegistry {
   static final _loaded = <FontFile>{...FontFile.bundled};
 
-  static Future<bool> ensure(FontSet set, String directory) async {
+  static Future<bool> ensure(
+    FontSet set,
+    String directory,
+    Map<String, String> sharedFamilies,
+  ) async {
     try {
       for (final file in set.files.difference(_loaded)) {
+        if (sharedFamilies.containsKey(file.fileName)) continue;
         final bytes = await File('$directory/${file.fileName}').readAsBytes();
         await (FontLoader(
           file.family,

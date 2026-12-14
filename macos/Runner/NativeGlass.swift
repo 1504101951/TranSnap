@@ -6,6 +6,7 @@ final class NativeGlassFactory: NSObject, FlutterPlatformViewFactory {
     private weak var controller: FlutterViewController?
     private var appearanceObserver: NSObjectProtocol?
     private var accentObserver: NSObjectProtocol?
+    private var accessibilityObserver: NSObjectProtocol?
 
     init(controller: FlutterViewController) {
         self.controller = controller
@@ -16,13 +17,14 @@ final class NativeGlassFactory: NSObject, FlutterPlatformViewFactory {
             result(Self.appearanceSnapshot())
         }
         appearanceObserver = NotificationCenter.default.addObserver(forName: AppConstants.appearanceChangedNotification, object: nil, queue: .main) { [weak self] _ in
-            guard let self else { return }
-            self.channel.invokeMethod(AppConstants.appearanceChangedMethod, arguments: Self.appearanceSnapshot())
-            if let window = self.controller?.view.window { Self.applyAppearance(to: window) }
+            self?.broadcastAppearance()
         }
         accentObserver = NotificationCenter.default.addObserver(forName: NSColor.systemColorsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.channel.invokeMethod(AppConstants.appearanceChangedMethod, arguments: Self.appearanceSnapshot())
+            self?.broadcastAppearance()
         }
+        accessibilityObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.broadcastAppearance() }
     }
 
     static var preview: [String: Any] = [:]
@@ -31,6 +33,11 @@ final class NativeGlassFactory: NSObject, FlutterPlatformViewFactory {
 
     private static var visualPreferences: [String: Any] {
         AppPreferences.current.merging(preview) { _, previewed in previewed }
+    }
+
+    private func broadcastAppearance() {
+        if let window = controller?.view.window { Self.applyAppearance(to: window) }
+        channel.invokeMethod(AppConstants.appearanceChangedMethod, arguments: Self.appearanceSnapshot())
     }
 
     static func accentPair(_ mode: String) -> (light: Int, dark: Int)? {
@@ -45,14 +52,16 @@ final class NativeGlassFactory: NSObject, FlutterPlatformViewFactory {
         let preferences = visualPreferences
         let pair = accentPair(preferences[AppConstants.accentColorKey] as? String ?? AppConstants.accentSystem)
         return [AppConstants.glassAppearanceKey: preferences[AppConstants.glassAppearanceKey] as? String ?? AppConstants.appearanceSystem,
-                AppConstants.glassOpacityKey: preferences[AppConstants.glassOpacityKey] as? Double ?? 0.8,
+                AppConstants.glassOpacityKey: preferences[AppConstants.glassOpacityKey]!,
                 AppConstants.accentForegroundKey: preferences[AppConstants.accentForegroundKey] as? String ?? "auto",
                 AppConstants.accentLightKey: pair?.light ?? accentARGB(.aqua),
                 AppConstants.accentDarkKey: pair?.dark ?? accentARGB(.darkAqua),
-                AppConstants.fontSetKey: preferences[AppConstants.fontSetKey] as? String ?? AppConstants.fontSetFallback,
+                AppConstants.fontSetKey: fontState[AppConstants.fontSetKey] as? String ?? AppConstants.fontSetFallback,
                 AppConstants.fontsDirectoryKey: AppConstants.fontsURL.path,
+                AppConstants.fontFamiliesKey: AppFonts.sharedFamilies,
                 AppConstants.fontStateKey: fontState,
-                AppConstants.glassMaterialKey: AppConstants.glassMaterialNative]
+                AppConstants.glassMaterialKey: AppConstants.glassMaterialNative,
+                AppConstants.prefersOpaqueGlassKey: prefersOpaqueGlass]
     }
 
     static func resolvedAccentNSColor(for appearance: NSAppearance) -> NSColor {
@@ -80,7 +89,7 @@ final class NativeGlassFactory: NSObject, FlutterPlatformViewFactory {
     }
 
     static func resolvedAppearance() -> NSAppearance? {
-        let mode = appearanceSnapshot()[AppConstants.glassAppearanceKey] as? String ?? AppConstants.appearanceSystem
+        let mode = visualPreferences[AppConstants.glassAppearanceKey] as? String ?? AppConstants.appearanceSystem
         guard mode != AppConstants.appearanceSystem else { return nil }
         let dark = mode == AppConstants.appearanceDark
         let highContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
@@ -92,9 +101,6 @@ final class NativeGlassFactory: NSObject, FlutterPlatformViewFactory {
 
     static func applyAppearance(to window: NSWindow) {
         window.appearance = resolvedAppearance()
-        if let content = window.contentViewController as? NativeGlassWindowContent {
-            content.windowCanvas.updateReadingColor()
-        }
     }
 
     @discardableResult
@@ -108,6 +114,15 @@ final class NativeGlassFactory: NSObject, FlutterPlatformViewFactory {
         return NSColor(srgbRed: value.red, green: value.green, blue: value.blue, alpha: 1)
     }
 
+    static var prefersOpaqueGlass: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+            || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+    }
+
+    static var windowOpacity: Double {
+        visualPreferences[AppConstants.glassOpacityKey] as! Double
+    }
+
     static let errorColor = NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? AppConstants.errorDark : AppConstants.errorLight
     }
@@ -116,11 +131,12 @@ final class NativeGlassFactory: NSObject, FlutterPlatformViewFactory {
         NativeGlassContainerView(content: content, frame: NSRect(origin: .zero, size: size), cornerRadius: cornerRadius)
     }
 
-    static func installContent(_ controller: FlutterViewController, in window: NSWindow, edgeToEdgeTop: Bool = false) {
+    static func installContent(_ controller: FlutterViewController, in window: NSWindow,
+                               edgeToEdgeTop: Bool = false, usesWindowGlass: Bool = false) {
         window.styleMask.insert(.fullSizeContentView)
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
-        let content = NativeGlassWindowContent()
+        let content = NativeGlassWindowContent(usesWindowGlass: usesWindowGlass)
         content.addChild(controller)
         window.contentViewController = content
         let view = controller.view
@@ -139,6 +155,7 @@ final class NativeGlassFactory: NSObject, FlutterPlatformViewFactory {
     deinit {
         if let appearanceObserver { NotificationCenter.default.removeObserver(appearanceObserver) }
         if let accentObserver { NotificationCenter.default.removeObserver(accentObserver) }
+        if let accessibilityObserver { NSWorkspace.shared.notificationCenter.removeObserver(accessibilityObserver) }
         channel.setMethodCallHandler(nil)
     }
 
@@ -159,46 +176,61 @@ final class NativeGlassFactory: NSObject, FlutterPlatformViewFactory {
               let radius = parameters["cornerRadius"] as? NSNumber,
               let brightness = parameters["brightness"] as? String,
               let highContrast = parameters["highContrast"] as? Bool,
-              let opacity = parameters["opacity"] as? NSNumber else {
-            preconditionFailure("NativeGlass requires cornerRadius, brightness and highContrast")
+              let windowTint = parameters[AppConstants.windowTintKey] as? Bool else {
+            preconditionFailure("NativeGlass requires cornerRadius, brightness, highContrast and windowTint")
         }
         precondition(radius.doubleValue.isFinite && radius.doubleValue >= 0)
-        let view = NativeGlassView(frame: .zero)
-        view.cornerRadius = CGFloat(radius.doubleValue)
-        view.style = .regular
-        precondition(opacity.doubleValue.isFinite && (0.2...1).contains(opacity.doubleValue))
-        view.materialOpacity = opacity.doubleValue
-        view.tintColor = brightness == AppConstants.appearanceDark ? NSColor.black.withAlphaComponent(0.16) : NSColor.white.withAlphaComponent(0.16)
-        view.updateTransparency()
         precondition(brightness == AppConstants.appearanceDark || brightness == AppConstants.appearanceLight)
         let appearance: NSAppearance.Name = highContrast
             ? (brightness == AppConstants.appearanceDark ? .accessibilityHighContrastDarkAqua : .accessibilityHighContrastAqua)
             : (brightness == AppConstants.appearanceDark ? .darkAqua : .aqua)
+        if windowTint {
+            let view = NativeWindowGlassView(cornerRadius: CGFloat(radius.doubleValue))
+            view.appearance = NSAppearance(named: appearance)
+            view.updateTint()
+            return view
+        }
+        let view = NativeGlassView(frame: .zero)
+        view.cornerRadius = CGFloat(radius.doubleValue)
         view.appearance = NSAppearance(named: appearance)
-        view.setAccessibilityElement(false)
+        view.updateTint()
         return view
     }
 }
 
 final class NativeGlassView: NSGlassEffectView {
-    var materialOpacity = 0.8
+    private var appearanceObserver: NSObjectProtocol?
     private var accessibilityObserver: NSObjectProtocol?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        style = .regular
+        setAccessibilityElement(false)
+        appearanceObserver = NotificationCenter.default.addObserver(
+            forName: AppConstants.appearanceChangedNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.updateTint() }
         accessibilityObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
-        ) { [weak self] _ in self?.updateTransparency() }
+        ) { [weak self] _ in self?.updateTint() }
+        updateTint()
     }
 
     required init?(coder: NSCoder) { fatalError("NativeGlassView requires factory initialization") }
 
-    func updateTransparency() {
-        alphaValue = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
-            || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast ? 1 : materialOpacity
+    func updateTint() {
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let opaque = NativeGlassFactory.prefersOpaqueGlass
+        tintColor = (dark ? NSColor.black : NSColor.white).withAlphaComponent(AppConstants.controlGlassTintAlpha)
+        alphaValue = opaque ? 1 : NativeGlassFactory.windowOpacity
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateTint()
     }
 
     deinit {
+        if let appearanceObserver { NotificationCenter.default.removeObserver(appearanceObserver) }
         if let accessibilityObserver { NSWorkspace.shared.notificationCenter.removeObserver(accessibilityObserver) }
     }
 
@@ -207,12 +239,75 @@ final class NativeGlassView: NSGlassEffectView {
     override var acceptsFirstResponder: Bool { false }
 }
 
+final class NativeWindowGlassView: NSView {
+    let glassView = NSGlassEffectView(frame: .zero)
+    let tintView = NSView(frame: .zero)
+    private var appearanceObserver: NSObjectProtocol?
+    private var accessibilityObserver: NSObjectProtocol?
+
+    init(cornerRadius: CGFloat) {
+        super.init(frame: .zero)
+        wantsLayer = true
+        setAccessibilityElement(false)
+        glassView.style = .regular
+        glassView.cornerRadius = cornerRadius
+        tintView.wantsLayer = true
+        tintView.layer?.cornerRadius = cornerRadius
+        tintView.layer?.cornerCurve = .continuous
+        for view in [glassView, tintView] {
+            view.setAccessibilityElement(false)
+            view.autoresizingMask = [.width, .height]
+            addSubview(view)
+        }
+        appearanceObserver = NotificationCenter.default.addObserver(
+            forName: AppConstants.appearanceChangedNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.updateTint() }
+        accessibilityObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.updateTint() }
+        updateTint()
+    }
+
+    required init?(coder: NSCoder) { fatalError("NativeWindowGlassView requires programmatic initialization") }
+
+    func updateTint(opaque: Bool = NativeGlassFactory.prefersOpaqueGlass) {
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        if opaque {
+            tintView.layer?.backgroundColor = NativeGlassFactory.surfaceColor(dark: dark).cgColor
+            alphaValue = 1
+            return
+        }
+        tintView.layer?.backgroundColor = (dark ? AppConstants.windowTintDark : AppConstants.windowTintLight).cgColor
+        let transparency = (1 - NativeGlassFactory.windowOpacity) / AppConstants.maximumWindowTransparency
+        alphaValue = 1 - AppConstants.windowFade * transparency
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateTint()
+    }
+
+    deinit {
+        if let appearanceObserver { NotificationCenter.default.removeObserver(appearanceObserver) }
+        if let accessibilityObserver { NSWorkspace.shared.notificationCenter.removeObserver(accessibilityObserver) }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override var acceptsFirstResponder: Bool { false }
+}
+
 final class NativeGlassWindowContent: NSViewController {
-    let windowCanvas = NativeReadingCanvas(frame: .zero)
+    let windowCanvas: NSView
+
+    init(usesWindowGlass: Bool) {
+        windowCanvas = usesWindowGlass ? NativeWindowGlassView(cornerRadius: 0) : NativeReadingCanvas(frame: .zero)
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("NativeGlassWindowContent requires programmatic initialization") }
 
     override func loadView() {
         view = NSView()
-        windowCanvas.wantsLayer = true
         windowCanvas.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(windowCanvas)
         NSLayoutConstraint.activate([
@@ -225,7 +320,15 @@ final class NativeGlassWindowContent: NSViewController {
 }
 
 final class NativeReadingCanvas: NSView {
-    func updateReadingColor() {
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        updateReadingColor()
+    }
+
+    required init?(coder: NSCoder) { fatalError("NativeReadingCanvas requires programmatic initialization") }
+
+    private func updateReadingColor() {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         layer?.backgroundColor = NativeGlassFactory.surfaceColor(dark: dark).cgColor
     }
@@ -255,10 +358,8 @@ final class NativeGlassContainerView: NSView {
         layer?.cornerRadius = cornerRadius
         layer?.masksToBounds = true
 
-        glassView.style = .regular
         glassView.cornerRadius = cornerRadius
         glassView.translatesAutoresizingMaskIntoConstraints = false
-        glassView.setAccessibilityElement(false)
 
         content.translatesAutoresizingMaskIntoConstraints = false
         addSubview(glassView)
@@ -303,32 +404,10 @@ final class NativeGlassContainerView: NSView {
     }
 
     func syncAppearanceAndMaterial() {
-        let snapshot = NativeGlassFactory.appearanceSnapshot()
-        let mode = snapshot[AppConstants.glassAppearanceKey] as? String ?? AppConstants.appearanceSystem
-        let opacity = snapshot[AppConstants.glassOpacityKey] as? Double ?? 0.8
-        let clampedOpacity = min(1, max(0.2, opacity))
-        let isDark: Bool
-        switch mode {
-        case AppConstants.appearanceDark:
-            isDark = true
-        case AppConstants.appearanceLight:
-            isDark = false
-        default:
-            isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        }
         glassView.appearance = NativeGlassFactory.resolvedAppearance()
-        glassView.materialOpacity = clampedOpacity
-        glassView.tintColor = isDark
-            ? NSColor.black.withAlphaComponent(0.16)
-            : NSColor.white.withAlphaComponent(0.16)
-        glassView.updateTransparency()
-        let reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
-            || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-        if reduceTransparency {
-            layer?.backgroundColor = NativeGlassFactory.surfaceColor(dark: isDark).cgColor
-        } else {
-            layer?.backgroundColor = nil
-        }
+        let dark = glassView.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        layer?.backgroundColor = NativeGlassFactory.prefersOpaqueGlass
+            ? NativeGlassFactory.surfaceColor(dark: dark).cgColor : nil
     }
 }
 
@@ -339,7 +418,8 @@ enum AppFonts {
         case title
     }
 
-    private static var registered: Set<URL> = []
+    private static var registered: [String: String] = [:]
+    private(set) static var sharedFamilies: [String: String] = [:]
     private static var families: [Role: (latin: String, cjk: String)] = [:]
     private static let weightAxis = NSNumber(value: 0x7767_6874)
     private static let cssWeights: [(weight: NSFont.Weight, value: Double)] = [
@@ -349,15 +429,33 @@ enum AppFonts {
 
     static func update(_ state: [String: Any]) {
         let roles = state["roles"] as? [String: [String: String]] ?? [:]
+        let sources = Set(roles.values.flatMap { $0.values })
+        for source in registered.keys where !source.hasPrefix("asset:") && !sources.contains(source) {
+            let url = URL(fileURLWithPath: source)
+            if CTFontManagerUnregisterFontsForURL(url as CFURL, .process, nil) {
+                registered.removeValue(forKey: source)
+            }
+        }
+        sharedFamilies = [:]
+        for source in sources {
+            guard let name = family(source), !source.hasPrefix("asset:") else { continue }
+            let url = URL(fileURLWithPath: source)
+            let descriptor = NSFontDescriptor(fontAttributes: [.family: name])
+            guard let font = NSFont(descriptor: descriptor, size: NSFont.systemFontSize),
+                  let selected = CTFontCopyAttribute(font, kCTFontURLAttribute) as? URL,
+                  selected.resolvingSymlinksInPath() == url.resolvingSymlinksInPath() else { continue }
+            sharedFamilies[url.lastPathComponent] = name
+        }
         families = Dictionary(uniqueKeysWithValues: roles.compactMap { name, pair in
             guard let role = Role(rawValue: name),
-                  let latin = pair["latin"].flatMap(family),
-                  let cjk = pair["cjk"].flatMap(family) else { return nil }
+                  let latin = pair["latin"].flatMap({ registered[$0] }),
+                  let cjk = pair["cjk"].flatMap({ registered[$0] }) else { return nil }
             return (role, (latin, cjk))
         })
     }
 
     private static func family(_ source: String) -> String? {
+        if let name = registered[source] { return name }
         let url: URL
         if source.hasPrefix("asset:") {
             let bundle = Bundle(identifier: "io.flutter.flutter.app") ?? .main
@@ -366,13 +464,12 @@ enum AppFonts {
         } else {
             url = URL(fileURLWithPath: source)
         }
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        if !registered.contains(url) {
-            guard CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil) else { return nil }
-            registered.insert(url)
-        }
-        let descriptors = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor]
-        return descriptors?.first.flatMap { CTFontDescriptorCopyAttribute($0, kCTFontFamilyNameAttribute) as? String }
+        guard let descriptors = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor],
+              let descriptor = descriptors.first,
+              let name = CTFontDescriptorCopyAttribute(descriptor, kCTFontFamilyNameAttribute) as? String,
+              CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil) else { return nil }
+        registered[source] = name
+        return name
     }
 
     static func font(_ role: Role, size: CGFloat, weight: NSFont.Weight = .regular, monospacedDigits: Bool = false) -> NSFont {
