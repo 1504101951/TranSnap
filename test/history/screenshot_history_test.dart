@@ -244,9 +244,10 @@ void main() {
     expect((preserved.single.width, preserved.single.height), (10, 20));
     expect(preserved.single.exists, isTrue);
     expect(File(preserved.single.path).readAsBytesSync(), fakePng(10, 20));
-    expect(store.directory.listSync().map((file) => file.path), [
-      preserved.single.path,
-    ]);
+    expect(
+      store.directory.listSync().map((file) => file.uri.pathSegments.last),
+      [File(preserved.single.path).uri.pathSegments.last],
+    );
 
     await store.record(
       captureId: 'a',
@@ -263,9 +264,10 @@ void main() {
     expect(updated.single.path, isNot(preserved.single.path));
     expect(File(preserved.single.path).existsSync(), isFalse);
     expect(File(updated.single.path).readAsBytesSync(), fakePng(30, 40));
-    expect(store.directory.listSync().map((file) => file.path), [
-      updated.single.path,
-    ]);
+    expect(
+      store.directory.listSync().map((file) => file.uri.pathSegments.last),
+      [File(updated.single.path).uri.pathSegments.last],
+    );
   });
 
   test('同一截图更新在提交时违反延迟约束，旧记录和图片保持原样', () async {
@@ -297,9 +299,10 @@ END;
     );
     expect(store.list().single.toMap(), original.toMap());
     expect(await File(original.path).readAsBytes(), fakePng(10, 20));
-    expect(store.directory.listSync().map((file) => file.path), [
-      original.path,
-    ]);
+    expect(
+      store.directory.listSync().map((file) => file.uri.pathSegments.last),
+      [File(original.path).uri.pathSegments.last],
+    );
     expect(store.database.autocommit, isTrue);
   });
 
