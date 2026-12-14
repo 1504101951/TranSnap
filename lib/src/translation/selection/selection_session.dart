@@ -100,8 +100,7 @@ class SelectionSession extends ChangeNotifier {
   bool get canSwapLanguages =>
       mode == TextMode.translate &&
       snapshot.phase == TranslationPhase.completed &&
-      _progress?.request.detectedLanguage?.isNotEmpty == true &&
-      snapshot.translatedText.trim().isNotEmpty;
+      _progress?.request.detectedLanguage?.isNotEmpty == true;
 
   static const assistUnavailable =
       '润色、纠错与解释需要模型服务（OpenAI、DeepSeek 或 Anthropic）；可在卡片上切换服务，或把默认翻译服务设为模型服务。';
@@ -274,22 +273,16 @@ class SelectionSession extends ChangeNotifier {
       targetOverride = previous.target;
       _directionBeforeSwap = null;
     }
-    return _reprocess(
-      mode,
-      serviceOverride,
-      source: snapshot.translatedText,
-      selectedProvider: activeProvider,
-    );
+    return _reprocess(mode, serviceOverride, selectedProvider: activeProvider);
   }
 
   Future<void> _reprocess(
     TextMode mode,
     String? serviceId, {
-    String? source,
     TranslationProvider? selectedProvider,
   }) async {
     if (!isExpanded || snapshot.phase == TranslationPhase.translating) return;
-    source ??= snapshot.sourceText;
+    final source = snapshot.sourceText;
     final language = activeLanguage;
     _cancelTranslation();
     this.mode = mode;

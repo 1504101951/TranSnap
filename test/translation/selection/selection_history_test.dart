@@ -35,7 +35,8 @@ class _Provider extends TranslationProvider {
 }
 
 void main() {
-  testWidgets('交换按钮在长顶栏内可点击，两栏淡换，历史保存两次交换的实际方向', (tester) async {
+  testWidgets('长顶栏内点击交换按钮后图标旋转，原文保持可见，历史保存实际方向', (tester) async {
+    const source = 'Hello from the editor.';
     const methods = MethodChannel('test/swap-history/methods');
     const events = EventChannel('test/swap-history/events');
     final messenger =
@@ -93,7 +94,7 @@ void main() {
         'type': BridgeEventTypes.selectionCaptured,
         'sessionId': 'swap-history',
         'gesture': SelectionGestureTypes.hotkey,
-        'text': 'Hello from the editor.',
+        'text': source,
         'sourceAppName': 'Notes',
         'x': 0,
         'y': 0,
@@ -116,19 +117,19 @@ void main() {
 
     await tester.tap(swap);
     await tester.pump();
-    expect(find.text('Hello from the editor.'), findsOneWidget);
-    expect(find.text('你好。'), findsWidgets);
+    expect(find.text(source), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 80));
     expect(
       tester.widget<RotationTransition>(rotation).turns.value,
       allOf(greaterThan(0), lessThan(0.5)),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Hello from the editor.'), findsNothing);
+    expect(find.text(source), findsOneWidget);
     expect(tester.widget<RotationTransition>(rotation).turns.value, 0.5);
 
     await tester.tap(swap);
     await tester.pumpAndSettle();
+    expect(find.text(source), findsOneWidget);
     expect(tester.widget<RotationTransition>(rotation).turns.value, 0);
     expect(find.text('自动检测（English）'), findsOneWidget);
     expect(
@@ -143,9 +144,9 @@ void main() {
         ),
       ),
       [
-        ('Hello from the editor.', '你好。', 'en', 'zh-CN', 'test-model', 'Notes'),
-        ('你好。', 'Good afternoon.', 'zh-CN', 'en', 'test-model', 'Notes'),
-        ('Good afternoon.', '下午好。', 'en', 'zh-CN', 'test-model', 'Notes'),
+        (source, '你好。', 'en', 'zh-CN', 'test-model', 'Notes'),
+        (source, 'Good afternoon.', 'zh-CN', 'en', 'test-model', 'Notes'),
+        (source, '下午好。', 'en', 'zh-CN', 'test-model', 'Notes'),
       ],
     );
     tester.platformDispatcher.accessibilityFeaturesTestValue =
@@ -155,9 +156,8 @@ void main() {
     await tester.tap(swap);
     await tester.pump();
     expect(tester.widget<RotationTransition>(rotation).turns.value, 0.5);
-    expect(find.text('Good afternoon.'), findsNothing);
     await tester.pumpAndSettle();
-    expect(session.snapshot.sourceText, '下午好。');
+    expect(session.snapshot.sourceText, source);
     expect(session.snapshot.translatedText, 'Hello once more.');
     expect(tester.takeException(), isNull);
   });

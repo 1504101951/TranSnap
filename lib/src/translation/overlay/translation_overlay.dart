@@ -108,7 +108,6 @@ class _TranslationOverlayState extends State<TranslationOverlay>
   TranslationPhase? _lastPhase;
   String? _lastSessionId;
   int _sweepCount = 0;
-  int _paneLanguageSwitch = 0;
   bool? _localSpeakingSource;
   final Map<String, int> _copyTriggers = {};
   final ScrollController _sourceScroll = ScrollController();
@@ -178,7 +177,6 @@ class _TranslationOverlayState extends State<TranslationOverlay>
       _localSpeakingSource = null;
       _copyTriggers.clear();
       _hoveredParagraph = null;
-      _paneLanguageSwitch = 0;
       Tooltip.dismissAllToolTips();
       if (_sourceScroll.hasClients) _sourceScroll.jumpTo(0);
       if (_resultScroll.hasClients) _resultScroll.jumpTo(0);
@@ -749,22 +747,7 @@ class _TranslationOverlayState extends State<TranslationOverlay>
         right: title == null ? paddingX - _hitOutset : paddingX,
         bottom: footerActions.isEmpty ? GlassMetrics.cardPaneBottom : 0,
       ),
-      child: AnimatedSwitcher(
-        duration: AppMotion.reduced(context)
-            ? Duration.zero
-            : MotionMetrics.languageSwapFadeDuration,
-        layoutBuilder: (current, previous) => Stack(
-          alignment: Alignment.topLeft,
-          children: [
-            for (final outgoing in previous)
-              ExcludeFocus(
-                child: ExcludeSemantics(child: IgnorePointer(child: outgoing)),
-              ),
-            ?current,
-          ],
-        ),
-        child: KeyedSubtree(key: ValueKey(_paneLanguageSwitch), child: body),
-      ),
+      child: body,
     );
     final column = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -988,12 +971,7 @@ class _TranslationOverlayState extends State<TranslationOverlay>
       ),
       _LanguageSwapButton(
         swapped: session.areLanguagesSwapped,
-        onPressed: session.canSwapLanguages
-            ? () {
-                setState(() => _paneLanguageSwitch += 1);
-                widget.onSwapLanguages();
-              }
-            : null,
+        onPressed: session.canSwapLanguages ? widget.onSwapLanguages : null,
       ),
       NativeGlassMenuButton<String>(
         key: const ValueKey('card-target-language'),

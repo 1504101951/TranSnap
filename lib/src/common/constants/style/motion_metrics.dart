@@ -16,7 +16,6 @@ abstract final class MotionMetrics {
   static const overlayLabelIn = Interval(0, 80 / 210);
 
   static const iconSwitchDuration = Duration(milliseconds: 160);
-  static const languageSwapFadeDuration = Duration(milliseconds: 180);
   static const iconSwitchFromScale = 0.6;
   static const iconSwitchBlur = 2.0;
 

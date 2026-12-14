@@ -57,7 +57,7 @@ class _DirectionalProvider extends TranslationProvider {
 void main() {
   final language = LanguageDirection(primaryCode: 'zh-CN', secondaryCode: 'en');
 
-  test('自动检测交换使用原译文和检测语言，再次交换恢复自动与原目标，下次翻译恢复设置', () async {
+  test('自动检测交换后按新方向处理原文，再次交换恢复自动与原目标，下次翻译恢复设置', () async {
     final session = SelectionSession(
       provider: _DirectionalProvider(),
       language: language,
@@ -73,14 +73,15 @@ void main() {
     await session.swapLanguages();
     expect(session.areLanguagesSwapped, isTrue);
     expect(session.sourceOverride, 'zh-CN');
-    expect(session.snapshot.sourceText, 'en→zh-CN: Hello');
-    expect(session.snapshot.translatedText, 'zh-CN→en: en→zh-CN: Hello');
+    expect(session.outputLanguage, 'en');
+    expect(session.snapshot.sourceText, 'Hello');
+    expect(session.snapshot.translatedText, 'zh-CN→en: Hello');
 
     await session.swapLanguages();
     expect(session.areLanguagesSwapped, isFalse);
     expect(session.sourceOverride, isNull);
-    expect(session.snapshot.sourceText, 'zh-CN→en: en→zh-CN: Hello');
-    expect(session.snapshot.translatedText, startsWith('zh-CN→zh-CN: '));
+    expect(session.snapshot.sourceText, 'Hello');
+    expect(session.snapshot.translatedText, 'en→zh-CN: Hello');
     expect(session.outputLanguage, 'zh-CN');
 
     await session.swapLanguages();
@@ -111,13 +112,14 @@ void main() {
     expect(session.sourceOverride, 'ja');
     expect(session.snapshot.detectedLanguage, 'ja');
     expect(session.outputLanguage, 'fr');
-    expect(session.snapshot.sourceText, 'fr→ja: Bonjour');
-    expect(session.snapshot.translatedText, 'ja→fr: fr→ja: Bonjour');
+    expect(session.snapshot.sourceText, 'Bonjour');
+    expect(session.snapshot.translatedText, 'ja→fr: Bonjour');
 
     await session.swapLanguages();
     expect(session.sourceOverride, 'fr');
-    expect(session.snapshot.sourceText, 'ja→fr: fr→ja: Bonjour');
-    expect(session.snapshot.translatedText, 'fr→ja: ja→fr: fr→ja: Bonjour');
+    expect(session.outputLanguage, 'ja');
+    expect(session.snapshot.sourceText, 'Bonjour');
+    expect(session.snapshot.translatedText, 'fr→ja: Bonjour');
   });
 
   test('未检测出源语言或原文为空时禁用交换，数值直出同样无法交换', () async {
@@ -194,7 +196,7 @@ void main() {
     }
   });
 
-  test('译文没有可供反向翻译的文字时禁用交换', () async {
+  test('已检测出语言且处理完成时，空白译文也能交换方向重新处理原文', () async {
     final session = SelectionSession(
       provider: RecordingProvider(
         events: const [TranslationUpdate(' \n'), TranslationCompleted()],
@@ -205,11 +207,13 @@ void main() {
     addTearDown(session.dispose);
     session.begin(sessionId: 'blank', text: 'Hello');
     await session.activate();
-    final before = session.snapshot;
-    expect(before.phase, TranslationPhase.completed);
-    expect(session.canSwapLanguages, isFalse);
+    expect(session.snapshot.phase, TranslationPhase.completed);
+    expect(session.canSwapLanguages, isTrue);
     await session.swapLanguages();
-    expect(session.snapshot, same(before));
+    expect(session.snapshot.phase, TranslationPhase.completed);
+    expect(session.snapshot.sourceText, 'Hello');
+    expect(session.sourceOverride, 'zh-CN');
+    expect(session.outputLanguage, 'en');
   });
 
   test('普通选区的整段数值保留格式并完成，含单位或文字的选区正常翻译', () async {
