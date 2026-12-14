@@ -18,13 +18,9 @@ namespace {
 
 double ReadGlassOpacity(const flutter::EncodableValue& value) {
   std::optional<double> opacity;
-  if (const auto* number = std::get_if<double>(&value)) {
-    opacity = *number;
-  } else if (const auto* number = std::get_if<int32_t>(&value)) {
-    opacity = *number;
-  } else if (const auto* number = std::get_if<int64_t>(&value)) {
-    opacity = static_cast<double>(*number);
-  }
+  if (const auto* real = std::get_if<double>(&value)) opacity = *real;
+  if (const auto* integer = std::get_if<int32_t>(&value)) opacity = *integer;
+  if (const auto* wide = std::get_if<int64_t>(&value)) opacity = static_cast<double>(*wide);
   return opacity && std::isfinite(*opacity)
              ? std::clamp(*opacity, protocol::kGlassOpacityMinimum, protocol::kGlassOpacityMaximum)
              : protocol::kGlassOpacityFallback;
