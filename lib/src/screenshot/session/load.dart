@@ -10,6 +10,11 @@ extension ScreenshotSessionLoad on ScreenshotSession {
         _changed();
       case MethodNames.screenshotChanged:
         _replace(Map<Object?, Object?>.from(call.arguments as Map));
+      case MethodNames.previewCaptureTarget:
+        final preview = call.arguments as Map;
+        if (_disposed || preview['id'] != _capture['id']) return;
+        _otherDisplayPreview = preview['expanded'] == true ? preview : null;
+        _changed();
       case MethodNames.publishScreenshotTranslation:
         _publishTranslation(Map<Object?, Object?>.from(call.arguments as Map));
       case MethodNames.screenshotToolbarSlot:
@@ -18,7 +23,7 @@ extension ScreenshotSessionLoad on ScreenshotSession {
         runToolbarSlot(args['modifiers'] as int, args['digit'] as int);
       case MethodNames.screenshotToolbarTab:
         if (!_acceptsKey((call.arguments as Map)['id'])) return;
-        _toolbarTab();
+        toolbarTab();
       case MethodNames.deleteScreenshotSelection:
         if (!_acceptsKey((call.arguments as Map)['id'])) return;
         deleteSelection();
@@ -80,7 +85,7 @@ extension ScreenshotSessionLoad on ScreenshotSession {
     _changed();
   }
 
-  void _toolbarTab() {
+  void toolbarTab() {
     final now = DateTime.now();
     final last = _lastToolbarTab;
     if (last != null &&
@@ -145,6 +150,7 @@ extension ScreenshotSessionLoad on ScreenshotSession {
     unawaited(_syncLivePreview());
     _recordingTarget = CaptureTarget.region;
     _recordingApplication = null;
+    _otherDisplayPreview = null;
     _recordingApplications = [];
     _loadingApplications = false;
     _applicationRequest++;
@@ -190,7 +196,7 @@ extension ScreenshotSessionLoad on ScreenshotSession {
 
   Future<void> _loadSource(Map<Object?, Object?> value) async {
     final token = value['pixelToken'] as int?;
-    final pixels = value['pixels'] as Uint8List?;
+    final pixels = value.remove('pixels') as Uint8List?;
     if (token == null && pixels == null) return;
     final width = (value['width'] as num).toInt();
     final height = (value['height'] as num).toInt();

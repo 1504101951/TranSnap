@@ -22,6 +22,8 @@ class GlobalHotkeys {
   GlobalHotkeys(const GlobalHotkeys&) = delete;
   GlobalHotkeys& operator=(const GlobalHotkeys&) = delete;
 
+  std::vector<shortcut_rules::Shortcut> UnavailableSlots() const;
+
   bool Apply(const std::vector<Request>& requests, std::string& error);
   void Pressed(int id);
 

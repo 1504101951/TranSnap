@@ -1,11 +1,15 @@
 #include "clipboard.h"
 
 #include <windows.h>
+#include <shlobj.h>
 
 #include <chrono>
 #include <cstring>
 #include <cwchar>
 #include <memory>
+#include <stdexcept>
+
+#include "image_io.h"
 
 #include "main_thread.h"
 #include "text_encoding.h"
@@ -70,21 +74,30 @@ std::optional<std::string> TextFrom(const OpenedClipboard&) {
   return Utf8FromUtf16(text.c_str());
 }
 
+template <typename Fill>
+bool Publish(UINT format, size_t size, Fill fill) {
+  std::unique_ptr<std::remove_pointer_t<HGLOBAL>, decltype(&::GlobalFree)> memory(
+      ::GlobalAlloc(GMEM_MOVEABLE, size), ::GlobalFree);
+  if (!memory) return false;
+  void* locked = ::GlobalLock(memory.get());
+  if (!locked) return false;
+  fill(static_cast<uint8_t*>(locked));
+  ::GlobalUnlock(memory.get());
+  if (!::SetClipboardData(format, memory.get())) return false;
+  memory.release();
+  return true;
+}
+
+bool Put(UINT format, const void* data, size_t size) {
+  return Publish(format, size, [=](uint8_t* buffer) { std::memcpy(buffer, data, size); });
+}
+
 bool Write(const Snapshot& snapshot, const OpenedClipboard&) {
   if (!::EmptyClipboard()) {
     return false;
   }
   for (const auto& [format, bytes] : snapshot) {
-    HGLOBAL memory = ::GlobalAlloc(GMEM_MOVEABLE, bytes.size());
-    void* locked = memory ? ::GlobalLock(memory) : nullptr;
-    if (!locked) {
-      continue;
-    }
-    std::memcpy(locked, bytes.data(), bytes.size());
-    ::GlobalUnlock(memory);
-    if (!::SetClipboardData(format, memory)) {
-      ::GlobalFree(memory);
-    }
+    Put(format, bytes.data(), bytes.size());
   }
   return true;
 }
@@ -162,28 +175,73 @@ unsigned long Sequence() {
   return ::GetClipboardSequenceNumber();
 }
 
+PixelImage ReadImage() {
+  std::optional<std::vector<uint8_t>> png;
+  {
+    OpenedClipboard opened;
+    if (!opened) throw std::runtime_error("无法读取剪贴板。");
+    png = Bytes(::RegisterClipboardFormatW(L"PNG"));
+    if (!png) {
+      auto bitmap = static_cast<HBITMAP>(::GetClipboardData(CF_BITMAP));
+      BITMAP info{};
+      if (!bitmap || !::GetObjectW(bitmap, sizeof(info), &info)) {
+        throw std::runtime_error("剪贴板中没有可读的图片。");
+      }
+      PixelImage image(info.bmWidth, info.bmHeight);
+      BITMAPINFO format{};
+      format.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+      format.bmiHeader.biWidth = image.width;
+      format.bmiHeader.biHeight = -image.height;
+      format.bmiHeader.biPlanes = 1;
+      format.bmiHeader.biBitCount = 32;
+      std::unique_ptr<std::remove_pointer_t<HDC>, decltype(&::DeleteDC)> dc(
+          ::CreateCompatibleDC(nullptr), ::DeleteDC);
+      if (!dc || ::GetDIBits(dc.get(), bitmap, 0, static_cast<UINT>(image.height),
+                             image.bgra.data(), &format, DIB_RGB_COLORS) != image.height) {
+        throw std::runtime_error("读取剪贴板位图失败。");
+      }
+      for (size_t i = 3; i < image.bgra.size(); i += 4) image.bgra[i] = 255;
+      return image;
+    }
+  }
+  return image_io::Decode(*png);
+}
+
+bool SetImage(const std::vector<uint8_t>& png, const PixelImage& image) {
+  BITMAPINFOHEADER header{};
+  header.biSize = sizeof(header);
+  header.biWidth = image.width;
+  header.biHeight = -image.height;
+  header.biBitCount = 32;
+  header.biPlanes = 1;
+  header.biSizeImage = static_cast<DWORD>(image.bgra.size());
+  const UINT format = ::RegisterClipboardFormatW(L"PNG");
+  OpenedClipboard opened;
+  if (!opened || !format || !::EmptyClipboard() || !Put(format, png.data(), png.size())) return false;
+  return Publish(CF_DIB, sizeof(header) + image.bgra.size(), [&](uint8_t* buffer) {
+    std::memcpy(buffer, &header, sizeof(header));
+    std::memcpy(buffer + sizeof(header), image.bgra.data(), image.bgra.size());
+  });
+}
+
+bool SetFile(const std::wstring& path) {
+  DROPFILES header{};
+  header.pFiles = sizeof(header);
+  header.fWide = TRUE;
+  std::vector<uint8_t> data(sizeof(header) + (path.size() + 2) * sizeof(wchar_t));
+  std::memcpy(data.data(), &header, sizeof(header));
+  std::memcpy(data.data() + sizeof(header), path.data(), path.size() * sizeof(wchar_t));
+  OpenedClipboard opened;
+  return opened && ::EmptyClipboard() && Put(CF_HDROP, data.data(), data.size());
+}
+
 bool SetText(const std::string& text) {
   std::wstring wide = Utf16FromUtf8(text);
   OpenedClipboard opened;
   if (!opened || !::EmptyClipboard()) {
     return false;
   }
-  size_t bytes = (wide.size() + 1) * sizeof(wchar_t);
-  HGLOBAL memory = ::GlobalAlloc(GMEM_MOVEABLE, bytes);
-  void* locked = memory ? ::GlobalLock(memory) : nullptr;
-  if (!locked) {
-    if (memory) {
-      ::GlobalFree(memory);
-    }
-    return false;
-  }
-  std::memcpy(locked, wide.c_str(), bytes);
-  ::GlobalUnlock(memory);
-  if (!::SetClipboardData(CF_UNICODETEXT, memory)) {
-    ::GlobalFree(memory);
-    return false;
-  }
-  return true;
+  return Put(CF_UNICODETEXT, wide.c_str(), (wide.size() + 1) * sizeof(wchar_t));
 }
 
 void ReadCopiedText(std::function<void()> copy,

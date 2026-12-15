@@ -14,6 +14,10 @@ enum CapturePhase {
   static CapturePhase parse(String wire) => values.byName(wire);
 }
 
+enum ScrollDriver { manual, bar, keys }
+
+enum ScrollAction { wait, scroll, rewind, bottom, unsupported }
+
 enum RecordingExport {
   mp4,
   gif,

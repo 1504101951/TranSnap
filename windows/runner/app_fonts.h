@@ -2,11 +2,13 @@
 #define RUNNER_APP_FONTS_H_
 
 #include <flutter/encodable_value.h>
+#include <wrl/client.h>
 
 #include <string>
 
 struct HDC__;
 struct tagRECT;
+struct IDWriteTextLayout;
 
 namespace app_fonts {
 
@@ -26,6 +28,12 @@ struct Extent {
 };
 
 void Update(const flutter::EncodableMap& state);
+
+Microsoft::WRL::ComPtr<IDWriteTextLayout> SingleLine(
+    const std::wstring& text, const Style& style, double scale, float width, float height, Align align);
+
+Microsoft::WRL::ComPtr<IDWriteTextLayout> FittedBody(
+    const std::wstring& text, double scale, float width, float height);
 
 Extent Measure(const std::wstring& text, const Style& style, double scale, int max_width);
 

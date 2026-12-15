@@ -2,6 +2,7 @@
 
 #include <windows.h>
 
+#include <atomic>
 #include <cstdlib>
 #include <utility>
 
@@ -16,6 +17,8 @@ using flutter::EncodableValue;
 namespace {
 
 SelectionMonitor* g_monitor = nullptr;
+std::atomic<uint64_t> last_user_input = 0;
+std::atomic<bool> hooks_ready = false;
 
 bool Pressed(int key) {
   return (GetAsyncKeyState(key) & 0x8000) != 0;
@@ -40,9 +43,9 @@ bool PointIsOwnProcess(long x, long y) {
 
 LRESULT CALLBACK MouseProc(int code, WPARAM message, LPARAM data) {
   const auto* event = reinterpret_cast<const MSLLHOOKSTRUCT*>(data);
-  if (code == HC_ACTION && g_monitor && (message == WM_LBUTTONDOWN || message == WM_LBUTTONUP) &&
-      event->dwExtraInfo != protocol::kSyntheticEventTag) {
-    g_monitor->HandleMouse(message == WM_LBUTTONDOWN, event->pt.x, event->pt.y, event->time);
+  if (code == HC_ACTION && g_monitor && event->dwExtraInfo != protocol::kSyntheticEventTag) {
+    if (!(event->flags & LLMHF_INJECTED)) last_user_input = ::GetTickCount64();
+    g_monitor->HandleMouse(static_cast<unsigned>(message), event->pt.x, event->pt.y, event->time);
   }
   return CallNextHookEx(nullptr, code, message, data);
 }
@@ -53,6 +56,7 @@ LRESULT CALLBACK KeyboardProc(int code, WPARAM message, LPARAM data) {
   bool up = message == WM_KEYUP || message == WM_SYSKEYUP;
   if (code == HC_ACTION && g_monitor && (down || up) &&
       event->dwExtraInfo != protocol::kSyntheticEventTag) {
+    if (!(event->flags & LLKHF_INJECTED)) last_user_input = ::GetTickCount64();
     unsigned extended = (event->flags & LLKHF_EXTENDED) ? key_names::kExtended : 0;
     if (g_monitor->HandleKey(down, event->scanCode | extended)) {
       return 1;
@@ -68,9 +72,17 @@ SelectionMonitor::SelectionMonitor(Delegate delegate) : delegate_(std::move(dele
   HINSTANCE module = GetModuleHandleW(nullptr);
   mouse_hook_ = SetWindowsHookExW(WH_MOUSE_LL, MouseProc, module, 0);
   keyboard_hook_ = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, module, 0);
+  last_user_input = ::GetTickCount64();
+  hooks_ready = mouse_hook_ && keyboard_hook_;
+}
+
+std::optional<uint64_t> SelectionMonitor::LastUserInput() {
+  if (!hooks_ready) return std::nullopt;
+  return last_user_input.load();
 }
 
 SelectionMonitor::~SelectionMonitor() {
+  hooks_ready = false;
   if (mouse_hook_) {
     UnhookWindowsHookEx(mouse_hook_);
   }
@@ -80,7 +92,10 @@ SelectionMonitor::~SelectionMonitor() {
   g_monitor = nullptr;
 }
 
-void SelectionMonitor::HandleMouse(bool down, long x, long y, unsigned long time) {
+void SelectionMonitor::HandleMouse(unsigned message, long x, long y, unsigned long time) {
+  delegate_.pointer(message, x, y);
+  if (message != WM_LBUTTONDOWN && message != WM_LBUTTONUP) return;
+  const bool down = message == WM_LBUTTONDOWN;
   bool automatic = delegate_.automatic();
   if (!automatic && !down) {
     return;
@@ -142,6 +157,7 @@ bool SelectionMonitor::HandleKey(bool down, unsigned scan_code) {
   }
   if (escape && down) {
     ClearPendingKey();
+    if (delegate_.escape()) return true;
     delegate_.invalidate(protocol::kEscapePressedEvent);
     return false;
   }

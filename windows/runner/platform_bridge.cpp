@@ -9,7 +9,6 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
-#include <cwctype>
 #include <map>
 #include <optional>
 #include <system_error>
@@ -17,9 +16,15 @@
 #include <vector>
 
 #include "app_fonts.h"
+#include "capture_controller.h"
+#include "channel_values.h"
+#include "channel_work.h"
+#include "mcp_host.h"
 #include "credentials.h"
 #include "file_dialogs.h"
+#include "image_commands.h"
 #include "language_detection.h"
+#include "screenshot_controller.h"
 #include "message_window.h"
 #include "preferences_store.h"
 #include "protocol.h"
@@ -69,17 +74,8 @@ std::optional<std::pair<int64_t, int64_t>> AccentPair(const std::string& mode) {
   return std::make_pair(0xFF000000 | rgb, 0xFF000000 | dark);
 }
 
-const EncodableValue* Find(const EncodableMap& map, const char* key) {
-  auto entry = map.find(EncodableValue(key));
-  return entry == map.end() ? nullptr : &entry->second;
-}
-
-template <typename T>
-std::optional<T> Get(const EncodableMap& map, const char* key) {
-  const auto* value = Find(map, key);
-  const auto* typed = value ? std::get_if<T>(value) : nullptr;
-  return typed ? std::optional<T>(*typed) : std::nullopt;
-}
+using channel_values::Find;
+using channel_values::Get;
 
 std::optional<EncodableMap> StringMap(const EncodableValue& value) {
   const auto* map = std::get_if<EncodableMap>(&value);
@@ -129,19 +125,48 @@ PlatformBridge::PlatformBridge(flutter::BinaryMessenger* messenger, OverlayWindo
             sink_ = nullptr;
             return nullptr;
           }));
+  screenshots_ = std::make_unique<ScreenshotController>(*this);
   capture_ = std::make_unique<SelectionCapture>(SelectionCapture::Delegate{
       [this](const char* method, EncodableValue arguments, SelectionMonitor::Reply reply) {
         RequestApplication(method, std::move(arguments), std::move(reply));
       },
       [this](const EncodableMap& event) { Emit(event); },
-      [this]() { return Automatic(); },
+      [this]() { return Automatic() && !screenshots_->Active(); },
       [this](const std::wstring& executable) { return Excluded(executable); },
       [this](const std::string& session_id) { overlay_.Hide(session_id); },
-      [this](long x, long y) { return overlay_.Contains(x, y); },
+      [this](long x, long y) {
+        screenshots_->SelectPin({x, y});
+        return screenshots_->Active() || overlay_.Contains(x, y);
+      },
       [this]() { return PrefersDark(); },
+      [this]() { return screenshots_->Escape(); },
+      [this]() { return screenshots_->Active(); },
+      [this](unsigned message, long x, long y) { screenshots_->Media().Mouse(message, {x, y}); },
   });
   hotkeys_ = std::make_unique<GlobalHotkeys>(
-      [this](const std::string& gesture) { capture_->Capture(gesture); });
+      [this](const std::string& gesture) {
+        if (gesture == protocol::kScreenshotGesture) {
+          screenshots_->Freeze();
+        } else {
+          capture_->Capture(gesture);
+        }
+      });
+  try {
+    mcp_ = std::make_unique<mcp::Host>(*this, data_directory_);
+    ConfigureMcp();
+  } catch (...) {
+    mcp_.reset();
+    ::OutputDebugStringW(Utf16FromUtf8("TranSnap MCP unavailable: " + channel_work::Error()).c_str());
+  }
+}
+
+PlatformBridge::~PlatformBridge() {
+  mcp_.reset();
+  screenshots_.reset();
+}
+
+ScreenshotController& PlatformBridge::Screenshots() {
+  return *screenshots_;
 }
 
 bool PlatformBridge::HotkeyRequests(const EncodableMap& settings,
@@ -253,15 +278,10 @@ bool PlatformBridge::Excluded(const std::wstring& executable) const {
   if (!apps || executable.empty()) {
     return false;
   }
-  auto lower = [](std::wstring text) {
-    std::transform(text.begin(), text.end(), text.begin(),
-                   [](wchar_t character) { return static_cast<wchar_t>(std::towlower(character)); });
-    return text;
-  };
-  std::wstring target = lower(executable);
+  const auto target = FoldWindowsName(executable);
   return std::any_of(apps->begin(), apps->end(), [&](const auto& entry) {
     const auto* id = std::get_if<std::string>(&entry.first);
-    return id && lower(Utf16FromUtf8(*id)) == target;
+    return id && FoldWindowsName(Utf16FromUtf8(*id)) == target;
   });
 }
 
@@ -414,7 +434,41 @@ bool PlatformBridge::HandleLocal(const Call& call, Result& result) {
     return true;
   }
   if (method == protocol::kCapabilities) {
-    result->Success(EncodableValue(EncodableList{}));
+    EncodableList capabilities{EncodableValue(protocol::kScreenshotCapability),
+                               EncodableValue(protocol::kRecordingCapability),
+                               EncodableValue(protocol::kLiveCapability)};
+    if (mcp_) capabilities.emplace_back(protocol::kMcpCapability);
+    result->Success(EncodableValue(std::move(capabilities)));
+  } else if (method == protocol::kMcpHelperPath) {
+    if (mcp_) result->Success(EncodableValue(mcp_->Helper()));
+    else result->Error(protocol::kMcpUnavailableError, protocol::mcp::kUntrusted);
+  } else if (method == protocol::kPublishLiveRegion) {
+    screenshots_->Media().PublishLive(args);
+    result->Success();
+  } else if (method == protocol::kSystemShortcuts) {
+    EncodableList slots;
+    for (const auto& shortcut : hotkeys_->UnavailableSlots()) {
+      const auto key = key_names::Name(shortcut.scan_code);
+      if (!key) continue;
+      EncodableList modifiers;
+      for (const auto& name : key_names::ModifierNames(shortcut.modifiers)) modifiers.emplace_back(name);
+      slots.emplace_back(EncodableMap{{EncodableValue("key"), EncodableValue(*key)},
+                                      {EncodableValue("modifiers"), EncodableValue(std::move(modifiers))}});
+    }
+    result->Success(EncodableValue(std::move(slots)));
+  } else if (method == protocol::kOpenFile) {
+    auto path = Get<std::string>(args, "path");
+    if (!path || path->empty()) {
+      result->Error(protocol::kBadArgsError, "缺少图片文件路径。");
+    } else {
+      screenshots_->OpenFile(Utf16FromUtf8(*path));
+      result->Success(EncodableValue(true));
+    }
+  } else if (method == protocol::kPublishScreenshotTranslation) {
+    screenshots_->Publish(args);
+    result->Success();
+  } else if (HandleImageCommand(call, result, data_directory_ / L"Stickers")) {
+    return true;
   } else if (method == protocol::kLoadSettings) {
     if (!preferences_error_.empty()) {
       result->Error(protocol::kBadSettingsError, preferences_error_);
@@ -811,7 +865,16 @@ EncodableMap PlatformBridge::AppearanceSnapshot(HWND__* window) const {
   return snapshot;
 }
 
+void PlatformBridge::ConfigureMcp() {
+  if (!mcp_ || !preferences_error_.empty() || data_directory_.empty()) return;
+  const bool dark = PrefersDark();
+  const auto colors = AppearanceSnapshot(overlay_window_);
+  const auto accent = channel_values::Require<int64_t>(colors, dark ? protocol::kAccentDarkKey : protocol::kAccentLightKey);
+  mcp_->Configure(preferences_, dark, static_cast<uint32_t>(accent) & 0xffffff);
+}
+
 void PlatformBridge::BroadcastAppearance() {
+  ConfigureMcp();
   if (appearance_changed_) {
     appearance_changed_();
   }

@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../common/widgets/icon/line_icon.dart';
 import '../../common/constants/style/glass_metrics.dart';
+import '../../common/constants/screenshot/screenshot_actions.dart';
 import '../../common/constants/protocol/method_names.dart';
 import '../../common/utils/date_text.dart';
 import '../../common/widgets/motion/app_motion.dart';
@@ -319,9 +320,7 @@ class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
                 GlassButton.text(
                   busy: _busyAction == 'clear',
                   onPressed:
-                      _busyAction != null ||
-                          records == null ||
-                          records.isEmpty
+                      _busyAction != null || records == null || records.isEmpty
                       ? null
                       : _clearAll,
                   child: const Text('清空截图历史'),
@@ -541,7 +540,7 @@ class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
                                   : null,
                             ),
                             action(
-                              '在 Finder 中显示',
+                              ScreenshotActions.revealLabel,
                               const LineIcon(LucideIcons.folderOpen),
                               _busyAction == null
                                   ? () => _run(MethodNames.revealFile, path)

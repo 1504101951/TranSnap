@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,6 +7,8 @@ import 'package:transnap/src/common/constants/protocol/preference_keys.dart';
 import 'package:transnap/src/common/constants/screenshot/screenshot_actions.dart';
 import 'package:transnap/src/common/constants/screenshot/toolbar_grid.dart';
 import 'package:transnap/src/common/preferences/app_settings.dart';
+import 'package:transnap/src/common/preferences/screenshot_toolbar_edits.dart';
+import 'package:transnap/src/screenshot/toolbar/toolbar_layout.dart';
 import 'package:transnap/src/common/constants/protocol/shortcut_keys.dart';
 import 'package:transnap/src/common/widgets/glass/native_glass.dart';
 import 'package:transnap/src/settings/screenshot/screenshot_toolbar_editor.dart';
@@ -103,10 +106,11 @@ void main() {
         containsPair('modifiers', ['control']),
       ),
     );
-    expect(
-      ToolbarColumn(cmd | opt | ctrl, const []).toMap()['modifiers'],
-      ['control', 'alt', 'meta'],
-    );
+    expect(ToolbarColumn(cmd | opt | ctrl, const []).toMap()['modifiers'], [
+      'control',
+      'alt',
+      'meta',
+    ]);
     final restored = ScreenshotToolbarPreferences.fromMap(map);
     expect(
       restored.columns.map((c) => c.slots),
@@ -115,7 +119,10 @@ void main() {
     expect(restored.columns.map((c) => c.modifiers), [cmd, opt, ctrl]);
     expect(restored.children, value.children);
     expect(restored.hidden, {ScreenshotActions.save});
-    expect(restored.favorites, [ScreenshotActions.text, ScreenshotActions.crop]);
+    expect(restored.favorites, [
+      ScreenshotActions.text,
+      ScreenshotActions.crop,
+    ]);
   });
 
   test('没有网格的旧结构整体重置为默认网格，不迁移旧顺序与快捷键', () {
@@ -300,6 +307,54 @@ void main() {
     expect(withTranslate('Digit7', cmd).validate, returnsNormally);
   });
 
+  group('Windows 工具栏', () {
+    setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.windows);
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    test('未设置的组保留工具位置，常用格位独立生效', () {
+      final value = ToolbarEdits.addColumn(ScreenshotToolbarPreferences());
+      final loaded = ScreenshotToolbarPreferences.fromMap(value.toMap());
+      expect(loaded.columns.map((column) => column.modifiers), [0, 0, 0]);
+      expect(loaded.columns.first.slots.first, ScreenshotActions.arrow);
+      expect(ToolbarLayout.grid(loaded), isEmpty);
+      expect(loaded.shortcutLabel(ScreenshotActions.arrow), isNull);
+      expect(loaded.actionAt(0, 1), ScreenshotActions.crop);
+      expect(loaded.actionAt(cmd, 1), isNull);
+    });
+
+    test('自选 Windows 组合可包含 Shift，重复组合和已用格位的全局快捷键拒绝保存', () {
+      const mask = ctrl | ShortcutModifiers.shift;
+      final value = ToolbarEdits.withModifiers(
+        ScreenshotToolbarPreferences(),
+        0,
+        mask,
+      );
+      final loaded = ScreenshotToolbarPreferences.fromMap(value.toMap());
+      expect(loaded.shortcutLabel(ScreenshotActions.arrow), 'Ctrl+Shift+1');
+      expect(loaded.actionAt(mask, 1), ScreenshotActions.arrow);
+      expect(
+        ToolbarLayout.grid(loaded).single.cells.first,
+        ScreenshotActions.arrow,
+      );
+      expect(
+        ToolbarEdits.withModifiers(loaded, 1, mask).validate,
+        throwsFormatException,
+      );
+      final settings = AppSettings(
+        primaryLanguage: 'zh',
+        screenshotToolbar: loaded,
+        screenshotShortcut: (key: 'Digit1', modifiers: mask, label: '1'),
+      );
+      expect(settings.validate, throwsFormatException);
+      settings.screenshotShortcut = (
+        key: 'Digit6',
+        modifiers: mask,
+        label: '6',
+      );
+      expect(settings.validate, returnsNormally);
+    });
+  });
+
   group('网格编辑器', () {
     Future<ScreenshotToolbarPreferences Function()> pumpEditor(
       WidgetTester tester,
@@ -340,6 +395,28 @@ void main() {
       await gesture.up();
       await tester.pumpAndSettle();
     }
+
+    testWidgets('Windows 多个未设置分组可分别设置和清除，不丢失工具', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      try {
+        final saved = await pumpEditor(tester, ScreenshotToolbarPreferences());
+        expect(find.text('未设置'), findsNWidgets(2));
+        final first = find.byKey(const ValueKey('toolbar-modifiers-0'));
+        await tester.tap(first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Ctrl').last);
+        await tester.pumpAndSettle();
+        expect(saved().actionAt(ctrl, 1), ScreenshotActions.arrow);
+        await tester.tap(first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('未设置').hitTestable());
+        await tester.pumpAndSettle();
+        expect(saved().actionAt(ctrl, 1), isNull);
+        expect(saved().columns.first.slots.first, ScreenshotActions.arrow);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
 
     testWidgets('空格位支持自由拖入；与系统快捷键相同的格子标红说明系统优先', (tester) async {
       final saved = await pumpEditor(

@@ -147,8 +147,8 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
     private func start(_ source: [String: Any], scrolling: Bool, region: MediaCaptureService.Region? = nil) {
         let token = service.id
         guard let screenshotID = screenshot.liveCaptureID else { return }
-        Task { @MainActor in
-            guard !shuttingDown, token == service.id, !hasPendingCapture,
+        Task { @MainActor [weak self] in
+            guard let self, !shuttingDown, token == service.id, !hasPendingCapture,
                   screenshotID == screenshot.liveCaptureID else { return }
             do {
                 if let region { try service.select(region) }
@@ -157,8 +157,19 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
                 if let id = source["sourceID"] as? NSNumber {
                     originScreen = NSScreen.screens.first { $0.displayID == id.uint32Value }
                 }
-                if scrolling { try await service.startScrolling() }
-                else {
+                if scrolling {
+                    try await service.startScrolling { [weak self] method, arguments in
+                        guard let self else { throw CancellationError() }
+                        while self.pendingStartup != nil { try await Task.sleep(for: .milliseconds(10)) }
+                        try Task.checkCancellation()
+                        guard let channel = self.channel else { throw CancellationError() }
+                        return await withCheckedContinuation { continuation in
+                            channel.invokeMethod(method, arguments: arguments) {
+                                continuation.resume(returning: $0)
+                            }
+                        }
+                    }
+                } else {
                     guard let delay = source["delay"] as? Int else {
                         throw GIFExporter.ExportError(message: "录制延时参数无效。")
                     }
@@ -264,6 +275,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
             ]
         }
         var state = service.snapshot()
+        state[AppConstants.capabilitiesMethod] = AppConstants.platformCapabilities
         state["previewScale"] = originScreen?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 1
         if CapturePresentation.playbackPhases.contains(service.phase) {
             state["playing"] = player?.timeControlStatus == .playing

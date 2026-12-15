@@ -9,6 +9,7 @@
 #include <string>
 
 #include "platform_bridge.h"
+#include "protocol.h"
 #include "win32_window.h"
 
 class AuxiliaryWindow : public Win32Window {
@@ -19,16 +20,31 @@ class AuxiliaryWindow : public Win32Window {
     unsigned int width;
     unsigned int height;
     std::string refresh_method;
+    std::string channel = protocol::kSettingsChannel;
+    std::function<bool(const PlatformBridge::Call&, PlatformBridge::Result&)> handle = {};
+    std::function<void(HWND)> present = {};
+    std::function<void()> close = {};
+    int minimum_width = 0;
+    int minimum_height = 0;
   };
 
   AuxiliaryWindow(PlatformBridge& bridge, Options options);
   ~AuxiliaryWindow() override;
 
-  void Open();
+  bool Open();
+
+  void Invoke(const char* method, flutter::EncodableValue arguments,
+              PlatformBridge::Result result = nullptr);
+
+  HWND View() const;
+
+  flutter::FlutterEngine* Engine() const;
 
   void Refresh();
 
   void ApplyTheme();
+
+  void SetMinimumSize(int width, int height);
 
  protected:
   bool OnCreate() override;
@@ -46,6 +62,7 @@ class AuxiliaryWindow : public Win32Window {
 
   PlatformBridge& bridge_;
   Options options_;
+  std::shared_ptr<char> alive_;
   bool ready_ = false;
   int appearance_token_ = 0;
   std::unique_ptr<flutter::FlutterViewController> controller_;

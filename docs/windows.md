@@ -1,26 +1,58 @@
-# Windows 构建说明
+# Windows 构建与实测
 
-## 一、自动构建
+Windows x64 版本**待真机验收**。最低系统为 Windows 10 2004（build 19041）。程序启动时会加载 Media Foundation。Windows 10 N 和 Windows 11 N 需要先从系统可选功能安装 [Media Feature Pack](https://support.microsoft.com/en-us/windows/experience/platform-variants/media-feature-pack-for-windows-n) 并重启。Windows 11 22H2 及以上可使用系统亚克力，系统不支持或用户要求减少透明度时使用不透明底色。
 
-推送到 `origin/main` 或在 GitHub Actions 手动触发时，由 `.github/workflows/windows.yml` 在 `windows-latest` 上执行构建、Dart 与 C++/GoogleTest 原生单测、产物上传及 `scripts/windows-smoke.ps1` 桌面冒烟测试。
+## 1. 获取与安装
 
-## 二、本机构建
+- 在 [Windows 工作流](https://github.com/1504101951/TranSnap/actions/workflows/windows.yml) 成功的运行记录中下载 `TranSnap-windows-x64-<提交号>`，完整解压后运行 `TranSnap.exe`。保留同目录的 DLL、`data` 和 MCP 助手。安装测试使用 `TranSnap-windows-installer-<提交号>`。
+- 正式分发只通过 [GitHub Releases](https://github.com/1504101951/TranSnap/releases)。选择带有 `TranSnap-Setup.exe` 和 `TranSnap-Setup.exe.sha256` 的版本，在下载目录用 `Get-FileHash .\TranSnap-Setup.exe -Algorithm SHA256` 核对。安装程序暂未签名，SmartScreen 提示的处理见 [README](../README.md#安装与运行)。
+- 程序默认安装到当前用户的 `%LOCALAPPDATA%\Programs\TranSnap`，建立开始菜单快捷方式和卸载项。安装前请求已有实例正常退出，等待最多 30 秒。请先处理未保存的结果。安装完成后启动应用。静默安装参数为 `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-`。
+- 卸载默认保留设置、凭据和历史。交互卸载时可勾选「同时删除我的设置与历史」，同时清理下载字体和操控日志。静默卸载保留上述数据。用户导出的文件和导入的贴纸图片保留。
 
-在装有 Visual Studio「使用 C++ 的桌面开发」工作负载的 Windows 上执行：
+## 2. 界面与数据
 
-```bash
+1. 手动启动打开设置，登录启动只显示托盘图标。重复启动打开已有实例的设置。托盘提供设置、翻译历史、仅使用快捷键、区域截图、截取显示器、打开图片、从剪贴板打开图片与退出。活动期间可停止采集、实时翻译或操控。
+2. 选中文字由 UI Automation 读取。读取失败时可用 Ctrl+C 复制并还原剪贴板。密码框不读取。排除应用按可执行文件路径识别。系统翻译、词典释义、生词本与 macOS 权限向导在 Windows 隐藏。
+3. 翻译、输入翻译与截图没有默认全局快捷键。全局快捷键至少包含 Ctrl、Alt 或 Win，保留文本编辑组合键。截图工具栏修饰键可选 Ctrl、Alt、Shift、Win，常用组以外未分配修饰键的组仅在设置中出现。全局与工具栏快捷键不能冲突。
+4. 区域截图冻结每个显示器的原始像素。托盘「截取显示器」选中指定整屏。支持编辑、复制 PNG 与位图、保存、桌面贴图、文字识别和原位翻译。Windows OCR 依赖系统已安装的识别语言。[微软文档](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr)仅对具有包身份的桌面应用提供支持，独立解压或纯 Inno 安装没有包身份，截图识别、原位翻译、实时翻译和 MCP 文字输出均需实机核验。表格按普通文本行输出，二维码和条码入口隐藏。截图历史最多保留 100 条和 30 天，可拼接、拆分、比较或在资源管理器中显示。
+5. 录屏按选区、显示器或应用采集，输出无音轨的 30 fps H.264 MP4。可逐帧裁剪、播放、复制文件、保存 MP4 或导出 GIF、APNG。复制的视频位于 `%TEMP%\TranSnap-Clipboard`，关闭结果窗口后仍可粘贴，下次启动清理。Windows 提供五种自绘点击特效，隐藏 macOS 系统特效与 WebM 导出。长截图支持手动滚动和自动滚动，自动模式优先用 UI Automation 的 ScrollPattern。
+6. 录制目标行可开启实时翻译，是否写入视频由实时录屏偏好决定。暂停、恢复与重新开始都会重置画面去重状态。译文盖层在截图编辑时收起，同步录制的视频包含可见译文。
+7. `%APPDATA%\TranSnap` 下的 `preferences.json`、`translation_history.sqlite`、`ScreenshotHistory`、`Fonts`、`Stickers`、`control.log` 分别保存偏好、数据库、历史图片、下载字体、贴纸与操控记录。服务凭据由 Windows 凭据管理器保存，目标为 `TranSnap/credentials/<服务标识>`。登录启动写入当前用户的 `Run` 项。导出根目录默认是用户「图片」下的「截图」，再按截图、视频、gif、apng 和本地日期分目录。
+
+## 3. 本地 MCP
+
+同一安装目录中有 `transnap-mcp.exe` 且主程序成功创建命名管道时，设置页显示 MCP。管道只接受当前用户的本地连接，以首个实例创建。连接建立后，双方持有对端进程句柄，核对可执行文件路径、用户 SID 和会话。主程序只接受同目录的 `transnap-mcp.exe`，助手只接受同目录的 `TranSnap.exe`。
+
+主程序运行时，客户端以 stdio 启动助手。工具包括 `app`、`capture`、`snapshot`、`act`、`drag`。Windows 的 `bundle_id` 使用可执行文件完整路径。操控默认为「关闭」，仍允许只读请求。「确认后允许」在会话内按应用核准。「完全允许」也保留敏感应用、排除应用、系统应用禁退、快捷键限制和操作审计。预览小窗或托盘可随时停止。会话在空闲 5 分钟或累计 30 分钟时失效。
+
+显示器截图在裁切、缩放和文字识别前遮黑受保护窗口所在区域。取帧前后若检测到受保护窗口的进程、窗口或覆盖区域发生变化，本次请求返回错误，画面稳定后可重试。使用客户端配置中主程序给出的助手路径。
+
+| 客户端 | Windows 接入位置 |
+| --- | --- |
+| Claude Code、Codex、Grok | 根据 PATH 和 PATHEXT 查找 `claude`、`codex`、`grok`，npm 的 .cmd 通过命令解释器启动 |
+| Claude 桌面 | `%APPDATA%\Claude\claude_desktop_config.json` |
+| Pi Agent | `%USERPROFILE%\.pi\agent\mcp.json` |
+| DeepSeek Harness | `%DSH_HOME%\cordis.patch.yml`，未设置时使用 `%USERPROFILE%\.dsh\cordis.patch.yml` |
+
+## 4. 本机构建
+
+在 Windows x64 上安装 Flutter 3.47.7、Visual Studio 的「使用 C++ 的桌面开发」工作负载、Windows SDK 和 PowerShell 7。打包使用 [Inno Setup](https://jrsoftware.org/isdl.php) 7.1.1 x64。以下命令从仓库根目录运行。将最后一条命令的编译器路径替换为本机位置。
+
+```powershell
+flutter pub get
+flutter analyze
+flutter test
 flutter build windows --release
+cmake -S windows/test -B build/native-tests
+cmake --build build/native-tests --config Release
+ctest --test-dir build/native-tests -C Release --output-on-failure
+./scripts/package-windows.ps1 -Compiler 'C:\Tools\Inno Setup 7\ISCC.exe'
 ```
 
-产物位于 `build/windows/x64/runner/Release/`。
+运行目录为 `build/windows/x64/runner/Release`。打包脚本校验应用与 `pubspec.yaml` 的版本、必要文件及根目录程序与 DLL 的 x64 架构。输出 `dist/TranSnap-Setup.exe` 和单独的 SHA-256 文件。安装程序保持未签名。
 
-## 三、运行与实测
+## 5. CI 与验收
 
-运行要求：Windows 10 1903 及以上 x64；Windows 11 22H2 及以上使用系统亚克力背景，更早版本使用不透明底色。
+`.github/workflows/windows.yml` 在推送 main、手动触发和发布工作流调用时构建、跑 Dart 和原生测试、打包并上传产物。`windows-mcp-smoke.ps1` 检查协议及主程序运行和退出时的连接结果。桌面冒烟和覆盖安装测试会操作窗口、进程、用户数据和注册表，只在无既有安装的干净测试账户中执行。`release.yml` 等待 Windows 工作流成功，核对哈希后将安装程序、对应校验文件和 Mac 包发布到同一个版本。
 
-1. 手动启动打开设置窗口，登录时启动只显示托盘图标；已在运行时再次启动由已有实例打开设置窗口。托盘菜单为「设置」「翻译历史」「仅使用快捷键」「退出」；设置与翻译历史窗口打开时出现在任务栏。
-2. 数据位置：偏好 `%APPDATA%\TranSnap\preferences.json`，翻译历史等应用数据在 `%APPDATA%\TranSnap\`，服务密钥在 Windows 凭据管理器（目标名 `TranSnap/credentials/<服务标识>`），登录时启动写入当前用户的 `Run` 注册表项。
-3. 不需要系统权限授权；不提供系统翻译、词典释义与生词本、截图、录制、实时翻译与 MCP 入口。
-4. 划词：拖选、双击、三击、Ctrl+A、Shift 配合方向键与 Home、End、PageUp、PageDown 后出现触发按钮；选中文字经 UI Automation 读取，读不到时用 Ctrl+C 复制兜底并还原剪贴板；密码框不读取。
-5. 快捷键：没有默认值，未录制显示「未设置」，已录制可清除；在设置中录制全局翻译与输入翻译快捷键（至少含 Ctrl、Alt 或 Win），Ctrl（可加 Shift）搭配 A、Z、Y、X、C、V 保留给文本编辑；被其他应用占用时设置保存失败并指明是哪个快捷键。
-6. 排除应用按可执行文件路径识别；来源应用名取可执行文件的「文件说明」。
+实测重点包括混合缩放多屏、点按与拖动、OCR 语言包、录制遮挡与最小化、视频方向和时长、自动滚动到底、实时盖层、客户端路径、授权中断、带未保存结果的覆盖安装及两种卸载选择。自动化通过后仍需 Windows 设备验收。

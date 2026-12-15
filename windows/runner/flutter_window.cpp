@@ -2,9 +2,12 @@
 
 #include <optional>
 
+#include "capture_controller.h"
 #include "flutter/generated_plugin_registrant.h"
 #include "main_thread.h"
+#include "mcp_host.h"
 #include "protocol.h"
+#include "screenshot_controller.h"
 #include "windows_system.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project, bool launched_at_login)
@@ -58,7 +61,18 @@ bool FlutterWindow::OnCreate() {
                         [this]() { history_window_->Open(); },
                         [this]() { return bridge_->Automatic(); },
                         [this]() { bridge_->ToggleAutomatic(); },
+                        [this](HMONITOR display) { bridge_->Screenshots().Freeze(display); },
+                        [this](bool clipboard) { bridge_->Screenshots().OpenImage(clipboard); },
+                        [this]() { bridge_->Screenshots().Media().Stop(); },
+                        [this]() { if (auto* host = bridge_->Mcp()) host->Stop(); },
                         [this]() { ::PostMessageW(GetHandle(), WM_CLOSE, 0, 0); }});
+  if (auto* host = bridge_->Mcp()) {
+    host->OnStatus([this](bool controlling, bool capturing) { tray_->McpStatus(controlling, capturing); });
+  }
+  bridge_->Screenshots().Media().OnStatus([this]() {
+    const auto& media = bridge_->Screenshots().Media();
+    tray_->CaptureStatus(media.Active(), media.Live(), media.Countdown());
+  });
   flutter_controller_->ForceRedraw();
 
   return true;
@@ -69,11 +83,13 @@ void FlutterWindow::ApplyTheme() {
   windows_system::SetAcrylic(GetHandle(), !windows_system::SystemPrefersOpaqueGlass());
   settings_window_->ApplyTheme();
   history_window_->ApplyTheme();
+  bridge_->Screenshots().Refresh();
 }
 
 void FlutterWindow::OnDestroy() {
   transparency_changed_.revoke();
   system_settings_ = nullptr;
+  if (bridge_ && bridge_->Mcp()) bridge_->Mcp()->OnStatus(nullptr);
   tray_ = nullptr;
   settings_window_ = nullptr;
   history_window_ = nullptr;
@@ -92,6 +108,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
   switch (message) {
+    case WM_CLOSE:
+      if (bridge_ && !bridge_->Screenshots().Media().ConfirmQuit()) return 0;
+      break;
     case kTransparencyEffectsChangedMessage:
     case WM_DWMCOLORIZATIONCOLORCHANGED:
       if (bridge_) {

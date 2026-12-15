@@ -1,9 +1,11 @@
 ---
 name: transnap
-description: Use when launching or quitting macOS desktop apps, inspecting screens or windows, reading image text with OCR, locating or operating desktop controls, typing text, pressing shortcuts, scrolling, dragging sliders, or drawing circles, curves and multi-stroke shapes on a canvas.
+description: Use when launching or quitting macOS or Windows desktop apps, inspecting screens or windows, reading image text with OCR, locating or operating desktop controls, typing text, pressing shortcuts, scrolling, dragging sliders, or drawing circles, curves and multi-stroke shapes on a canvas.
 ---
 
-# Inspect and operate the macOS desktop
+# Inspect and operate the desktop
+
+The examples use TextEdit on macOS. On Windows, choose a desktop app from `app(action: "list")`, use its executable path as the `bundle_id`, and use Ctrl for Command shortcuts. Run the Windows app and helper from the same installation directory in the same user session. Keep TranSnap running during the session.
 
 1. Open a requested app with `app(action: "open", app: "TextEdit")`. Supply a bundle ID to disambiguate, or set `background: false` to activate it. The default opens it in the background. Discover running apps, windows, and displays with `app(action: "list")`, `app(action: "windows")`, and `app(action: "displays")`.
 2. Inspect the UI with `snapshot(app: "TextEdit")`. To locate a control, pass `role` or `text`; use `root` to limit the search to a known subtree. Refresh stale refs.

@@ -70,6 +70,7 @@ class ConfigFileMcpPlatform extends McpPlatform {
     required this.configFile,
     required this.restartHint,
     this.executable,
+    this.windowsAppDataDirectory,
     this.allowJsonComments = false,
   });
 
@@ -77,6 +78,7 @@ class ConfigFileMcpPlatform extends McpPlatform {
   final String clientName;
 
   final String clientDirectory;
+  final String? windowsAppDataDirectory;
 
   final String configFile;
 
@@ -127,6 +129,7 @@ const mcpPlatforms = <McpPlatform>[
     name: 'Claude 桌面',
     clientName: 'Claude 桌面',
     clientDirectory: 'Library/Application Support/Claude',
+    windowsAppDataDirectory: 'Claude',
     configFile: 'claude_desktop_config.json',
     restartHint: '重启 Claude 后生效',
   ),
@@ -187,9 +190,22 @@ class McpPlatformService {
     String? home,
     String? dshHome,
     Future<String> Function()? searchPath,
-  }) : home = home ?? Platform.environment['HOME']!,
-       _searchPath = searchPath ?? loginShellPath {
-    final environmentHome = Platform.environment['DSH_HOME'];
+    Map<String, String>? windowsEnvironment,
+  }) : _windows =
+           windowsEnvironment ??
+           (Platform.isWindows ? Platform.environment : null) {
+    final windows = _windows;
+    final environment = windows ?? Platform.environment;
+    final profile =
+        home ?? environment[windows == null ? 'HOME' : 'USERPROFILE'];
+    if (profile == null || profile.isEmpty) {
+      throw const McpPlatformException('无法确定当前用户目录');
+    }
+    this.home = profile;
+    _searchPath =
+        searchPath ??
+        (windows == null ? loginShellPath : () async => windows['PATH'] ?? '');
+    final environmentHome = environment['DSH_HOME'];
     _dshHome =
         dshHome ??
         (environmentHome == null || environmentHome.isEmpty
@@ -198,9 +214,10 @@ class McpPlatformService {
   }
 
   final String helperPath;
-  final String home;
+  late final String home;
+  final Map<String, String>? _windows;
   late final String _dshHome;
-  final Future<String> Function() _searchPath;
+  late final Future<String> Function() _searchPath;
   Future<String>? _path;
 
   static Future<String> loginShellPath() async {
@@ -222,7 +239,11 @@ class McpPlatformService {
         final result = await _run(executable, platform.detectArgs);
         final output = '${result.stdout}';
         if (result.exitCode != 0) return McpInstallState.notInstalled;
-        if (output.contains(helperPath)) return McpInstallState.installed;
+        if (_windows == null
+            ? output.contains(helperPath)
+            : _hasWindowsCommand(output)) {
+          return McpInstallState.installed;
+        }
         return output.contains(McpConstants.serverName)
             ? McpInstallState.pathChanged
             : McpInstallState.notInstalled;
@@ -234,7 +255,7 @@ class McpPlatformService {
         final config = await _readJsonConfig(platform, file);
         final entry = _servers(platform, file, config)[McpConstants.serverName];
         if (entry == null) return McpInstallState.notInstalled;
-        return entry is Map && entry[McpConstants.commandKey] == helperPath
+        return entry is Map && _sameHelper(entry[McpConstants.commandKey])
             ? McpInstallState.installed
             : McpInstallState.pathChanged;
       case DeepSeekHarnessMcpPlatform():
@@ -244,14 +265,14 @@ class McpPlatformService {
         }
         final entry = (await _readDeepSeekConfig(file)).entry;
         if (entry == null) return McpInstallState.notInstalled;
-        return entry.command == helperPath
+        return _sameHelper(entry.command)
             ? McpInstallState.installed
             : McpInstallState.pathChanged;
     }
   }
 
   Future<void> install(McpPlatform platform) async {
-    await _clearQuarantine();
+    if (_windows == null) await _clearQuarantine();
     switch (platform) {
       case CommandMcpPlatform():
         final executable = await _requireExecutable(platform);
@@ -314,12 +335,40 @@ class McpPlatformService {
       await directory.exists() ||
       (executable != null && await _locate(executable) != null);
 
+  static String _windowsPath(String value) =>
+      value.replaceAll(r'\\', r'\').replaceAll('/', r'\').toLowerCase();
+
+  bool _hasWindowsCommand(String output) {
+    final command = RegExp.escape(_windowsPath(helperPath));
+    return RegExp(r'''(?:^|[\s"'=:])''' + command + r'''(?=$|[\s"'])''')
+        .hasMatch(_windowsPath(output));
+  }
+
+  bool _sameHelper(Object? command) =>
+      command is String &&
+      (_windows == null
+          ? command == helperPath
+          : _windowsPath(command) == _windowsPath(helperPath));
+
   Future<String?> _locate(String name) async {
     final path = await (_path ??= _searchPath());
-    for (final directory in path.split(':')) {
+    final windows = _windows;
+    final extensions = windows == null
+        ? ['']
+        : (windows['PATHEXT'] ?? '.COM;.EXE;.BAT;.CMD')
+              .split(';')
+              .map((value) => value.trim().toLowerCase())
+              .where(const {'.exe', '.com', '.cmd', '.bat'}.contains);
+    for (final entry in path.split(windows == null ? ':' : ';')) {
+      final directory = windows == null
+          ? entry
+          : entry.trim().replaceAll('"', '');
       if (directory.isEmpty) continue;
-      final candidate = File('$directory/$name');
-      if (candidate.existsSync()) return candidate.path;
+      if (windows != null && !Directory(directory).isAbsolute) continue;
+      for (final extension in extensions) {
+        final candidate = File('$directory/$name$extension');
+        if (await candidate.exists()) return candidate.absolute.path;
+      }
     }
     return null;
   }
@@ -332,13 +381,52 @@ class McpPlatformService {
     return executable;
   }
 
-  Future<ProcessResult> _run(String executable, List<String> args) async =>
-      Process.run(
+  Future<ProcessResult> _run(String executable, List<String> args) async {
+    final environment = {'PATH': await (_path ??= _searchPath())};
+    final windows = _windows;
+    if (windows != null &&
+        RegExp(r'\.(cmd|bat)$', caseSensitive: false).hasMatch(executable)) {
+      final root = windows['SystemRoot'];
+      if (root == null || root.isEmpty) {
+        throw const McpPlatformException('无法确定 Windows 系统目录');
+      }
+      environment['TRANSNAP_CLI'] = '"$executable"';
+      environment['TRANSNAP_HELPER'] = '"$helperPath"';
+      final command = [
+        '%TRANSNAP_CLI%',
+        for (final arg in args) arg == helperPath ? '%TRANSNAP_HELPER%' : arg,
+      ].join(' ');
+      executable = '$root\\System32\\cmd.exe';
+      args = ['/d', '/v:off', '/s', '/c', command];
+    }
+    try {
+      final result = await Process.run(
         executable,
         args,
         workingDirectory: home,
-        environment: {'PATH': await (_path ??= _searchPath())},
+        environment: environment,
+        stdoutEncoding: windows == null ? systemEncoding : null,
+        stderrEncoding: windows == null ? systemEncoding : null,
       );
+      if (windows == null) return result;
+      String decode(List<int> bytes) {
+        try {
+          return utf8.decode(bytes);
+        } on FormatException {
+          return systemEncoding.decode(bytes);
+        }
+      }
+
+      return ProcessResult(
+        result.pid,
+        result.exitCode,
+        decode(result.stdout as List<int>),
+        decode(result.stderr as List<int>),
+      );
+    } on ProcessException catch (error) {
+      throw McpPlatformException(error.message);
+    }
+  }
 
   Future<void> _checked(String executable, List<String> args) async {
     final result = await _run(executable, args);
@@ -360,8 +448,17 @@ class McpPlatformService {
     throw McpPlatformException(error);
   }
 
-  File _jsonConfigFile(ConfigFileMcpPlatform platform) =>
-      File('$home/${platform.clientDirectory}/${platform.configFile}');
+  File _jsonConfigFile(ConfigFileMcpPlatform platform) {
+    final folder = platform.windowsAppDataDirectory;
+    if (_windows != null && folder != null) {
+      final appData = _windows['APPDATA'];
+      if (appData == null || appData.isEmpty) {
+        throw const McpPlatformException('无法确定 Windows 应用数据目录');
+      }
+      return File('$appData/$folder/${platform.configFile}');
+    }
+    return File('$home/${platform.clientDirectory}/${platform.configFile}');
+  }
 
   File get _deepSeekConfigFile => File('$_dshHome/cordis.patch.yml');
 

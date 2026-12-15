@@ -24,7 +24,11 @@ class ToolbarColumn {
   factory ToolbarColumn.unused(List<ToolbarColumn> columns, {String? first}) {
     final used = {for (final column in columns) column.modifiers};
     return ToolbarColumn(
-      ToolbarModifiers.allowed.firstWhere((value) => !used.contains(value)),
+      ToolbarModifiers.requiresAssignment
+          ? 0
+          : ToolbarModifiers.allowed.firstWhere(
+              (value) => !used.contains(value),
+            ),
       [first, ...List<String?>.filled(ToolbarGrid.slots - 1, null)],
     );
   }
@@ -85,7 +89,9 @@ class ScreenshotToolbarPreferences {
     for (final column in columns) {
       final index = column.slots.indexOf(id);
       if (index >= 0) {
-        return '${ToolbarModifiers.label(column.modifiers)}${index + 1}';
+        return column.modifiers == 0
+            ? null
+            : ToolbarModifiers.shortcutLabel(column.modifiers, index + 1);
       }
     }
     return null;
@@ -183,9 +189,17 @@ class ScreenshotToolbarPreferences {
     if (columns.isEmpty || columns.length > ToolbarGrid.maxColumns) {
       throw const FormatException('工具栏需要 1 到 8 列。');
     }
-    final modifiers = [for (final column in columns) column.modifiers];
+    final modifiers = [
+      for (final column in columns)
+        if (column.modifiers != 0 || !ToolbarModifiers.requiresAssignment)
+          column.modifiers,
+    ];
     if (modifiers.any((value) => !ToolbarModifiers.allowed.contains(value))) {
-      throw const FormatException('每组的组合键必须是 ⌘、⌥、⌃ 的组合，不能无修饰或含 ⇧。');
+      throw FormatException(
+        ToolbarModifiers.requiresAssignment
+            ? '每组的组合键只允许 Ctrl、Alt、Shift 和 Win。'
+            : '每组的组合键必须是 ⌘、⌥、⌃ 的组合，不能无修饰或含 ⇧。',
+      );
     }
     if (modifiers.toSet().length != modifiers.length) {
       throw const FormatException('每一列的组合键不能重复。');

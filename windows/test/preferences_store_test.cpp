@@ -41,6 +41,24 @@ TEST(PreferencesStore, SaveCreatesDirectoryAndLoadsBackTheSameValues) {
   EXPECT_EQ(loaded, preferences);
 }
 
+TEST(PreferencesStore, LegacyGridKeepsSlotsButOnlyNewlyAssignedModifiersPersist) {
+  using V = EncodableValue;
+  const auto file = TemporaryDirectory("toolbar") / "preferences.json";
+  std::filesystem::create_directories(file.parent_path());
+  std::ofstream(file) << "{\"" << protocol::kScreenshotToolbarKey
+                      << "\":[{\"modifiers\":[\"meta\"],\"slots\":[\"arrow\"]}]}";
+  std::string error;
+  auto loaded = preferences_store::Load(file, error);
+  ASSERT_TRUE(error.empty()) << error;
+  auto& column = std::get<EncodableMap>(
+      std::get<flutter::EncodableList>(loaded.at(V(protocol::kScreenshotToolbarKey))).front());
+  EXPECT_EQ(column.at(V("modifiers")), V(flutter::EncodableList{}));
+  EXPECT_EQ(column.at(V("slots")), V(flutter::EncodableList{V("arrow")}));
+  column[V("modifiers")] = V(flutter::EncodableList{V("meta")});
+  ASSERT_TRUE(preferences_store::Save(file, loaded, error)) << error;
+  EXPECT_EQ(preferences_store::Load(file, error), loaded);
+}
+
 TEST(PreferencesStore, DefaultsMissingAndInvalidOpacityAndClampsStoredNumbers) {
   auto directory = TemporaryDirectory("glass-opacity");
   std::filesystem::create_directories(directory);
@@ -58,10 +76,11 @@ TEST(PreferencesStore, DefaultsMissingAndInvalidOpacityAndClampsStoredNumbers) {
         std::pair{"0.9", 0.9}, std::pair{"2147483648", 0.9},
         std::pair{"true", 0.8}, std::pair{"\"0.55\"", 0.8}, std::pair{"1e999", 0.8}}) {
     std::ofstream(file, std::ios::binary | std::ios::trunc)
-        << "{\"" << protocol::kGlassOpacityKey << "\":" << stored << "}";
+        << "{\"primaryLanguage\":\"zh-CN\",\"" << protocol::kGlassOpacityKey << "\":" << stored << "}";
     loaded = preferences_store::Load(file, error);
     ASSERT_TRUE(error.empty()) << error;
     EXPECT_EQ(loaded.at(key), EncodableValue(expected)) << stored;
+    EXPECT_EQ(loaded.at(EncodableValue("primaryLanguage")), EncodableValue("zh-CN")) << stored;
   }
 }
 

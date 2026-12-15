@@ -10,7 +10,51 @@ import XCTest
 
 @testable import TranSnap
 
+private extension ScrollStitcher {
+    @discardableResult
+    func append(_ image: CGImage) throws -> Bool {
+        let channel = try CaptureMediaTests.scrollChannel()
+        let args = try request(image, width: image.width, height: image.height, driver: .manual, restart: false, atBottom: false)
+        let completed = XCTestExpectation(description: "采集引擎完成长图配准")
+        var value: Any?
+        channel.invokeMethod(AppConstants.analyzeScrollFrameMethod, arguments: args) { result in
+            value = result
+            completed.fulfill()
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [completed], timeout: 15), .completed)
+        return try append(image, decision: Decision(value))
+    }
+}
+
 final class CaptureMediaTests: XCTestCase {
+    private static var scrollEngine: WindowEngine.Started?
+
+    fileprivate static func scrollChannel() throws -> FlutterMethodChannel {
+        if let scrollEngine { return scrollEngine.channel }
+        let ready = XCTestExpectation(description: "无界面启动采集引擎")
+        let startup = WindowEngine.start(
+            name: "scroll-registration-tests", entrypoint: AppConstants.captureEntrypoint,
+            channel: AppConstants.captureChannel, handler: { call, reply in
+                if call.method == AppConstants.getCaptureStateMethod { reply(["phase": CapturePhase.scrolling.rawValue]) }
+                else { reply(FlutterMethodNotImplemented) }
+            },
+            completion: { started in
+                scrollEngine = started
+                ready.fulfill()
+            })
+        withExtendedLifetime(startup) {
+            XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed)
+        }
+        return try XCTUnwrap(scrollEngine?.channel)
+    }
+
+    override class func tearDown() {
+        scrollEngine?.channel.setMethodCallHandler(nil)
+        WindowEngine.shutDown(scrollEngine?.engine)
+        scrollEngine = nil
+        super.tearDown()
+    }
+
     @MainActor
     func testLiveOverlayHidesSourceTextInLightAndDarkAppearance() throws {
         for name in [NSAppearance.Name.aqua, .darkAqua] {
@@ -795,6 +839,15 @@ final class CaptureMediaTests: XCTestCase {
         XCTAssertEqual(try repeating.finish().png, unchanged)
     }
 
+    func testScrollSamplingRejectsFrameOutsideValidatedDimensions() throws {
+        let stitcher = ScrollStitcher(edges: .init(top: 0, bottom: 0, automatic: false))
+        let image = try frame(width: 33, height: 64, offset: 0, top: 0, bottom: 0)
+        XCTAssertThrowsError(try stitcher.request(image, width: 32, height: 64, driver: .manual,
+                                                  restart: false, atBottom: false)) { error in
+            XCTAssertEqual(error.localizedDescription, "捕获尺寸或显示倍率发生变化，请重新框选。")
+        }
+    }
+
     func testStitchDimensionsAndEmptyResultFailClearly() throws {
         let stitcher = ScrollStitcher(edges: .init(top: 0, bottom: 0, automatic: false))
         XCTAssertThrowsError(try stitcher.finish())
@@ -1305,76 +1358,6 @@ final class CaptureMediaTests: XCTestCase {
         XCTAssertThrowsError(try writer.finish(expectedFrames: 3)) { error in
             XCTAssertEqual(error.localizedDescription, "WebM 编码器丢弃了 1 帧，帧时间无法与源一致，未保存结果。")
         }
-    }
-
-    func testAutoScrollKeyPlanStepsInPresses() {
-        let start = ContinuousClock.now
-        let at = { (ms: Int) in start.advanced(by: .milliseconds(ms)) }
-        var plan = AutoScrollPlan.keys(height: 1000)
-        XCTAssertEqual(plan.start(now: at(0)), .scroll(by: 2))
-        XCTAssertEqual(plan.frame(shift: 500, now: at(100)), .wait)
-        XCTAssertEqual(plan.frame(shift: 0, now: at(200)), .wait)
-        XCTAssertEqual(plan.frame(shift: 0, now: at(300)), .scroll(by: 1))
-        XCTAssertEqual(plan.frame(shift: 25, now: at(400)), .wait)
-        XCTAssertEqual(plan.frame(shift: 0, now: at(500)), .wait)
-        XCTAssertEqual(plan.frame(shift: 0, now: at(600)), .scroll(by: 1.5))
-        XCTAssertEqual(plan.mismatch(now: at(700)), .rewind)
-        XCTAssertEqual(plan.target, 125)
-        XCTAssertEqual(plan.step, 0.75)
-        XCTAssertEqual(AutoScrollKeys.presses(0.2), 1)
-        XCTAssertEqual(AutoScrollKeys.presses(99), 40)
-    }
-
-    func testAutoScrollPlanCalibratesStepAfterSettling() {
-        let start = ContinuousClock.now
-        let at = { (ms: Int) in start.advanced(by: .milliseconds(ms)) }
-        var plan = AutoScrollPlan(height: 1000)
-        XCTAssertEqual(plan.start(now: at(0)), .scroll(by: 0.01))
-        XCTAssertEqual(plan.frame(shift: 100, now: at(100)), .wait)
-        XCTAssertEqual(plan.frame(shift: 0, now: at(200)), .wait)
-        XCTAssertEqual(plan.frame(shift: 0, now: at(300)), .scroll(by: 0.04))
-        XCTAssertEqual(plan.frame(shift: 400, now: at(400)), .wait)
-        XCTAssertEqual(plan.frame(shift: 0, now: at(500)), .wait)
-        guard case .scroll(let step) = plan.frame(shift: 0, now: at(600)) else { return XCTFail("停稳后应滚动下一步") }
-        XCTAssertEqual(step, 0.05, accuracy: 1e-9)
-    }
-
-    func testAutoScrollPlanStepsAfterMaximumWaitWhileMoving() {
-        let start = ContinuousClock.now
-        let at = { (ms: Int) in start.advanced(by: .milliseconds(ms)) }
-        var plan = AutoScrollPlan(height: 1000)
-        _ = plan.start(now: at(0))
-        for ms in stride(from: 100, through: 900, by: 100) { XCTAssertEqual(plan.frame(shift: 10, now: at(ms)), .wait) }
-        XCTAssertEqual(plan.frame(shift: 10, now: at(1000)), .scroll(by: 0.04))
-    }
-
-    func testAutoScrollPlanSeparatesUnsupportedFromBottom() {
-        let start = ContinuousClock.now
-        let at = { (ms: Int) in start.advanced(by: .milliseconds(ms)) }
-        var unsupported = AutoScrollPlan(height: 1000)
-        _ = unsupported.start(now: at(0))
-        for ms in stride(from: 100, through: 1400, by: 100) { XCTAssertEqual(unsupported.frame(shift: 0, now: at(ms)), .wait) }
-        XCTAssertEqual(unsupported.frame(shift: 0, now: at(1500)), .unsupported)
-
-        var bottom = AutoScrollPlan(height: 1000)
-        _ = bottom.start(now: at(0))
-        _ = bottom.frame(shift: 200, now: at(100))
-        _ = bottom.frame(shift: 0, now: at(200))
-        guard case .scroll = bottom.frame(shift: 0, now: at(300)) else { return XCTFail("停稳后应滚动下一步") }
-        XCTAssertEqual(bottom.frame(shift: 0, now: at(1700)), .wait)
-        XCTAssertEqual(bottom.frame(shift: 0, now: at(1800)), .bottom)
-        XCTAssertEqual(bottom.frame(shift: 0, now: at(1900)), .wait)
-        guard case .scroll = bottom.start(now: at(5000)) else { return XCTFail("继续后应重新开始滚动") }
-    }
-
-    func testAutoScrollPlanRewindsAndRetriesWithHalfStep() {
-        let start = ContinuousClock.now
-        let at = { (ms: Int) in start.advanced(by: .milliseconds(ms)) }
-        var plan = AutoScrollPlan(height: 1000)
-        _ = plan.start(now: at(0))
-        XCTAssertEqual(plan.mismatch(now: at(100)), .rewind)
-        XCTAssertEqual(plan.frame(shift: 0, now: at(200)), .wait)
-        XCTAssertEqual(plan.frame(shift: 0, now: at(300)), .scroll(by: 0.005))
     }
 
     private struct ParsedWebM {

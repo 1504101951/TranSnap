@@ -48,6 +48,27 @@ GlobalHotkeys::~GlobalHotkeys() {
   ::DestroyWindow(window_);
 }
 
+std::vector<shortcut_rules::Shortcut> GlobalHotkeys::UnavailableSlots() const {
+  std::vector<shortcut_rules::Shortcut> result;
+  for (unsigned mask = 1; mask <= 15; ++mask) {
+    const key_names::Modifiers held{(mask & MOD_CONTROL) != 0, (mask & MOD_ALT) != 0,
+                                   (mask & MOD_SHIFT) != 0, (mask & MOD_WIN) != 0};
+    for (unsigned key = '1'; key <= '6'; ++key) {
+      const auto scan = ::MapVirtualKeyW(key, MAPVK_VK_TO_VSC);
+      const shortcut_rules::Shortcut slot{scan, held};
+      if (std::any_of(registered_.begin(), registered_.end(), [&](const Registered& entry) {
+            return shortcut_rules::Same(slot, entry.shortcut);
+          })) continue;
+      if (::RegisterHotKey(window_, 0, Modifiers(held), key)) {
+        ::UnregisterHotKey(window_, 0);
+      } else {
+        result.push_back(slot);
+      }
+    }
+  }
+  return result;
+}
+
 bool GlobalHotkeys::Apply(const std::vector<Request>& requests, std::string& error) {
   for (size_t index = 0; index < requests.size(); ++index) {
     for (size_t other = index + 1; other < requests.size(); ++other) {

@@ -151,7 +151,8 @@ void InputBubble::CloseProgress() {
 void InputBubble::Present(Kind kind, int width, int height, const bubble_layout::InputAnchor& anchor) {
   kind_ = kind;
   POINT corner{static_cast<LONG>(anchor.selection.left), static_cast<LONG>(anchor.selection.top)};
-  MONITORINFO info{sizeof(info)};
+  MONITORINFO info{};
+  info.cbSize = sizeof(info);
   ::GetMonitorInfoW(::MonitorFromPoint(corner, MONITOR_DEFAULTTONEAREST), &info);
   bubble_layout::Rect visible{static_cast<double>(info.rcWork.left),
                               static_cast<double>(info.rcWork.top),

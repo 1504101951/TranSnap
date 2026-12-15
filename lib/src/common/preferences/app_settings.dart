@@ -4,6 +4,7 @@ import '../constants/style/font_sets.dart';
 import '../constants/protocol/mcp_constants.dart';
 import '../constants/protocol/preference_keys.dart';
 import '../constants/screenshot/screenshot_enums.dart';
+import '../constants/screenshot/toolbar_grid.dart';
 import '../constants/protocol/shortcut_keys.dart';
 import '../constants/translation/text_mode.dart';
 import 'glossary.dart';
@@ -297,6 +298,17 @@ class AppSettings {
     };
     if (combinations.length != shortcuts.length) {
       throw const FormatException('翻译、输入翻译与截图快捷键不能相同。');
+    }
+    if (ToolbarModifiers.requiresAssignment) {
+      for (final shortcut in shortcuts) {
+        final slot = ToolbarGrid.slotOf(shortcut.key, shortcut.modifiers);
+        if (slot != null &&
+            screenshotToolbar.actionAt(slot.modifiers, slot.digit) != null) {
+          throw FormatException(
+            '全局快捷键与截图工具栏的${ToolbarModifiers.shortcutLabel(slot.modifiers, slot.digit)} 冲突。',
+          );
+        }
+      }
     }
   }
 

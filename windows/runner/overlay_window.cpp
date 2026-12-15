@@ -32,7 +32,8 @@ overlay_morph::Frame FrameOf(const RECT& rect) {
 }
 
 RECT Clamp(RECT frame, HMONITOR monitor, double scale) {
-  MONITORINFO info{sizeof(info)};
+  MONITORINFO info{};
+  info.cbSize = sizeof(info);
   ::GetMonitorInfoW(monitor, &info);
   LONG inset = static_cast<LONG>(std::lround(kScreenInset * scale));
   RECT visible{info.rcWork.left + inset, info.rcWork.top + inset, info.rcWork.right - inset,
@@ -113,7 +114,8 @@ void OverlayWindow::ShowTooltip(const std::string& session_id, const std::string
   app_fonts::Extent text = app_fonts::Measure(tooltip_text_, kTooltipStyle, scale, 0);
   double bubble_width = std::ceil(text.width + kTooltipPaddingX * scale);
   double bubble_height = std::ceil(text.height + kTooltipPaddingY * scale);
-  MONITORINFO info{sizeof(info)};
+  MONITORINFO info{};
+  info.cbSize = sizeof(info);
   ::GetMonitorInfoW(::MonitorFromWindow(window_, MONITOR_DEFAULTTONEAREST), &info);
   bubble_layout::Rect anchor{overlay.left + x * scale, overlay.top + y * scale, width * scale,
                               height * scale};

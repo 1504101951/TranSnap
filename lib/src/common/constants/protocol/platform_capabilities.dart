@@ -3,7 +3,11 @@ enum PlatformCapability {
   dictionary,
   permissions,
   screenshot,
+  barcode,
   recording,
+  systemClickEffect,
+  webm,
+  liveTranslation,
   mcp,
   defaultShortcuts;
 

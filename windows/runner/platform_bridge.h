@@ -19,10 +19,20 @@
 #include "selection_capture.h"
 #include "speech_service.h"
 
+class ScreenshotController;
+namespace mcp {
+class Host;
+}
+
 class PlatformBridge {
  public:
   PlatformBridge(flutter::BinaryMessenger* messenger, OverlayWindow& overlay,
                  HWND__* overlay_window);
+
+  ~PlatformBridge();
+
+  ScreenshotController& Screenshots();
+  mcp::Host* Mcp() const { return mcp_.get(); }
 
   void Emit(const flutter::EncodableMap& event);
 
@@ -54,6 +64,11 @@ class PlatformBridge {
   void CancelRecording(const void* owner);
 
  private:
+  friend class ScreenshotController;
+  friend class CaptureController;
+  friend class mcp::Host;
+  void ConfigureMcp();
+
   void HandlePlatform(const Call& call, Result result);
   bool HandleLocal(const Call& call, Result& result);
   bool HandleOverlay(const Call& call, Result& result);
@@ -95,7 +110,9 @@ class PlatformBridge {
   std::unique_ptr<flutter::EventChannel<flutter::EncodableValue>> events_;
   std::unique_ptr<flutter::EventSink<flutter::EncodableValue>> sink_;
   std::unique_ptr<SelectionCapture> capture_;
+  std::unique_ptr<ScreenshotController> screenshots_;
   std::unique_ptr<GlobalHotkeys> hotkeys_;
+  std::unique_ptr<mcp::Host> mcp_;
   std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>> recording_;
   const void* recording_owner_ = nullptr;
 };

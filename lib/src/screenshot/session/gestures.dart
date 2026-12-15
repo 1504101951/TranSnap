@@ -258,7 +258,7 @@ extension ScreenshotSessionGestures on ScreenshotSession {
     _resizeHandle = null;
   }
 
-  void endDrag() {
+  void endDrag([bool outside = false]) {
     if (_stickerDrag != null) {
       final preview = _previewAnnotation;
       _stickerDrag = null;
@@ -280,6 +280,11 @@ extension ScreenshotSessionGestures on ScreenshotSession {
     final cropPreview = _previewCrop;
     _clearDrag();
     if (cropPreview != null) {
+      if (outside && _capture['limitToDisplay'] == true && handle == null) {
+        _showError('请在同一显示器内重新框选。');
+        _changed();
+        return;
+      }
       final next = handle != null
           ? cropPreview
           : CropRules.committedSelection(

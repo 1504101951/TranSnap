@@ -53,9 +53,11 @@ class ClickEffectPlayer extends StatefulWidget {
     super.key,
     required this.effect,
     required this.onChanged,
+    this.systemEffect = true,
   });
 
   final RecordingClickEffect effect;
+  final bool systemEffect;
   final ValueChanged<RecordingClickEffect> onChanged;
 
   @override
@@ -179,7 +181,9 @@ class _ClickEffectPlayerState extends State<ClickEffectPlayer>
       mainAxisSize: MainAxisSize.min,
       children: [
         ClipRRect(
-          borderRadius: BorderRadius.circular(GlassMetrics.clickEffectPreviewRadius),
+          borderRadius: BorderRadius.circular(
+            GlassMetrics.clickEffectPreviewRadius,
+          ),
           child: CustomPaint(
             key: const Key('click-effect-stage'),
             size: ClickEffectDemo.stageSize,
@@ -255,27 +259,30 @@ class _ClickEffectPlayerState extends State<ClickEffectPlayer>
           runSpacing: GlassMetrics.space4,
           children: [
             for (final effect in RecordingClickEffect.values)
-              TextButton(
-                key: Key('click-effect-${effect.name}'),
-                onPressed: () => _selectEffect(effect),
-                style: buttonStyle(
-                  background: effect == widget.effect ? accentFill : quietFill,
-                  foreground: effect == widget.effect
-                      ? onAccent
-                      : colors.onSurface,
-                ),
-                child: Text(
-                  effect.label,
-                  style: label.copyWith(
-                    color: effect == widget.effect
+              if (widget.systemEffect || effect != RecordingClickEffect.system)
+                TextButton(
+                  key: Key('click-effect-${effect.name}'),
+                  onPressed: () => _selectEffect(effect),
+                  style: buttonStyle(
+                    background: effect == widget.effect
+                        ? accentFill
+                        : quietFill,
+                    foreground: effect == widget.effect
                         ? onAccent
                         : colors.onSurface,
-                    fontWeight: effect == widget.effect
-                        ? FontWeight.w600
-                        : FontWeight.w400,
+                  ),
+                  child: Text(
+                    effect.label,
+                    style: label.copyWith(
+                      color: effect == widget.effect
+                          ? onAccent
+                          : colors.onSurface,
+                      fontWeight: effect == widget.effect
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                    ),
                   ),
                 ),
-              ),
           ],
         ),
       ],

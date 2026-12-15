@@ -8,7 +8,10 @@
 
 namespace json_codec {
 
-std::optional<flutter::EncodableValue> Parse(const std::string& text);
+enum class FloatOverflow { Reject, UseNull };
+
+std::optional<flutter::EncodableValue> Parse(
+    const std::string& text, FloatOverflow overflow = FloatOverflow::Reject);
 
 std::string Stringify(const flutter::EncodableValue& value);
 

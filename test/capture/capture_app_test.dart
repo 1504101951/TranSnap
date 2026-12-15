@@ -193,6 +193,62 @@ void main() {
     }
   });
 
+  testWidgets('Windows 视频纹理支持逐帧选区，取消时回到原区间，菜单不提供 WebM', (tester) async {
+    setTestWindowSize(tester, const Size(1000, 700));
+    state = {
+      'id': 'video-texture',
+      'phase': 'videoReady',
+      'duration': 3.0,
+      'width': 640,
+      'height': 480,
+      'videoFrames': 120,
+      'trimStart': 15,
+      'trimEnd': 105,
+      'textureId': 23,
+      'capabilities': ['recording'],
+    };
+    await tester.pumpWidget(const CaptureApp(channel: channel));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Texture>(find.byType(Texture)).textureId, 23);
+    expect(find.byType(AppKitView), findsNothing);
+    await tester.tap(find.byKey(const Key('result-trim')));
+    await tester.pumpAndSettle();
+    final range = find.byKey(const Key('result-trim-range'));
+    final slider = tester.widget<RangeSlider>(range);
+    expect(slider.divisions, 120);
+    expect(slider.values, const RangeValues(15, 105));
+    expect(find.byKey(const Key('result-copy')), findsNothing);
+    slider.onChanged!(const RangeValues(60, 60));
+    await tester.pump();
+    expect(
+      tester.widget<RangeSlider>(range).values,
+      const RangeValues(15, 105),
+    );
+    slider.onChanged!(const RangeValues(30, 105));
+    await tester.pump();
+    expect(
+      tester.widget<RangeSlider>(range).values,
+      const RangeValues(30, 105),
+    );
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(range, findsNothing);
+    await tester.tap(find.byKey(const Key('result-trim')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<RangeSlider>(range).values,
+      const RangeValues(15, 105),
+    );
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('result-export-menu')));
+    await tester.pumpAndSettle();
+    expect(find.text('导出 GIF'), findsOneWidget);
+    expect(find.text('导出 APNG'), findsOneWidget);
+    expect(find.text('导出 WebM'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('视频结果等比显示源逻辑尺寸，采用中性衬底与52pt底部操作栏骨架', (tester) async {
     setTestWindowSize(tester, const Size(1200, 900));
     final invoked = <(String, Object?)>[];
@@ -946,6 +1002,85 @@ void main() {
     expect(savedName, endsWith('.png'));
     expect(find.text('已保存截图'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('长截图保存与复制只回传成功时，保留同一张预览和滚动位置', (tester) async {
+    setTestWindowSize(tester, const Size(800, 600));
+    final png = await tester.runAsync(_selectionImage);
+    state = {
+      'id': 'unchanged-image',
+      'phase': 'imageReady',
+      'kind': 'scrolling',
+      'width': 320,
+      'height': 4200,
+      'imageBytes': png,
+    };
+    mockChannel(
+      channel,
+      (call) async => call.method == MethodNames.getCaptureState ? state : null,
+    );
+    await tester.pumpWidget(const CaptureApp(channel: channel));
+    await tester.pump();
+    final preview = find.byKey(const Key('long-image-preview'));
+    ImageProvider image() => tester
+        .widget<Image>(
+          find.descendant(of: preview, matching: find.byType(Image)),
+        )
+        .image;
+    final original = image();
+    await tester.dragFrom(const Offset(400, 350), const Offset(0, -200));
+    await tester.pumpAndSettle();
+    final offset = tester.getTopLeft(preview).dy;
+    expect(offset, lessThan(0));
+    for (final (button, feedback) in [
+      ('result-copy', '已复制'),
+      ('result-save', '已保存截图'),
+    ]) {
+      await tester.tap(find.byKey(Key(button)));
+      await tester.pump();
+      expect(find.text(feedback), findsOneWidget);
+      expect(image(), original);
+      expect(tester.getTopLeft(preview).dy, offset);
+    }
+  });
+
+  testWidgets('上一次长截图的保存回包不会覆盖新采集或锁住暂停按钮', (tester) async {
+    final png = await tester.runAsync(_selectionImage);
+    final image = {
+      'id': 'old',
+      'phase': 'imageReady',
+      'kind': 'scrolling',
+      'width': 320,
+      'height': 240,
+      'imageBytes': png,
+    };
+    final save = Completer<Map<String, Object?>>();
+    state = image;
+    mockChannel(channel, (call) async {
+      if (call.method == MethodNames.saveScreenshot) return save.future;
+      if (call.method == MethodNames.setCapturePaused) {
+        return {...state, 'phase': 'paused'};
+      }
+      return state;
+    });
+    await tester.pumpWidget(const CaptureApp(channel: channel));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('result-save')));
+    await tester.pump();
+    await notify(tester, {'phase': 'idle'});
+    await notify(tester, {
+      'id': 'new',
+      'phase': 'recording',
+      'kind': 'recording',
+      'elapsed': 3,
+    });
+    await tester.tap(findLineIcon(LucideIcons.pause));
+    await tester.pump();
+    expect(find.textContaining('已暂停'), findsOneWidget);
+    save.complete({...image, 'savedPath': '/old.png'});
+    await tester.pump();
+    expect(find.textContaining('已暂停'), findsOneWidget);
+    expect(find.text('已保存截图'), findsNothing);
   });
 
   testWidgets('媒体结果图片不能作为屏幕选区启动采集', (tester) async {

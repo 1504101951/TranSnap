@@ -190,6 +190,7 @@ Assert-That '手动启动打开设置窗口' (Wait-Until { @(Get-AppWindows | Wh
 Start-Sleep -Seconds 2
 Get-AppWindows | ForEach-Object { Write-Host "window $_" }
 Save-Screen '01-started'
+& (Join-Path $PSScriptRoot 'windows-mcp-smoke.ps1') -Executable $Executable -Running
 Close-AppWindows
 $second = Start-Process -FilePath $Executable -PassThru
 Assert-That '再次启动的实例退出' ($second.WaitForExit(10000))
@@ -391,6 +392,7 @@ $appeared = Wait-Until { @(Get-AppWindows | Where-Object { $_.Visible -and $_.Ti
 Assert-That '登录启动不打开窗口' (-not $appeared -and -not $script:app.HasExited)
 Save-Screen '16-login'
 Stop-Process -Id $script:app.Id -Force -ErrorAction SilentlyContinue
+Assert-That '登录启动检查结束后进程退出' ($script:app.WaitForExit(10000))
 if ($failures.Count -gt 0) {
   Write-Host "失败：$($failures -join '、')"
   exit 1

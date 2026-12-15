@@ -13,7 +13,9 @@
 #include <vector>
 
 #include "app_fonts.h"
+#include "layer_canvas.h"
 #include "resource.h"
+#include "screen_capture.h"
 
 namespace {
 
@@ -65,21 +67,85 @@ TrayIcon::~TrayIcon() {
   ::Shell_NotifyIconW(NIM_DELETE, &data);
 }
 
-void TrayIcon::Add() {
+void TrayIcon::McpStatus(bool controlling, bool capturing) {
+  if (controlling_ == controlling && mcp_capture_ == capturing) return;
+  controlling_ = controlling;
+  mcp_capture_ = capturing;
+  Add(true);
+}
+
+void TrayIcon::CaptureStatus(bool active, bool live, int countdown) {
+  if (active == active_ && live == live_ && countdown == countdown_) return;
+  active_ = active;
+  live_ = live;
+  countdown_ = countdown;
+  Add(true);
+}
+
+void TrayIcon::Add(bool modify) {
   NOTIFYICONDATAW data = IconData(window_);
   data.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP;
   data.uCallbackMessage = kCallbackMessage;
-  data.hIcon = static_cast<HICON>(::LoadImageW(
-      ::GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON,
-      ::GetSystemMetrics(SM_CXSMICON), ::GetSystemMetrics(SM_CYSMICON),
-      LR_DEFAULTCOLOR));
-  wcscpy_s(data.szTip, L"TranSnap");
-  ::Shell_NotifyIconW(NIM_ADD, &data);
+  const int size = ::GetSystemMetrics(SM_CXSMICON);
+  std::wstring label = L"TranSnap";
+  if (controlling_) label += L" · 操控中";
+  if (mcp_capture_) label += L" · MCP 采集中";
+  if (active_ || controlling_ || mcp_capture_) {
+    if (active_) label += live_ ? L" · 实时翻译" : L" · 采集中";
+    if (countdown_) label += L" · " + std::to_wstring(countdown_) + L" 秒后开始";
+    try {
+      LayerCanvas canvas(size, size);
+      auto* target = canvas.Begin();
+      const float mid = static_cast<float>(size) / 2;
+      winrt::com_ptr<ID2D1SolidColorBrush> brush;
+      winrt::check_hresult(target->CreateSolidColorBrush(
+          D2D1::ColorF(live_ ? 0x007AFF : 0xFF3B30, 1.0f), brush.put()));
+      const auto radius = D2D1::Ellipse(D2D1::Point2F(mid, mid), mid, mid);
+      if (mcp_capture_) {
+        brush->SetColor(D2D1::ColorF(0x007AFF, 1.0f));
+        target->FillEllipse(radius, brush.get());
+        brush->SetColor(D2D1::ColorF(0xffffff, 1.0f));
+        target->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(mid * 0.35f, mid * 0.55f,
+            mid * 1.65f, mid * 1.45f), mid * 0.1f, mid * 0.1f), brush.get(), mid * 0.14f);
+        target->DrawEllipse(D2D1::Ellipse(radius.point, mid * 0.27f, mid * 0.27f), brush.get(), mid * 0.13f);
+      } else if (controlling_) {
+        brush->SetColor(D2D1::ColorF(0xff9500, 1.0f));
+        target->FillEllipse(radius, brush.get());
+        brush->SetColor(D2D1::ColorF(0x101010, 1.0f));
+        auto line = [&](float x, float y, float u, float v) {
+          target->DrawLine(D2D1::Point2F(x * mid, y * mid), D2D1::Point2F(u * mid, v * mid),
+                           brush.get(), mid * 0.14f);
+        };
+        line(0.73f, 0.72f, 1.28f, 1.66f);
+        line(0.73f, 0.72f, 0.77f, 1.46f);
+        line(0.73f, 0.72f, 1.43f, 1.09f);
+        line(0.66f, 0.48f, 0.63f, 0.25f);
+        line(0.49f, 0.68f, 0.26f, 0.64f);
+        line(0.95f, 0.56f, 1.12f, 0.36f);
+      } else {
+        target->FillEllipse(radius, brush.get());
+      }
+      canvas.Finish();
+      if (countdown_ && !controlling_ && !mcp_capture_) {
+        canvas.Label(std::to_wstring(countdown_), {2, 2, size - 2, size - 2},
+                     static_cast<double>(size) / 18, RGB(255, 255, 255), false);
+      }
+      data.hIcon = canvas.Icon(false);
+    } catch (const winrt::hresult_error& error) {
+      ::OutputDebugStringW(error.message().c_str());
+    }
+  }
+  if (!data.hIcon) data.hIcon = static_cast<HICON>(::LoadImageW(
+      ::GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, size, size, LR_DEFAULTCOLOR));
+  wcscpy_s(data.szTip, label.c_str());
+  ::Shell_NotifyIconW(modify ? NIM_MODIFY : NIM_ADD, &data);
+  if (data.hIcon) ::DestroyIcon(data.hIcon);
+  if (modify) return;
   data.uVersion = NOTIFYICON_VERSION_4;
   ::Shell_NotifyIconW(NIM_SETVERSION, &data);
 }
 
-bool TrayIcon::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
+bool TrayIcon::HandleMessage(UINT message, WPARAM, LPARAM lparam) {
   if (message == taskbar_created_) {
     Add();
     return true;
@@ -164,17 +230,34 @@ void TrayIcon::DrawItem(const DRAWITEMSTRUCT& drawn) const {
 }
 
 void TrayIcon::ShowMenu() {
-  std::vector<Item> items(6);
-  items[0].text = L"设置";
-  items[0].command = kOpenSettings;
-  items[1].text = L"翻译历史";
-  items[1].command = kOpenHistory;
-  items[3].text = L"仅使用快捷键";
-  items[3].command = kToggleAutomatic;
-  items[3].checked = !actions_.automatic();
-  items[5].text = L"退出";
-  items[5].command = kQuit;
+  const auto displays = Displays();
+  std::vector<Item> items;
+  auto add = [&](std::wstring title = {}, UINT id = 0, bool checked = false) {
+    items.push_back(Item{{}, std::move(title), id, checked});
+  };
+  if (controlling_) {
+    add(L"停止操控", kStopControl);
+    add();
+  }
+  add(L"设置", kOpenSettings);
+  add(L"翻译历史", kOpenHistory);
+  add(L"仅使用快捷键", kToggleAutomatic, !actions_.automatic());
+  add();
+  if (active_) add(live_ ? L"停止实时翻译" : L"停止采集", kStopCapture);
+  add(L"区域截图", kRegion);
+  add(L"截取显示器", kMonitor);
+  add(L"打开图片", kOpenImage);
+  add(L"从剪贴板打开图片", kOpenClipboard);
+  add();
+  add(L"退出", kQuit);
   HMENU menu = ::CreatePopupMenu();
+  HMENU monitors = ::CreatePopupMenu();
+  for (size_t i = 0; i < displays.size(); ++i) {
+    const auto& bounds = displays[i].bounds;
+    const auto label = L"显示器 " + std::to_wstring(i + 1) + L"  " +
+        std::to_wstring(bounds.right - bounds.left) + L" × " + std::to_wstring(bounds.bottom - bounds.top);
+    ::AppendMenuW(monitors, MF_STRING, kMonitor + 1 + i, label.c_str());
+  }
   for (Item& item : items) {
     bool separator = item.text.empty();
     item.accessible.dwMSAASignature = static_cast<DWORD>(MSAA_MENU_SIG);
@@ -185,24 +268,40 @@ void TrayIcon::ShowMenu() {
     info.fMask = MIIM_FTYPE | MIIM_ID | MIIM_DATA | MIIM_STATE;
     info.fType = MFT_OWNERDRAW | (separator ? MFT_SEPARATOR : 0u);
     info.fState = item.checked ? MFS_CHECKED : MFS_UNCHECKED;
+    if (item.command == kMonitor) {
+      info.fMask |= MIIM_SUBMENU;
+      info.hSubMenu = monitors;
+    }
     info.wID = item.command;
     info.dwItemData = reinterpret_cast<ULONG_PTR>(&item);
     ::InsertMenuItemW(menu, static_cast<UINT>(::GetMenuItemCount(menu)), TRUE, &info);
   }
   POINT cursor;
   ::GetCursorPos(&cursor);
+  const auto previous = ::GetForegroundWindow();
   ::SetForegroundWindow(window_);
   UINT command = static_cast<UINT>(::TrackPopupMenuEx(
       menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, cursor.x, cursor.y,
       window_, nullptr));
   ::PostMessageW(window_, WM_NULL, 0, 0);
   ::DestroyMenu(menu);
-  if (command == kOpenSettings) {
+  if (::IsWindow(previous) && ::GetForegroundWindow() == window_) ::SetForegroundWindow(previous);
+  if (command == kRegion) {
+    actions_.screenshot(nullptr);
+  } else if (command > kMonitor && command - kMonitor <= displays.size()) {
+    actions_.screenshot(displays[command - kMonitor - 1].handle);
+  } else if (command == kOpenImage || command == kOpenClipboard) {
+    actions_.open_image(command == kOpenClipboard);
+  } else if (command == kOpenSettings) {
     actions_.open_settings();
   } else if (command == kOpenHistory) {
     actions_.open_history();
   } else if (command == kToggleAutomatic) {
     actions_.toggle_automatic();
+  } else if (command == kStopCapture) {
+    actions_.stop_capture();
+  } else if (command == kStopControl) {
+    actions_.stop_control();
   } else if (command == kQuit) {
     actions_.quit();
   }

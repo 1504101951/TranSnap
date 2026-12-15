@@ -4,6 +4,14 @@ import Carbon
 
 enum CaptureTarget: String { case region, application, display }
 
+enum ScrollDriver: String {
+    case manual, bar, keys
+}
+
+enum ScrollAction: String {
+    case wait, scroll, rewind, bottom, unsupported
+}
+
 enum CapturePhase: String {
     case idle, preparing, recording, pausing, paused, finalizing, videoReady, scrolling, imageReady, converting, failed
 }
@@ -70,6 +78,9 @@ enum AppConstants {
     static let captureControlWindowIdentifier = NSUserInterfaceItemIdentifier("captureControl")
     static let liveOverlayWindowIdentifier = NSUserInterfaceItemIdentifier("liveOverlay")
     static let getCaptureStateMethod = "getCaptureState"
+    static let captureControlBoundsMethod = "captureControlBounds"
+    static let validateScrollRegionMethod = "validateScrollRegion"
+    static let analyzeScrollFrameMethod = "analyzeScrollFrame"
     static let captureStateChangedMethod = "captureStateChanged"
     static let prepareCaptureMethod = "prepareCapture"
     static let previewCaptureTargetMethod = "previewCaptureTarget"
@@ -186,7 +197,7 @@ enum AppConstants {
     static let nudgeScreenshotCropMethod = "nudgeScreenshotCrop"
     static let appReadyMethod = "appReady"
     static let capabilitiesMethod = "capabilities"
-    static let platformCapabilities = ["appleTranslation", "dictionary", "permissions", "screenshot", "recording", "mcp", "defaultShortcuts"]
+    static let platformCapabilities = ["appleTranslation", "dictionary", "permissions", "screenshot", "barcode", "recording", "systemClickEffect", "webm", "liveTranslation", "mcp", "defaultShortcuts"]
     static let appStartFailedMethod = "appStartFailed"
     static let perfMarkMethod = "perfMark"
     static let appearanceChangedMethod = "appearanceChanged"
@@ -697,6 +708,7 @@ enum AppConstants {
     static let mcpSnapshotMaxDepth = 50
     static let mcpRefSnapshotLimit = 8
     static let mcpElementValueLimit = 120
+    static let prepareMcpGeometryMethod = "prepareMcpGeometry"
     static let mcpHelperPathMethod = "mcpHelperPath"
     static let mcpCaptureSymbol = "camera.viewfinder"
     static let mcpCaptureIndicatorMinimum = Duration.milliseconds(1000)

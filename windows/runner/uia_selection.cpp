@@ -1,9 +1,5 @@
 #include "uia_selection.h"
 
-#include <windows.h>
-#include <uiautomation.h>
-#include <wrl/client.h>
-
 #include <algorithm>
 #include <chrono>
 #include <deque>
@@ -11,26 +7,18 @@
 
 #include "selection_context.h"
 #include "text_encoding.h"
+#include "uia_automation.h"
 
 namespace uia_selection {
 namespace {
 
 using Microsoft::WRL::ComPtr;
 
-constexpr int kTimeoutMilliseconds = 1000;
-constexpr DWORD kRetryDelays[] = {80, 180};
+using uia::Automation;
+using uia::IsPassword;
+using uia::Parent;
 
-ComPtr<IUIAutomation> Automation() {
-  ComPtr<IUIAutomation> automation;
-  ::CoCreateInstance(__uuidof(CUIAutomation8), nullptr, CLSCTX_INPROC_SERVER,
-                     IID_PPV_ARGS(&automation));
-  ComPtr<IUIAutomation2> timed;
-  if (automation && SUCCEEDED(automation.As(&timed))) {
-    timed->put_ConnectionTimeout(kTimeoutMilliseconds);
-    timed->put_TransactionTimeout(kTimeoutMilliseconds);
-  }
-  return automation;
-}
+constexpr DWORD kRetryDelays[] = {80, 180};
 
 ComPtr<IUIAutomationElement> FocusedElement(IUIAutomation* automation, unsigned long process) {
   ComPtr<IUIAutomationElement> focused;
@@ -42,19 +30,6 @@ ComPtr<IUIAutomationElement> FocusedElement(IUIAutomation* automation, unsigned 
   return focused;
 }
 
-bool IsPassword(IUIAutomationElement* element) {
-  BOOL password = FALSE;
-  return element && SUCCEEDED(element->get_CurrentIsPassword(&password)) && password;
-}
-
-ComPtr<IUIAutomationElement> Parent(IUIAutomation* automation, IUIAutomationElement* element) {
-  ComPtr<IUIAutomationTreeWalker> walker;
-  ComPtr<IUIAutomationElement> parent;
-  if (SUCCEEDED(automation->get_RawViewWalker(&walker))) {
-    walker->GetParentElement(element, &parent);
-  }
-  return parent;
-}
 
 std::vector<std::string> Context(IUIAutomation* automation, IUIAutomationElement* element) {
   std::vector<std::string> context;

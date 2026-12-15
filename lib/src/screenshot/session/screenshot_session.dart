@@ -11,7 +11,7 @@ import '../../common/constants/protocol/preference_keys.dart';
 import '../../common/constants/screenshot/screenshot_actions.dart';
 import '../../common/constants/screenshot/screenshot_enums.dart';
 import '../../common/constants/screenshot/toolbar_grid.dart';
-import '../../common/constants/protocol/shortcut_keys.dart';
+import '../../common/constants/protocol/platform_capabilities.dart';
 import '../../common/constants/style/drawing_metrics.dart';
 import '../../common/preferences/drawing_preferences.dart';
 import '../../common/preferences/drawing_style.dart';
@@ -105,6 +105,7 @@ class ScreenshotSession extends ChangeNotifier {
   BeautifyStyle? _beautify;
   CaptureTarget _recordingTarget = CaptureTarget.region;
   RecordingApplication? _recordingApplication;
+  RecordingApplication? _otherDisplayPreview;
   List<RecordingApplication> _recordingApplications = [];
   bool _loadingApplications = false;
   int _applicationRequest = 0;
@@ -156,6 +157,12 @@ class ScreenshotSession extends ChangeNotifier {
   bool _cropSelected = false;
 
   Map<Object?, Object?> get capture => _capture;
+  bool supports(PlatformCapability capability) =>
+      (_capture[MethodNames.capabilities] as List?)?.contains(
+        capability.name,
+      ) ??
+      true;
+
   bool get isOpenedImage =>
       _capture['canCaptureMedia'] != true && _capture['imageScale'] != null;
   ToolbarExpandedRow? get expandedRow => _expandedRow;
@@ -164,6 +171,7 @@ class ScreenshotSession extends ChangeNotifier {
   bool get liveTranslation => _liveTranslation;
   bool get liveExpanded => recordingExpanded && _liveTranslation;
   bool get recordingPreview =>
+      _otherDisplayPreview != null ||
       recordingExpanded && _recordingTarget != CaptureTarget.region;
   Set<String> get highlightedActions => _highlightedActions;
   double? get cropRatio => _cropRatio;
@@ -236,12 +244,15 @@ class ScreenshotSession extends ChangeNotifier {
   set _nextStyle(DrawingStyle value) =>
       _drawing = _drawing.copyWith(tool: styleTool, style: value);
 
-  List<Rect>? get recordingWindows =>
-      !recordingExpanded ||
-          _recordingTarget != CaptureTarget.application ||
-          _recordingApplication == null
-      ? null
-      : RecordingRules.windows(_capture, _recordingApplication!);
+  List<Rect>? get recordingWindows {
+    final application =
+        _otherDisplayPreview ??
+        (recordingExpanded && _recordingTarget == CaptureTarget.application
+            ? _recordingApplication
+            : null);
+    if (application == null || application['windows'] == null) return null;
+    return RecordingRules.windows(_capture, application);
+  }
 
   Map<String, ToolbarStrip> get strips => ToolbarRules.strips(
     row: _expandedRow,
@@ -257,7 +268,7 @@ class ScreenshotSession extends ChangeNotifier {
   bool _isCurrent(Object? id) => !_disposed && _capture['id'] == id;
 
   bool _onModifierKey(KeyEvent event) {
-    final held = ToolbarModifiers.pressed() & ~ShortcutModifiers.shift;
+    final held = ToolbarModifiers.held;
     if (held != _heldModifiers && !_disposed) {
       _heldModifiers = held;
       _changed();

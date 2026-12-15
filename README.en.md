@@ -4,9 +4,9 @@
 
 [中文](README.md) | [English](README.en.md)
 
-**TranSnap** is a macOS 26+ desktop productivity suite combining instant global text translation with screen capture, annotation, recording, scrolling screenshots, live on-screen translation, and local MCP integration. Built with Flutter/Dart for UI and orchestration alongside a native Swift layer for non-activating panels, macOS Liquid Glass surfaces, and system capture frameworks.
+**TranSnap** combines selection translation, annotated screenshots, recording, scrolling capture, live translation, and local MCP tools. Flutter and Dart provide the shared UI and rules. The native hosts use Swift on macOS and C++/WinRT on Windows.
 
-> Currently targets **macOS 26+ (Darwin 25+)** on Apple silicon (arm64) Macs only.
+> macOS requires an Apple silicon Mac running macOS 26 or later. Windows targets x64 systems running Windows 10 version 2004 (build 19041) or later and **awaits device testing**. The demos show macOS. See the [Windows guide](docs/windows.md) for build and test details.
 
 ![TranSnap Demo](docs/media/transnap-intro.gif)
 
@@ -29,6 +29,17 @@
 ## Getting Started
 
 ### Install & Run
+
+#### Windows x64 (pending device testing)
+
+1. Choose a version with `TranSnap-Setup.exe` on [GitHub Releases](https://github.com/1504101951/TranSnap/releases). Download the installer and `TranSnap-Setup.exe.sha256`. Run `Get-FileHash .\TranSnap-Setup.exe -Algorithm SHA256` in the download directory and compare the result with the checksum. Stop if the source or checksum does not match.
+2. The installer is unsigned. If SmartScreen appears, select **More info → Run anyway** only after checking the release source and hash and deciding you trust the release. Save any open capture results before upgrading. Setup installs for the current user and launches TranSnap.
+3. Open Settings from the tray and record shortcuts. Uninstall keeps your data unless you select **同时删除我的设置与历史** (also remove my settings and history). MCP appears in Settings when TranSnap finds its helper in the same directory and opens its local named pipe.
+
+Windows omits system translation, dictionary definitions, vocabulary, QR and barcode scanning, WebM export, the native macOS click effect, and the macOS permissions wizard. Windows OCR returns paragraphs and lists in Markdown and keeps table rows as plain text.
+
+#### macOS
+
 1. Run the following command in Terminal to install or update to the latest release (Apple silicon, macOS 26 or later). It verifies the download and its signature, closes any running TranSnap (save in-progress recordings or long screenshots first), installs to `/Applications/TranSnap.app`, and opens the app. Permissions you have granted stay in effect after updates.
 
 ```bash
@@ -43,6 +54,9 @@ xattr -dr com.apple.quarantine /Applications/TranSnap.app
 ```
 
 ### Default Shortcuts
+
+The defaults below apply to macOS. On Windows, set global shortcuts and toolbar modifiers yourself. Only the common group appears in the capture toolbar until you configure the others.
+
 | Action | Shortcut |
 | --- | --- |
 | Translate selection | `⌃ + ⌥ + T` |
@@ -110,7 +124,7 @@ Keeps reading a screen region and refreshes the translation when its content scr
 
 ![Record, trim & export](docs/media/feature-recording.gif)
 
-Record a region with click effects, trim it in the result window, then save MP4 or export GIF, APNG, or WebM.
+Record a region with click effects, trim it in the result window, then save MP4 or export GIF or APNG. macOS also supports WebM.
 
 </td>
 </tr>
@@ -131,13 +145,13 @@ Record a region with click effects, trim it in the result window, then save MP4 
 ### 2. Screen Capture, Editing & Live Translation
 - **Region Capture & Annotation**: Interactive cropping, shapes (rect, oval, arrow, line), pens/highlighter/mosaic, step badges, rich text, color picker, ruler, custom stickers, and gradient beautification. Pin captures to your desktop or run local **Vision OCR** and barcode/QR decoding.
 - **Favorites & Full Toolbar**: Every capture opens a favorites toolbar of up to 6 tools on plain keys `1–6`. Double-click the drag handle or press `Tab` twice to show the full toolbar, where the remaining tools sit in modifier-key groups (`⌘` and `⌥` by default); each tool has exactly one shortcut. Arrange tools, nested trays, and modifier groups in **Settings**.
-- **Screen Recording & Export**: Record regions, windows, or entire apps with countdown timers, trim clips in a unified 52pt result window, and export to **MP4**, **GIF**, **APNG**, or **WebM**.
+- **Screen Recording & Export**: Record regions, windows, or entire apps with countdown timers, trim clips in a unified 52pt result window, and export to **MP4**, **GIF**, or **APNG**. **WebM** export is available on macOS only.
 - **Scrolling Capture & Image Tools**: Stitch long pages manually or with accessibility auto-scrolling, and stitch, split, or pixel-diff images in Screenshot History.
 - **Live Region Translation**: Continuously OCR and render real-time translated overlays above an active region or window, skipping recognition while the picture stays the same.
 
 ### 3. Local MCP Server
 
-TranSnap ships an MCP server so that Claude Code, Claude Desktop, Codex, Grok, Pi Agent, DeepSeek Harness, and other clients can see the screen, read the UI, and act on it. It runs as a local stdio helper (`TranSnap.app/Contents/MacOS/transnap-mcp`), and only helpers signed with the app's identity can connect.
+TranSnap ships an MCP server so that Claude Code, Claude Desktop, Codex, Grok, Pi Agent, DeepSeek Harness, and other clients can see the screen, read the UI, and act on it. Clients use a local stdio helper at `TranSnap.app/Contents/MacOS/transnap-mcp` on macOS or `transnap-mcp.exe` in the Windows installation directory.
 
 <table>
 <tr>
@@ -176,11 +190,11 @@ Where no UI elements are exposed, such as a canvas, the model clicks and drags b
 - **Ask** prompts once per app per session before opening, quitting, or controlling it. The prompt expires after 30 seconds.
 - **Full** requires confirmation in Settings and then skips per-app prompts. Switching to Ask or Off ends the current session.
 
-Captures and queries filter excluded and sensitive apps. Core system apps are protected from quitting, and quit, log-out, and force-quit shortcuts are blocked. Choose **停止** in the preview or **停止操控** in the menu bar to stop. Sessions end after 30 minutes or five idle minutes.
+Captures and queries filter excluded and sensitive apps. Core system apps are protected from quitting, and quit, log-out, and force-quit shortcuts are blocked. Choose **停止** in the preview or **停止操控** in the menu bar or system tray to stop. Sessions end after 30 minutes or five idle minutes.
 
 Setup:
 
-1. Choose the control mode in **Settings → MCP**. Capture, OCR, and UI inspection still use TranSnap’s macOS Screen Recording or Accessibility permissions.
+1. Choose the control mode in **Settings → MCP**. On macOS, capture, OCR, and UI inspection require Screen Recording or Accessibility permission.
 2. Click **复制客户端配置** (copy client config), or click **安装** (install) for your client on the **接入平台** (platforms) card. Claude Code, Codex, and Grok register through their CLIs. Claude Desktop and Pi Agent use `mcpServers.transnap` in `claude_desktop_config.json` and `~/.pi/agent/mcp.json`, respectively. DeepSeek Harness uses `$DSH_HOME/cordis.patch.yml`, under `~/.dsh/` by default. File-based installs back up existing configs as `.bak`.
 3. If the page shows **路径已变化** (path changed) after you move the app, click **重新安装** (reinstall) to refresh the config.
 4. For clients that support Agent Skills, copy the repository’s `skills/transnap/` folder into the client’s skills directory. In Pi Agent, you can also run `pi --skill ./skills/transnap` from the repository root. With MCP connected, invoke the `transnap` skill and ask, for example, “Draw a circle on the current canvas and show me the result.” For coordinate mapping and multi-stroke examples, see the [TranSnap skill](skills/transnap/SKILL.md).
@@ -188,6 +202,8 @@ Setup:
 ---
 
 ## Development & Packaging
+
+See the [Windows guide](docs/windows.md) for x64 builds, testing, and Inno Setup packaging. The following steps cover macOS.
 
 ### Requirements
 - macOS 26.0+ (SDK 26+) on an Apple silicon Mac

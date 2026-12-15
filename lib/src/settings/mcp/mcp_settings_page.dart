@@ -126,6 +126,12 @@ class _McpPlatformsCardState extends State<McpPlatformsCard> {
       for (final platform in mcpPlatforms) {
         _detect(platform);
       }
+    } on McpPlatformException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loadingHelper = false;
+        _loadError = error.message;
+      });
     } on PlatformException catch (error) {
       if (!mounted) return;
       setState(() {

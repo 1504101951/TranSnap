@@ -7,6 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../common/constants/protocol/channel_names.dart';
 import '../common/constants/protocol/method_names.dart';
+import '../common/constants/protocol/platform_capabilities.dart';
 import '../common/constants/screenshot/screenshot_actions.dart';
 import '../common/constants/screenshot/screenshot_enums.dart';
 import '../common/constants/screenshot/toolbar_grid.dart';
@@ -226,16 +227,18 @@ class _ScreenshotAppState extends State<ScreenshotApp> {
       _session.confirm();
       return KeyEventResult.handled;
     }
-    final keys = keyboard.logicalKeysPressed;
-    final meta =
-        keys.contains(LogicalKeyboardKey.metaLeft) ||
-        keys.contains(LogicalKeyboardKey.metaRight);
-    if (meta && event.logicalKey == LogicalKeyboardKey.keyZ) {
-      final shift =
-          keys.contains(LogicalKeyboardKey.shiftLeft) ||
-          keys.contains(LogicalKeyboardKey.shiftRight);
+    if (event.logicalKey == LogicalKeyboardKey.tab) {
+      _session.toolbarTab();
+      return KeyEventResult.handled;
+    }
+    final redo =
+        ToolbarModifiers.redoWithY &&
+        event.logicalKey == LogicalKeyboardKey.keyY;
+    if (redo ||
+        (ToolbarModifiers.editingModifierPressed &&
+            event.logicalKey == LogicalKeyboardKey.keyZ)) {
       final document = _session.document;
-      if (shift) {
+      if (redo || keyboard.isShiftPressed) {
         if (document.canRedo) document.redo();
       } else {
         if (document.canUndo) document.undo();
@@ -370,9 +373,8 @@ class _ScreenshotAppState extends State<ScreenshotApp> {
                   GlassButton.primary(
                     onPressed: session.busy
                         ? null
-                        : () => session.command(
-                            MethodNames.requestScreenAccess,
-                          ),
+                        : () =>
+                              session.command(MethodNames.requestScreenAccess),
                     child: const Text('申请屏幕录制权限'),
                   ),
                 ],

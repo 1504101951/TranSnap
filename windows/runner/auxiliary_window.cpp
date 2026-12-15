@@ -1,6 +1,7 @@
 #include "auxiliary_window.h"
 
 #include <flutter/standard_method_codec.h>
+#include <flutter/method_result_functions.h>
 
 #include <optional>
 #include <utility>
@@ -18,20 +19,20 @@ AuxiliaryWindow::~AuxiliaryWindow() {
   Destroy();
 }
 
-void AuxiliaryWindow::Open() {
+bool AuxiliaryWindow::Open() {
   if (GetHandle()) {
     if (ready_) {
       Refresh();
       Present();
     }
-    return;
+    return true;
   }
   RECT work = {};
   ::SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
   double scale = ::GetDpiForSystem() / 96.0;
   int left = static_cast<int>((work.left + work.right) / 2 / scale - options_.width / 2.0);
   int top = static_cast<int>((work.top + work.bottom) / 2 / scale - options_.height / 2.0);
-  Create(options_.title,
+  return Create(options_.title,
          Point(static_cast<unsigned int>(left > 0 ? left : 0),
                static_cast<unsigned int>(top > 0 ? top : 0)),
          Size(options_.width, options_.height));
@@ -42,6 +43,7 @@ bool AuxiliaryWindow::OnCreate() {
     return false;
   }
   ready_ = false;
+  alive_ = std::make_shared<char>();
   flutter::DartProject project(L"data");
   project.set_dart_entrypoint(options_.entrypoint);
   RECT frame = GetClientArea();
@@ -70,10 +72,22 @@ bool AuxiliaryWindow::OnCreate() {
         Present();
       });
   window_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-      messenger, protocol::kSettingsChannel, &codec);
+      messenger, options_.channel, &codec);
   window_channel_->SetMethodCallHandler(
       [this](const PlatformBridge::Call& call, PlatformBridge::Result result) {
-        HandleWindowRequest(call, std::move(result));
+        using Value = flutter::EncodableValue;
+        std::weak_ptr<char> alive = alive_;
+        std::shared_ptr<flutter::MethodResult<Value>> reply(std::move(result));
+        HandleWindowRequest(call, std::make_unique<flutter::MethodResultFunctions<Value>>(
+            [alive, reply](const Value* value) {
+              if (!alive.expired()) reply->Success(value ? *value : Value());
+            },
+            [alive, reply](const std::string& code, const std::string& message, const Value* details) {
+              if (!alive.expired()) reply->Error(code, message, details ? *details : Value());
+            },
+            [alive, reply]() {
+              if (!alive.expired()) reply->NotImplemented();
+            }));
       });
   SetChildContent(controller_->view()->GetNativeWindow());
   ApplyTheme();
@@ -83,6 +97,7 @@ bool AuxiliaryWindow::OnCreate() {
 }
 
 void AuxiliaryWindow::OnDestroy() {
+  alive_.reset();
   bridge_.CancelRecording(this);
   if (appearance_token_ != 0) {
     bridge_.RemoveAppearanceEngine(appearance_token_);
@@ -101,6 +116,24 @@ void AuxiliaryWindow::OnDestroy() {
   Win32Window::OnDestroy();
 }
 
+void AuxiliaryWindow::Invoke(const char* method, flutter::EncodableValue arguments,
+                             PlatformBridge::Result result) {
+  if (window_channel_ && ready_) {
+    window_channel_->InvokeMethod(method, std::make_unique<flutter::EncodableValue>(std::move(arguments)),
+                                  std::move(result));
+  } else if (result) {
+    result->Error(protocol::kStaleCaptureError, "采集窗口已关闭。");
+  }
+}
+
+HWND AuxiliaryWindow::View() const {
+  return controller_ ? controller_->view()->GetNativeWindow() : nullptr;
+}
+
+flutter::FlutterEngine* AuxiliaryWindow::Engine() const {
+  return controller_ ? controller_->engine() : nullptr;
+}
+
 void AuxiliaryWindow::Refresh() {
   if (window_channel_ && ready_ && !options_.refresh_method.empty()) {
     window_channel_->InvokeMethod(options_.refresh_method, nullptr);
@@ -114,14 +147,24 @@ void AuxiliaryWindow::ApplyTheme() {
   }
 }
 
+void AuxiliaryWindow::SetMinimumSize(int width, int height) {
+  options_.minimum_width = width;
+  options_.minimum_height = height;
+}
+
 void AuxiliaryWindow::Present() {
   HWND window = GetHandle();
+  if (options_.present) {
+    options_.present(window);
+    return;
+  }
   ::ShowWindow(window, ::IsIconic(window) ? SW_RESTORE : SW_SHOWNORMAL);
   ::SetForegroundWindow(window);
 }
 
 void AuxiliaryWindow::HandleWindowRequest(const PlatformBridge::Call& call,
                                           PlatformBridge::Result result) {
+  if (options_.handle && options_.handle(call, result)) return;
   const auto* arguments = call.arguments()
                               ? std::get_if<flutter::EncodableMap>(call.arguments())
                               : nullptr;
@@ -163,6 +206,21 @@ LRESULT AuxiliaryWindow::MessageHandler(HWND hwnd, UINT const message,
     if (result) {
       return *result;
     }
+  }
+  if (message == WM_MOUSEACTIVATE && (::GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_NOACTIVATE)) {
+    return MA_NOACTIVATE;
+  }
+  if (message == WM_CLOSE && options_.close) {
+    options_.close();
+    return 0;
+  }
+  if (message == WM_GETMINMAXINFO && options_.minimum_width > 0 &&
+      (::GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_THICKFRAME)) {
+    auto* limits = reinterpret_cast<MINMAXINFO*>(lparam);
+    const int dpi = static_cast<int>(::GetDpiForWindow(hwnd));
+    limits->ptMinTrackSize = {::MulDiv(options_.minimum_width, dpi, 96),
+                              ::MulDiv(options_.minimum_height, dpi, 96)};
+    return 0;
   }
   if (message == WM_TIMER && wparam == kStartupTimer) {
     ::KillTimer(hwnd, kStartupTimer);

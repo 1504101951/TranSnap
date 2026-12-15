@@ -7,6 +7,9 @@ abstract final class MethodNames {
   static const liveRegionCommand = 'liveRegionCommand';
   static const liveRegionOcr = 'liveRegionOcr';
   static const publishLiveRegion = 'publishLiveRegion';
+  static const validateScrollRegion = 'validateScrollRegion';
+  static const analyzeScrollFrame = 'analyzeScrollFrame';
+  static const captureControlBounds = 'captureControlBounds';
   static const captureStateChanged = 'captureStateChanged';
   static const prepareCapture = 'prepareCapture';
   static const previewCaptureTarget = 'previewCaptureTarget';
@@ -106,6 +109,7 @@ abstract final class MethodNames {
 
   static const historyPage = 'historyPage';
 
+  static const prepareMcpGeometry = 'prepareMcpGeometry';
   static const mcpHelperPath = 'mcpHelperPath';
 
   static const historyRecording = 'historyRecording';

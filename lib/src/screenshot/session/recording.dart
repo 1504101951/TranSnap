@@ -2,6 +2,10 @@ part of 'screenshot_session.dart';
 
 extension ScreenshotSessionRecording on ScreenshotSession {
   Future<void> _syncLivePreview() async {
+    if (_capture['canCaptureMedia'] != true ||
+        !supports(PlatformCapability.liveTranslation)) {
+      return;
+    }
     final id = _capture['id'];
     try {
       await channel.invokeMethod<void>(
@@ -18,6 +22,7 @@ extension ScreenshotSessionRecording on ScreenshotSession {
   }
 
   Future<void> _syncRecordingPreview() async {
+    if (_capture['canCaptureMedia'] != true) return;
     final id = _capture['id'];
     try {
       await channel.invokeMethod<void>(MethodNames.previewCaptureTarget, {
@@ -26,6 +31,8 @@ extension ScreenshotSessionRecording on ScreenshotSession {
         'kind':
             (recordingExpanded ? _recordingTarget : CaptureTarget.region).name,
         'applicationID': _recordingApplication?['applicationID'],
+        if (_capture['limitToDisplay'] == true)
+          'windows': _recordingApplication?['windows'],
       });
     } on PlatformException catch (error) {
       if (!_isCurrent(id)) return;

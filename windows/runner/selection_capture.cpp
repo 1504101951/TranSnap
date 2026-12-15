@@ -64,6 +64,8 @@ SelectionCapture::SelectionCapture(Delegate delegate)
       [this](const char* event_type) { Cancel(event_type); },
       [this]() { Validate(); },
       delegate_.overlay_contains,
+      delegate_.escape,
+      delegate_.pointer,
   });
   foreground_hook_ = ::SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr,
                                        ForegroundProc, 0, 0, WINEVENT_OUTOFCONTEXT);
@@ -78,7 +80,7 @@ SelectionCapture::~SelectionCapture() {
 
 void SelectionCapture::Capture(const std::string& gesture) {
   bool explicit_gesture = IsExplicit(gesture);
-  if (!explicit_gesture && retains_result_) {
+  if (!explicit_gesture && (retains_result_ || delegate_.paused())) {
     return;
   }
   unsigned generation = ++generation_;
@@ -340,13 +342,13 @@ void SelectionCapture::ForegroundChanged(unsigned long process) {
   foreground_process_ = process;
   ++generation_;
   StopObserving();
-  if (source_process_ != process) {
+  if (source_process_ != process && !delegate_.paused()) {
     Invalidate(protocol::kSelectionInvalidatedEvent);
   }
 }
 
 void SelectionCapture::Validate() {
-  if (!observed_process_ || !session_) {
+  if (!observed_process_ || !session_ || delegate_.paused()) {
     return;
   }
   unsigned validation = ++validation_;
@@ -463,7 +465,7 @@ void SelectionCapture::PasteIntoCandidate(const Replacement& replacement, const 
       request[EncodableValue("candidates")] = EncodableValue(search.count);
       delegate_.request(
           protocol::kPasteTarget, EncodableValue(request),
-          [this, replacement, search](const EncodableValue* reply) {
+          [replacement, search](const EncodableValue* reply) {
             if (!replacement.Ready()) {
               return;
             }

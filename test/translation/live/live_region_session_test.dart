@@ -560,10 +560,13 @@ void main() {
     await _delivered(session);
     expect(provider.cancelled, [1]);
     expect(session.view.phase, LiveRegionPhase.paused);
+    expect(session.view.toMap()['generation'], 2);
     expect(session.view.overlays, isEmpty);
     await session.onOcr(_frame(2, ['Dd']));
     expect(provider.requests, hasLength(2));
     session.resume(3);
+    await session.onOcr(_frame(1, ['Stale']));
+    expect(session.view.toMap()['generation'], 3);
     await session.onOcr(_frame(3, ['Aa', 'Cc']));
     expect(_overlayTexts(session), ['甲']);
     clock.elapse(_halfSecond);

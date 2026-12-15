@@ -2,7 +2,9 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <cwchar>
+#include <system_error>
 
 std::string Utf8FromUtf16(const wchar_t* utf16_string) {
   if (utf16_string == nullptr) {
@@ -40,4 +42,19 @@ std::wstring Utf16FromUtf8(const std::string& utf8_string) {
     return std::wstring();
   }
   return utf16_string;
+}
+
+std::wstring FoldWindowsName(const std::wstring& text) {
+  if (text.empty()) return {};
+  const auto map = [&](wchar_t* buffer, int length) {
+    return ::LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_LOWERCASE, text.data(),
+                           static_cast<int>(text.size()), buffer, length, nullptr, nullptr, 0);
+  };
+  const int length = map(nullptr, 0);
+  std::wstring folded(static_cast<size_t>(length), L'\0');
+  if (!length || map(folded.data(), length) != length) {
+    throw std::system_error(static_cast<int>(::GetLastError()), std::system_category());
+  }
+  std::replace(folded.begin(), folded.end(), L'/', L'\\');
+  return folded;
 }

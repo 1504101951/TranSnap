@@ -397,6 +397,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
     private func snapshot() -> [String: Any] {
         var value: [String: Any] = [
             "canCaptureMedia": displaysFrozenScreen && image != nil,
+            AppConstants.capabilitiesMethod: AppConstants.platformCapabilities,
 
             "directory": AppPreferences.store.string(forKey: AppConstants.screenshotSaveDirectoryKey) ?? "",
             "screenAccess": ScreenCaptureService.isAuthorized(),

@@ -187,7 +187,11 @@ extension ScreenshotSessionExport on ScreenshotSession {
     final recognition = await _recognizeOcr();
     if (!_isCurrent(id) || recognition == null) return;
     if (recognition.text.trim().isEmpty && recognition.codes.isEmpty) {
-      _showError('画面中没有可识别的文字、二维码或条码');
+      _showError(
+        supports(PlatformCapability.barcode)
+            ? '画面中没有可识别的文字、二维码或条码'
+            : '画面中没有可识别的文字',
+      );
       _changed();
       return;
     }

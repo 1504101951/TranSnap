@@ -128,7 +128,8 @@ void Show(const std::wstring& title, const std::wstring& message, const std::wst
   POINT cursor{};
   ::GetCursorPos(&cursor);
   HMONITOR monitor = ::MonitorFromPoint(cursor, MONITOR_DEFAULTTOPRIMARY);
-  MONITORINFO info{sizeof(info)};
+  MONITORINFO info{};
+  info.cbSize = sizeof(info);
   ::GetMonitorInfoW(monitor, &info);
 
   Dialog dialog;

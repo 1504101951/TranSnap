@@ -1,9 +1,18 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../../utils/shortcut_tokens.dart';
 import '../protocol/shortcut_keys.dart';
 
 abstract final class ToolbarModifiers {
-  static const allowed = [
+  static bool get requiresAssignment =>
+      defaultTargetPlatform == TargetPlatform.windows;
+
+  static List<int> get allowed => requiresAssignment
+      ? [for (var mask = 1; mask <= ShortcutModifiers.allowed; mask++) mask]
+      : _preset;
+
+  static const _preset = [
     ShortcutModifiers.meta,
     ShortcutModifiers.alt,
     ShortcutModifiers.control,
@@ -14,10 +23,23 @@ abstract final class ToolbarModifiers {
   ];
 
   static String label(int modifiers) =>
-      '${modifiers & ShortcutModifiers.control != 0 ? '⌃' : ''}'
-      '${modifiers & ShortcutModifiers.alt != 0 ? '⌥' : ''}'
-      '${modifiers & ShortcutModifiers.shift != 0 ? '⇧' : ''}'
-      '${modifiers & ShortcutModifiers.meta != 0 ? '⌘' : ''}';
+      modifierTokens(modifiers).join(requiresAssignment ? '+' : '');
+
+  static String shortcutLabel(int modifiers, int digit) =>
+      '${label(modifiers)}${requiresAssignment ? '+' : ''}$digit';
+
+  static int get held =>
+      pressed() &
+      (requiresAssignment
+          ? ShortcutModifiers.allowed
+          : ShortcutModifiers.required);
+
+  static bool get editingModifierPressed => requiresAssignment
+      ? HardwareKeyboard.instance.isControlPressed
+      : HardwareKeyboard.instance.isMetaPressed;
+
+  static bool get redoWithY =>
+      requiresAssignment && HardwareKeyboard.instance.isControlPressed;
 
   static int pressed() =>
       (HardwareKeyboard.instance.isControlPressed
@@ -58,10 +80,9 @@ abstract final class ToolbarGrid {
 
   static const lineGap = 4.0;
 
-  static const defaultModifiers = [
-    ShortcutModifiers.meta,
-    ShortcutModifiers.alt,
-  ];
+  static List<int> get defaultModifiers => ToolbarModifiers.requiresAssignment
+      ? const [0, 0]
+      : const [ShortcutModifiers.meta, ShortcutModifiers.alt];
 
   static const digitKeys = [
     'Digit1',
@@ -74,7 +95,11 @@ abstract final class ToolbarGrid {
 
   static ({int modifiers, int digit})? slotOf(String key, int modifiers) {
     final index = digitKeys.indexOf(key);
-    if (index < 0 || modifiers & ShortcutModifiers.shift != 0) return null;
+    if (index < 0 ||
+        (!ToolbarModifiers.requiresAssignment &&
+            modifiers & ShortcutModifiers.shift != 0)) {
+      return null;
+    }
     return (modifiers: modifiers, digit: index + 1);
   }
 

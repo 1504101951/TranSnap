@@ -3,7 +3,7 @@
 **TranSnap** 采用 **Flutter/Dart + 平台原生宿主** 双层架构，macOS 宿主为 Swift，Windows 宿主为 C++/WinRT：
 - **Dart 层**：承载多窗口 UI、翻译编排、历史/生词本、截图标注与编辑文档状态，以及设置事务与校验。
 - **Swift 原生层**：负责 macOS 系统权限、全局事件监控、非激活悬浮面板、ScreenCaptureKit 采集与编码、Vision OCR / 条码识别、系统翻译 / 语音朗读，以及液态玻璃材料桥接。
-- **Windows 原生层**：负责托盘、设置与历史窗口、低级钩子与 UI Automation 选区读取、非激活浮层、全局快捷键、输入替换、凭据管理器与朗读；启动时上报能力清单，Dart 按清单隐藏未提供的入口。模块清单见 [windows/runner](../windows/runner/)。
+- **Windows 原生层**：负责托盘、设置与历史窗口、低级钩子与 UI Automation 选区读取、非激活浮层、全局快捷键、输入替换、凭据管理器、朗读、屏幕采集、OCR、视频编解码与本地 MCP。启动时上报能力清单，Dart 按清单隐藏未提供的入口。模块清单见 [windows/runner](../windows/runner/)。
 
 > 协议约束：跨模块通道名、方法名、偏好键、错误码与枚举在 Dart 端集中定义于 `lib/src/common/constants/`，在 Swift 端统一定义于 `macos/Runner/Common/Constants.swift`，在 Windows 端统一定义于 `windows/runner/protocol.h`，各端字面量保持严格一致。
 
@@ -24,7 +24,8 @@
 ### 2. 请求路由与数据唯一所有权
 - Swift 侧所有附属窗口由 `WindowEngine.start` 统一创建引擎、安装通道与注册原生玻璃平台视图。
 - `MacPlatformBridge.routeWindowRequest` 路由规则：**优先交由当前控制器处理本地系统能力，未实现的方法转发至主 Dart 引擎**，保证偏好写入、翻译服务调用与历史持久化只有一个写入源头。
-- 所有独立窗口均通过 `transnap/appearance` 通道接收来自 `NativeGlassFactory` 的外观快照（浅/深外观、`accentLight`/`accentDark` 系统强调色、透明度等）。
+- Windows 侧由 `AuxiliaryWindow` 创建 `FlutterViewController`，经 `windowReady` 握手后显示窗口。控制器优先处理自身通道，其余请求交给 `PlatformBridge`。采集从预热起复用同一引擎，空闲 10 秒后释放，活动采集、未处理结果和导出期间保留。
+- macOS 独立窗口通过 `transnap/appearance` 通道接收来自 `NativeGlassFactory` 的外观快照（浅/深外观、`accentLight`/`accentDark` 系统强调色、透明度等）。
 
 ---
 
@@ -48,7 +49,7 @@
   - `ScreenCaptureService`：ScreenCaptureKit 截图、图像解码、Vision 文档 OCR（保留表格/列表 Markdown 结构）与并行二维码/条码解码。
   - `MediaCaptureService` + `ApplicationRecorder`：区域/窗口/应用多屏合成录制与音频静音编码，启动耗时记入 `subsystem=TranSnap`、`category=CaptureStartup`。
   - `GIFExporter` & `WebMExporter`：基于裁剪起止时间生成有限宽高 GIF/APNG 或无窗口 WebKit VP8 WebM（保证源帧时间戳与丢帧报错）。
-  - `ScrollStitcher` & `AutoScroll`：缩略图静止帧过滤、上下固定区与纵向位移匹配、辅助功能滚动条自动步进。
+  - `ScrollStitcher` 和 `AutoScroll` 提取像素样本、写入拼接图、读写辅助功能滚动条并发送方向键。
   - `ScreenshotComposer`：截图历史多图原始像素拼接、拆分与逐像素差异比较。
   - `ScreenshotStorage`：统一管理 `~/Library/Application Support/TranSnap/` 下分类日期目录与防重名写入。
   - `RecordingClickOverlay`：采集期间透明点击穿透层，绘制光学点击波纹与拖动轨迹。
@@ -57,6 +58,16 @@
   - `SystemTranslationService` 执行系统翻译、按请求 ID 取消翻译并检查离线语言包。语言包确认已安装后重试时使用新会话。
   - `TranslationSessionPool` 按源语言、目标语言和翻译策略复用空闲会话。每个在途请求独占一个会话，无匹配时按需创建。仅成功返回完整译文的会话可归还，取消或失败的会话不再复用。池内最多保留 4 个空闲会话，超出时淘汰最早归还的一个。该上限不限制在途请求数。
   - `SpeechService` 负责离线语音朗读。
+
+### 3. 两端共享的长截图规则
+
+采集引擎接收 `analyzeScrollFrame`。Dart 的 `ScrollWorker` 按采集 ID 在独立 isolate 中保留 `ScrollStitcher` 与 `AutoScrollPlan`，判断画面变化、固定区、正文位移、像素上限、步长和暂停条件。原生按返回区间合并原图行，提供滚动位置与实际操作结果。会话结束后释放样本。
+
+### 4. Windows 采集模块（`windows/runner/`）
+
+- `ScreenshotController` 使用 Windows.Graphics.Capture 冻结显示器，经独立编辑窗口展示原始像素。系统 OCR 结果转为段落、列表与字符范围。历史记录由主 Dart 引擎写入。
+- `CaptureController` 负责控制气泡、倒计时、结果与取消。后台 `CaptureRun` 读取 `CaptureSource`，区域按显示器像素采集，应用按固定联合画布合成。Media Foundation 写入和读取 H.264 视频，`VideoPlayer` 通过 Flutter 纹理显示选定帧。
+- `LiveFrames` 只缓存最近识别成功的画面，通过代次隔离暂停和重启前的结果。主引擎的 `LiveRegionSession` 决定分段与翻译，`LiveOverlay` 绘制屏幕译文。同步录制时在编码前合成译文。
 
 ---
 
@@ -103,6 +114,8 @@
 
 ## 六、本地 MCP 接口设计
 
-- **独立可信 helper**：位于 `TranSnap.app/Contents/MacOS/transnap-mcp`（由 Xcode 目标 `TranSnapMCP` 构建），通过 stdio 处理 JSON-RPC 最小子集（`initialize`、`tools/list`、`tools/call`、`ping`、`notifications/cancelled`），并与主 App 共用 `AppConstants`。
-- **安全校验链路**：`MCPCaptureServer` 随主 App 启动监听本地 Unix socket；接入前由 `MCPPeer` 按进程审计令牌校验对端是否为本 App 包内签名一致的 helper（Bundle ID 为 `com.coolyang.transnap.mcp` 且叶证书匹配）。
+- **macOS 助手**：位于 `TranSnap.app/Contents/MacOS/transnap-mcp`（由 Xcode 目标 `TranSnapMCP` 构建），通过 stdio 处理 JSON-RPC 最小子集（`initialize`、`tools/list`、`tools/call`、`ping`、`notifications/cancelled`），并与主 App 共用 `AppConstants`。
+- **macOS 对端校验**：`MCPCaptureServer` 随主 App 启动监听本地 Unix socket；接入前由 `MCPPeer` 按进程审计令牌校验对端是否为本 App 包内签名一致的 helper（Bundle ID 为 `com.coolyang.transnap.mcp` 且叶证书匹配）。
+- **Windows 助手** 位于安装目录 `transnap-mcp.exe`，通过 stdio 提供同一工具协议。主程序在同目录有助手时创建当前用户、当前会话专用的本地命名管道，拒绝远程连接并要求首个实例。连接后双方按对端进程 ID 打开并持有句柄，核对用户 SID、会话及同一安装目录中的预期可执行文件。
+- **Windows 操控** 通过 UI Automation 获取控件和引用，优先向目标窗口投递。借用前台时以用户输入为中断条件。主 Dart 引擎的 `prepareMcpGeometry` 处理截图缩放、裁切和拖动路径。
 - **操控权限**：主进程按请求区分只读与操控。`mcpControlMode` 为 `off` 时允许只读请求，`ask` 在会话内按应用授权，`full` 跳过逐应用弹窗。两种操控模式共用中断、超时、排除应用与敏感应用保护。客户端设置页通过 `mcp_platforms.dart` 注册表管理接入。

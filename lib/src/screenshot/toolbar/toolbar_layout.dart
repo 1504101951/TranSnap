@@ -39,14 +39,15 @@ abstract final class ToolbarLayout {
 
   static List<ToolbarCells> grid(ScreenshotToolbarPreferences toolbar) => [
     for (final (index, column) in toolbar.columns.indexed)
-      (
-        key: '$gridPrefix$index',
-        cells: [
-          for (final id in column.slots)
-            id == null || toolbar.hidden.contains(id) ? null : id,
-        ],
-        modifiers: column.modifiers,
-      ),
+      if (column.modifiers != 0)
+        (
+          key: '$gridPrefix$index',
+          cells: [
+            for (final id in column.slots)
+              id == null || toolbar.hidden.contains(id) ? null : id,
+          ],
+          modifiers: column.modifiers,
+        ),
   ];
 
   static List<ToolbarLine> lines({

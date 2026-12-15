@@ -140,7 +140,7 @@ class EditorSurface extends StatefulWidget {
   final EditAnnotation? selectedShape;
   final ValueChanged<Offset> onDragStart;
   final ValueChanged<Offset> onDragUpdate;
-  final VoidCallback onDragEnd;
+  final ValueChanged<bool> onDragEnd;
   final ValueChanged<Offset> onTextTap;
   final ValueChanged<Offset> onCropTap;
 
@@ -384,7 +384,15 @@ class _EditorSurfaceState extends State<EditorSurface> {
                         widget.onDragUpdate(toImage(details.localPosition)),
               onPanEnd: widget.busy || widget.textInputOpen
                   ? null
-                  : (_) => widget.onDragEnd(),
+                  : (details) {
+                      final point = details.localPosition;
+                      widget.onDragEnd(
+                        point.dx < 0 ||
+                            point.dx > fitted.width ||
+                            point.dy < 0 ||
+                            point.dy > fitted.height,
+                      );
+                    },
               onTapUp: !widget.busy
                   ? (details) {
                       final point = toImage(details.localPosition);

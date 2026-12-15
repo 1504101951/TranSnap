@@ -244,6 +244,45 @@ void Update(const flutter::EncodableMap& state) {
   }
 }
 
+ComPtr<IDWriteTextLayout> SingleLine(const std::wstring& text, const Style& style, double scale,
+                                    float width, float height, Align align) {
+  auto layout = Layout(text, style, scale, width, false);
+  if (!layout) return nullptr;
+  layout->SetMaxHeight(height);
+  layout->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+  if (align == Align::kCenter) layout->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+  ComPtr<IDWriteInlineObject> ellipsis;
+  if (SUCCEEDED(Factory()->CreateEllipsisTrimmingSign(layout.Get(), &ellipsis))) {
+    const DWRITE_TRIMMING trimming{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
+    layout->SetTrimming(&trimming, ellipsis.Get());
+  }
+  return layout;
+}
+
+ComPtr<IDWriteTextLayout> FittedBody(const std::wstring& text, double scale, float width, float height) {
+  double low = std::min(10.0, std::max(6.0, height * 0.85 / scale));
+  double high = std::max(low, height / scale);
+  auto best = Layout(text, {Role::kBody, low, 600}, scale, width, true);
+  while (high - low > 0.5) {
+    const double size = (low + high) / 2;
+    auto layout = Layout(text, {Role::kBody, size, 600}, scale, width, true);
+    DWRITE_TEXT_METRICS metrics{};
+    if (layout && SUCCEEDED(layout->GetMetrics(&metrics)) &&
+        metrics.width <= width + 0.5f && metrics.height <= height + 0.5f) {
+      best = std::move(layout);
+      low = size;
+    } else {
+      high = size;
+    }
+  }
+  if (best) {
+    best->SetMaxHeight(height);
+    best->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+    best->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+  }
+  return best;
+}
+
 Extent Measure(const std::wstring& text, const Style& style, double scale, int max_width) {
   bool wrap = max_width > 0;
   ComPtr<IDWriteTextLayout> layout =

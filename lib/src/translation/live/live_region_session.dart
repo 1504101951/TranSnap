@@ -127,6 +127,7 @@ class LiveOcrSample {
 
 class LiveRegionView {
   const LiveRegionView({
+    required this.generation,
     required this.phase,
     required this.status,
     this.failed = false,
@@ -134,8 +135,13 @@ class LiveRegionView {
     this.metrics = const [],
   });
 
-  static const idle = LiveRegionView(phase: LiveRegionPhase.idle, status: '');
+  static const idle = LiveRegionView(
+    generation: 0,
+    phase: LiveRegionPhase.idle,
+    status: '',
+  );
 
+  final int generation;
   final LiveRegionPhase phase;
   final String status;
 
@@ -146,6 +152,7 @@ class LiveRegionView {
   final List<Map<String, Object>> metrics;
 
   Map<String, Object?> toMap() => {
+    'generation': generation,
     'phase': phase.name,
     'status': status,
     'failed': failed,
@@ -935,6 +942,7 @@ class LiveRegionSession {
       _streamPending = true;
       final status = _status();
       view = LiveRegionView(
+        generation: _generation,
         phase: _phase,
         status: status,
         failed: _isFailure(status),
@@ -955,6 +963,7 @@ class LiveRegionSession {
     final previous = _sent;
     final status = _status();
     view = LiveRegionView(
+      generation: _generation,
       phase: _phase,
       status: status,
       failed: _isFailure(status),

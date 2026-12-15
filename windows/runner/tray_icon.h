@@ -12,6 +12,10 @@ class TrayIcon {
     std::function<void()> open_history;
     std::function<bool()> automatic;
     std::function<void()> toggle_automatic;
+    std::function<void(HMONITOR)> screenshot;
+    std::function<void(bool)> open_image;
+    std::function<void()> stop_capture;
+    std::function<void()> stop_control;
     std::function<void()> quit;
   };
 
@@ -20,12 +24,17 @@ class TrayIcon {
   TrayIcon(HWND window, Actions actions);
   ~TrayIcon();
 
+  void McpStatus(bool controlling, bool capturing);
+  void CaptureStatus(bool active, bool live, int countdown);
   bool HandleMessage(UINT message, WPARAM wparam, LPARAM lparam);
 
  private:
-  enum Command : UINT { kOpenSettings = 1, kOpenHistory, kToggleAutomatic, kQuit };
+  enum Command : UINT {
+    kOpenSettings = 1, kOpenHistory, kToggleAutomatic, kQuit, kRegion, kOpenImage,
+    kOpenClipboard, kStopCapture, kStopControl, kMonitor = 100
+  };
 
-  void Add();
+  void Add(bool modify = false);
   struct Item;
 
   void ShowMenu();
@@ -35,6 +44,11 @@ class TrayIcon {
   HWND window_;
   Actions actions_;
   UINT taskbar_created_;
+  bool controlling_ = false;
+  bool mcp_capture_ = false;
+  bool active_ = false;
+  bool live_ = false;
+  int countdown_ = 0;
 };
 
 #endif

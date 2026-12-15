@@ -399,10 +399,9 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
   void _moveColumn(int from, int to) {
     final next = ToolbarEdits.moveColumn(_value, from, to);
     if (next == null) return;
-    final modifiers = _value.columns[from].modifiers;
     _submit(next);
     WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _columnHandles[modifiers]?.requestFocus(),
+      (_) => _columnHandles[to]?.requestFocus(),
     );
   }
 
@@ -454,7 +453,9 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
           spacing: GlassMetrics.actionGap,
           runSpacing: GlassMetrics.space8,
           children: [
-            if (_value.columns.length < ToolbarGrid.maxColumns)
+            if (_value.columns.length < ToolbarGrid.maxColumns &&
+                (ToolbarModifiers.requiresAssignment ||
+                    _value.columns.length < ToolbarModifiers.allowed.length))
               GlassButton.text(
                 buttonKey: const ValueKey('toolbar-add-column'),
                 onPressed: () => _submit(ToolbarEdits.addColumn(_value)),
@@ -481,7 +482,9 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
         if (other != column) other.modifiers,
     };
     final empty = column.slots.every((slot) => slot == null);
-    final label = '${ToolbarModifiers.label(column.modifiers)} 组';
+    final label = column.modifiers == 0
+        ? '未设置组'
+        : '${ToolbarModifiers.label(column.modifiers)} 组';
     return DragTarget<int>(
       key: ValueKey('toolbar-column-$index'),
       onWillAcceptWithDetails: (details) => details.data != index,
@@ -553,6 +556,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
               ),
               value: column.modifiers,
               items: {
+                if (ToolbarModifiers.requiresAssignment) 0: '未设置',
                 for (final modifiers in ToolbarModifiers.allowed)
                   if (!used.contains(modifiers))
                     modifiers: ToolbarModifiers.label(modifiers),
@@ -567,10 +571,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
                 onIncrease: () => _moveColumn(index, index + 1),
                 onDecrease: () => _moveColumn(index, index - 1),
                 child: Focus(
-                  focusNode: _columnHandles.putIfAbsent(
-                    column.modifiers,
-                    FocusNode.new,
-                  ),
+                  focusNode: _columnHandles.putIfAbsent(index, FocusNode.new),
                   onKeyEvent: (node, event) {
                     if (event is! KeyDownEvent) return KeyEventResult.ignored;
                     final delta = switch (event.logicalKey) {

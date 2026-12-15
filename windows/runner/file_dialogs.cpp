@@ -32,6 +32,32 @@ std::optional<std::filesystem::path> Show(IFileDialog* dialog, std::string& erro
 
 }
 
+std::optional<std::filesystem::path> ChooseImage(std::string& error) {
+  ComPtr<IFileOpenDialog> dialog;
+  if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
+                              IID_PPV_ARGS(&dialog)))) {
+    error = "无法打开文件对话框。";
+    return std::nullopt;
+  }
+  const COMDLG_FILTERSPEC filters[] = {
+      {L"图片", L"*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.heic;*.webp;*.tif;*.tiff;*.avif"},
+      {L"全部文件", L"*.*"}};
+  dialog->SetFileTypes(2, filters);
+  return Show(dialog.Get(), error);
+}
+
+std::optional<std::filesystem::path> ChooseDirectory(std::string& error) {
+  ComPtr<IFileOpenDialog> dialog;
+  if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
+                              IID_PPV_ARGS(&dialog))) ||
+      FAILED(dialog->SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST))) {
+    error = "无法打开目录选择窗口。";
+    return std::nullopt;
+  }
+  dialog->SetOkButtonLabel(L"使用此目录");
+  return Show(dialog.Get(), error);
+}
+
 std::optional<std::filesystem::path> ChooseGlossaryFile(std::string& error) {
   ComPtr<IFileOpenDialog> dialog;
   if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,

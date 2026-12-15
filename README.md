@@ -4,9 +4,9 @@
 
 [中文](README.md) | [English](README.en.md)
 
-**TranSnap** 是一款面向 **macOS 26+** 的桌面效率工具，集成了全局选区翻译与屏幕采集套件。应用采用 Flutter/Dart 实现界面与业务编排，由 Swift 原生层提供非激活悬浮面板、`macOS 26+` 液态玻璃材料与系统级屏幕采集能力。
+**TranSnap** 集成全局选区翻译、截图标注、录屏、滚动长截图与实时翻译。Flutter/Dart 实现界面和共享规则，macOS 使用 Swift，Windows 使用 C++/WinRT。
 
-> 当前版本专注于 **macOS 26+（Darwin 25+）**，仅支持 Apple 芯片（arm64）Mac。
+> macOS 需要 Apple 芯片和 macOS 26 或更高版本。Windows 面向 Windows 10 2004（build 19041）及以上 x64，**待真机验收**。下方动图使用 Mac 版录制。[Windows 功能与实测说明](docs/windows.md)
 
 ![TranSnap 功能演示](docs/media/transnap-intro.gif)
 
@@ -29,6 +29,15 @@
 ## 快速开始
 
 ### 安装与运行
+
+#### Windows x64（待验收）
+
+1. 从 [GitHub Releases](https://github.com/1504101951/TranSnap/releases) 选择附带 `TranSnap-Setup.exe` 的版本，同时下载 `TranSnap-Setup.exe.sha256`。在下载目录执行 `Get-FileHash .\TranSnap-Setup.exe -Algorithm SHA256`，对照校验文件。来源不明或哈希不匹配时请停止安装。
+2. 安装包暂未签名。仅当你已核对官方发布地址、文件哈希并信任此版本时，遇到 SmartScreen 提示可选择「更多信息」→「仍要运行」。安装仅作用于当前用户。覆盖安装前先保存采集结果，安装完成后程序会启动。
+3. 在托盘中打开「设置」并录制快捷键。卸载默认保留数据，可勾选「同时删除我的设置与历史」。主程序找到同目录的助手并成功创建本地命名管道后，设置中显示 MCP。
+
+#### macOS
+
 1. 在终端执行以下命令，安装或更新到最新版本（需要 Apple 芯片、macOS 26 及以上）。命令会校验下载文件与签名，自动关闭正在运行的 TranSnap（如有未保存的录屏或长截图请先保存），安装到 `/Applications/TranSnap.app` 后自动打开，已授予的权限在更新后继续有效：
 
 ```bash
@@ -45,6 +54,9 @@ xattr -dr com.apple.quarantine /Applications/TranSnap.app
 首次运行请在顶部菜单栏或「设置 → 通用 → 权限与启动」按指引授予**辅助功能**与**屏幕录制**权限。
 
 ### 默认全局快捷键
+
+下表适用于 macOS。Windows 不预设全局快捷键或截图工具栏修饰键。未分组时，截图工具栏只显示常用组。
+
 | 动作 | 默认快捷键 |
 | --- | --- |
 | 翻译当前选区 | `⌃ + ⌥ + T` |
@@ -125,6 +137,8 @@ xattr -dr com.apple.quarantine /Applications/TranSnap.app
 
 ## 核心能力
 
+Windows 版不提供系统翻译、词典释义、生词本、二维码与条码识别、WebM 导出、macOS 系统点击特效和权限向导。Windows OCR 按段落与列表输出 Markdown，表格按普通文字逐行输出。
+
 ### 1. 全局选区翻译与写作助手
 - **即时划词与快捷键唤起**：在任意应用中选中文本，或按下全局快捷键，不抢占来源窗口焦点，在选区附近弹出翻译卡片。
 - **四种文本模式**：支持**翻译**、**润色**、**纠错**与**解释**，可在卡片内一键切换模式或临时切换翻译服务。
@@ -141,7 +155,7 @@ xattr -dr com.apple.quarantine /Applications/TranSnap.app
 
 ### 3. 本地 MCP 服务
 
-TranSnap 内置 MCP 服务，让 Claude Code、Claude 桌面、Codex、Grok、Pi Agent 和 DeepSeek Harness 等客户端看到屏幕、读懂界面并代为操作。服务以本地 stdio helper（`TranSnap.app/Contents/MacOS/transnap-mcp`）运行，只接受本应用签名的 helper 连接。
+TranSnap 内置 MCP 服务，让 Claude Code、Claude 桌面、Codex、Grok、Pi Agent 和 DeepSeek Harness 等客户端看到屏幕、读懂界面并代为操作。客户端通过本地 stdio 助手连接主程序。macOS 助手位于 `TranSnap.app/Contents/MacOS/transnap-mcp`，Windows 助手为安装目录内的 `transnap-mcp.exe`。
 
 <table>
 <tr>
@@ -180,11 +194,11 @@ TranSnap 内置 MCP 服务，让 Claude Code、Claude 桌面、Codex、Grok、Pi
 - **确认后允许**。每次会话首次打开、退出或操控某个应用时弹窗授权，30 秒无回应自动拒绝。
 - **完全允许**。在设置中确认后，操控时跳过逐应用弹窗。调回「确认后允许」或「关闭」立即结束会话。
 
-截图与查询过滤排除应用和敏感应用。系统核心应用禁止退出，退出、注销和强制退出类快捷键受限。操控期间可点预览小窗「停止」或菜单栏「停止操控」。会话最长 30 分钟，空闲 5 分钟自动结束。
+截图与查询过滤排除应用和敏感应用。系统核心应用禁止退出，退出、注销和强制退出类快捷键受限。操控期间可点预览小窗「停止」或菜单栏、托盘中的「停止操控」。会话最长 30 分钟，空闲 5 分钟自动结束。
 
 接入步骤：
 
-1. 在「设置 → MCP」选择所需权限。截图、OCR 和界面读取仍使用 macOS 对 TranSnap 的屏幕录制或辅助功能授权。
+1. 在「设置 → MCP」选择所需权限。在 macOS 上，截图、OCR 和界面读取需要相应的屏幕录制或辅助功能授权。
 2. 点击「复制客户端配置」，或在「接入平台」卡片点击对应客户端的「安装」：Claude Code、Codex 和 Grok 通过 CLI 注册。Claude 桌面和 Pi Agent 分别在 `claude_desktop_config.json` 和 `~/.pi/agent/mcp.json` 注册 `mcpServers.transnap`。DeepSeek Harness 使用全局 `$DSH_HOME/cordis.patch.yml`，默认位于 `~/.dsh/`。修改这些文件前会将原文件备份为 `.bak`。
 3. 移动 App 位置后页面提示「路径已变化」时，点击「重新安装」刷新配置。
 4. 使用支持 Agent Skills 的客户端时，将仓库的 `skills/transnap/` 整个目录复制到客户端的技能目录。Pi Agent 也可在仓库根目录直接运行 `pi --skill ./skills/transnap`。连接 MCP 后，在会话中调用 `transnap` Skill，例如「用 TranSnap 在当前画布画一个圆，并截图复核」。坐标换算、双弧画圆及多笔画示例见[配套 Skill](skills/transnap/SKILL.md)。
@@ -192,6 +206,8 @@ TranSnap 内置 MCP 服务，让 Claude Code、Claude 桌面、Codex、Grok、Pi
 ---
 
 ## 从源码构建与打包
+
+Windows x64 的构建、测试与 Inno Setup 打包命令见 [Windows 构建说明](docs/windows.md)。以下步骤适用于 macOS。
 
 ### 环境要求
 - macOS 26.0 或更高版本（SDK 26+），Apple 芯片 Mac

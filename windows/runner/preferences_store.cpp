@@ -39,7 +39,7 @@ flutter::EncodableMap Load(const std::filesystem::path& file, std::string& error
     } else {
       std::ostringstream buffer;
       buffer << stream.rdbuf();
-      auto value = json_codec::Parse(buffer.str());
+      auto value = json_codec::Parse(buffer.str(), json_codec::FloatOverflow::UseNull);
       auto* map = value ? std::get_if<flutter::EncodableMap>(&*value) : nullptr;
       if (map) {
         preferences = std::move(*map);
@@ -49,6 +49,19 @@ flutter::EncodableMap Load(const std::filesystem::path& file, std::string& error
     }
   } else if (code) {
     error = "无法读取设置文件：" + code.message();
+  }
+  using flutter::EncodableValue;
+  if (!preferences.erase(EncodableValue(protocol::kToolbarConfiguredKey))) {
+    const auto grid = preferences.find(EncodableValue(protocol::kScreenshotToolbarKey));
+    if (grid != preferences.end()) {
+      if (auto* columns = std::get_if<flutter::EncodableList>(&grid->second)) {
+        for (auto& value : *columns) {
+          if (auto* column = std::get_if<flutter::EncodableMap>(&value)) {
+            (*column)[EncodableValue("modifiers")] = EncodableValue(flutter::EncodableList{});
+          }
+        }
+      }
+    }
   }
   auto& opacity = preferences[flutter::EncodableValue(protocol::kGlassOpacityKey)];
   opacity = flutter::EncodableValue(ReadGlassOpacity(opacity));
@@ -77,8 +90,10 @@ bool Save(const std::filesystem::path& file,
     error = "无法创建设置目录：" + code.message();
     return false;
   }
+  auto stored = preferences;
+  stored[flutter::EncodableValue(protocol::kToolbarConfiguredKey)] = flutter::EncodableValue(true);
   if (!text_file::WriteAtomically(
-          file, json_codec::Stringify(flutter::EncodableValue(preferences)))) {
+          file, json_codec::Stringify(flutter::EncodableValue(stored)))) {
     error = "无法保存设置文件。";
     return false;
   }

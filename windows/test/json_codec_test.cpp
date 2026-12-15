@@ -42,7 +42,12 @@ TEST(JsonCodec, DecodesUnicodeEscapesIncludingSurrogatePairs) {
 
 TEST(JsonCodec, RejectsMalformedDocuments) {
   for (const char* text : {"", "{", "{\"a\":}", "[1,]", "{\"a\":1}x", "\"\\ud83d\"",
-                           "\"\\x\"", "01a", "99999999999999999999"}) {
+                           "\"\\x\"", "01a", "01", "-000", "1e500", "99999999999999999999"}) {
     EXPECT_FALSE(json_codec::Parse(text).has_value()) << text;
   }
+}
+
+TEST(JsonCodec, LimitsNestingInIncomingMessages) {
+  EXPECT_TRUE(json_codec::Parse(std::string(64, '[') + "0" + std::string(64, ']')));
+  EXPECT_FALSE(json_codec::Parse(std::string(4096, '[') + "0" + std::string(4096, ']')));
 }

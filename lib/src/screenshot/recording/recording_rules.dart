@@ -13,15 +13,17 @@ abstract final class RecordingRules {
     final scale =
         (capture['width'] as num) /
         ((capture['displayWidth'] as num?) ?? (capture['width'] as num));
+    final sourceScale =
+        (application['sourceScale'] as num?)?.toDouble() ?? scale;
     final originX = (capture['captureDisplayX'] as num?) ?? 0;
     final originY = (capture['captureDisplayY'] as num?) ?? 0;
     return ((application['windows'] as List?) ?? []).map((item) {
       final rect = item as Map;
       return Rect.fromLTWH(
-        ((rect['x'] as num) - originX) * scale,
-        ((rect['y'] as num) - originY) * scale,
-        (rect['width'] as num) * scale,
-        (rect['height'] as num) * scale,
+        (rect['x'] as num) * sourceScale - originX * scale,
+        (rect['y'] as num) * sourceScale - originY * scale,
+        (rect['width'] as num) * sourceScale,
+        (rect['height'] as num) * sourceScale,
       );
     }).toList();
   }

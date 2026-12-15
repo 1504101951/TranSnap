@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -50,5 +52,13 @@ class _NativeCursorSession extends MouseCursorSession {
   }
 
   @override
-  void dispose() {}
+  void dispose() {
+    if (defaultTargetPlatform != TargetPlatform.windows) return;
+    final native = cursor as NativeCursor;
+    unawaited(
+      native.channel.invokeMethod<void>(MethodNames.setBrushCursor, {
+        'diameter': 0.0,
+      }),
+    );
+  }
 }

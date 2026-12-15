@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "key_names.h"
+#include "protocol.h"
 
 namespace shortcut_rules {
 
@@ -21,11 +22,12 @@ struct Purpose {
 };
 
 inline constexpr Purpose kPurposes[] = {
-    {"shortcut", "全局翻译快捷键", "hotkey"},
-    {"inputShortcut", "输入翻译快捷键", "inputHotkey"},
+    {protocol::kShortcutKey, "全局翻译快捷键", protocol::kHotkeyGesture},
+    {protocol::kInputShortcutKey, "输入翻译快捷键", protocol::kInputHotkeyGesture},
+    {protocol::kScreenshotShortcutKey, "区域截图快捷键", protocol::kScreenshotGesture},
 };
 
-inline constexpr char kDuplicateMessage[] = "全局翻译与输入翻译快捷键不能相同。";
+inline constexpr char kDuplicateMessage[] = "翻译、输入翻译与截图快捷键不能相同。";
 
 std::optional<Shortcut> Parse(const std::string& key, const std::vector<std::string>& modifiers,
                               std::string& error);

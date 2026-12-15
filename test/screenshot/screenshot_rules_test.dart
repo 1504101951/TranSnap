@@ -267,6 +267,26 @@ void main() {
       );
     });
 
+    test('200% 主屏预览跨到左侧 125% 显示器时按物理坐标定位窗口', () {
+      expect(
+        RecordingRules.windows(
+          {
+            'width': 2000,
+            'displayWidth': 1600,
+            'captureDisplayX': -1600,
+            'captureDisplayY': -80,
+          },
+          {
+            'sourceScale': 2,
+            'windows': [
+              {'x': -128, 'y': 0, 'width': 480, 'height': 100},
+            ],
+          },
+        ),
+        [const Rect.fromLTWH(1744, 100, 960, 200)],
+      );
+    });
+
     test('窗口目标未选应用或应用列表加载中时不能开始录制', () {
       expect(
         RecordingRules.canStart(

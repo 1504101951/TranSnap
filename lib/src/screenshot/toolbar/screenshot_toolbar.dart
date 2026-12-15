@@ -600,19 +600,22 @@ extension _ScreenshotToolbar on _ScreenshotAppState {
               selected: controller.isOpen,
             ),
           ),
-          InviteCue(
-            active:
-                _session.highlightedActions.contains(ScreenshotActions.live) &&
-                !_session.liveTranslation,
-            radius: ToolbarGrid.trayButtonRadius,
-            color: NativeGlassTheme.accentOf(context),
-            child: captureButton(
-              '实时翻译',
-              const LineIcon(LucideIcons.captions, size: 14),
-              _session.toggleLiveTranslation,
-              selected: _session.liveTranslation,
+          if (_session.supports(PlatformCapability.liveTranslation))
+            InviteCue(
+              active:
+                  _session.highlightedActions.contains(
+                    ScreenshotActions.live,
+                  ) &&
+                  !_session.liveTranslation,
+              radius: ToolbarGrid.trayButtonRadius,
+              color: NativeGlassTheme.accentOf(context),
+              child: captureButton(
+                '实时翻译',
+                const LineIcon(LucideIcons.captions, size: 14),
+                _session.toggleLiveTranslation,
+                selected: _session.liveTranslation,
+              ),
             ),
-          ),
           InviteCue(
             active:
                 _session.highlightedActions.contains(ScreenshotActions.live) &&

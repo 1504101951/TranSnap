@@ -27,6 +27,9 @@ class SelectionCapture {
     std::function<void(const std::string& session_id)> hide_overlay;
     std::function<bool(long x, long y)> overlay_contains;
     std::function<bool()> dark;
+    std::function<bool()> escape;
+    std::function<bool()> paused;
+    std::function<void(unsigned message, long x, long y)> pointer;
   };
 
   explicit SelectionCapture(Delegate delegate);

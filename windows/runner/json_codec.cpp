@@ -19,10 +19,10 @@ using flutter::EncodableValue;
 
 class Parser {
  public:
-  explicit Parser(const std::string& text) : text_(text) {}
+  Parser(const std::string& text, FloatOverflow overflow) : text_(text), overflow_(overflow) {}
 
   std::optional<EncodableValue> Document() {
-    auto value = Value();
+    auto value = Value(0);
     SkipWhitespace();
     if (!value || position_ != text_.size()) {
       return std::nullopt;
@@ -31,16 +31,16 @@ class Parser {
   }
 
  private:
-  std::optional<EncodableValue> Value() {
+  std::optional<EncodableValue> Value(int depth) {
     SkipWhitespace();
-    if (position_ >= text_.size()) {
+    if (depth > 64 || position_ >= text_.size()) {
       return std::nullopt;
     }
     switch (text_[position_]) {
       case '{':
-        return Object();
+        return Object(depth + 1);
       case '[':
-        return Array();
+        return Array(depth + 1);
       case '"': {
         auto string = String();
         if (!string) {
@@ -59,7 +59,7 @@ class Parser {
     }
   }
 
-  std::optional<EncodableValue> Object() {
+  std::optional<EncodableValue> Object(int depth) {
     ++position_;
     EncodableMap map;
     SkipWhitespace();
@@ -76,7 +76,7 @@ class Parser {
       if (!key || !Consume(':')) {
         return std::nullopt;
       }
-      auto value = Value();
+      auto value = Value(depth);
       if (!value) {
         return std::nullopt;
       }
@@ -91,7 +91,7 @@ class Parser {
     }
   }
 
-  std::optional<EncodableValue> Array() {
+  std::optional<EncodableValue> Array(int depth) {
     ++position_;
     EncodableList list;
     SkipWhitespace();
@@ -99,7 +99,7 @@ class Parser {
       return EncodableValue(list);
     }
     while (true) {
-      auto value = Value();
+      auto value = Value(depth);
       if (!value) {
         return std::nullopt;
       }
@@ -230,7 +230,7 @@ class Parser {
     size_t start = position_;
     bool fractional = false;
     Consume('-');
-    if (!Digits()) {
+    if (!Consume('0') && !Digits()) {
       return std::nullopt;
     }
     if (Consume('.')) {
@@ -250,7 +250,10 @@ class Parser {
     }
     std::string number = text_.substr(start, position_ - start);
     if (fractional) {
-      return EncodableValue(std::strtod(number.c_str(), nullptr));
+      const double value = std::strtod(number.c_str(), nullptr);
+      if (std::isfinite(value)) return EncodableValue(value);
+      if (overflow_ == FloatOverflow::UseNull) return EncodableValue();
+      return std::nullopt;
     }
     errno = 0;
     long long integer = std::strtoll(number.c_str(), nullptr, 10);
@@ -300,6 +303,7 @@ class Parser {
   }
 
   const std::string& text_;
+  const FloatOverflow overflow_;
   size_t position_ = 0;
 };
 
@@ -422,8 +426,8 @@ void Append(std::string& output, const EncodableValue& value) {
 
 }
 
-std::optional<EncodableValue> Parse(const std::string& text) {
-  return Parser(text).Document();
+std::optional<EncodableValue> Parse(const std::string& text, FloatOverflow overflow) {
+  return Parser(text, overflow).Document();
 }
 
 std::string Stringify(const EncodableValue& value) {

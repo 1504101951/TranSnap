@@ -150,7 +150,8 @@ bool HasAcrylic(HWND__* window) {
 
 std::pair<double, double> LogicalPoint(long x, long y) {
   HMONITOR monitor = ::MonitorFromPoint(POINT{x, y}, MONITOR_DEFAULTTONEAREST);
-  MONITORINFO info{sizeof(info)};
+  MONITORINFO info{};
+  info.cbSize = sizeof(info);
   ::GetMonitorInfoW(monitor, &info);
   double scale = FlutterDesktopGetDpiForMonitor(monitor) / 96.0;
   return {info.rcMonitor.left + (x - info.rcMonitor.left) / scale,

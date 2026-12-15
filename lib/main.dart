@@ -11,6 +11,7 @@ import 'src/common/constants/translation/live_region.dart';
 import 'src/common/constants/protocol/method_names.dart';
 import 'src/common/constants/protocol/platform_capabilities.dart';
 import 'src/common/constants/protocol/preference_keys.dart';
+import 'src/common/utils/mcp_geometry.dart';
 import 'src/common/widgets/feedback/focus_visibility.dart';
 import 'src/history/history_app.dart';
 import 'src/history/history_requests.dart';
@@ -180,6 +181,8 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
       case MethodNames.selectionPointer:
       case MethodNames.selectionKey:
         return gestures.handle(call);
+      case MethodNames.prepareMcpGeometry:
+        return McpGeometry.plan(call.arguments as Map);
       case MethodNames.pasteTarget:
         return PasteTarget.handle(call);
       case MethodNames.shouldCopySelection:

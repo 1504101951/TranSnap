@@ -3,6 +3,7 @@
 
 #include <flutter/encodable_value.h>
 
+#include <cstdint>
 #include <deque>
 #include <functional>
 #include <memory>
@@ -26,6 +27,8 @@ class SelectionMonitor {
     std::function<void(const char* event_type)> invalidate;
     std::function<void()> validate;
     std::function<bool(long x, long y)> ignores;
+    std::function<bool()> escape;
+    std::function<void(unsigned message, long x, long y)> pointer;
   };
 
   explicit SelectionMonitor(Delegate delegate);
@@ -36,9 +39,10 @@ class SelectionMonitor {
 
   using Recorder = std::function<bool(unsigned scan_code, const key_names::Modifiers& modifiers)>;
 
-  void HandleMouse(bool down, long x, long y, unsigned long time);
+  void HandleMouse(unsigned message, long x, long y, unsigned long time);
   bool HandleKey(bool down, unsigned scan_code);
   void Record(Recorder recorder);
+  static std::optional<uint64_t> LastUserInput();
 
  private:
   struct KeyEvent {

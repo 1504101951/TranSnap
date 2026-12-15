@@ -593,7 +593,7 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
         }
     }
 
-    func startScrolling() async throws {
+    func startScrolling(invoke: @escaping @MainActor (String, [String: Any]) async throws -> Any?) async throws {
         try begin()
         let token = id
         details["kind"] = "scrolling"
@@ -605,9 +605,13 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
             guard token == id else { throw CancellationError() }
             let edges = region.edges
             let pointScale = region.scale
-            guard edges.top >= 0, edges.bottom >= 0, edges.top <= config.height - 64,
-                  edges.bottom <= config.height - 64 - edges.top else {
-                throw GIFExporter.ExportError(message: "固定区域须为非负整数，正文至少保留64像素。")
+            let width = config.width
+            let height = config.height
+            let validation = try await invoke(AppConstants.validateScrollRegionMethod,
+                ["width": width, "height": height, "top": edges.top, "bottom": edges.bottom])
+            guard token == id else { throw CancellationError() }
+            guard validation as? Bool == true else {
+                throw ScrollStitcher.Failure(message: validation as? String ?? "无法校验长截图区域。")
             }
             let stitcher = ScrollStitcher(edges: edges)
             finishScroll = false
@@ -623,7 +627,6 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
                 var warning: String?
                 var unmatched: String?
                 var lastHint: ContinuousClock.Instant?
-                var plan = AutoScrollPlan(height: config.height)
                 var target: AutoScrollTarget?
                 var driving = false
                 var previousValue: Double?
@@ -663,19 +666,33 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
                         let accept = await MainActor.run { self.id == token && self.phase == .scrolling }
                         if accept {
                             var hint: (text: String, isError: Bool)?
-                            var action = AutoScrollPlan.Action.wait
-                            let heightBefore = stitcher.height
-                            let framesBefore = stitcher.acceptedFrames
+                            if state.2 && !driving {
+                                let trusted = AXIsProcessTrusted()
+                                if target == nil, keys == nil, !barRejected, trusted {
+                                    target = AutoScrollTarget(point: center, excludedWindowIDs: activeExcludedIDs)
+                                }
+                                if target == nil, keys == nil, trusted,
+                                   let pid = AutoScrollTarget.sourceProcess(at: center, excludedWindowIDs: activeExcludedIDs) {
+                                    keys = AutoScrollKeys(pid: pid)
+                                }
+                                if target == nil && keys == nil {
+                                    await self.endAutoScroll(token: token, hint: trusted
+                                        ? MediaCaptureService.unsupportedScrollHint : "自动滚动需要辅助功能权限，已改为手动滚动")
+                                }
+                            }
+                            let driver: ScrollDriver = !state.2 ? .manual : keys != nil ? .keys : target != nil ? .bar : .manual
+                            let frame = try stitcher.request(image, width: width, height: height, driver: driver, restart: !driving,
+                                atBottom: driver == .bar && !driving && (target?.value ?? 0) >= 0.999)
+                            let decision = try await ScrollStitcher.Decision(invoke(AppConstants.analyzeScrollFrameMethod, frame))
+                            try Task.checkCancellation()
                             do {
-                                if try stitcher.append(image), !driving, stitcher.lastShiftRatio > 0.6 {
+                                if try stitcher.append(image, decision: decision), !driving, stitcher.lastShiftRatio > 0.6 {
                                     hint = ("滚动较快，请放慢", false)
                                 }
                                 unmatched = nil
-                                if driving { action = plan.frame(shift: framesBefore > 0 ? stitcher.height - heightBefore : 0, now: clock.now) }
                             } catch let failure as ScrollStitcher.Failure where failure.recoverable {
                                 unmatched = failure.message
-                                if driving { action = plan.mismatch(now: clock.now) }
-                                else { hint = ("请往回滚，直到右下角红框里的内容回到选区", true) }
+                                if !driving { hint = ("请往回滚，直到右下角红框里的内容回到选区", true) }
                             }
                             if hint != nil, let last = lastHint, clock.now - last < .milliseconds(1000) { hint = nil }
                             if hint != nil { lastHint = clock.now }
@@ -703,40 +720,22 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
                                 if let thumbnail { self.onScrollPreview?(thumbnail, pointScale) }
                                 self.update(self.phase, values)
                             }
-                            if state.2, !driving, stitcher.acceptedFrames > 0 {
-                                let trusted = AXIsProcessTrusted()
-                                if target == nil, keys == nil, !barRejected, trusted {
-                                    target = AutoScrollTarget(point: center, excludedWindowIDs: activeExcludedIDs)
-                                }
-                                if target == nil, keys == nil, trusted,
-                                   let pid = AutoScrollTarget.sourceProcess(at: center, excludedWindowIDs: activeExcludedIDs) {
-                                    keys = AutoScrollKeys(pid: pid)
-                                    plan = .keys(height: config.height)
-                                }
-                                if let target {
-                                    driving = true
-                                    action = (target.value ?? 0) >= 0.999 ? .bottom : plan.start(now: clock.now)
-                                } else if keys != nil {
-                                    driving = true
-                                    action = plan.start(now: clock.now)
-                                } else {
-                                    await self.endAutoScroll(token: token, hint: trusted
-                                        ? MediaCaptureService.unsupportedScrollHint : "自动滚动需要辅助功能权限，已改为手动滚动")
-                                }
+                            driving = await MainActor.run {
+                                driver != .manual && self.id == token && self.phase == .scrolling && self.autoScrollActive
                             }
-                            switch action {
+                            switch driving ? decision.action : .wait {
                             case .wait:
                                 break
-                            case .scroll(let step):
+                            case .scroll:
                                 if keys != nil {
-                                    if keys?.scroll(by: step) != true {
+                                    if keys?.scroll(presses: decision.presses) != true {
                                         driving = false
                                         await self.endAutoScroll(token: token, hint: MediaCaptureService.unsupportedScrollHint)
                                     }
                                     break
                                 }
                                 previousValue = target?.value
-                                guard let target, let previousValue, target.set(previousValue + step) else {
+                                guard let target, let previousValue, target.set(previousValue + decision.step) else {
                                     driving = false
                                     target = nil
                                     barRejected = true

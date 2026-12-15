@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -80,6 +81,11 @@ abstract final class ScreenshotActions {
     for (final entry in composable.entries) entry.key: entry.value.icon,
   };
 
+  static String get revealLabel =>
+      defaultTargetPlatform == TargetPlatform.windows
+      ? '在资源管理器中显示'
+      : '在 Finder 中显示';
+
   static final Map<String, String> labels = {
     '${shapePrefix}rectangle': '矩形框',
     '${shapePrefix}circle': '圆形框',
@@ -117,6 +123,6 @@ abstract final class ScreenshotActions {
           '文字颜色：${['红', '白', '黑', '黄'][i]}',
     sizeDown: '缩小字号',
     sizeUp: '增大字号',
-    reveal: '在 Finder 中显示',
+    reveal: revealLabel,
   };
 }

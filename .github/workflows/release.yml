@@ -9,7 +9,12 @@ permissions:
   contents: write
 
 jobs:
+  windows:
+    uses: ./.github/workflows/windows.yml
+    permissions:
+      contents: read
   release:
+    needs: windows
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v5
@@ -42,8 +47,14 @@ jobs:
           sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/signing.pem"
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
       - run: ./scripts/package-and-install-macos.sh --package-only
+      - uses: actions/download-artifact@v5
+        with:
+          name: TranSnap-windows-installer-${{ github.sha }}
+          path: dist
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/TranSnap.zip dist/SHA256SUMS.txt --title "${GITHUB_REF_NAME#v}" --notes-from-tag --verify-tag
+        run: |
+          (cd dist && shasum -a 256 -c TranSnap-Setup.exe.sha256)
+          gh release create "$GITHUB_REF_NAME" dist/TranSnap.zip dist/SHA256SUMS.txt dist/TranSnap-Setup.exe dist/TranSnap-Setup.exe.sha256 --title "${GITHUB_REF_NAME#v}" --notes-from-tag --verify-tag
       - if: always()
         run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true

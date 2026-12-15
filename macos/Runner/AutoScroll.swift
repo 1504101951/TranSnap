@@ -1,110 +1,22 @@
 import AppKit
 import ApplicationServices
 
-struct AutoScrollPlan {
-    enum Action: Equatable {
-        case wait
-        case scroll(by: Double)
-        case rewind
-        case bottom
-        case unsupported
-    }
-
-    static let settledFrames = 2
-    static let maximumWait: Duration = .milliseconds(1000)
-    static let bottomWait: Duration = .milliseconds(1500)
-    static let initialStep = 0.01
-    static let initialKeyPresses = 2.0
-
-    private(set) var target: Int
-    private var growth = 4.0
-    private var shrinksTarget = false
-    private(set) var step: Double
-    private var stepped: ContinuousClock.Instant?
-    private var moved = 0
-    private var still = 0
-    private var rewinding = false
-    private var everMoved = false
-
-    init(height: Int, step: Double = initialStep) {
-        target = max(1, height / 2)
-        self.step = step
-    }
-
-    static func keys(height: Int) -> AutoScrollPlan {
-        var plan = AutoScrollPlan(height: height, step: initialKeyPresses)
-        plan.target = max(1, height / 4)
-        plan.growth = 1.5
-        plan.shrinksTarget = true
-        return plan
-    }
-
-    mutating func start(now: ContinuousClock.Instant) -> Action {
-        rewinding = false
-        begin(now)
-        return .scroll(by: step)
-    }
-
-    mutating func frame(shift: Int, now: ContinuousClock.Instant) -> Action {
-        guard let stepped else { return .wait }
-        if shift > 0 {
-            moved += shift
-            still = 0
-        } else {
-            still += 1
-        }
-        if rewinding {
-            guard still >= Self.settledFrames else { return .wait }
-            rewinding = false
-            begin(now)
-            return .scroll(by: step)
-        }
-        if moved > 0, still >= Self.settledFrames || now - stepped >= Self.maximumWait {
-            everMoved = true
-            step = min(step * growth, step * Double(target) / Double(moved))
-            begin(now)
-            return .scroll(by: step)
-        }
-        guard moved == 0, now - stepped >= Self.bottomWait else { return .wait }
-        self.stepped = nil
-        return everMoved ? .bottom : .unsupported
-    }
-
-    mutating func mismatch(now: ContinuousClock.Instant) -> Action {
-        step /= 2
-        if shrinksTarget { target = max(1, target / 2) }
-        rewinding = true
-        begin(now)
-        return .rewind
-    }
-
-    private mutating func begin(_ now: ContinuousClock.Instant) {
-        stepped = now
-        moved = 0
-        still = 0
-    }
-}
-
 struct AutoScrollKeys {
     private static let downKey: CGKeyCode = 125
     private static let upKey: CGKeyCode = 126
-    private static let maximumPresses = 40
 
     let pid: pid_t
     private var last = 0
 
     init(pid: pid_t) { self.pid = pid }
 
-    mutating func scroll(by step: Double) -> Bool {
-        let presses = Self.presses(step)
+    mutating func scroll(presses: Int) -> Bool {
         guard press(Self.downKey, count: presses) else { return false }
         last = presses
         return true
     }
 
     func rewind() -> Bool { press(Self.upKey, count: last) }
-
-    static func presses(_ step: Double) -> Int { min(maximumPresses, max(1, Int(step.rounded()))) }
 
     private func press(_ key: CGKeyCode, count: Int) -> Bool {
         for _ in 0..<count {

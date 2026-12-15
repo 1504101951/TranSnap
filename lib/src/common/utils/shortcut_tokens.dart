@@ -23,14 +23,17 @@ String _displayLabel(Shortcut shortcut) {
   return shortcut.label;
 }
 
-List<String> shortcutTokens(Shortcut shortcut) {
+List<String> modifierTokens(int modifiers) {
   final names = defaultTargetPlatform == TargetPlatform.windows
       ? _windowsNames
       : _symbols;
-  final label = _displayLabel(shortcut);
   return [
     for (final MapEntry(key: modifier, value: name) in names.entries)
-      if (shortcut.modifiers & modifier != 0) name,
-    if (label.isNotEmpty) label,
+      if (modifiers & modifier != 0) name,
   ];
+}
+
+List<String> shortcutTokens(Shortcut shortcut) {
+  final label = _displayLabel(shortcut);
+  return [...modifierTokens(shortcut.modifiers), if (label.isNotEmpty) label];
 }

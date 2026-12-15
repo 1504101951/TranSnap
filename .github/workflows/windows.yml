@@ -5,6 +5,10 @@ on:
     branches:
       - main
   workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -23,13 +27,39 @@ jobs:
       - run: cmake -S windows/test -B build/native-tests
       - run: cmake --build build/native-tests --config Release
       - run: ctest --test-dir build/native-tests -C Release --output-on-failure
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          $file = Join-Path $env:RUNNER_TEMP 'innosetup-7.1.1-x64.exe'
+          $tools = Join-Path $env:RUNNER_TEMP 'inno'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe' -OutFile $file
+          if ((Get-FileHash $file -Algorithm SHA256).Hash -ne '8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0') {
+            throw 'Inno Setup SHA-256 不一致'
+          }
+          $process = Start-Process $file -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /NOICONS /DIR=""$tools"""
+          if ($process.ExitCode -ne 0) { throw "Inno Setup 安装失败 $($process.ExitCode)" }
+      - name: Package Windows x64
+        shell: pwsh
+        run: ./scripts/package-windows.ps1 -Compiler (Join-Path $env:RUNNER_TEMP 'inno/ISCC.exe')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TranSnap-windows-installer-${{ github.sha }}
+          path: |
+            dist/TranSnap-Setup.exe
+            dist/TranSnap-Setup.exe.sha256
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: TranSnap-windows-x64-${{ github.sha }}
           path: build/windows/x64/runner/Release
           if-no-files-found: error
       - shell: pwsh
-        run: scripts/windows-smoke.ps1 -Executable (Get-ChildItem build/windows/x64/runner/Release/*.exe | Select-Object -First 1).FullName -Output build/smoke
+        run: |
+          $app = (Get-Item build/windows/x64/runner/Release/TranSnap.exe).FullName
+          ./scripts/windows-mcp-smoke.ps1 -Executable $app
+          ./scripts/windows-smoke.ps1 -Executable $app -Output build/smoke
+      - shell: pwsh
+        run: ./scripts/windows-install-smoke.ps1 -Installer (Get-Item dist/TranSnap-Setup.exe).FullName
       - uses: actions/upload-artifact@v4
         if: always()
         with:

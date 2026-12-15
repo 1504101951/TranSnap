@@ -3,6 +3,8 @@
 #include <windows.h>
 #include <wincred.h>
 
+#include <memory>
+
 #include "json_codec.h"
 #include "protocol.h"
 #include "text_encoding.h"
@@ -50,6 +52,29 @@ Lookup Read(const std::string& id, flutter::EncodableMap& value,
   }
   value = *map;
   return Lookup::kFound;
+}
+
+bool RemoveApplicationEntries(std::string& error) {
+  const std::wstring filter = std::wstring(protocol::kCredentialTargetPrefix) + L"*";
+  DWORD count = 0;
+  PCREDENTIALW* entries = nullptr;
+  if (!::CredEnumerateW(filter.c_str(), 0, &count, &entries)) {
+    const auto reason = ::GetLastError();
+    if (reason == ERROR_NOT_FOUND) return true;
+    error = "无法查询 TranSnap 凭据：" + SystemError(reason);
+    return false;
+  }
+  std::unique_ptr<void, decltype(&::CredFree)> cleanup(entries, ::CredFree);
+  for (DWORD i = 0; i < count; ++i) {
+    const auto& entry = *entries[i];
+    if (entry.Type != CRED_TYPE_GENERIC) continue;
+    if (::CredDeleteW(entry.TargetName, entry.Type, 0)) continue;
+    const auto reason = ::GetLastError();
+    if (reason == ERROR_NOT_FOUND) continue;
+    error = "无法删除 TranSnap 凭据：" + SystemError(reason);
+    return false;
+  }
+  return true;
 }
 
 bool Store(const std::string& id, const std::optional<flutter::EncodableMap>& value,

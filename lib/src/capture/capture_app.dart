@@ -8,6 +8,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../common/widgets/icon/line_icon.dart';
 import '../common/constants/style/app_colors.dart';
 import '../common/constants/protocol/capture_phase.dart';
+import '../common/constants/protocol/platform_capabilities.dart';
+import '../common/constants/screenshot/toolbar_grid.dart';
 import '../common/constants/protocol/channel_names.dart';
 import '../common/constants/style/glass_metrics.dart';
 import '../common/constants/protocol/method_names.dart';
@@ -18,6 +20,8 @@ import '../common/widgets/glass/glass_icon_button.dart';
 import '../common/widgets/glass/native_glass.dart';
 import '../common/widgets/window/result_window.dart';
 import '../common/widgets/feedback/toolbar_feedback.dart';
+import 'scroll_stitcher.dart';
+import 'scroll_worker.dart';
 
 class CaptureApp extends StatefulWidget {
   const CaptureApp({
@@ -33,13 +37,43 @@ class CaptureApp extends StatefulWidget {
 
 class _CaptureAppState extends State<CaptureApp> {
   Map<String, dynamic> _state = {'phase': CapturePhase.idle.name};
-  bool _pending = false;
   String? _pendingMethod;
+
+  bool get _pending => _pendingMethod != null;
   String? _feedback;
   bool _feedbackIsError = false;
   bool _feedbackHovered = false;
   Timer? _feedbackTimer;
   bool _fitWidth = true;
+  final _scroll = ScrollWorker();
+  final _bubbles = List.generate(4, (_) => GlobalKey());
+  RangeValues? _trim;
+  List<Rect>? _previousBounds;
+
+  void _reportBubbles(Duration _) {
+    if (!mounted || _state['separateControls'] != true) return;
+    final bounds = <Rect>[];
+    for (final bubble in _bubbles) {
+      final box = bubble.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return;
+      bounds.add(box.localToGlobal(Offset.zero) & box.size);
+    }
+    if (_previousBounds != null &&
+        Iterable<int>.generate(4)
+            .every((i) => bounds[i] == _previousBounds![i])) {
+      return;
+    }
+    _previousBounds = bounds;
+    unawaited(
+      widget.channel.invokeMethod<void>(MethodNames.captureControlBounds, {
+        'id': _state['id'],
+        'radius': GlassMetrics.controlRadius,
+        'bounds': [
+          for (final b in bounds) [b.left, b.top, b.right, b.bottom],
+        ],
+      }),
+    );
+  }
 
   CapturePhase get _phase => CapturePhase.parse(_state['phase'] as String);
 
@@ -47,6 +81,19 @@ class _CaptureAppState extends State<CaptureApp> {
   void initState() {
     super.initState();
     widget.channel.setMethodCallHandler((call) async {
+      if (call.method == MethodNames.validateScrollRegion) {
+        final region = call.arguments as Map<Object?, Object?>;
+        return ScrollStitcher.regionError(
+              region['width'] as int,
+              region['height'] as int,
+              region['top'] as int,
+              region['bottom'] as int,
+            ) ??
+            true;
+      }
+      if (call.method == MethodNames.analyzeScrollFrame) {
+        return _scroll.analyze(call.arguments as Map<Object?, Object?>);
+      }
       if (call.method == MethodNames.captureStateChanged &&
           call.arguments is Map) {
         _apply(Map<String, dynamic>.from(call.arguments as Map));
@@ -62,6 +109,7 @@ class _CaptureAppState extends State<CaptureApp> {
   @override
   void dispose() {
     widget.channel.setMethodCallHandler(null);
+    _scroll.dispose();
     _feedbackTimer?.cancel();
     super.dispose();
   }
@@ -70,12 +118,23 @@ class _CaptureAppState extends State<CaptureApp> {
     if (!mounted) return;
     final previous = _state;
     setState(() => _state = state);
+    if (_phase == CapturePhase.idle ||
+        _phase == CapturePhase.imageReady ||
+        _phase == CapturePhase.failed) {
+      _scroll.dispose();
+    }
     if (state['id'] != previous['id']) {
+      _pendingMethod = null;
       _feedbackTimer?.cancel();
       _feedback = null;
       _feedbackIsError = false;
       _feedbackHovered = false;
       _fitWidth = true;
+      _trim = null;
+      _previousBounds = null;
+    }
+    if (state['separateControls'] == true) {
+      WidgetsBinding.instance.addPostFrameCallback(_reportBubbles);
     }
     if (state['error'] != null && state['error'] != previous['error']) {
       _showFeedback(state['error'] as String, isError: true);
@@ -154,8 +213,8 @@ class _CaptureAppState extends State<CaptureApp> {
     Map<String, Object?> arguments = const {},
   ]) async {
     if (!mounted || _pending) return false;
+    final id = _state['id'];
     setState(() {
-      _pending = true;
       _pendingMethod = method;
       _feedbackTimer?.cancel();
       _feedback = null;
@@ -165,36 +224,36 @@ class _CaptureAppState extends State<CaptureApp> {
     try {
       final value = await widget.channel.invokeMapMethod<String, dynamic>(
         method,
-        {if (_state['id'] != null) 'id': _state['id'], ...arguments},
+        {'id': ?id, ...arguments},
       );
+      if (!mounted || id != _state['id']) return false;
       if (value != null) _apply(value);
       return true;
     } on PlatformException catch (error) {
-      if (mounted) _showFeedback(error.message ?? error.code, isError: true);
+      if (mounted && id == _state['id']) {
+        _showFeedback(error.message ?? error.code, isError: true);
+      }
       return false;
     } finally {
-      if (mounted) {
-        setState(() {
-          _pending = false;
-          _pendingMethod = null;
-        });
+      if (mounted && id == _state['id']) {
+        setState(() => _pendingMethod = null);
       }
     }
   }
 
   Future<void> _discard() => _invoke(MethodNames.cancelCapture);
 
-  Future<void> _copyImage() async {
-    final ok = await _invoke(MethodNames.copyScreenshot);
-    if (!ok || !mounted || _feedback != null) return;
-    _showFeedback('已复制');
+  Future<void> _resultAction(
+    String method,
+    String confirmation, [
+    Map<String, Object?> arguments = const {},
+  ]) async {
+    final ok = await _invoke(method, arguments);
+    if (ok && mounted && _feedback == null) _showFeedback(confirmation);
   }
 
-  Future<void> _copyVideo() async {
-    final ok = await _invoke(MethodNames.copyRecording);
-    if (!ok || !mounted || _feedback != null) return;
-    _showFeedback('已复制视频');
-  }
+  Future<void> _copyVideo() =>
+      _resultAction(MethodNames.copyRecording, '已复制视频');
 
   Widget _active() {
     final paused = _phase == CapturePhase.paused;
@@ -247,19 +306,22 @@ class _CaptureAppState extends State<CaptureApp> {
       key: ValueKey('capture-bubble-$index'),
       staggerIndex: index,
       blur: false,
-      child: GlassIconButton(
-        tooltip: description,
-        icon: LineIcon(
-          icon,
-          size: GlassMetrics.icon,
-          semanticLabel: description,
+      child: KeyedSubtree(
+        key: _bubbles[index],
+        child: GlassIconButton(
+          tooltip: description,
+          icon: LineIcon(
+            icon,
+            size: GlassMetrics.icon,
+            semanticLabel: description,
+          ),
+          onPressed: action,
+          visual: GlassMetrics.hitSize,
+          radius: GlassMetrics.controlRadius,
+          iconSize: GlassMetrics.icon,
+          material: true,
+          busy: busy,
         ),
-        onPressed: action,
-        visual: GlassMetrics.hitSize,
-        radius: GlassMetrics.controlRadius,
-        iconSize: GlassMetrics.icon,
-        material: true,
-        busy: busy,
       ),
     );
 
@@ -290,6 +352,7 @@ class _CaptureAppState extends State<CaptureApp> {
               child: statusBubble(
                 status,
                 ConstrainedBox(
+                  key: _bubbles[0],
                   constraints: const BoxConstraints(
                     minWidth: GlassMetrics.buttonMinWidth,
                     maxWidth: 268,
@@ -339,7 +402,7 @@ class _CaptureAppState extends State<CaptureApp> {
                 ? () =>
                       _invoke(MethodNames.setCapturePaused, {'paused': !paused})
                 : null,
-            busy: _pending && _pendingMethod == MethodNames.setCapturePaused,
+            busy: _pendingMethod == MethodNames.setCapturePaused,
           ),
           const SizedBox(width: 6),
           action(
@@ -347,7 +410,7 @@ class _CaptureAppState extends State<CaptureApp> {
             '结束',
             LucideIcons.square,
             editable ? () => _invoke(MethodNames.stopCapture) : null,
-            busy: _pending && _pendingMethod == MethodNames.stopCapture,
+            busy: _pendingMethod == MethodNames.stopCapture,
           ),
           const SizedBox(width: GlassMetrics.actionGap),
           action(
@@ -355,7 +418,7 @@ class _CaptureAppState extends State<CaptureApp> {
             '放弃',
             LucideIcons.x,
             _pending ? null : _discard,
-            busy: _pending && _pendingMethod == MethodNames.cancelCapture,
+            busy: _pendingMethod == MethodNames.cancelCapture,
           ),
         ],
       ),
@@ -379,7 +442,56 @@ class _CaptureAppState extends State<CaptureApp> {
     );
   }
 
+  Future<void> _toggleTrim() async {
+    final frames = _state['videoFrames'] as int?;
+    if (frames == null) {
+      await _invoke(MethodNames.trimRecording);
+      return;
+    }
+    final range = _trim;
+    if (range == null) {
+      if (_state['playing'] == true &&
+          !await _invoke(MethodNames.toggleRecordingPlayback)) {
+        return;
+      }
+      if (!mounted) return;
+      setState(
+        () => _trim = RangeValues(
+          (_state['trimStart'] as int).toDouble(),
+          (_state['trimEnd'] as int).toDouble(),
+        ),
+      );
+      return;
+    }
+    if (await _invoke(MethodNames.trimRecording, {
+          'startFrame': range.start.round(),
+          'endFrame': range.end.round(),
+        }) &&
+        mounted) {
+      setState(() => _trim = null);
+    }
+  }
+
+  void _previewTrim(RangeValues range) {
+    final startChanged = range.start != _trim!.start;
+    if (range.end - range.start < 1) return;
+    setState(() => _trim = range);
+    final frame = startChanged ? range.start.round() : range.end.round() - 1;
+    unawaited(
+      widget.channel.invokeMethod<void>(MethodNames.seekRecording, {
+        'id': _state['id'],
+        'frame': frame,
+      }),
+    );
+  }
+
   Widget _videoResult() {
+    final trim = _trim;
+    final frames = _state['videoFrames'] as int?;
+    final texture = _state['textureId'] as int?;
+    final supported = _state[MethodNames.capabilities] as List?;
+    final webm =
+        supported == null || supported.contains(PlatformCapability.webm.name);
     final pixels = Size(
       (_state['width'] as num).toDouble(),
       (_state['height'] as num).toDouble(),
@@ -453,13 +565,16 @@ class _CaptureAppState extends State<CaptureApp> {
                               child: Semantics(
                                 label:
                                     '录制结果，${_state['duration']}秒，${pixels.width.toInt()}×${pixels.height.toInt()}像素',
-                                child: AppKitView(
-                                  key: ValueKey(_state['id']),
-                                  viewType: ChannelNames.captureVideoPreview,
-                                  creationParams: {'id': _state['id']},
-                                  creationParamsCodec:
-                                      const StandardMessageCodec(),
-                                ),
+                                child: texture != null
+                                    ? Texture(textureId: texture)
+                                    : AppKitView(
+                                        key: ValueKey(_state['id']),
+                                        viewType:
+                                            ChannelNames.captureVideoPreview,
+                                        creationParams: {'id': _state['id']},
+                                        creationParamsCodec:
+                                            const StandardMessageCodec(),
+                                      ),
                               ),
                             ),
                           );
@@ -472,24 +587,28 @@ class _CaptureAppState extends State<CaptureApp> {
                   leading: [
                     ResultTextButton(
                       buttonKey: const Key('result-discard'),
-                      label: '放弃',
+                      label: trim == null ? '放弃' : '取消',
                       weak: true,
-                      tooltip: '关闭当前采集',
-                      onPressed: _pending ? null : _discard,
-                      busy:
-                          _pending &&
-                          _pendingMethod == MethodNames.cancelCapture,
+                      tooltip: trim == null ? '关闭当前采集' : '取消裁剪',
+                      onPressed: _pending
+                          ? null
+                          : trim == null
+                          ? _discard
+                          : () {
+                              setState(() => _trim = null);
+                              _seekTo(position);
+                            },
+                      busy: _pendingMethod == MethodNames.cancelCapture,
                     ),
                     const ResultBarDivider(),
                     ResultIconButton(
                       buttonKey: const Key('result-play-toggle'),
                       icon: playing ? LucideIcons.pause : LucideIcons.play,
                       tooltip: playing ? '暂停视频' : '播放视频',
-                      onPressed: enabled
+                      onPressed: enabled && trim == null
                           ? () => _invoke(MethodNames.toggleRecordingPlayback)
                           : null,
                       busy:
-                          _pending &&
                           _pendingMethod == MethodNames.toggleRecordingPlayback,
                     ),
                     Text(_formatDuration(position), style: timeStyle),
@@ -508,121 +627,136 @@ class _CaptureAppState extends State<CaptureApp> {
                           activeTrackColor: NativeGlassTheme.accentOf(context),
                           thumbColor: NativeGlassTheme.accentOf(context),
                         ),
-                        child: Slider(
-                          key: const Key('result-video-slider'),
-                          min: 0,
-                          max: maxSlider,
-                          value: position,
-                          onChanged: enabled ? _seekTo : null,
-                        ),
+                        child: trim != null && frames != null
+                            ? RangeSlider(
+                                key: const Key('result-trim-range'),
+                                min: 0,
+                                max: frames.toDouble(),
+                                divisions: frames,
+                                values: trim,
+                                labels: RangeLabels(
+                                  '第 ${trim.start.round() + 1} 帧',
+                                  '第 ${trim.end.round()} 帧',
+                                ),
+                                onChanged: enabled ? _previewTrim : null,
+                              )
+                            : Slider(
+                                key: const Key('result-video-slider'),
+                                min: 0,
+                                max: maxSlider,
+                                value: position,
+                                onChanged: enabled ? _seekTo : null,
+                              ),
                       ),
                     ),
                     Text(_formatDuration(duration), style: timeStyle),
                     ResultTextButton(
                       buttonKey: const Key('result-trim'),
-                      label: '裁剪',
-                      icon: LucideIcons.scissors,
-                      onPressed: enabled
-                          ? () => _invoke(MethodNames.trimRecording)
-                          : null,
-                      busy:
-                          _pending &&
-                          _pendingMethod == MethodNames.trimRecording,
+                      label: trim == null ? '裁剪' : '完成',
+                      icon: trim == null
+                          ? LucideIcons.scissors
+                          : LucideIcons.check,
+                      onPressed: enabled ? _toggleTrim : null,
+                      busy: _pendingMethod == MethodNames.trimRecording,
                     ),
                   ],
-                  trailing: [
-                    ResultTextButton(
-                      buttonKey: const Key('result-copy'),
-                      label: '复制',
-                      icon: LucideIcons.copy,
-                      tooltip: '复制视频',
-                      onPressed: enabled ? _copyVideo : null,
-                      busy:
-                          _pending &&
-                          _pendingMethod == MethodNames.copyRecording,
-                    ),
-                    if (converting &&
-                        exporting != null &&
-                        exporting != RecordingExport.mp4)
-                      ResultTextButton(
-                        buttonKey: const Key('result-cancel-export'),
-                        label: '取消转换',
-                        icon: LucideIcons.x,
-                        busy: true,
-                        onPressed: _pending
-                            ? null
-                            : () => _invoke(MethodNames.cancelRecordingExport),
-                      )
-                    else
-                      MenuAnchor(
-                        style: NativeGlassMenuPanel.anchorStyle,
-                        menuChildren: [
-                          NativeGlassMenuPanel(
-                            children: [
-                              NativeGlassMenuItem(
-                                label: '导出 GIF',
-                                onPressed: enabled
-                                    ? () => _invoke(
-                                        MethodNames.exportRecordingGIF,
-                                      )
-                                    : null,
-                              ),
-                              NativeGlassMenuItem(
-                                label: '导出 APNG',
-                                onPressed: enabled
-                                    ? () => _invoke(
-                                        MethodNames.exportRecordingAPNG,
-                                      )
-                                    : null,
-                              ),
-                              NativeGlassMenuItem(
-                                label: '导出 WebM',
-                                onPressed: enabled
-                                    ? () => _invoke(
-                                        MethodNames.exportRecordingWebM,
-                                      )
-                                    : null,
-                              ),
-                            ],
+                  trailing: trim != null
+                      ? const []
+                      : [
+                          ResultTextButton(
+                            buttonKey: const Key('result-copy'),
+                            label: '复制',
+                            icon: LucideIcons.copy,
+                            tooltip: '复制视频',
+                            onPressed: enabled ? _copyVideo : null,
+                            busy: _pendingMethod == MethodNames.copyRecording,
                           ),
+                          if (converting &&
+                              exporting != null &&
+                              exporting != RecordingExport.mp4)
+                            ResultTextButton(
+                              buttonKey: const Key('result-cancel-export'),
+                              label: '取消转换',
+                              icon: LucideIcons.x,
+                              busy: true,
+                              onPressed: _pending
+                                  ? null
+                                  : () => _invoke(
+                                      MethodNames.cancelRecordingExport,
+                                    ),
+                            )
+                          else
+                            MenuAnchor(
+                              style: NativeGlassMenuPanel.anchorStyle,
+                              menuChildren: [
+                                NativeGlassMenuPanel(
+                                  children: [
+                                    NativeGlassMenuItem(
+                                      label: '导出 GIF',
+                                      onPressed: enabled
+                                          ? () => _invoke(
+                                              MethodNames.exportRecordingGIF,
+                                            )
+                                          : null,
+                                    ),
+                                    NativeGlassMenuItem(
+                                      label: '导出 APNG',
+                                      onPressed: enabled
+                                          ? () => _invoke(
+                                              MethodNames.exportRecordingAPNG,
+                                            )
+                                          : null,
+                                    ),
+                                    if (webm)
+                                      NativeGlassMenuItem(
+                                        label: '导出 WebM',
+                                        onPressed: enabled
+                                            ? () => _invoke(
+                                                MethodNames.exportRecordingWebM,
+                                              )
+                                            : null,
+                                      ),
+                                  ],
+                                ),
+                              ],
+                              builder: (context, controller, _) =>
+                                  ResultTextButton(
+                                    buttonKey: const Key('result-export-menu'),
+                                    label: '导出',
+                                    trailing: LucideIcons.chevronDown,
+                                    onPressed: enabled
+                                        ? () => controller.isOpen
+                                              ? controller.close()
+                                              : controller.open()
+                                        : null,
+                                  ),
+                            ),
+                          if (saving)
+                            ResultTextButton(
+                              buttonKey: const Key('result-cancel-save'),
+                              label: '取消保存',
+                              icon: LucideIcons.x,
+                              primary: true,
+                              busy: true,
+                              onPressed: _pending
+                                  ? null
+                                  : () => _invoke(
+                                      MethodNames.cancelRecordingExport,
+                                    ),
+                            )
+                          else
+                            ResultTextButton(
+                              buttonKey: const Key('result-save'),
+                              label: '保存',
+                              icon: LucideIcons.save,
+                              primary: true,
+                              tooltip: '保存 MP4',
+                              onPressed: enabled
+                                  ? () => _invoke(MethodNames.saveRecording)
+                                  : null,
+                              busy: _pendingMethod == MethodNames.saveRecording,
+                            ),
                         ],
-                        builder: (context, controller, _) => ResultTextButton(
-                          buttonKey: const Key('result-export-menu'),
-                          label: '导出',
-                          trailing: LucideIcons.chevronDown,
-                          onPressed: enabled
-                              ? () => controller.isOpen
-                                    ? controller.close()
-                                    : controller.open()
-                              : null,
-                        ),
-                      ),
-                    if (saving)
-                      ResultTextButton(
-                        buttonKey: const Key('result-cancel-save'),
-                        label: '取消保存',
-                        icon: LucideIcons.x,
-                        primary: true,
-                        busy: true,
-                        onPressed: _pending
-                            ? null
-                            : () => _invoke(MethodNames.cancelRecordingExport),
-                      )
-                    else
-                      ResultTextButton(
-                        buttonKey: const Key('result-save'),
-                        label: '保存',
-                        icon: LucideIcons.save,
-                        primary: true,
-                        tooltip: '保存 MP4',
-                        onPressed: enabled
-                            ? () => _invoke(MethodNames.saveRecording)
-                            : null,
-                        busy:
-                            _pending &&
-                            _pendingMethod == MethodNames.saveRecording,
-                      ),
-                  ],
                 ),
               ],
             ),
@@ -660,15 +794,21 @@ class _CaptureAppState extends State<CaptureApp> {
       onKeyEvent: (node, event) {
         if (event is! KeyDownEvent) return KeyEventResult.ignored;
         if (event.logicalKey == LogicalKeyboardKey.escape) {
-          if (!_pending) unawaited(_discard());
+          if (_trim != null) {
+            setState(() => _trim = null);
+            _seekTo((_state['position'] as num?)?.toDouble() ?? 0);
+          } else if (!_pending) {
+            unawaited(_discard());
+          }
           return KeyEventResult.handled;
         }
         final keys = HardwareKeyboard.instance;
         final isCopyCombo =
             allowCopyVideo &&
             event.logicalKey == LogicalKeyboardKey.keyC &&
-            keys.isMetaPressed &&
-            !keys.isControlPressed &&
+            _trim == null &&
+            ToolbarModifiers.editingModifierPressed &&
+            keys.isMetaPressed != keys.isControlPressed &&
             !keys.isAltPressed &&
             !keys.isShiftPressed;
         if (!isCopyCombo) return KeyEventResult.ignored;
@@ -773,9 +913,7 @@ class _CaptureAppState extends State<CaptureApp> {
                       weak: true,
                       tooltip: '放弃',
                       onPressed: _pending ? null : _discard,
-                      busy:
-                          _pending &&
-                          _pendingMethod == MethodNames.cancelCapture,
+                      busy: _pendingMethod == MethodNames.cancelCapture,
                     ),
                     const ResultBarDivider(),
                     MenuAnchor(
@@ -814,10 +952,11 @@ class _CaptureAppState extends State<CaptureApp> {
                       buttonKey: const Key('result-copy'),
                       label: '复制',
                       icon: LucideIcons.copy,
-                      onPressed: enabled ? _copyImage : null,
-                      busy:
-                          _pending &&
-                          _pendingMethod == MethodNames.copyScreenshot,
+                      onPressed: enabled
+                          ? () =>
+                                _resultAction(MethodNames.copyScreenshot, '已复制')
+                          : null,
+                      busy: _pendingMethod == MethodNames.copyScreenshot,
                     ),
                     ResultTextButton(
                       buttonKey: const Key('result-save'),
@@ -825,13 +964,13 @@ class _CaptureAppState extends State<CaptureApp> {
                       icon: LucideIcons.save,
                       primary: true,
                       onPressed: enabled
-                          ? () => _invoke(MethodNames.saveScreenshot, {
-                              'name': screenshotFilename(DateTime.now()),
-                            })
+                          ? () => _resultAction(
+                              MethodNames.saveScreenshot,
+                              '已保存截图',
+                              {'name': screenshotFilename(DateTime.now())},
+                            )
                           : null,
-                      busy:
-                          _pending &&
-                          _pendingMethod == MethodNames.saveScreenshot,
+                      busy: _pendingMethod == MethodNames.saveScreenshot,
                     ),
                   ],
                 ),

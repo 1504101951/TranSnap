@@ -7,6 +7,10 @@
 
 namespace file_dialogs {
 
+std::optional<std::filesystem::path> ChooseImage(std::string& error);
+
+std::optional<std::filesystem::path> ChooseDirectory(std::string& error);
+
 std::optional<std::filesystem::path> ChooseGlossaryFile(std::string& error);
 
 std::optional<std::filesystem::path> ChooseApplication(std::string& error);
