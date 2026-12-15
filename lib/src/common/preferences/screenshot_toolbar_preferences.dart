@@ -1,5 +1,6 @@
 import '../constants/protocol/preference_keys.dart';
 import '../constants/screenshot/screenshot_actions.dart';
+import '../constants/screenshot/screenshot_enums.dart';
 import '../constants/protocol/shortcut_keys.dart';
 import '../constants/screenshot/toolbar_grid.dart';
 
@@ -42,8 +43,12 @@ class ScreenshotToolbarPreferences {
     List<ToolbarColumn>? columns,
     Map<String, List<String>>? children,
     Set<String>? hidden,
-    List<String>? favorites,
-  }) : columns = List.unmodifiable(columns ?? _defaultColumns),
+    List<String?>? favorites,
+    List<ShapeVariant>? shapeOrder,
+    Set<ShapeVariant>? hiddenShapes,
+  }) : shapeOrder = List.unmodifiable(shapeOrder ?? ShapeVariant.values),
+       hiddenShapes = Set.unmodifiable(hiddenShapes ?? const {}),
+       columns = List.unmodifiable(columns ?? _defaultColumns),
        favorites = List.unmodifiable(
          favorites ?? ScreenshotActions.defaultFavorites,
        ),
@@ -69,10 +74,18 @@ class ScreenshotToolbarPreferences {
 
   final Set<String> hidden;
 
-  final List<String> favorites;
+  final List<String?> favorites;
+  final List<ShapeVariant> shapeOrder;
+  final Set<ShapeVariant> hiddenShapes;
+
+  List<ShapeVariant> get visibleShapes =>
+      shapeOrder.where((mode) => !hiddenShapes.contains(mode)).toList();
+
+  ShapeVariant availableShape(ShapeVariant current) =>
+      hiddenShapes.contains(current) ? visibleShapes.first : current;
 
   List<String> get topLevel => [
-    ...favorites,
+    ...favorites.nonNulls,
     for (final column in columns) ...column.slots.whereType<String>(),
   ];
 
@@ -107,17 +120,35 @@ class ScreenshotToolbarPreferences {
     List<ToolbarColumn>? columns,
     Map<String, List<String>>? children,
     Set<String>? hidden,
-    List<String>? favorites,
+    List<String?>? favorites,
+    List<ShapeVariant>? shapeOrder,
+    Set<ShapeVariant>? hiddenShapes,
   }) => ScreenshotToolbarPreferences(
     columns: columns ?? this.columns,
     children: children ?? this.children,
     hidden: hidden ?? this.hidden,
     favorites: favorites ?? this.favorites,
+    shapeOrder: shapeOrder ?? this.shapeOrder,
+    hiddenShapes: hiddenShapes ?? this.hiddenShapes,
   );
 
   factory ScreenshotToolbarPreferences.fromMap(Map<Object?, Object?> map) {
     final stored = map[PreferenceKeys.screenshotToolbarColumns] as List?;
-    if (stored == null) return ScreenshotToolbarPreferences()..validate();
+    final shapes = map[PreferenceKeys.screenshotShapeModes] as List?;
+    final order = shapes
+        ?.map((item) => ShapeVariant.values.byName(item['mode'] as String))
+        .toList();
+    final hiddenShapes = {
+      for (final item in shapes ?? const [])
+        if (item['visible'] == false)
+          ShapeVariant.values.byName(item['mode'] as String),
+    };
+    if (stored == null) {
+      return ScreenshotToolbarPreferences(
+        shapeOrder: order,
+        hiddenShapes: hiddenShapes,
+      )..validate();
+    }
     final columns = [
       for (final item in stored)
         ToolbarColumn.fromMap(Map<Object?, Object?>.from(item as Map)),
@@ -131,22 +162,32 @@ class ScreenshotToolbarPreferences {
     final favorites = (map[PreferenceKeys.screenshotToolbarFavorites] as List?)
         ?.cast<String>()
         .toList();
+    final removed = ScreenshotActions.removed;
+    final orphaned = <String>[
+      for (final parent in children.keys.toList())
+        if (removed.contains(parent)) ...children.remove(parent)!,
+    ];
+    for (final list in children.values) {
+      list.removeWhere(removed.contains);
+    }
     final placed = {
       ...?favorites,
       for (final column in columns) ...column.slots.whereType<String>(),
       for (final list in children.values) ...list,
     };
-    for (final id in ScreenshotActions.composable.keys) {
+    for (final id in {
+      ...ScreenshotActions.composable.keys.where(
+        (id) => !orphaned.contains(id),
+      ),
+      ...orphaned.where(ScreenshotActions.composable.containsKey),
+    }) {
       if (placed.contains(id)) continue;
       final parent = ScreenshotActions.defaultChildren.entries
           .where((entry) => entry.value.contains(id))
           .map((entry) => entry.key)
           .firstOrNull;
-      final topLevel = {
-        ...?favorites,
-        for (final column in columns) ...column.slots.whereType<String>(),
-      };
-      if (parent != null && topLevel.contains(parent)) {
+      if (parent != null &&
+          !children.values.any((list) => list.contains(parent))) {
         (children[parent] ??= []).add(id);
       } else {
         _placeInFirstEmpty(columns, id);
@@ -154,12 +195,23 @@ class ScreenshotToolbarPreferences {
       placed.add(id);
     }
     final result = ScreenshotToolbarPreferences(
-      columns: columns,
+      columns: [
+        for (final column in columns)
+          ToolbarColumn(column.modifiers, [
+            for (final id in column.slots) removed.contains(id) ? null : id,
+          ]),
+      ],
       children: children,
+      shapeOrder: order,
+      hiddenShapes: hiddenShapes,
       hidden: (map[PreferenceKeys.screenshotToolbarHidden] as List?)
           ?.cast<String>()
+          .where((id) => !removed.contains(id))
           .toSet(),
-      favorites: favorites ?? const [],
+      favorites: [
+        for (final id in favorites ?? const <String>[])
+          id.isEmpty || removed.contains(id) ? null : id,
+      ],
     );
     result.validate();
     return result;
@@ -182,10 +234,21 @@ class ScreenshotToolbarPreferences {
       for (final column in columns) column.toMap(),
     ],
     PreferenceKeys.screenshotToolbarChildren: children,
-    PreferenceKeys.screenshotToolbarFavorites: favorites,
+    PreferenceKeys.screenshotToolbarFavorites: [
+      for (final id in favorites) id ?? '',
+    ],
+    PreferenceKeys.screenshotShapeModes: [
+      for (final mode in shapeOrder)
+        {'mode': mode.name, 'visible': !hiddenShapes.contains(mode)},
+    ],
   };
 
   void validate() {
+    if (shapeOrder.length != ShapeVariant.values.length ||
+        shapeOrder.toSet().length != shapeOrder.length ||
+        visibleShapes.isEmpty) {
+      throw const FormatException('图形模式必须各有一项且至少显示一种。');
+    }
     if (columns.isEmpty || columns.length > ToolbarGrid.maxColumns) {
       throw const FormatException('工具栏需要 1 到 8 列。');
     }

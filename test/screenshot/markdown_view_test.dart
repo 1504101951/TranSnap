@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:transnap/src/screenshot/recognition/markdown_view.dart';
+import 'package:transnap/src/common/widgets/recognition/markdown_view.dart';
 
 void main() {
   test('按原生 OCR 生成的格式拆分标题、段落、列表与表格，未知内容按段落保留', () {

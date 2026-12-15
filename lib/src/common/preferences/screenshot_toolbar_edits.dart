@@ -164,6 +164,8 @@ abstract final class ToolbarEdits {
         defaults.children.entries.every(
           (entry) => listEquals(value.children[entry.key], entry.value),
         ) &&
+        listEquals(value.shapeOrder, defaults.shapeOrder) &&
+        value.hiddenShapes.isEmpty &&
         setEquals(value.hidden, defaults.hidden) &&
         listEquals(value.favorites, defaults.favorites);
   }
@@ -182,7 +184,7 @@ abstract final class ToolbarEdits {
     final slot = slotOf(value, id);
     final parent = value.parentOf(id);
     if (from >= 0) {
-      if (occupant == null) {
+      if (index >= favorites.length) {
         favorites
           ..removeAt(from)
           ..add(id);
@@ -199,7 +201,7 @@ abstract final class ToolbarEdits {
       final siblings = children[parent]!..remove(id);
       if (siblings.isEmpty) children.remove(parent);
     }
-    if (occupant == null) {
+    if (index >= favorites.length) {
       favorites.add(id);
     } else {
       favorites[index] = id;

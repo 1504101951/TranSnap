@@ -38,6 +38,7 @@ class SelectionCapture {
   SelectionCapture(const SelectionCapture&) = delete;
   SelectionCapture& operator=(const SelectionCapture&) = delete;
 
+  void Recognized(const std::string& capture_id, const std::string& text);
   void Capture(const std::string& gesture);
   void Invalidate(const char* event_type);
   void Cancel(const char* event_type);
@@ -85,7 +86,7 @@ class SelectionCapture {
   void Emit(const std::string& gesture, unsigned long process, const std::string& source_name,
             const std::string& text, const char* read_failure,
             const std::optional<bubble_layout::InputAnchor>& anchor,
-            const std::vector<int>& input_selection);
+            const std::vector<int>& input_selection, const std::string& capture_id = {});
 
   Delegate delegate_;
   std::unique_ptr<SelectionMonitor> monitor_;
@@ -99,6 +100,7 @@ class SelectionCapture {
   unsigned long source_process_ = 0;
   unsigned long observed_process_ = 0;
   unsigned long foreground_process_ = 0;
+  bool recognition_ = false;
   bool retains_result_ = false;
   unsigned generation_ = 0;
   unsigned validation_ = 0;

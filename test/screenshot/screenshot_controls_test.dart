@@ -2,6 +2,9 @@ import 'package:transnap/src/common/constants/protocol/shortcut_keys.dart';
 import 'package:transnap/src/common/constants/protocol/method_names.dart';
 
 import 'dart:async';
+
+import 'package:transnap/src/screenshot/toolbar/toolbar_layout.dart';
+
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -688,7 +691,7 @@ void main() {
     await tester.dragFrom(const Offset(50, 50), const Offset(40, 40));
     await tester.pumpAndSettle();
     await tester.runAsync(() async {
-      await tester.tap(find.byKey(const Key(ScreenshotActions.copy)));
+      await tester.tap(find.byKey(const Key(ScreenshotActions.confirm)));
       await Future<void>.delayed(const Duration(milliseconds: 120));
     });
     await tester.pumpAndSettle();
@@ -711,8 +714,8 @@ void main() {
     final defaults = ScreenshotToolbarPreferences();
     final preferences = defaults.copyWith(
       hidden: {
-        defaults.columns[0].slots[1]!,
-        ...defaults.columns[1].slots.whereType<String>(),
+        defaults.columns[1].slots[1]!,
+        ...defaults.columns[0].slots.whereType<String>(),
       },
     );
     const channel = MethodChannel('test/toolbar-grid');
@@ -736,22 +739,22 @@ void main() {
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
     await showFullToolbar(tester);
-    final first = defaults.columns[0].slots[0]!;
-    final third = defaults.columns[0].slots[2]!;
+    final first = defaults.columns[1].slots[0]!;
+    final third = defaults.columns[1].slots[2]!;
     expect(
       tester.getTopLeft(find.byKey(Key(third))).dx -
           tester.getTopLeft(find.byKey(Key(first))).dx,
       72,
     );
-    expect(find.byKey(const Key('screenshot-grid-group-0')), findsOneWidget);
-    expect(find.byKey(const Key('screenshot-grid-group-1')), findsNothing);
+    expect(find.byKey(const Key('screenshot-grid-group-1')), findsOneWidget);
+    expect(find.byKey(const Key('screenshot-grid-group-0')), findsNothing);
     expect(
-      find.byKey(const Key('toolbar-group-label-screenshot-grid-group-0')),
+      find.byKey(const Key('toolbar-group-label-screenshot-grid-group-1')),
       findsNothing,
     );
     expect(
       find.descendant(
-        of: find.byKey(const Key('screenshot-grid-group-0')),
+        of: find.byKey(const Key('screenshot-grid-group-1')),
         matching: find.text('1'),
       ),
       findsNothing,
@@ -800,7 +803,12 @@ void main() {
     final group0 = rect('screenshot-grid-group-0');
     final group1 = rect('screenshot-grid-group-1');
     expect(group0.top, favorites.top);
-    expect(group0.right, toolbar.right - ToolbarGrid.blockPadding);
+    final confirmBlock = rect(ToolbarLayout.confirmKey);
+    expect(
+      confirmBlock.left - group0.right,
+      ToolbarGrid.blockPadding * 2 + ToolbarGrid.blockGap,
+    );
+    expect(confirmBlock.right, toolbar.right - ToolbarGrid.blockPadding);
     expect(
       group0.left - favorites.right,
       ToolbarGrid.blockPadding * 2 +
@@ -1260,14 +1268,14 @@ void main() {
       for (final column in ScreenshotToolbarPreferences().columns)
         ToolbarColumn(column.modifiers, [
           for (final slot in column.slots)
-            slot == ScreenshotActions.arrow ? null : slot,
+            slot == ScreenshotActions.text ? null : slot,
         ]),
     ];
     final prefs = ScreenshotToolbarPreferences(
       columns: columns,
       children: {
         ...ScreenshotActions.defaultChildren,
-        ScreenshotActions.rect: const [ScreenshotActions.arrow],
+        ScreenshotActions.rect: const [ScreenshotActions.text],
       },
     );
     const codec = StandardMethodCodec();
@@ -1335,10 +1343,9 @@ void main() {
           ScreenshotActions.crop,
           ...rest.sublist(6, 10),
         ]),
-        ToolbarColumn(ShortcutModifiers.control, rest.sublist(10, 16)),
-        ToolbarColumn(ShortcutModifiers.meta | ShortcutModifiers.alt, [
-          ...rest.sublist(16),
-          ...List<String?>.filled(ToolbarGrid.slots - (rest.length - 16), null),
+        ToolbarColumn(ShortcutModifiers.control, [
+          ...rest.skip(10),
+          ...List<String?>.filled(ToolbarGrid.slots - (rest.length - 10), null),
         ]),
       ],
       children: const {},
@@ -1365,9 +1372,7 @@ void main() {
     await tester.pumpAndSettle();
     await showFullToolbar(tester);
     final canvas = tester.getRect(find.byKey(const Key('screenshot-canvas')));
-    final close = tester.getTopLeft(
-      find.byKey(const Key(ScreenshotActions.close)),
-    );
+    final firstTool = tester.getTopLeft(find.byKey(Key(rest.first)));
     final crop = tester.getTopLeft(
       find.byKey(const Key(ScreenshotActions.crop)),
     );
@@ -1386,7 +1391,7 @@ void main() {
         ? group0.top == group1.top
         : group0.left == group1.left;
     expect(
-      horizontal == paired ? close.dx < crop.dx : close.dy < crop.dy,
+      horizontal == paired ? firstTool.dx < crop.dx : firstTool.dy < crop.dy,
       isTrue,
     );
     expect(find.byKey(const Key(ScreenshotActions.text)), findsNothing);
@@ -1654,9 +1659,11 @@ void main() {
       );
       expect(toolbar.overlaps(crop), isFalse);
       expect(toolbar.left > crop.right || toolbar.right < crop.left, isTrue);
-      await tester.ensureVisible(find.byKey(const Key('screenshot-copy')));
+      await tester.ensureVisible(
+        find.byKey(const Key(ScreenshotActions.confirm)),
+      );
       await tester.runAsync(() async {
-        await tester.tap(find.byKey(const Key('screenshot-copy')));
+        await tester.tap(find.byKey(const Key(ScreenshotActions.confirm)));
         await Future<void>.delayed(const Duration(milliseconds: 100));
       });
       await tester.pumpAndSettle();
@@ -1719,7 +1726,7 @@ void main() {
     await tester.pumpAndSettle();
     await showFullToolbar(tester);
     final feedback = find.byKey(const Key('toolbar-feedback-bubble'));
-    final copyButton = find.byKey(const Key('screenshot-copy'));
+    final copyButton = find.byKey(const Key(ScreenshotActions.confirm));
 
     Future<void> copy() async {
       await tester.ensureVisible(copyButton);
@@ -1803,79 +1810,6 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
     expect(tester.takeException(), isNull);
   });
-  testWidgets('识别文字后复制的迟到成功不能在替换后的截图显示提示', (tester) async {
-    setTestWindowSize(tester, const Size(960, 740));
-    final bytes = await tester.runAsync(_image);
-    final capture = await tester.runAsync(() => capturePixels(bytes!));
-    const channel = MethodChannel('test/copy-feedback-stale-text');
-    const codec = StandardMethodCodec();
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    final copyReply = Completer<void>();
-    final copyPending = Completer<void>();
-    final snapshot = <String, Object?>{
-      'id': 'first',
-      ...capture!,
-      'width': 320,
-      'height': 240,
-      'capturedAt': 0,
-    };
-    mockChannel(channel, (call) async {
-      if (call.method == MethodNames.getScreenshot) return snapshot;
-      if (call.method == MethodNames.recognizeText) {
-        return {'text': 'Hello', 'codes': <Object>[]};
-      }
-      if (call.method == MethodNames.copyText) {
-        copyPending.complete();
-        await copyReply.future;
-        return null;
-      }
-      return null;
-    });
-    await tester.pumpWidget(const ScreenshotApp(channel: channel));
-    await awaitCaptureSource(tester);
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key('screenshot-ocr-copy')));
-    await tester.runAsync(() async {
-      await tester.tap(find.byKey(const Key('screenshot-ocr-copy')));
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    });
-    await tester.pump();
-    await tester.tap(find.byTooltip('复制全部'));
-    await tester.pump();
-    await copyPending.future;
-    await messenger.handlePlatformMessage(
-      channel.name,
-      codec.encodeMethodCall(
-        MethodCall(MethodNames.screenshotChanged, {
-          ...snapshot,
-          'id': 'second',
-        }),
-      ),
-      (_) {},
-    );
-    await awaitCaptureSource(tester);
-    copyReply.complete();
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('toolbar-feedback-bubble')), findsNothing);
-    expect(find.text('已复制文字'), findsNothing);
-    expect(find.byKey(const Key('screenshot-canvas')), findsOneWidget);
-  });
-
-  test('极窄与零尺寸视口下 ScreenshotEditorLayout.place 安全夹紧且不抛异常（#144）', () {
-    for (final viewport in const [Size.zero, Size(12, 12)]) {
-      final layout = ScreenshotEditorLayout.place(
-        viewport: viewport,
-        image: const Size(200, 200),
-        crop: const Rect.fromLTWH(0, 0, 200, 200),
-      );
-      expect(layout.toolbar.width, greaterThanOrEqualTo(0));
-      expect(layout.toolbar.height, greaterThanOrEqualTo(0));
-      expect(layout.toolbar.left.isFinite, isTrue);
-      expect(layout.toolbar.top.isFinite, isTrue);
-    }
-  });
-
   testWidgets('ColorPicker 非法 HEX 后点击渐变预设清除错误并恢复应用按钮（#144）', (tester) async {
     final results = <Object>[];
     await tester.pumpWidget(
@@ -1939,7 +1873,7 @@ void main() {
     await tester.pumpAndSettle();
     await showFullToolbar(tester);
 
-    final copyButton = find.byKey(const Key(ScreenshotActions.copy));
+    final copyButton = find.byKey(const Key(ScreenshotActions.confirm));
     final feedback = find.byKey(const Key('toolbar-feedback-bubble'));
     Future<void> triggerError() async {
       await tester.ensureVisible(copyButton);
@@ -1983,68 +1917,6 @@ void main() {
     await tester.tap(dismiss);
     await tester.pump();
     expect(feedback, findsNothing);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('识别结果弹窗隔离 Enter/Esc 快捷键、夹紧窄视口并在顶层显示反馈（#144）', (tester) async {
-    setTestWindowSize(tester, const Size(520, 420));
-    final bytes = await tester.runAsync(() => _image(width: 520, height: 420));
-    final capture = await tester.runAsync(() => capturePixels(bytes!));
-    const channel = MethodChannel('test/recognition-isolation');
-    final calls = <String>[];
-    final snapshot = <String, Object?>{
-      'id': 'rec-iso',
-      ...capture!,
-      'width': 520,
-      'height': 420,
-      'capturedAt': 0,
-    };
-    mockChannel(channel, (call) async {
-      calls.add(call.method);
-      if (call.method == MethodNames.getScreenshot) return snapshot;
-      if (call.method == MethodNames.recognizeText) {
-        return {'text': '# 标题\n\n识别正文内容', 'codes': <Object>[]};
-      }
-      return null;
-    });
-    await tester.pumpWidget(const ScreenshotApp(channel: channel));
-    await awaitCaptureSource(tester);
-    await tester.pumpAndSettle();
-
-    await tester.ensureVisible(
-      find.byKey(const Key(ScreenshotActions.ocrCopy)),
-    );
-    await tester.runAsync(() async {
-      await tester.tap(find.byKey(const Key(ScreenshotActions.ocrCopy)));
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    });
-    await tester.pumpAndSettle();
-
-    expect(find.text('识别正文内容'), findsOneWidget);
-    final dragRect = tester.getRect(
-      find.byKey(const ValueKey('recognized-text-drag-area')),
-    );
-    expect(dragRect.width, lessThanOrEqualTo(504));
-
-    calls.clear();
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pump();
-    expect(calls.where((m) => m == MethodNames.copyScreenshot), isEmpty);
-    expect(calls.where((m) => m == MethodNames.closeScreenshot), isEmpty);
-    expect(find.text('识别正文内容'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('复制全部'));
-    await tester.pump();
-    final bubble = find.byKey(const Key('toolbar-feedback-bubble'));
-    expect(bubble, findsOneWidget);
-    expect(bubble.hitTestable(), findsOneWidget);
-
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pump();
-    expect(find.text('识别正文内容'), findsNothing);
-    expect(calls.where((m) => m == MethodNames.closeScreenshot), isEmpty);
-    expect(find.byKey(const Key('screenshot-canvas')), findsOneWidget);
-    await tester.pump(const Duration(seconds: 2));
     expect(tester.takeException(), isNull);
   });
 
@@ -2121,7 +1993,7 @@ void main() {
           findsOneWidget,
         );
       }
-      expect(find.byKey(const Key(ScreenshotActions.arrow)), findsNothing);
+      expect(find.byKey(const Key(ScreenshotActions.text)), findsNothing);
       expect(find.byTooltip('拖动移动工具栏，双击图标或连按两次 Tab 展开完整工具栏'), findsOneWidget);
 
       final handle = find.byKey(const Key('toolbar-drag-handle'));
@@ -2147,7 +2019,7 @@ void main() {
         tester.getRect(favorites).right,
         lessThan(tester.getRect(fullGroup).left),
       );
-      expect(find.byKey(const Key(ScreenshotActions.arrow)), findsOneWidget);
+      expect(find.byKey(const Key(ScreenshotActions.text)), findsOneWidget);
       expect(find.byTooltip('拖动移动工具栏，双击图标或连按两次 Tab 收起为常用工具栏'), findsOneWidget);
 
       Future<void> nativeTab() => emitChannelCall(
@@ -2177,7 +2049,7 @@ void main() {
             .widget<Semantics>(
               find
                   .ancestor(
-                    of: find.byKey(const Key(ScreenshotActions.arrow)),
+                    of: find.byKey(const Key(ScreenshotActions.text)),
                     matching: find.byType(Semantics),
                   )
                   .first,
@@ -2230,15 +2102,15 @@ void main() {
 
     await showFullToolbar(tester);
     expect(find.byKey(const Key(ScreenshotActions.cursor)), findsNothing);
-    final arrow = find.byKey(const Key(ScreenshotActions.arrow));
+    final arrow = find.byKey(const Key(ScreenshotActions.text));
     await tester.tap(arrow);
     await tester.pumpAndSettle();
-    expect(selected(ScreenshotActions.arrow), isTrue);
+    expect(selected(ScreenshotActions.text), isTrue);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
     await tester.pumpAndSettle();
-    expect(selected(ScreenshotActions.arrow), isFalse);
+    expect(selected(ScreenshotActions.text), isFalse);
     expect(
       tester
           .widget<Text>(
@@ -2474,7 +2346,7 @@ Future<(Size, Rect)> _copyCrop(
   List<MethodCall> calls,
 ) async {
   calls.clear();
-  final copy = find.byKey(const Key(ScreenshotActions.copy));
+  final copy = find.byKey(const Key(ScreenshotActions.confirm));
   await tester.ensureVisible(copy);
   final rect = await tester.runAsync(() async {
     await tester.tap(copy);

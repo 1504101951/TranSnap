@@ -107,7 +107,7 @@ class ScreenshotActionIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (id != ScreenshotActions.step) {
+    if (id != '${ScreenshotActions.shapePrefix}step') {
       return LineIcon(ScreenshotActions.icons[id], size: size, color: color);
     }
     final theme = IconTheme.of(context);

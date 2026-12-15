@@ -37,6 +37,7 @@
 - 快捷键表示：全局翻译、输入翻译、区域截图快捷键在偏好中各存为 `{key, modifiers, label}`，`key` 为 W3C UI Events `code` 键名（如 `KeyT`、`Digit1`），`modifiers` 为 `control`、`alt`、`shift`、`meta` 名称列表；截图工具栏列的组合同样以名称列表保存。Dart 端以 `Shortcut` 记录与 `ShortcutModifiers` 位（control 1、alt 2、shift 4、meta 8）校验与比较；原生端以 `ShortcutNames` 在键名与本平台键码、修饰键之间转换。macOS 启动时把以键码保存的旧偏好规范化一次，并在 `loadSettings` 为缺失的快捷键补上默认值；Windows 不补，缺失即未设置。`AppSettings` 的快捷键可空，未设置的不写入偏好、不参与校验；没有「预设快捷键」能力时设置页提供「清除」。键帽与校验说明按平台显示修饰键名称。
 - 界面字体：`FontSet`（8 套组合）与 `FontFile`（字体文件的下载地址、字节数、SHA-256）定义在 `font_sets.dart`。「中性」与各组合的名称子集字体作为 Flutter 资源随包分发，其余文件由主引擎 `FontLibrary` 下载到应用数据目录 `Fonts`：逐文件校验后原子移入，可取消、可卸载，启动时校验所选组合的文件，不符则切回「中性」。主引擎经 `publishFontState` 发布所选组合、各角色文件、已下载文件与进度。macOS 的 `AppFonts` 通过 Core Text 在进程内注册字体，切换组合时注销不再使用的下载字体。外观快照中的 `fontFamilies` 按下载文件名提供已核对文件路径的字体族，各 Flutter 引擎直接共用。Windows 和 macOS 无法匹配的下载文件由各引擎的 `FontRegistry` 经 `FontLoader` 加载。主题按界面、标题角色设置字体族，正文经 `GlassFonts.bodyFor` 取用，日文、韩文、繁体中文正文的汉字回退系统字体。macOS 原生端使用同一组字体，为悬停提示、输入进度与失败气泡、录制提示、实时翻译盖层、MCP 授权面板、菜单栏与贴图菜单以及本应用提示框提供字体；系统绘制的文件面板与通知保持系统字体。
 - `transnap/settings`：设置页面草稿读取与序列化自动保存；侧边栏底部「在 GitHub 点星」经 `openLink` 交由原生校验 http/https 后用默认浏览器打开。
+- 截图与打开图片的识别文字通过宿主把文字、码及截图 ID 传给主引擎的 `SelectionSession`。翻译卡片按 Markdown 展示识别结果，只有码时仅展示列表。此来源不写入翻译历史。
 - `transnap/screenshot`：截图快照、本地图片导入、OCR/条码、图内段落翻译、贴图、标注保存与确认操作。
 - `transnap/capture` & `transnap/capture_video_preview`：录制/长截图会话控制、实时帧预览与结果导出。
 - `transnap/appearance`：跨引擎实时外观与强调色快照广播。
@@ -85,12 +86,12 @@
 
 ### 1. 编辑文档与渲染一致（`EditDocument`）
 - **macOS 截图源图**。冻结画面与导入图片沿用原分辨率、BGRA 像素与行跨度。截图快照携带 `pixelToken`、`width`、`height`、`rowBytes`，不传整帧字节。截图引擎通过 `TranSnapCopyScreenshotPixels` 取得进程内只读数据，在 Flutter 完成 `ImmutableBuffer` 复制后释放读取引用。换图、取消或关闭会撤销旧标识，已开始的读取独立持有数据，迟到结果按截图 ID 丢弃。源图传输不写临时文件。
-- **矢量标注与撤销栈**：图形（矩形/椭圆/箭头/直线）、普通/荧光/马赛克画笔、序号、文本、贴纸与渐变美化样式均使用同一条基于命令历史的 `EditDocument`；拖动预览层与 `Export` 使用统一 `paintAnnotation`、`paintBeautifyBackdrop`（渐变背景 + 外圆角阴影）和 `ratioRect`（`lib/src/common/utils/geometry.dart`）。
+- **矢量标注与撤销栈**：图形（矩形框、圆形框、箭头、编号、矩形填充、圆形填充）、普通/荧光/马赛克画笔、文本、贴纸与渐变美化样式均使用同一条基于命令历史的 `EditDocument`；拖动预览层与 `Export` 使用统一 `paintAnnotation`、`paintBeautifyBackdrop`（渐变背景 + 外圆角阴影）和 `ratioRect`（`lib/src/common/utils/geometry.dart`）。
 - **性能隔离**：画布绘制使用 `RepaintBoundary` 隔离，马赛克针对每张源图仅做一次 12px 对齐整图栅格化缓存；取色器基于缓存非预乘 RGBA 读取像素，标尺与取色悬停状态不进入撤销历史。
 - **对角光标桥接**：斜向缩放命中由 `NativeCursor.resize` 通知 Swift 通过 `NSCursor.frameResize` 渲染原生双向光标。
 
 ### 2. 工具栏网格与多级托盘
-- 工具动作登记在 `ScreenshotActions.composable`，通过 `hostsChildren` 区分父级能力（默认「截图」挂接「录制」「滚动长截图」）。
+- 工具动作登记在 `ScreenshotActions.composable`，通过 `hostsChildren` 区分父级能力（默认「截图」挂接滚动长截图、取色和标尺）。截图首行末端固定取消与确认按钮，图形托盘按偏好顺序列出可见模式。
 - 设置端与编辑端共用 `ToolbarModifiers.allowed` 与 `ToolbarGrid`（每组 6 格对应物理键 `1–6`，最多 8 组，主行每行最多 `ToolbarGrid.groupsPerLine = 2` 组，无修饰符行不显示前置符号）。
 - 选中父工具、工具属性或点击需要附加参数的动作时，由 `LiquidSplit` 渲染统一的**二级/三级托盘**（带指向锚点按钮的 `4pt` 指示三角与流体合并动画），动态行与托盘按钮共用统一轻量样式而非嵌套原生玻璃。
 

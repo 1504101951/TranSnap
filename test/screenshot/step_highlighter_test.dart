@@ -218,7 +218,11 @@ void main() {
   testWidgets('编号工具连续单击放置标记不触发双击复制，拖动在松开处放置，撤销移除最后一个', (tester) async {
     final channel = await _pumpEditor(tester, 'test/step-tool');
     await showFullToolbar(tester);
-    await tester.tap(find.byKey(const Key(ScreenshotActions.step)));
+    await tester.tap(find.byKey(const Key(ScreenshotActions.rect)));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('${ScreenshotActions.shapePrefix}step')),
+    );
     await tester.pumpAndSettle();
     for (final x in [100.0, 160.0, 220.0]) {
       await tester.tapAt(Offset(x, 100));
@@ -306,7 +310,7 @@ Future<List<int> Function(int x, int y)> _copyPixels(
   WidgetTester tester,
   _Editor editor,
 ) async {
-  final copy = find.byKey(const Key(ScreenshotActions.copy));
+  final copy = find.byKey(const Key(ScreenshotActions.confirm));
   await tester.ensureVisible(copy);
   final pixels = await tester.runAsync(() async {
     await tester.tap(copy);

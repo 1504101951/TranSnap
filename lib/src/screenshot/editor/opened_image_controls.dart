@@ -14,15 +14,8 @@ extension _OpenedImageControls on _ScreenshotAppState {
           buttonKey: const Key(ScreenshotActions.rect),
           icon: LucideIcons.square,
           tooltip: '图形',
-          selected: _session.tool == ScreenshotTool.rect,
+          selected: _session.activeId == ScreenshotActions.rect,
           onPressed: actions[ScreenshotActions.rect],
-        ),
-        ResultIconButton(
-          buttonKey: const Key(ScreenshotActions.arrow),
-          icon: LucideIcons.arrowUpRight,
-          tooltip: '箭头',
-          selected: _session.tool == ScreenshotTool.arrow,
-          onPressed: actions[ScreenshotActions.arrow],
         ),
         ResultIconButton(
           buttonKey: const Key(ScreenshotActions.text),
@@ -159,40 +152,34 @@ extension _OpenedImageControls on _ScreenshotAppState {
 
     switch (styleTool) {
       case ScreenshotTool.rect:
-        anchorIndex = 1;
-        addItem(
-          '${ScreenshotActions.shapePrefix}rectangle',
-          LucideIcons.square,
-          selected: _session.styleShape == ShapeVariant.rectangle,
-        );
-        addItem(
-          '${ScreenshotActions.shapePrefix}circle',
-          LucideIcons.circle,
-          selected: _session.styleShape == ShapeVariant.circle,
-        );
-        addItem(
-          '${ScreenshotActions.shapePrefix}filledRectangle',
-          null,
-          glyph: const ShapeFillIcon(circle: false),
-          selected: _session.styleShape == ShapeVariant.filledRectangle,
-        );
-        addItem(
-          '${ScreenshotActions.shapePrefix}filledCircle',
-          null,
-          glyph: const ShapeFillIcon(circle: true),
-          selected: _session.styleShape == ShapeVariant.filledCircle,
-        );
+      case ScreenshotTool.step:
+      case ScreenshotTool.arrow:
+        anchorIndex = 0;
+        for (final mode in _session.toolbar.visibleShapes) {
+          final id = '${ScreenshotActions.shapePrefix}${mode.name}';
+          addItem(
+            id,
+            switch (mode) {
+              ShapeVariant.rectangle => LucideIcons.square,
+              ShapeVariant.circle => LucideIcons.circle,
+              ShapeVariant.arrow => LucideIcons.arrowUpRight,
+              _ => null,
+            },
+            glyph: mode.filled
+                ? ShapeFillIcon(circle: mode.circular)
+                : mode == ShapeVariant.step
+                ? ScreenshotActionIcon(id)
+                : null,
+            selected: _session.styleShape == mode,
+          );
+        }
         addDivider();
         addItem(ScreenshotActions.palette, LucideIcons.palette);
-        if (!_session.styleShape.filled) {
+        if (actions.containsKey(ScreenshotActions.width)) {
           addItem(ScreenshotActions.width, LucideIcons.slidersHorizontal);
         }
-      case ScreenshotTool.arrow:
-        anchorIndex = 2;
-        addItem(ScreenshotActions.palette, LucideIcons.palette);
-        addItem(ScreenshotActions.width, LucideIcons.slidersHorizontal);
       case ScreenshotTool.text:
-        anchorIndex = 3;
+        anchorIndex = 1;
         addItem(ScreenshotActions.palette, LucideIcons.palette);
         if (actions.containsKey(ScreenshotActions.sizeDown)) {
           addItem(ScreenshotActions.sizeDown, LucideIcons.aArrowDown);
@@ -202,10 +189,10 @@ extension _OpenedImageControls on _ScreenshotAppState {
         }
       case ScreenshotTool.brush:
         if (brushMode == ShapeMode.mosaic) {
-          anchorIndex = 5;
+          anchorIndex = 3;
           addItem(ScreenshotActions.width, LucideIcons.slidersHorizontal);
         } else {
-          anchorIndex = 4;
+          anchorIndex = 2;
           addItem(
             '${ScreenshotActions.brushPrefix}solid',
             LucideIcons.brush,

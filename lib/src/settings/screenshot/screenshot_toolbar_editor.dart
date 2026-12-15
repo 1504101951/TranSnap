@@ -414,7 +414,8 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
     final selected =
         _selected != null &&
             (ToolbarEdits.slotOf(_value, _selected!) != null ||
-                _value.favorites.contains(_selected))
+                _value.favorites.contains(_selected) ||
+                _selected == ScreenshotActions.rect)
         ? _selected
         : null;
     return Column(
@@ -470,7 +471,8 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
         ),
         if (selected != null) ...[
           const SizedBox(height: GlassMetrics.actionGap),
-          _childrenList(context, selected),
+          _childrenList(context, _value.parentOf(selected) ?? selected),
+          if (selected == ScreenshotActions.rect) _shapeModes(),
         ],
       ],
     );
@@ -812,11 +814,58 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
         : draggable;
   }
 
+  Widget _shapeModes() => ReorderableListView.builder(
+    shrinkWrap: true,
+    primary: false,
+    physics: const NeverScrollableScrollPhysics(),
+    buildDefaultDragHandles: false,
+    itemCount: _value.shapeOrder.length,
+    onReorderItem: (from, to) {
+      final order = [..._value.shapeOrder];
+      order.insert(to, order.removeAt(from));
+      _submit(_value.copyWith(shapeOrder: order));
+    },
+    itemBuilder: (context, index) {
+      final mode = _value.shapeOrder[index];
+      final label = ScreenshotActions
+          .labels['${ScreenshotActions.shapePrefix}${mode.name}']!;
+      final hidden = _value.hiddenShapes.contains(mode);
+      return Row(
+        key: ValueKey(mode),
+        children: [
+          ReorderableDragStartListener(
+            index: index,
+            child: const SizedBox.square(
+              dimension: GlassMetrics.hitSize,
+              child: Center(child: LineIcon(LucideIcons.gripHorizontal)),
+            ),
+          ),
+          Expanded(child: Text(label)),
+          GlassIconButton(
+            tooltip: '${hidden ? "显示" : "隐藏"}$label',
+            icon: LineIcon(hidden ? LucideIcons.eyeOff : LucideIcons.eye),
+            onPressed: !hidden && _value.visibleShapes.length == 1
+                ? null
+                : () {
+                    final next = {..._value.hiddenShapes};
+                    if (hidden) {
+                      next.remove(mode);
+                    } else {
+                      next.add(mode);
+                    }
+                    _submit(_value.copyWith(hiddenShapes: next));
+                  },
+          ),
+        ],
+      );
+    },
+  );
+
   Widget _childrenList(BuildContext context, String parent) {
     final children = _value.children[parent] ?? const <String>[];
     final title = '${ScreenshotActions.labels[parent]}的子级';
     final movable = <String>[
-      for (final id in _value.favorites)
+      for (final id in _value.favorites.nonNulls)
         if (id != parent && ToolbarEdits.canBeChild(_value, id)) id,
       for (final column in _value.columns)
         for (final id in column.slots)
@@ -935,15 +984,29 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
                 _ => null,
               },
             ),
-            ScreenshotActionIcon(id, size: GlassMetrics.icon),
-            const SizedBox(width: GlassMetrics.actionGap),
             Expanded(
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: visible
-                      ? null
-                      : Theme.of(context).colorScheme.onSurfaceVariant,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: id == ScreenshotActions.rect
+                    ? () => setState(
+                        () => _selected = _selected == id ? parent : id,
+                      )
+                    : null,
+                child: Row(
+                  children: [
+                    ScreenshotActionIcon(id, size: GlassMetrics.icon),
+                    const SizedBox(width: GlassMetrics.actionGap),
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          color: visible
+                              ? null
+                              : Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

@@ -18,7 +18,7 @@ import 'package:transnap/src/common/constants/screenshot/screenshot_enums.dart';
 import 'package:transnap/src/common/utils/geometry.dart';
 import 'package:transnap/src/common/utils/screenshot_filename.dart';
 import 'package:transnap/src/screenshot/editor/edit_document.dart';
-import 'package:transnap/src/screenshot/recognition/recognized_text_panel.dart';
+import 'package:transnap/src/common/widgets/recognition/recognized_code_row.dart';
 import 'package:transnap/src/screenshot/editor/editor_surface.dart';
 import 'package:transnap/src/screenshot/screenshot_app.dart';
 import 'package:transnap/src/screenshot/stickers/sticker_panel.dart';
@@ -255,7 +255,7 @@ void main() {
     await tester.pumpAndSettle();
     calls.clear();
     copiedBytes = null;
-    await _tapExport(tester, const Key('screenshot-copy'));
+    await _tapExport(tester, const Key(ScreenshotActions.confirm));
     expect(find.text('已复制图片'), findsOneWidget);
     expect(copiedBytes, isA<Uint8List>());
     final copyArgs =
@@ -341,7 +341,6 @@ void main() {
     final capture = await tester.runAsync(() => capturePixels(bytes!));
     const channel = MethodChannel('test/screenshot-imported-image');
     Uint8List? recognizedPixels;
-    String? clipboard;
     mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.getScreenshot:
@@ -357,9 +356,6 @@ void main() {
         case MethodNames.recognizeText:
           recognizedPixels = (call.arguments as Map)['bytes'] as Uint8List;
           return {'text': 'Imported text', 'codes': <Object>[]};
-        case MethodNames.copyText:
-          clipboard = (call.arguments as Map)['text'] as String;
-          return null;
         case MethodNames.recognizeBlocks:
           return [
             {'text': 'Imported text', 'x': 0, 'y': 0, 'width': 8, 'height': 4},
@@ -388,7 +384,6 @@ void main() {
     }
     for (final key in [
       const Key(ScreenshotActions.rect),
-      const Key(ScreenshotActions.arrow),
       const Key(ScreenshotActions.text),
       const Key(ScreenshotActions.brush),
       const Key('${ScreenshotActions.brushPrefix}mosaic-tool'),
@@ -413,10 +408,6 @@ void main() {
     );
 
     await _tapExport(tester, const Key(ScreenshotActions.ocrCopy));
-    expect(find.text('Imported text'), findsOneWidget);
-    await tester.tap(find.byTooltip('复制全部'));
-    await tester.pump();
-    expect(clipboard, 'Imported text');
     await tester.runAsync(() async {
       final image = await _decode(recognizedPixels!);
       expect(image.width, 8);
@@ -425,8 +416,6 @@ void main() {
       expect(_nearColor(await _pixel(image, 6, 6), _blue), isTrue);
       image.dispose();
     });
-    await tester.tap(find.byTooltip('关闭').last);
-    await tester.pump();
     await _tapExport(tester, const Key(ScreenshotActions.ocrTranslate));
     await _publishTranslation(tester, channel, {
       'id': 'imported-image',
@@ -438,56 +427,10 @@ void main() {
       'metrics': <Object>[],
     });
     expect(find.text('导入图片译文'), findsOneWidget);
-    expect(find.text('已完成'), findsOneWidget);
+    expect(find.text('已完成 · 按住空格查看原文'), findsOneWidget);
     expect(find.byKey(const Key('screenshot-canvas')), findsOneWidget);
     expect(find.text('申请屏幕录制权限'), findsNothing);
     expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('识别结果渲染 Markdown，复制全部保存原文且弹窗保留到手动关闭', (tester) async {
-    setTestWindowSize(tester, const Size(960, 740));
-    final bytes = await tester.runAsync(_pngCheckerboard);
-    final capture = await tester.runAsync(() => capturePixels(bytes!));
-    const channel = MethodChannel('test/screenshot-ocr');
-    const markdown = '# Hello\n\n| World |\n| --- |';
-    String? clipboard;
-    mockChannel(channel, (call) async {
-      if (call.method == MethodNames.getScreenshot) {
-        return {
-          'id': 'shot-ocr',
-          ...capture!,
-          'capturedAt': 1788662400000,
-          'width': 8,
-          'height': 8,
-          'directory': '',
-        };
-      }
-      if (call.method == MethodNames.recognizeText) {
-        return {'text': markdown, 'codes': <Object>[]};
-      }
-      if (call.method == MethodNames.copyText) {
-        clipboard = (call.arguments as Map)['text'] as String;
-      }
-      return null;
-    });
-    await tester.pumpWidget(const ScreenshotApp(channel: channel));
-    await awaitCaptureSource(tester);
-    await tester.pump();
-    await _tapExport(tester, const Key('screenshot-ocr-copy'));
-    expect(clipboard, isNull);
-    expect(find.text('已复制文字'), findsNothing);
-    expect(find.text('Hello'), findsOneWidget);
-    expect(find.text('World'), findsOneWidget);
-    expect(find.textContaining('# '), findsNothing);
-    await tester.tap(find.byTooltip('复制全部'));
-    await tester.pump();
-    expect(clipboard, markdown);
-    expect(find.text('已复制文字'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 2));
-    expect(find.text('Hello'), findsOneWidget);
-    await tester.tap(find.byTooltip('关闭').last);
-    await tester.pump();
-    expect(find.text('Hello'), findsNothing);
   });
 
   testWidgets('等待中的功能按钮自身显示进度环；按钮隐藏时在工具栏末尾显示进度环格（#142）', (tester) async {
@@ -599,87 +542,6 @@ void main() {
     }
   });
 
-  testWidgets('识别结果列出二维码与条码：逐条复制，只有 http/https 可打开并关闭截图', (tester) async {
-    setTestWindowSize(tester, const Size(960, 740));
-    final bytes = await tester.runAsync(_pngCheckerboard);
-    final capture = await tester.runAsync(() => capturePixels(bytes!));
-    const channel = MethodChannel('test/screenshot-codes');
-    final calls = <MethodCall>[];
-    var codes = <Object>[
-      {'symbology': 'qr', 'payload': 'https://example.com/a'},
-      {'symbology': 'qr', 'payload': 'javascript:alert(1)'},
-      {'symbology': 'ean13', 'payload': '4006381333931'},
-    ];
-    var opened = false;
-    mockChannel(channel, (call) async {
-      calls.add(call);
-      switch (call.method) {
-        case MethodNames.getScreenshot:
-          return {
-            'id': 'shot-codes',
-            ...capture!,
-            'capturedAt': 0,
-            'width': 8,
-            'height': 8,
-          };
-        case MethodNames.recognizeText:
-          return {'text': '', 'codes': codes};
-        case MethodNames.openLink:
-          return opened;
-        default:
-          return null;
-      }
-    });
-    await tester.pumpWidget(const ScreenshotApp(channel: channel));
-    await awaitCaptureSource(tester);
-    await tester.pump();
-    await _tapExport(tester, const Key('screenshot-ocr-copy'));
-    expect(find.text('识别结果'), findsOneWidget);
-    expect(find.text('二维码'), findsNWidgets(2));
-    expect(find.text('条码 · EAN13'), findsOneWidget);
-    expect(find.text('https://example.com/a'), findsOneWidget);
-    expect(find.byTooltip('复制全部'), findsNothing);
-    expect(find.byTooltip('打开链接'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('复制内容').last);
-    await tester.pump();
-    expect(
-      calls.where((c) => c.method == MethodNames.copyText).single.arguments,
-      {'text': '4006381333931'},
-    );
-    expect(find.text('已复制内容'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 2));
-
-    await tester.tap(find.byTooltip('打开链接'));
-    await tester.pumpAndSettle();
-    expect(
-      calls.where((c) => c.method == MethodNames.openLink).single.arguments,
-      {'id': 'shot-codes', 'url': 'https://example.com/a'},
-    );
-    expect(find.text('无法打开链接'), findsOneWidget);
-    expect(
-      calls.where((c) => c.method == MethodNames.closeScreenshot),
-      isEmpty,
-    );
-
-    opened = true;
-    await tester.tap(find.byTooltip('打开链接'));
-    await tester.pumpAndSettle();
-    expect(
-      calls.where((c) => c.method == MethodNames.closeScreenshot),
-      isNotEmpty,
-    );
-
-    codes = [];
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpWidget(const ScreenshotApp(channel: channel));
-    await awaitCaptureSource(tester);
-    await tester.pump();
-    await _tapExport(tester, const Key('screenshot-ocr-copy'));
-    expect(find.text('画面中没有可识别的文字、二维码或条码'), findsOneWidget);
-    expect(find.text('识别结果'), findsNothing);
-  });
-
   testWidgets('截图翻译把段落块交主引擎，并按快照逐段覆盖译文（#138）', (tester) async {
     setTestWindowSize(tester, const Size(960, 740));
     final bytes = await tester.runAsync(_pngCheckerboard);
@@ -744,10 +606,34 @@ void main() {
     expect(find.text('你好'), findsOneWidget);
     expect(find.text('世界'), findsOneWidget);
     expect(find.text('零宽'), findsNothing);
-    expect(find.text('已完成'), findsOneWidget);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(find.text('你好'), findsNothing);
+    expect(find.text('世界'), findsNothing);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(find.text('你好'), findsOneWidget);
+    expect(find.text('世界'), findsOneWidget);
+    expect(find.text('已完成 · 按住空格查看原文'), findsOneWidget);
 
     await tester.pump(const Duration(milliseconds: 1100));
-    expect(find.text('已完成'), findsNothing);
+    expect(find.text('已完成 · 按住空格查看原文'), findsNothing);
+    await showFullToolbar(tester);
+    await tester.tap(find.byKey(const Key(ScreenshotActions.text)));
+    await tester.pumpAndSettle();
+    await tester.tapAt(
+      tester.getCenter(find.byKey(const Key('screenshot-canvas'))),
+    );
+    await tester.pumpAndSettle();
+    final input = find.byType(TextField);
+    expect(input, findsOneWidget);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(find.text('你好'), findsOneWidget);
+    expect(find.text('世界'), findsOneWidget);
+    await tester.enterText(input, 'A B');
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+    expect(tester.widget<TextField>(input).controller!.text, 'A B');
     const reason = '系统翻译不支持「ro → 简体中文」。';
     await _publishTranslation(tester, channel, {
       'id': 'shot-ocr-overlay',
@@ -878,7 +764,7 @@ void main() {
       'metrics': <Object>[],
     });
     expect(find.text('你好'), findsNothing);
-    expect(find.text('已完成'), findsNothing);
+    expect(find.text('已完成 · 按住空格查看原文'), findsNothing);
   });
 
   testWidgets('Esc 关闭会话不复制；文字输入按 Esc 写入标注', (tester) async {
@@ -1023,9 +909,11 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('screenshot-text-field')), findsNothing);
 
-    await tester.ensureVisible(find.byKey(const Key('screenshot-copy')));
+    await tester.ensureVisible(
+      find.byKey(const Key(ScreenshotActions.confirm)),
+    );
     await tester.runAsync(() async {
-      await tester.tap(find.byKey(const Key('screenshot-copy')));
+      await tester.tap(find.byKey(const Key(ScreenshotActions.confirm)));
       await Future<void>.delayed(const Duration(milliseconds: 300));
     });
     await tester.pump();
@@ -1091,9 +979,11 @@ void main() {
     }
 
     Future<(int, int, int)> exportedCenter() async {
-      await tester.ensureVisible(find.byKey(const Key('screenshot-copy')));
+      await tester.ensureVisible(
+        find.byKey(const Key(ScreenshotActions.confirm)),
+      );
       return (await tester.runAsync(() async {
-        await tester.tap(find.byKey(const Key('screenshot-copy')));
+        await tester.tap(find.byKey(const Key(ScreenshotActions.confirm)));
         await Future<void>.delayed(const Duration(milliseconds: 300));
         final codec = await ui.instantiateImageCodec(copied!);
         final image = (await codec.getNextFrame()).image;
@@ -1330,7 +1220,7 @@ void main() {
       await tester.pump();
     }
 
-    await press('screenshot-copy');
+    await press(ScreenshotActions.confirm);
     final image = await tester.runAsync(() async {
       final codec = await ui.instantiateImageCodec(copied!);
       return (await codec.getNextFrame()).image;
@@ -1392,7 +1282,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     await tester.runAsync(() async {
-      await tester.tap(find.byKey(const Key('screenshot-copy')));
+      await tester.tap(find.byKey(const Key(ScreenshotActions.confirm)));
       await Future<void>.delayed(const Duration(milliseconds: 300));
     });
     await tester.pump();
@@ -1421,7 +1311,7 @@ void main() {
     await tester.pump();
     copied = null;
     await tester.runAsync(() async {
-      await tester.tap(find.byKey(const Key('screenshot-copy')));
+      await tester.tap(find.byKey(const Key(ScreenshotActions.confirm)));
       await Future<void>.delayed(const Duration(milliseconds: 300));
     });
     await tester.pump();
@@ -1469,7 +1359,7 @@ void main() {
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
     await showFullToolbar(tester);
-    await _tapExport(tester, const Key('screenshot-copy'));
+    await _tapExport(tester, const Key(ScreenshotActions.confirm));
     expect(copied, isNotNull);
     final image = await tester.runAsync(() => _decode(copied!));
     expect(image!.width, 4);

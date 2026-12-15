@@ -500,7 +500,7 @@ extension _TutorialSteps on _TutorialPageState {
         Padding(
           padding: const EdgeInsets.only(top: GlassMetrics.space8),
           child: Text(
-            '拖拽调整工具顺序与显隐，后续第 6、7 步将直接按照您配置的工具栏进行演示。',
+            '拖动工具调整键位。点开「图形」可调整六种模式的顺序与显隐。截图时点 ✕ 取消、点 ✓ 确认。',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ),
@@ -558,7 +558,7 @@ extension _TutorialSteps on _TutorialPageState {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '提示：框选屏幕任意区域后，点击截图工具栏中的「识别文字」或「翻译文字」即可直接识图与识图翻译。',
+                        '点「识别文字」打开翻译卡片。点「翻译文字」在图片上显示译文，按住空格查看原图。',
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                       const SizedBox(height: GlassMetrics.space8),

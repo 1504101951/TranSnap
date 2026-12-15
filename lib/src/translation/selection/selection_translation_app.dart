@@ -66,12 +66,15 @@ class _TranSnapAppState extends State<TranSnapApp> {
         :final sessionId,
         :final text,
         :final gesture,
+        :final captureId,
+        :final codes,
         :final readFailure,
         :final sourceAppName,
         :final x,
         :final y,
       ):
         final explicit =
+            captureId != null ||
             gesture == SelectionGestureTypes.hotkey ||
             gesture == SelectionGestureTypes.inputHotkey;
         if (widget.session.isExpanded && !explicit) {
@@ -86,6 +89,8 @@ class _TranSnapAppState extends State<TranSnapApp> {
         widget.session.begin(
           sessionId: sessionId,
           text: text,
+          captureId: captureId,
+          codes: codes,
           input: gesture == SelectionGestureTypes.inputHotkey,
           readFailure: readFailure,
           awaitSelection:
@@ -93,12 +98,14 @@ class _TranSnapAppState extends State<TranSnapApp> {
               gesture == SelectionGestureTypes.keyboard ||
               explicit,
         );
-        if (widget.session.snapshot.phase != TranslationPhase.trigger) {
+        if (widget.session.snapshot.phase == TranslationPhase.idle) {
           widget.bridge.hideOverlay(sessionId: sessionId);
           return;
         }
         final size = explicit ? _resultSize() : _triggerSize;
-        if (explicit) {
+        if (widget.session.codesOnly) {
+          unawaited(widget.bridge.retainOverlay(sessionId: sessionId));
+        } else if (explicit) {
           final needsRead =
               gesture == SelectionGestureTypes.hotkey && text.trim().isEmpty;
           unawaited(_activate(readSelection: needsRead));
@@ -310,6 +317,7 @@ class _TranSnapAppState extends State<TranSnapApp> {
     String? sourceLabel,
   ) {
     if (widget.session.sessionId != id ||
+        widget.session.captureId != null ||
         widget.session.mode != TextMode.translate ||
         widget.session.snapshot.phase != TranslationPhase.completed) {
       return;
@@ -375,6 +383,8 @@ class _TranSnapAppState extends State<TranSnapApp> {
           onSwapLanguages: () => unawaited(_swapLanguages()),
           onSpeak: (source) => unawaited(_speak(source)),
           onAddVocabulary: _addVocabulary,
+          onOpenCodeLink: (url) =>
+              widget.bridge.openRecognizedLink(widget.session.captureId!, url),
           onDrag: () {
             final id = widget.session.sessionId;
             if (id != null) widget.bridge.dragOverlay(sessionId: id);

@@ -51,10 +51,17 @@ void main() {
 
   test('所有具体图形与画笔模式在切换和持久化后仍独立', () {
     var prefs = DrawingPreferences();
-    const colors = [Colors.red, Colors.blue, Colors.green, Colors.yellow];
+    const colors = [
+      Colors.red,
+      Colors.blue,
+      Colors.green,
+      Colors.yellow,
+      Colors.orange,
+      Colors.cyan,
+    ];
     for (var i = 0; i < ShapeVariant.values.length; i++) {
       prefs = prefs.copyWith(
-        tool: ScreenshotTool.rect,
+        tool: ShapeVariant.values[i].tool,
         shape: ShapeVariant.values[i],
         style: DrawingStyle(color: colors[i], strokeWidth: 2.0 + i),
       );
@@ -72,7 +79,7 @@ void main() {
     final restored = DrawingPreferences.fromMap(prefs.toMap());
     for (var i = 0; i < ShapeVariant.values.length; i++) {
       final style = restored.styleFor(
-        ScreenshotTool.rect,
+        ShapeVariant.values[i].tool,
         shape: ShapeVariant.values[i],
       );
       expect(style.color.toARGB32(), colors[i].toARGB32());
@@ -97,7 +104,7 @@ void main() {
           .strokeWidth,
       20,
     );
-    expect(restored.styleFor(ScreenshotTool.arrow).strokeWidth, 3);
+    expect(restored.styleFor(ScreenshotTool.arrow).strokeWidth, 4);
   });
 
   test('每工具样式独立持久化，模式与填充色不覆盖其他工具', () {
@@ -446,7 +453,7 @@ void main() {
     await tester.tapAt(tester.getRect(slider).centerRight - const Offset(1, 0));
     await tester.pump();
     await tap('apply-stroke-width');
-    await tap(ScreenshotActions.arrow);
+    await tap('${ScreenshotActions.shapePrefix}arrow');
     await color('FF3B30', '007AFF');
     await tap(ScreenshotActions.brush);
     await tap(ScreenshotActions.width);
@@ -488,6 +495,8 @@ void main() {
     await tester.pumpAndSettle();
     await showFullToolbar(tester);
     await tap(ScreenshotActions.rect);
+    expect(DrawingPreferences.fromMap(saved).shape, ShapeVariant.arrow);
+    await tap('${ScreenshotActions.shapePrefix}circle');
     await color('FF9500', 'FF9500');
     await tap(ScreenshotActions.width);
     expect(
@@ -497,7 +506,7 @@ void main() {
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(DrawingPreferences.fromMap(saved).shape, ShapeVariant.circle);
-    await tap(ScreenshotActions.arrow);
+    await tap('${ScreenshotActions.shapePrefix}arrow');
     await color('007AFF', '007AFF');
     await tap(ScreenshotActions.text);
     await color('FF3B30', 'FF3B30');
@@ -509,7 +518,7 @@ void main() {
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    await tap(ScreenshotActions.arrow);
+    await tap(ScreenshotActions.rect);
     await tap(ScreenshotActions.text);
     await color('FF3B30', '007AFF');
     await tester.tapAt(const Offset(230, 130));
@@ -585,9 +594,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('apply-stroke-width')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key(ScreenshotActions.copy)));
+    await tester.ensureVisible(
+      find.byKey(const Key(ScreenshotActions.confirm)),
+    );
     await tester.runAsync(() async {
-      await tester.tap(find.byKey(const Key(ScreenshotActions.copy)));
+      await tester.tap(find.byKey(const Key(ScreenshotActions.confirm)));
       for (var i = 0; i < 100 && exported == null; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }
@@ -607,9 +618,11 @@ void main() {
       await tester.pumpAndSettle();
     }
     exported = null;
-    await tester.ensureVisible(find.byKey(const Key(ScreenshotActions.copy)));
+    await tester.ensureVisible(
+      find.byKey(const Key(ScreenshotActions.confirm)),
+    );
     await tester.runAsync(() async {
-      await tester.tap(find.byKey(const Key(ScreenshotActions.copy)));
+      await tester.tap(find.byKey(const Key(ScreenshotActions.confirm)));
       for (var i = 0; i < 100 && exported == null; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }

@@ -21,11 +21,11 @@ typedef ToolbarTray = ({String parent, String kind, List<String> cells});
 typedef ToolbarExtent = ({
   List<double> lengths,
   double grouped,
-  double blocks,
   double thickness,
 });
 
 abstract final class ToolbarLayout {
+  static const confirmKey = 'screenshot-confirm-group';
   static const favoritesKey = 'screenshot-favorites-group';
   static const busyCell = 'screenshot-busy';
   static const statusKey = 'screenshot-status-group';
@@ -123,6 +123,11 @@ abstract final class ToolbarLayout {
       groups.add((key: statusKey, cells: status, modifiers: null));
     }
     final lines = pair(groups);
+    lines[0].groups.add((
+      key: confirmKey,
+      cells: [ScreenshotActions.close, ScreenshotActions.confirm],
+      modifiers: null,
+    ));
     final extra = <int, List<ToolbarLine>>{};
     final leaving = [
       for (final id in closing?.cells ?? const <String>[])
@@ -294,11 +299,6 @@ abstract final class ToolbarLayout {
       0.0,
       for (final line in lines)
         if (line.strip == null) lineLength(line, strips),
-    ].reduce(math.max),
-    blocks: [
-      0.0,
-      for (final line in lines)
-        if (line.strip == null && !isTray(line)) lineLength(line, strips),
     ].reduce(math.max),
     thickness:
         lines.fold(0.0, (sum, line) => sum + lineThickness(line)) +

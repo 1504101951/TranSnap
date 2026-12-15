@@ -136,6 +136,7 @@ extension ScreenshotSessionText on ScreenshotSession {
 
   void _setTextInput(bool active) {
     _textInputOpen = active;
+    if (active) _peekOriginal = false;
     unawaited(
       channel.invokeMethod<void>(MethodNames.screenshotTextInput, {
         'id': _capture['id'],

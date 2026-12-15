@@ -2,14 +2,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import 'screenshot_enums.dart';
-
 abstract final class ScreenshotActions {
   static const shapePrefix = 'screenshot-shape-';
   static const brushPrefix = 'screenshot-brush-';
   static const palette = 'screenshot-color-picker';
   static const width = 'screenshot-stroke-width';
-  static const shapeMode = 'screenshot-shape-mode';
+  static const confirm = 'screenshot-confirm';
+  static const removed = {arrow, step, copy, close};
   static const cursor = 'screenshot-tool-cursor';
   static const crop = 'screenshot-tool-crop';
   static const record = 'screenshot-record';
@@ -34,15 +33,12 @@ abstract final class ScreenshotActions {
   static const sizeDown = 'screenshot-text-size-down';
   static const sizeUp = 'screenshot-text-size-up';
   static const reveal = 'screenshot-reveal';
-  static const colorPrefix = 'screenshot-text-color-';
 
   static const composable = <String, ({IconData icon, bool hostsChildren})>{
     crop: (icon: LucideIcons.crop, hostsChildren: true),
     record: (icon: LucideIcons.video, hostsChildren: false),
     scrolling: (icon: LucideIcons.unfoldVertical, hostsChildren: false),
     rect: (icon: LucideIcons.square, hostsChildren: true),
-    arrow: (icon: LucideIcons.arrowUpRight, hostsChildren: true),
-    step: (icon: LucideIcons.circle, hostsChildren: true),
     text: (icon: LucideIcons.type, hostsChildren: true),
     brush: (icon: LucideIcons.brush, hostsChildren: true),
     eyedropper: (icon: LucideIcons.pipette, hostsChildren: true),
@@ -52,10 +48,8 @@ abstract final class ScreenshotActions {
     ratio: (icon: LucideIcons.ratio, hostsChildren: false),
     pin: (icon: LucideIcons.pin, hostsChildren: false),
     save: (icon: LucideIcons.save, hostsChildren: false),
-    copy: (icon: LucideIcons.copy, hostsChildren: false),
     ocrCopy: (icon: LucideIcons.scanText, hostsChildren: false),
     ocrTranslate: (icon: LucideIcons.languages, hostsChildren: false),
-    close: (icon: LucideIcons.x, hostsChildren: false),
   };
 
   static const defaultFavorites = [
@@ -68,8 +62,8 @@ abstract final class ScreenshotActions {
   ];
 
   static const defaultGroups = [
-    [arrow, step, text, brush],
-    [beautify, ratio, save, copy, close],
+    [text, brush],
+    [beautify, ratio, save],
   ];
 
   static const defaultChildren = <String, List<String>>{
@@ -96,15 +90,15 @@ abstract final class ScreenshotActions {
     '${brushPrefix}highlighter': '荧光笔',
     palette: '颜色',
     width: '粗细',
-    shapeMode: '图形模式',
+    confirm: '确认',
     cursor: '光标',
     crop: '截图',
     record: '录制',
     live: '实时翻译',
     scrolling: '滚动长截图',
     rect: '图形',
-    arrow: '箭头',
-    step: '编号',
+    '${shapePrefix}arrow': '箭头',
+    '${shapePrefix}step': '编号',
     text: '文字',
     brush: '画笔',
     eyedropper: '取色',
@@ -117,10 +111,7 @@ abstract final class ScreenshotActions {
     copy: '复制图片',
     ocrCopy: '识别文字',
     ocrTranslate: '翻译文字',
-    close: '关闭',
-    for (var i = 0; i < ScreenshotDefaults.textColors.length; i++)
-      '$colorPrefix${ScreenshotDefaults.textColors[i].toARGB32()}':
-          '文字颜色：${['红', '白', '黑', '黄'][i]}',
+    close: '取消',
     sizeDown: '缩小字号',
     sizeUp: '增大字号',
     reveal: revealLabel,

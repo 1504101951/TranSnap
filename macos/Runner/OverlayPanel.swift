@@ -90,7 +90,7 @@ final class OverlayPanelController: NSObject {
             : AppConstants.overlayCardCornerRadius
     }
 
-    func show(at point: NSPoint, size: NSSize, sessionId: String) {
+    func show(at point: NSPoint, size: NSSize, sessionId: String, duringCapture: Bool = false) {
         stopMorph()
         tooltip.hide()
         currentSessionId = sessionId
@@ -107,9 +107,13 @@ final class OverlayPanelController: NSObject {
         }
         panel.setFrame(frame, display: true)
         if NSApp.isHidden { NSApp.unhideWithoutActivation() }
-        if captureHidden {
+        if captureHidden && !duringCapture {
             capturedSessionId = sessionId
-        } else if !panel.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            panel.orderOut(nil)
+            return
+        }
+        capturedSessionId = nil
+        if !panel.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             panel.alphaValue = 0
             panel.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { context in
@@ -185,6 +189,7 @@ final class OverlayPanelController: NSObject {
     }
 
     func setCaptureHidden(_ hidden: Bool) {
+        guard captureHidden != hidden else { return }
         captureHidden = hidden
         if hidden {
             tooltip.hide()

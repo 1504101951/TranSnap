@@ -7,6 +7,7 @@ extension ScreenshotSessionLoad on ScreenshotSession {
         if (_disposed) return;
         final map = Map<Object?, Object?>.from(call.arguments as Map);
         _readToolbarPreferences(map);
+        _restoreVisibleShape();
         _changed();
       case MethodNames.screenshotChanged:
         _replace(Map<Object?, Object?>.from(call.arguments as Map));
@@ -42,6 +43,9 @@ extension ScreenshotSessionLoad on ScreenshotSession {
         final id = (call.arguments as Map)['id'];
         if (_capture['id'] == null || _capture['id'] != id) return;
         await confirm();
+      case MethodNames.peekScreenshotOriginal:
+        final args = call.arguments as Map;
+        if (args['id'] == _capture['id']) showOriginal(args['held'] as bool);
       case MethodNames.escapePressed:
         await _nativeEscape();
       case MethodNames.undoPressed:
@@ -71,6 +75,14 @@ extension ScreenshotSessionLoad on ScreenshotSession {
     _stickerDirectory = map[PreferenceKeys.stickerDirectory] as String?;
   }
 
+  void _restoreVisibleShape() {
+    final shape = _toolbar.availableShape(_drawing.shape);
+    if (shape == _drawing.shape) return;
+    if (activeId == ScreenshotActions.rect) _tool = shape.tool;
+    _drawing = _drawing.copyWith(shape: shape);
+    _persistDrawing();
+  }
+
   void _publishTranslation(Map<Object?, Object?> map) {
     if (_disposed || map['id'] != _capture['id']) return;
     final status = map['status'] as String;
@@ -79,7 +91,11 @@ extension ScreenshotSessionLoad on ScreenshotSession {
         OcrOverlay.fromMap(item as Map, _translationOrigin),
     ];
     _setFeedback(
-      status.isEmpty ? null : status,
+      status == '已完成' && _ocrOverlays.isNotEmpty
+          ? '已完成 · 按住空格查看原文'
+          : status.isEmpty
+          ? null
+          : status,
       autoDismiss: map['failed'] != true,
     );
     _changed();
@@ -103,10 +119,6 @@ extension ScreenshotSessionLoad on ScreenshotSession {
       hooks.closeDialog();
       return;
     }
-    if (_recognition != null) {
-      dismissRecognition();
-      return;
-    }
     if (_textInputOpen) {
       commitText();
     } else {
@@ -120,11 +132,6 @@ extension ScreenshotSessionLoad on ScreenshotSession {
     _syncPreviews();
     _changed();
     return true;
-  }
-
-  void dismissRecognition() {
-    _recognition = null;
-    _changed();
   }
 
   void _syncPreviews() {
@@ -165,6 +172,7 @@ extension ScreenshotSessionLoad on ScreenshotSession {
     _drawing = DrawingPreferences.fromMap(
       value[PreferenceKeys.screenshotDrawing] as Map?,
     );
+    _restoreVisibleShape();
     _textStyle = _drawing.styles[ScreenshotTool.text]!;
     _fontSize = _drawing.fontSize;
     _showError(
@@ -179,8 +187,8 @@ extension ScreenshotSessionLoad on ScreenshotSession {
     _setTextInput(false);
     textController.clear();
     _strokePoints.clear();
+    _peekOriginal = false;
     _ocrOverlays = [];
-    _recognition = null;
     _tool = isOpenedImage ? ScreenshotTool.cursor : ScreenshotTool.crop;
     _selectedTextId = null;
     _selectedShapeId = null;

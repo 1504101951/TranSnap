@@ -9,6 +9,7 @@ import '../../common/constants/translation/text_limits.dart';
 import '../../common/constants/translation/text_mode.dart';
 import '../../common/preferences/service_config.dart';
 import '../../common/preferences/language_direction.dart';
+import '../../common/constants/screenshot/screenshot_enums.dart';
 import '../engine/segmented_translation.dart';
 import '../engine/translation_types.dart';
 
@@ -66,6 +67,12 @@ class SelectionSession extends ChangeNotifier {
 
   TranslationSnapshot snapshot = TranslationSnapshot.idle;
   String? sessionId;
+  String? captureId;
+  List<RecognizedCode> codes = const [];
+  bool get codesOnly =>
+      captureId != null &&
+      snapshot.sourceText.trim().isEmpty &&
+      codes.isNotEmpty;
 
   TextMode mode = TextMode.translate;
 
@@ -165,11 +172,15 @@ class SelectionSession extends ChangeNotifier {
   void begin({
     required String sessionId,
     required String? text,
+    String? captureId,
+    List<RecognizedCode> codes = const [],
     bool awaitSelection = false,
     bool input = false,
     String? readFailure,
   }) {
     this.sessionId = sessionId;
+    this.captureId = captureId;
+    this.codes = codes;
     _collapsed = false;
     _input = input;
     _readFailure = readFailure;
@@ -179,13 +190,15 @@ class SelectionSession extends ChangeNotifier {
     sourceOverride = null;
     targetOverride = null;
     _directionBeforeSwap = null;
-    if (!awaitSelection && (text == null || text.trim().isEmpty)) {
+    final empty = text == null || text.trim().isEmpty;
+    final onlyCodes = captureId != null && codes.isNotEmpty && empty;
+    if (!awaitSelection && empty && !onlyCodes) {
       snapshot = TranslationSnapshot.idle;
       notifyListeners();
       return;
     }
     snapshot = TranslationSnapshot(
-      phase: TranslationPhase.trigger,
+      phase: onlyCodes ? TranslationPhase.completed : TranslationPhase.trigger,
       sourceText: text ?? '',
       translatedText: '',
     );
@@ -248,7 +261,9 @@ class SelectionSession extends ChangeNotifier {
     required String? source,
     required String target,
   }) {
-    if (!isExpanded || snapshot.phase == TranslationPhase.translating) {
+    if (codesOnly ||
+        !isExpanded ||
+        snapshot.phase == TranslationPhase.translating) {
       return Future.value();
     }
     sourceOverride = source;
@@ -281,7 +296,11 @@ class SelectionSession extends ChangeNotifier {
     String? serviceId, {
     TranslationProvider? selectedProvider,
   }) async {
-    if (!isExpanded || snapshot.phase == TranslationPhase.translating) return;
+    if (codesOnly ||
+        !isExpanded ||
+        snapshot.phase == TranslationPhase.translating) {
+      return;
+    }
     final source = snapshot.sourceText;
     final language = activeLanguage;
     _cancelTranslation();
@@ -472,6 +491,8 @@ class SelectionSession extends ChangeNotifier {
   }
 
   void dismiss() {
+    captureId = null;
+    codes = const [];
     _cancelTranslation();
     _collapsed = false;
     sessionId = null;

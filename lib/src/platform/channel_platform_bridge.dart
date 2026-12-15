@@ -53,6 +53,13 @@ class ChannelPlatformBridge implements SettingsPlatform {
     });
   }
 
+  Future<bool> openRecognizedLink(String captureId, String url) async =>
+      await _methods.invokeMethod<bool>(MethodNames.openLink, {
+        'id': captureId,
+        'url': url,
+      }) ==
+      true;
+
   Future<void> hideOverlay({required String sessionId}) {
     return _methods.invokeMethod<void>(MethodNames.hideOverlay, {
       'sessionId': sessionId,

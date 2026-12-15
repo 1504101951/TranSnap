@@ -41,16 +41,17 @@ void main() {
   testWidgets('标尺：拖动显示长度与 Δx × Δy，测量线不进入导出，切换工具后清除', (tester) async {
     final editor = await _pumpEditor(tester, 'test/ruler');
     await showFullToolbar(tester);
-    await _copy(tester, editor);
+    await revealToolbarChildren(tester);
+    await _save(tester);
     await tester.tap(find.byKey(const Key(ScreenshotActions.ruler)));
     await tester.pumpAndSettle();
     await tester.dragFrom(const Offset(100, 100), const Offset(60, 80));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('ruler-label')), findsOneWidget);
     expect(find.text('100.0 px（60 × 80）'), findsOneWidget);
-    await _copy(tester, editor);
-    expect(editor.copies, hasLength(2));
-    expect(editor.copies.last, editor.copies.first);
+    await _save(tester);
+    expect(editor.saved, hasLength(2));
+    expect(editor.saved.last, editor.saved.first);
     await tester.tap(find.byKey(const Key(ScreenshotActions.crop)));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('ruler-label')), findsNothing);
@@ -125,6 +126,7 @@ typedef _Editor = ({
   MethodChannel channel,
   List<String> calls,
   List<Uint8List> copies,
+  List<Uint8List> saved,
   List<String> texts,
 });
 
@@ -146,6 +148,7 @@ Future<_Editor> _pumpEditor(
   final channel = MethodChannel(name);
   final calls = <String>[];
   final copies = <Uint8List>[];
+  final saved = <Uint8List>[];
   final texts = <String>[];
   mockChannel(channel, (call) async {
     calls.add(call.method);
@@ -163,7 +166,8 @@ Future<_Editor> _pumpEditor(
       case MethodNames.copyScreenshot:
         copies.add(arguments!['bytes'] as Uint8List);
       case MethodNames.saveScreenshot:
-        if (arguments!['copy'] == true) {
+        saved.add(arguments!['bytes'] as Uint8List);
+        if (arguments['copy'] == true) {
           copies.add(arguments['bytes'] as Uint8List);
         }
         return '/tmp/截图.png';
@@ -177,14 +181,20 @@ Future<_Editor> _pumpEditor(
   await tester.pumpAndSettle();
   await tester.runAsync(() => Future<void>.delayed(_decode));
   await tester.pump();
-  return (channel: channel, calls: calls, copies: copies, texts: texts);
+  return (
+    channel: channel,
+    calls: calls,
+    copies: copies,
+    saved: saved,
+    texts: texts,
+  );
 }
 
-Future<void> _copy(WidgetTester tester, _Editor editor) async {
-  final copy = find.byKey(const Key(ScreenshotActions.copy));
-  await tester.ensureVisible(copy);
+Future<void> _save(WidgetTester tester) async {
+  final save = find.byKey(const Key(ScreenshotActions.save));
+  await tester.ensureVisible(save);
   await tester.runAsync(() async {
-    await tester.tap(copy);
+    await tester.tap(save);
     await Future<void>.delayed(_decode);
   });
   await tester.pumpAndSettle();

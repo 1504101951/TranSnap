@@ -95,7 +95,7 @@ Select text in an input and press the input shortcut. The translation replaces i
 
 ![Capture & annotate](docs/media/feature-screenshot-annotation.gif)
 
-Drag a region, pick tools with number keys, and press `Tab` twice for the full toolbar: boxes, arrows, and step badges.
+Select a region and press `2` for shapes, arrows, and numbered markers. Press `Tab` twice for the full toolbar. Click ✕ to cancel or ✓ to confirm.
 
 </td>
 <td width="50%" valign="top">
@@ -104,7 +104,7 @@ Drag a region, pick tools with number keys, and press `Tab` twice for the full t
 
 ![Translate text in a capture](docs/media/feature-text-translation.gif)
 
-On-device OCR reads the region and covers each paragraph with its translation.
+Translate Text overlays each paragraph. Hold Space to see the original image. Recognize Text opens the translation card with selectable Markdown.
 
 </td>
 </tr>
@@ -143,7 +143,7 @@ Record a region with click effects, trim it in the result window, then save MP4 
 - **Flexible Providers**: Works out of the box with on-device system translation and zero-config web translation, plus configurable OpenAI-compatible endpoints, cloud translation APIs, and custom glossaries.
 
 ### 2. Screen Capture, Editing & Live Translation
-- **Region Capture & Annotation**: Interactive cropping, shapes (rect, oval, arrow, line), pens/highlighter/mosaic, step badges, rich text, color picker, ruler, custom stickers, and gradient beautification. Pin captures to your desktop or run local **Vision OCR** and barcode/QR decoding.
+- **Region Capture & Annotation**: Interactive cropping, outlined or filled rectangles and circles, arrows, numbered markers, pens/highlighter/mosaic, rich text, color picker, ruler, custom stickers, and gradient beautification. Pin captures to your desktop or run local **Vision OCR** and barcode/QR decoding.
 - **Favorites & Full Toolbar**: Every capture opens a favorites toolbar of up to 6 tools on plain keys `1–6`. Double-click the drag handle or press `Tab` twice to show the full toolbar, where the remaining tools sit in modifier-key groups (`⌘` and `⌥` by default); each tool has exactly one shortcut. Arrange tools, nested trays, and modifier groups in **Settings**.
 - **Screen Recording & Export**: Record regions, windows, or entire apps with countdown timers, trim clips in a unified 52pt result window, and export to **MP4**, **GIF**, or **APNG**. **WebM** export is available on macOS only.
 - **Scrolling Capture & Image Tools**: Stitch long pages manually or with accessibility auto-scrolling, and stitch, split, or pixel-diff images in Screenshot History.

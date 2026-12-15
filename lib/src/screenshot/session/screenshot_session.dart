@@ -29,7 +29,6 @@ import '../editor/crop_rules.dart';
 import '../editor/edit_document.dart';
 import '../editor/editor_surface.dart';
 import '../editor/text_box_rules.dart';
-import '../recognition/recognized_text_panel.dart';
 import '../recording/recording_rules.dart';
 import '../stickers/sticker_panel.dart';
 import '../stickers/sticker_placement.dart';
@@ -45,8 +44,6 @@ part 'recording.dart';
 part 'style.dart';
 part 'text.dart';
 part 'toolbar.dart';
-
-typedef ScreenshotRecognition = ({String text, List<RecognizedCode> codes});
 
 typedef ScreenshotViewHooks = ({
   VoidCallback focusText,
@@ -94,7 +91,6 @@ class ScreenshotSession extends ChangeNotifier {
   final ScreenshotViewHooks hooks;
   final EditDocument document = EditDocument();
   final ValueNotifier<Offset?> picker = ValueNotifier(null);
-  final ValueNotifier<Offset> recognizedOffset = ValueNotifier(Offset.zero);
   double pixelRatio = 1;
   bool _disposed = false;
 
@@ -134,7 +130,6 @@ class ScreenshotSession extends ChangeNotifier {
   String? _savedPath;
   List<OcrOverlay> _ocrOverlays = [];
   Offset _translationOrigin = Offset.zero;
-  ScreenshotRecognition? _recognition;
   ({Offset start, Offset end})? _ruler;
   ByteData? _sourcePixels;
   Future<void>? _pixelLoad;
@@ -203,8 +198,21 @@ class ScreenshotSession extends ChangeNotifier {
   ToolbarFeedbackState get feedback => _feedback;
   bool get textInputOpen => _textInputOpen;
   bool get dialogOpen => _dialogOpen;
-  List<OcrOverlay> get ocrOverlays => _ocrOverlays;
-  ScreenshotRecognition? get recognition => _recognition;
+  bool _peekOriginal = false;
+  List<OcrOverlay> get ocrOverlays => _peekOriginal ? const [] : _ocrOverlays;
+
+  bool showOriginal(bool held) {
+    if (held && (_ocrOverlays.isEmpty || _textInputOpen || _dialogOpen)) {
+      return false;
+    }
+    if (!held && !_peekOriginal) return false;
+    if (held != _peekOriginal) {
+      _peekOriginal = held;
+      _changed();
+    }
+    return true;
+  }
+
   ({Offset start, Offset end})? get ruler => _ruler;
   Offset? get dragStart => _dragStart;
   Offset? get dragCurrent => _dragCurrent;
@@ -238,7 +246,11 @@ class ScreenshotSession extends ChangeNotifier {
     };
   }
 
-  ShapeVariant get styleShape => styleSelection?.shape ?? _drawing.shape;
+  ShapeVariant get styleShape => switch (styleSelection?.kind) {
+    AnnotationKind.arrow => ShapeVariant.arrow,
+    AnnotationKind.step => ShapeVariant.step,
+    _ => styleSelection?.shape ?? _drawing.shape,
+  };
   ShapeMode get styleBrushMode => styleSelection?.shapeMode ?? shapeMode;
   DrawingStyle get _nextStyle => _drawing.styleFor(styleTool);
   set _nextStyle(DrawingStyle value) =>
@@ -302,7 +314,6 @@ class ScreenshotSession extends ChangeNotifier {
     document.removeListener(_changed);
     document.dispose();
     picker.dispose();
-    recognizedOffset.dispose();
     super.dispose();
   }
 }

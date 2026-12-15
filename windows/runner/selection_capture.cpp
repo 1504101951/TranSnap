@@ -64,7 +64,13 @@ SelectionCapture::SelectionCapture(Delegate delegate)
       [this](const char* event_type) { Cancel(event_type); },
       [this]() { Validate(); },
       delegate_.overlay_contains,
-      delegate_.escape,
+      [this]() {
+        if (recognition_ && session_) {
+          Cancel(protocol::kEscapePressedEvent);
+          return true;
+        }
+        return delegate_.escape();
+      },
       delegate_.pointer,
   });
   foreground_hook_ = ::SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr,
@@ -253,18 +259,26 @@ void SelectionCapture::Finish(const Pending& pending, const Outcome& outcome) {
   Observe(pending.process);
 }
 
+void SelectionCapture::Recognized(const std::string& capture_id, const std::string& text) {
+  ++generation_;
+  StopObserving();
+  Emit(protocol::kShowRecognizedText, ::GetCurrentProcessId(), {}, text, nullptr, {}, {}, capture_id);
+}
+
 void SelectionCapture::Emit(const std::string& gesture, unsigned long process,
                             const std::string& source_name, const std::string& text,
                             const char* read_failure,
                             const std::optional<bubble_layout::InputAnchor>& anchor,
-                            const std::vector<int>& input_selection) {
-  if (retains_result_ && !IsExplicit(gesture)) {
+                            const std::vector<int>& input_selection, const std::string& capture_id) {
+  if (capture_id.empty() && retains_result_ && !IsExplicit(gesture)) {
     return;
   }
   retains_result_ = false;
   Invalidate(protocol::kSelectionInvalidatedEvent);
   session_ = std::make_shared<const std::string>(NewSessionId());
   source_process_ = process;
+  recognition_ = !capture_id.empty();
+  retains_result_ = recognition_;
   input_anchor_ = anchor;
   input_selection_ = input_selection;
   if (anchor) {
@@ -277,6 +291,7 @@ void SelectionCapture::Emit(const std::string& gesture, unsigned long process,
       {EncodableValue("type"), EncodableValue(protocol::kSelectionCapturedEvent)},
       {EncodableValue("sessionId"), EncodableValue(*session_)},
       {EncodableValue("text"), EncodableValue(text)},
+      {EncodableValue("captureId"), capture_id.empty() ? EncodableValue() : EncodableValue(capture_id)},
       {EncodableValue("gesture"), EncodableValue(gesture)},
       {EncodableValue("readFailure"),
        read_failure ? EncodableValue(read_failure) : EncodableValue()},
@@ -303,6 +318,7 @@ void SelectionCapture::Invalidate(const char* event_type) {
   }
   std::string session = *session_;
   session_.reset();
+  recognition_ = false;
   source_process_ = 0;
   retains_result_ = false;
   delegate_.hide_overlay(session);
@@ -324,6 +340,7 @@ bool SelectionCapture::Hide(const std::string& session_id) {
   }
   ++generation_;
   session_.reset();
+  recognition_ = false;
   source_process_ = 0;
   retains_result_ = false;
   delegate_.hide_overlay(session_id);

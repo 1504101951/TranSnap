@@ -114,6 +114,7 @@ enum AppConstants {
     static let screenshotToolbarHiddenKey = "screenshotToolbarHiddenIds"
     static let screenshotToolbarColumnsKey = "screenshotToolbarGrid"
     static let screenshotToolbarChildrenKey = "screenshotToolbarNested"
+    static let screenshotShapeModesKey = "screenshotShapeModes"
     static let screenshotToolbarFavoritesKey = "screenshotToolbarQuickTools"
     static let screenshotToolbarTabMethod = "screenshotToolbarTab"
     static let screenshotToolbarSlotKeyCodes: [UInt16] = [18, 19, 20, 21, 23, 22]
@@ -383,6 +384,8 @@ enum AppConstants {
     static let systemTranslationUnsupported = "unsupported"
     static let systemTranslationHighFidelity = "highFidelity"
     static let toggleAutomaticMethod = "toggleAutomatic"
+    static let showRecognizedTextMethod = "showRecognizedText"
+    static let peekScreenshotOriginalMethod = "peekScreenshotOriginal"
     static let translateScreenshotBlocksMethod = "translateScreenshotBlocks"
     static let prewarmTranslationMethod = "prewarmTranslation"
     static let publishScreenshotTranslationMethod = "publishScreenshotTranslation"

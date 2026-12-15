@@ -109,11 +109,13 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
 
     private var selectedDisplayID: CGDirectDisplayID = 0
     private var selectedScale: CGFloat = 1
+    private var hasTranslationOverlays = false
     private var lastLoggedTranslationStatus: String?
     private var image: CGImage?
     private var sharedPixels: ScreenshotPixels?
     private var captureId: String? {
         didSet {
+            hasTranslationOverlays = false
             sharedPixels = captureId == nil ? nil : image.map(ScreenshotPixels.init)
             guard let oldValue, oldValue != captureId else { return }
             bridge?.requestApplication(
@@ -335,6 +337,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
 
     func publishTranslation(_ state: [String: Any]) {
         guard let id = state["id"] as? String, id == captureId else { return }
+        hasTranslationOverlays = (state["overlays"] as? [Any])?.isEmpty == false
         let status = state["status"] as? String ?? ""
         let key = "\(id)\n\(status)"
         if key != lastLoggedTranslationStatus {
@@ -577,6 +580,16 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
             }
         case AppConstants.getScreenshotMethod:
             result(snapshot())
+        case AppConstants.showRecognizedTextMethod:
+            guard let id = args["id"] as? String, id == captureId else { result(Self.staleCaptureFailure); return }
+            guard let text = args["text"] as? String, let codes = args["codes"] as? [[String: String]] else {
+                result(FlutterMethodCall.badArgs("缺少识别结果。")); return
+            }
+            let point = NSEvent.mouseLocation
+            bridge?.emitSelectionCaptured(text: text, gesture: AppConstants.showRecognizedTextMethod,
+                x: point.x, y: point.y, sourcePID: ProcessInfo.processInfo.processIdentifier,
+                sourceAppName: nil, captureId: id, codes: codes)
+            result(nil)
         case AppConstants.recognizeBlocksMethod:
             guard let id = args["id"] as? String, id == captureId else {
                 result(Self.staleCaptureFailure)
@@ -979,6 +992,18 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
     func routeScreenshotKey(_ event: NSEvent) -> Bool {
         guard window?.isVisible == true, window?.attachedSheet == nil,
               displaysFrozenScreen || window?.isKeyWindow == true else { return false }
+        if let id = captureId, bridge?.recognitionCaptureId == id {
+            if event.type == .keyDown && event.keyCode == AppConstants.escapeKeyCode {
+                bridge?.invalidateSelection(eventType: AppConstants.escapePressedMethod)
+                return true
+            }
+            return event.type == .keyDown && [AppConstants.returnKeyCode, AppConstants.keypadEnterKeyCode].contains(event.keyCode)
+        }
+        if !textInputActive, hasTranslationOverlays, let id = captureId, event.charactersIgnoringModifiers == " " {
+            channel?.invokeMethod(AppConstants.peekScreenshotOriginalMethod, arguments: ["id": id, "held": event.type == .keyDown])
+            return true
+        }
+        guard event.type == .keyDown else { return false }
         if textInputActive && event.keyCode != AppConstants.escapeKeyCode { return false }
         if [AppConstants.returnKeyCode, AppConstants.keypadEnterKeyCode].contains(event.keyCode),
            event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,

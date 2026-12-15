@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../common/constants/style/glass_metrics.dart';
-import '../../common/widgets/glass/native_glass.dart';
+import '../../constants/style/glass_metrics.dart';
+import '../glass/native_glass.dart';
 
 sealed class MarkdownBlock {
   const MarkdownBlock();

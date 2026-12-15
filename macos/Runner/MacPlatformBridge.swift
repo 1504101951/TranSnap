@@ -44,6 +44,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
     var closePermissionWizard: (() -> Void)?
     var requestInterceptor: ((FlutterMethodCall, @escaping FlutterResult) -> Bool)?
     var shortcutRecorder: ((SelectionMonitor.HotKeyBinding) -> Void)?
+    private(set) var recognitionCaptureId: String?
     private var currentSessionId: String?
     private var sourceProcessIdentifier: pid_t?
     private var selectionReadTask: Task<Void, Never>?
@@ -131,7 +132,8 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             overlay.show(
                 at: NSPoint(x: x, y: y),
                 size: NSSize(width: width, height: height),
-                sessionId: sessionId
+                sessionId: sessionId,
+                duringCapture: recognitionCaptureId != nil
             )
             result(nil)
         case AppConstants.retainOverlayMethod:
@@ -149,6 +151,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             selectionReadTask?.cancel()
             selectionReadTask = nil
             currentSessionId = nil
+            recognitionCaptureId = nil
             sourceProcessIdentifier = nil
             retainsResult = false
             overlay.hide(sessionId: sessionId)
@@ -365,7 +368,15 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             defer { PerformanceLog.record("translate-detect", since: detectStart) }
             result(LanguageDetection.candidates(text, hints: hints))
         case AppConstants.openLinkMethod:
-            WebLink.open(args["url"] as? String, result: result)
+            if let id = args["id"] as? String {
+                guard recognitionCaptureId == id, screenshot.isCurrentCapture(id) else { result(false); return }
+                WebLink.open(args["url"] as? String) { opened in
+                    if opened as? Bool == true { self.screenshot.closeForCapture() }
+                    result(opened)
+                }
+            } else {
+                WebLink.open(args["url"] as? String, result: result)
+            }
         case AppConstants.openFileMethod, AppConstants.revealFileMethod, AppConstants.copyImageFileMethod:
             guard let path = args["path"] as? String else {
                 result(FlutterMethodCall.badArgs("缺少文件路径。")); return
@@ -777,12 +788,14 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
     }
 
     func emitSelectionCaptured(text: String, gesture: String, readFailure: SelectionReadFailure? = nil, x: CGFloat, y: CGFloat, sourcePID: pid_t, sourceAppName: String?,
-                               inputAnchor: InputAnchor? = nil, inputSelection: AXUIElement? = nil) {
-        guard !retainsResult || SelectionGesture(rawValue: gesture)?.isExplicit == true else { return }
+                               inputAnchor: InputAnchor? = nil, inputSelection: AXUIElement? = nil, captureId: String? = nil, codes: [[String: String]] = []) {
+        guard captureId != nil || !retainsResult || SelectionGesture(rawValue: gesture)?.isExplicit == true else { return }
         retainsResult = false
         invalidateSelection()
         let sessionId = UUID().uuidString
         currentSessionId = sessionId
+        recognitionCaptureId = captureId
+        retainsResult = captureId != nil
         sourceProcessIdentifier = sourcePID
         self.inputAnchor = inputAnchor
         self.inputSelection = inputSelection
@@ -794,6 +807,8 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             "sessionId": sessionId,
             "text": text,
             "gesture": gesture,
+            "captureId": (captureId as Any?) ?? NSNull(),
+            "codes": codes,
             "readFailure": (readFailure?.rawValue as Any?) ?? NSNull(),
             "sourceAppName": (sourceAppName as Any?) ?? NSNull(),
             "x": x,
@@ -813,6 +828,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
         selectionReadTask = nil
         guard let sessionId = currentSessionId else { return }
         currentSessionId = nil
+        recognitionCaptureId = nil
         sourceProcessIdentifier = nil
         retainsResult = false
         overlay.hide(sessionId: sessionId)

@@ -20,8 +20,6 @@ abstract final class ToolbarRules {
     ScreenshotActions.cursor: ScreenshotTool.cursor,
     ScreenshotActions.crop: ScreenshotTool.crop,
     ScreenshotActions.rect: ScreenshotTool.rect,
-    ScreenshotActions.arrow: ScreenshotTool.arrow,
-    ScreenshotActions.step: ScreenshotTool.step,
     ScreenshotActions.text: ScreenshotTool.text,
     ScreenshotActions.brush: ScreenshotTool.brush,
     ScreenshotActions.eyedropper: ScreenshotTool.eyedropper,
@@ -35,6 +33,8 @@ abstract final class ToolbarRules {
         ToolbarExpandedRow.recording => ScreenshotActions.record,
         ToolbarExpandedRow.beautify => ScreenshotActions.beautify,
         ToolbarExpandedRow.ratio => ScreenshotActions.ratio,
+        null when tool == ScreenshotTool.arrow || tool == ScreenshotTool.step =>
+          ScreenshotActions.rect,
         null => toolIds.entries.firstWhere((entry) => entry.value == tool).key,
       };
 
@@ -48,7 +48,10 @@ abstract final class ToolbarRules {
       .where(
         (id) =>
             id != ScreenshotActions.reveal &&
-            !ScreenshotActions.icons.containsKey(id),
+            !ScreenshotActions.composable.containsKey(id) &&
+            id != ScreenshotActions.copy &&
+            id != ScreenshotActions.close &&
+            id != ScreenshotActions.confirm,
       )
       .toList();
 

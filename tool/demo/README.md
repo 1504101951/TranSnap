@@ -38,8 +38,8 @@
 | --- | --- | --- |
 | `a` | `feature-selection-translation.gif` | 划词翻译 |
 | `b` | `feature-input-translation.gif` | 在中文回信中三击正文，输入翻译将选中的段落原地替换为英文 |
-| `c` | `feature-screenshot-annotation.gif` | 截图框选与标注 |
-| `d` | `feature-text-translation.gif` | 翻译截图文字 |
+| `c` | `feature-screenshot-annotation.gif` | 用「图形」的矩形框、箭头与编号模式标注（使用默认模式顺序和可见性） |
+| `d` | `feature-text-translation.gif` | 翻译截图文字并按住空格查看原图 |
 | `e` | `feature-live-translation.gif` | 实时区域翻译 |
 | `f1`、`f2` | `feature-recording.gif` | 录屏、裁剪与导出（两段拼接） |
 | `g` | `feature-mcp-control.gif` | Pi Agent 按界面元素操作 TextEdit |
@@ -82,6 +82,7 @@ tool/demo/make-gif.sh selection input screenshot text live recording mcp-control
 | `drag` | `x1 y1 x2 y2` | 拖动 |
 | `scroll` | 数值 | 滚轮，负数向下 |
 | `key` | 键码 `[cmd｜cs]` | 按键；`cmd` 为 ⌘，`cs` 为 ⌘⇧ |
+| `hold` | 键码 秒数 | 按住指定按键并在指定时间后松开 |
 | `type` | 文字 | 逐字输入 |
 | `pause` | 秒 | 等待 |
 | `stop` | 无 | 运行 `out/bin/stop` |

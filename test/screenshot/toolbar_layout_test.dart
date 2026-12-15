@@ -9,7 +9,7 @@ void main() {
     favorites: [ScreenshotActions.crop, ScreenshotActions.rect],
     columns: [
       ToolbarColumn(ToolbarGrid.defaultModifiers[0], [
-        ScreenshotActions.arrow,
+        ScreenshotActions.text,
         ...List<String?>.filled(ToolbarGrid.slots - 1, null),
       ]),
       ToolbarColumn(
@@ -39,13 +39,15 @@ void main() {
     perLine: 4,
   );
 
-  test('收起时只有常用块；展开后接非空分组，全空分组不占位', () {
+  test('固定取消确认紧跟常用块或展开后的非空分组，全空分组不占位', () {
     expect(lines().single.groups.map((group) => group.key), [
       ToolbarLayout.favoritesKey,
+      ToolbarLayout.confirmKey,
     ]);
     expect(lines(expanded: true).single.groups.map((group) => group.key), [
       ToolbarLayout.favoritesKey,
       '${ToolbarLayout.gridPrefix}0',
+      ToolbarLayout.confirmKey,
     ]);
   });
 
@@ -75,7 +77,7 @@ void main() {
     final status = lines(
       busy: true,
       busyId: ScreenshotActions.save,
-    ).single.groups.last;
+    ).single.groups.firstWhere((group) => group.key == ToolbarLayout.statusKey);
     expect(status.key, ToolbarLayout.statusKey);
     expect(status.cells, [ToolbarLayout.busyCell]);
     expect(
@@ -83,7 +85,7 @@ void main() {
         busy: true,
         busyId: ScreenshotActions.crop,
       ).single.groups.map((group) => group.key),
-      [ToolbarLayout.favoritesKey],
+      [ToolbarLayout.favoritesKey, ToolbarLayout.confirmKey],
     );
   });
 }

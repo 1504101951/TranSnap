@@ -18,6 +18,7 @@
 #include "layer_canvas.h"
 #include "message_window.h"
 #include "ocr.h"
+#include "selection_capture.h"
 
 namespace {
 
@@ -363,6 +364,7 @@ Map ScreenshotController::Preferences() const {
   Map result;
   for (const auto* key : {protocol::kScreenshotToolbarKey, protocol::kScreenshotDrawingKey,
                           protocol::kScreenshotToolbarHiddenKey, protocol::kScreenshotToolbarChildrenKey,
+                          protocol::kScreenshotShapeModesKey,
                           protocol::kScreenshotToolbarFavoritesKey, protocol::kScreenshotConfirmActionKey,
                           protocol::kStickersKey, protocol::kRecordingDelayKey,
                           protocol::kRecordingClickEffectEnabledKey}) {
@@ -500,6 +502,9 @@ bool ScreenshotController::Handle(Editor& editor, const PlatformBridge::Call& ca
       editor.cursor = editor.brush.get();
     }
     if (!editor.editing && editor.cursor) ::SetCursor(editor.cursor);
+    result->Success();
+  } else if (method == protocol::kShowRecognizedText) {
+    bridge_.capture_->Recognized(editor.id, Require<std::string>(args, "text"));
     result->Success();
   } else if (method == protocol::kRecognizeText || method == protocol::kRecognizeBlocks) {
     const auto& bytes = Require<Bytes>(args, "bytes");

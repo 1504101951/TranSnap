@@ -559,7 +559,7 @@ void main() {
     await openSettingsPage(tester, '工具栏');
     expect(find.byType(Dialog), findsNothing);
     expect(
-      find.byKey(const ValueKey('toolbar-cell-screenshot-tool-arrow')),
+      find.byKey(const ValueKey('toolbar-cell-screenshot-tool-text')),
       findsOneWidget,
     );
     expect(find.text('增大字号'), findsNothing);

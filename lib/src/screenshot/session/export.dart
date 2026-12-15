@@ -182,57 +182,6 @@ extension ScreenshotSessionExport on ScreenshotSession {
   void _revealSaved() =>
       channel.invokeMethod<void>(MethodNames.revealFile, {'path': _savedPath});
 
-  Future<void> _showRecognizedText() async {
-    final id = _capture['id'];
-    final recognition = await _recognizeOcr();
-    if (!_isCurrent(id) || recognition == null) return;
-    if (recognition.text.trim().isEmpty && recognition.codes.isEmpty) {
-      _showError(
-        supports(PlatformCapability.barcode)
-            ? '画面中没有可识别的文字、二维码或条码'
-            : '画面中没有可识别的文字',
-      );
-      _changed();
-      return;
-    }
-    _recognition = recognition;
-    recognizedOffset.value = Offset.zero;
-    _changed();
-  }
-
-  Future<void> copyRecognized(String text, String feedback) async {
-    final id = _capture['id'];
-    try {
-      await channel.invokeMethod<void>(MethodNames.copyText, {'text': text});
-      if (_isCurrent(id)) _showSuccess(feedback);
-    } on PlatformException catch (error) {
-      if (!_isCurrent(id)) return;
-      _showError(error.message);
-      _changed();
-    }
-  }
-
-  Future<void> openLink(String url) async {
-    final id = _capture['id'];
-    try {
-      final opened = await channel.invokeMethod<bool>(MethodNames.openLink, {
-        'id': id,
-        'url': url,
-      });
-      if (!_isCurrent(id)) return;
-      if (opened == true) {
-        await close();
-        return;
-      }
-      _showError('无法打开链接');
-      _changed();
-    } on PlatformException catch (error) {
-      if (!_isCurrent(id)) return;
-      _showError(error.message);
-      _changed();
-    }
-  }
-
   Future<void> _translateOcr() async {
     final id = _capture['id'];
     if (id == null || !document.hasImage || _busy) return;
@@ -273,9 +222,9 @@ extension ScreenshotSessionExport on ScreenshotSession {
     }
   }
 
-  Future<ScreenshotRecognition?> _recognizeOcr() async {
+  Future<void> _showRecognizedText() async {
     final id = _capture['id'];
-    if (id == null || !document.hasImage || _busy) return null;
+    if (id == null || !document.hasImage || _busy) return;
     _busy = true;
     _busyId = ScreenshotActions.ocrCopy;
     _setFeedback(null);
@@ -286,22 +235,24 @@ extension ScreenshotSessionExport on ScreenshotSession {
         MethodNames.recognizeText,
         {'id': id, 'bytes': bytes},
       ))!;
-      return (
-        text: result['text'] as String,
-        codes: [
-          for (final code in result['codes'] as List)
-            (
-              symbology: (code as Map)['symbology'] as String,
-              payload: code['payload'] as String,
-            ),
-        ],
-      );
-    } on PlatformException catch (error) {
-      if (!_disposed) {
-        _showError(error.message);
-        _changed();
+      if (!_isCurrent(id)) return;
+      final text = result['text'] as String;
+      final codes = result['codes'] as List;
+      if (text.trim().isEmpty && codes.isEmpty) {
+        _showError(
+          supports(PlatformCapability.barcode)
+              ? '画面中没有可识别的文字、二维码或条码'
+              : '画面中没有可识别的文字',
+        );
+        return;
       }
-      return null;
+      await channel.invokeMethod<void>(MethodNames.showRecognizedText, {
+        'id': id,
+        'text': text,
+        'codes': codes,
+      });
+    } on PlatformException catch (error) {
+      if (_isCurrent(id)) _showError(error.message);
     } finally {
       if (_isCurrent(id)) {
         _busy = false;

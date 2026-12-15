@@ -17,6 +17,8 @@ abstract final class ResizeCursorAxes {
   static const northEastSouthWest = 'nesw';
 }
 
+typedef RecognizedCode = ({String symbology, String payload});
+
 enum AnnotationKind { rectangle, arrow, text, mask, stroke, step, sticker }
 
 enum ShapeMode { solid, mosaic, highlighter }
@@ -31,13 +33,6 @@ class ScreenshotDefaults {
   static const double textBoxWidth = 240;
   static const double textBoxMinWidth = 24;
 
-  static const List<Color> textColors = [
-    Color(0xFFFF3B30),
-    Color(0xFFFFFFFF),
-    Color(0xFF000000),
-    Color(0xFFFFCC00),
-  ];
-
   static const List<double> fontSizes = [14, 18, 24, 32, 48];
 
   static const openableLinkSchemes = {'http', 'https'};
@@ -48,8 +43,16 @@ enum GradientDirection { right, down, downRight, upRight }
 enum ShapeVariant {
   rectangle,
   circle,
+  arrow,
+  step,
   filledRectangle,
   filledCircle;
+
+  ScreenshotTool get tool => switch (this) {
+    arrow => ScreenshotTool.arrow,
+    step => ScreenshotTool.step,
+    _ => ScreenshotTool.rect,
+  };
 
   bool get filled => this == filledRectangle || this == filledCircle;
   bool get circular => this == circle || this == filledCircle;

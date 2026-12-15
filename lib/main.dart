@@ -250,6 +250,12 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
         return null;
       case MethodNames.cancelScreenshotTranslation:
         final map = Map<Object?, Object?>.from(call.arguments as Map);
+        if (session.captureId == map['id'] && session.sessionId != null) {
+          final id = session.sessionId!;
+          session.dismiss();
+          await bridge.stopSpeech();
+          await bridge.hideOverlay(sessionId: id);
+        }
         if (screenshotCapture != map['id']) return null;
         screenshotCapture = null;
         screenshotGeneration += 1;

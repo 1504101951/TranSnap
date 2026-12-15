@@ -1275,6 +1275,13 @@ class RunnerTests: XCTestCase {
         XCTAssertTrue(overlay.isPanelVisible)
         overlay.hide(sessionId: "s1")
         XCTAssertFalse(overlay.isPanelVisible)
+        overlay.setCaptureHidden(true)
+        overlay.show(at: anchor, size: resultFrame.size, sessionId: "recognition", duringCapture: true)
+        overlay.setCaptureHidden(true)
+        XCTAssertTrue(overlay.isPanelVisible)
+        overlay.hide(sessionId: "recognition")
+        overlay.setCaptureHidden(false)
+        XCTAssertFalse(overlay.isPanelVisible)
     }
 
     @MainActor

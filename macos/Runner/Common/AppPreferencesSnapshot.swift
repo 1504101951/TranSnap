@@ -50,6 +50,7 @@ struct AppPreferencesSnapshot {
             AppConstants.screenshotToolbarColumnsKey,
             AppConstants.screenshotToolbarChildrenKey,
             AppConstants.screenshotToolbarHiddenKey,
+            AppConstants.screenshotShapeModesKey,
             AppConstants.screenshotToolbarFavoritesKey,
             AppConstants.screenshotDrawingKey,
             AppConstants.screenshotConfirmActionKey,

@@ -35,6 +35,72 @@ class _Provider extends TranslationProvider {
 }
 
 void main() {
+  testWidgets('识别文字双栏渲染 Markdown，只有码时直接显示列表，两种结果均不写历史', (tester) async {
+    const methods = MethodChannel('test/recognition/methods');
+    const events = EventChannel('test/recognition/events');
+    mockChannel(methods, (_) async => null);
+    mockChannel(MethodChannel(events.name), (_) async => null);
+    setTestWindowSize(tester, TranslationOverlay.cardSize);
+    final database = sqlite3.openInMemory();
+    final history = TranslationHistoryStore(database);
+    final session = SelectionSession(
+      provider: _Provider(
+        'ocr',
+        Stream.fromIterable([
+          const TranslationUpdate('# 你好'),
+          const TranslationCompleted(),
+        ]),
+      ),
+      detectLanguage: (_) async => 'en',
+      language: const LanguageDirection(primaryCode: 'zh'),
+    );
+    addTearDown(() {
+      session.dispose();
+      database.close();
+    });
+    await tester.pumpWidget(
+      TranSnapApp(
+        bridge: ChannelPlatformBridge(methods: methods, events: events),
+        session: session,
+        history: history,
+        vocabulary: VocabularyStore(database),
+      ),
+    );
+    Future<void> recognize(String text, String sessionId) async {
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage(
+            events.name,
+            const StandardMethodCodec().encodeSuccessEnvelope({
+              'type': BridgeEventTypes.selectionCaptured,
+              'gesture': MethodNames.showRecognizedText,
+              'captureId': 'picture',
+              'sessionId': sessionId,
+              'text': text,
+              'x': 0,
+              'y': 0,
+              'codes': [
+                {'symbology': 'qr', 'payload': 'https://example.org'},
+              ],
+            }),
+            (_) {},
+          );
+      await tester.pumpAndSettle();
+    }
+
+    await recognize('# Hello', 'text');
+    expect(find.text('Hello'), findsOneWidget);
+    expect(find.text('你好'), findsOneWidget);
+    expect(find.text('https://example.org'), findsOneWidget);
+    expect(history.page(), isEmpty);
+    await recognize('', 'codes');
+    expect(find.text('二维码'), findsOneWidget);
+    expect(find.text('译文'), findsNothing);
+    expect(session.snapshot.phase, TranslationPhase.completed);
+    expect(session.outputLanguage, isNull);
+    expect(session.snapshot.translatedText, isEmpty);
+    expect(history.page(), isEmpty);
+  });
+
   testWidgets('长顶栏内点击交换按钮后图标旋转，原文保持可见，历史保存实际方向', (tester) async {
     const source = 'Hello from the editor.';
     const methods = MethodChannel('test/swap-history/methods');
@@ -361,10 +427,7 @@ void main() {
     expect(session.snapshot.phase, TranslationPhase.idle);
     expect(history.page(), hasLength(2));
     expect(card, isNull);
-    expect(failureBubble, {
-      'sessionId': 'kept',
-      'message': '来源应用已切换，未替换原文。',
-    });
+    expect(failureBubble, {'sessionId': 'kept', 'message': '来源应用已切换，未替换原文。'});
     expect(tester.takeException(), isNull);
   });
   testWidgets('卡片切换为润色只显示结果不写历史，切回翻译成功后再记录一条', (tester) async {

@@ -27,12 +27,12 @@ final class ScreenshotKeyRouter {
 
     func install(frozenScreen: Bool) {
         remove()
-        localKeys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        localKeys = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
             if self?.onKeyEvent?(event) == true { return nil }
             return event
         }
         guard frozenScreen else { return }
-        let mask = CGEventMask(1) << CGEventType.keyDown.rawValue
+        let mask = CGEventMask(1) << CGEventType.keyDown.rawValue | CGEventMask(1) << CGEventType.keyUp.rawValue
         let pointer = Unmanaged.passUnretained(self).toOpaque()
         guard let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
@@ -44,7 +44,7 @@ final class ScreenshotKeyRouter {
                     if let tap = router.globalKeyTap { CGEvent.tapEnable(tap: tap, enable: true) }
                     return Unmanaged.passUnretained(event)
                 }
-                guard type == .keyDown else { return Unmanaged.passUnretained(event) }
+                guard type == .keyDown || type == .keyUp else { return Unmanaged.passUnretained(event) }
                 return ScreenshotKeyRouter.filter(event, onKeyEvent: router.onKeyEvent).map(Unmanaged.passUnretained)
             }, userInfo: pointer
         ) else {

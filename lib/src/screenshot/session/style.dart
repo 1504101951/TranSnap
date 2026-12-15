@@ -210,7 +210,8 @@ extension ScreenshotSessionStyle on ScreenshotSession {
 
   void _chooseShape(ShapeVariant value) {
     final selected = styleSelection;
-    if (selected?.kind == AnnotationKind.rectangle) {
+    if (selected?.kind == AnnotationKind.rectangle &&
+        value.tool == ScreenshotTool.rect) {
       final bounds = value.circular
           ? DraftAnnotations.circleBounds(selected!.bounds)
           : selected!.bounds;
@@ -219,6 +220,9 @@ extension ScreenshotSessionStyle on ScreenshotSession {
       );
       return;
     }
+    _selectedTextId = null;
+    _selectedShapeId = null;
+    _tool = value.tool;
     _drawing = _drawing.copyWith(shape: value);
     _changed();
     _persistDrawing();

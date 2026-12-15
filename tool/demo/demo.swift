@@ -102,8 +102,8 @@ func drag(_ a: CGPoint, _ b: CGPoint, _ t: Double = 0.9) { move(a); guardFront()
     let n = Int(t * 60); for i in 1...n { let k = Double(i) / Double(n); CGEvent(mouseEventSource: src, mouseType: .leftMouseDragged, mouseCursorPosition: CGPoint(x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k), mouseButton: .left)!.post(tap: .cghidEventTap); usleep(16000) }
     usleep(80000); CGEvent(mouseEventSource: src, mouseType: .leftMouseUp, mouseCursorPosition: b, mouseButton: .left)!.post(tap: .cghidEventTap) }
 func scroll(_ dy: Int) { for _ in 0..<abs(dy) { guardFront(); CGEvent(scrollWheelEvent2Source: src, units: .pixel, wheelCount: 1, wheel1: dy < 0 ? -3 : 3, wheel2: 0, wheel3: 0)!.post(tap: .cghidEventTap); usleep(16000) } }
-func key(_ code: CGKeyCode, _ flags: CGEventFlags = []) { guardFront()
-    for d in [true, false] { let e = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: d)!; e.flags = flags; e.post(tap: .cghidEventTap); usleep(40000) } }
+func key(_ code: CGKeyCode, _ flags: CGEventFlags = [], held: Double = 0.04) { guardFront()
+    for d in [true, false] { let e = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: d)!; e.flags = flags; e.post(tap: .cghidEventTap); Thread.sleep(forTimeInterval: d ? held : 0.04) } }
 func type(_ s: String) { for ch in s { guardFront(); for d in [true, false] { let e = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: d)!; var u = Array(String(ch).utf16); e.keyboardSetUnicodeString(stringLength: u.count, unicodeString: &u); e.flags = []; e.post(tap: .cghidEventTap) }; usleep(38000) } }
 func attr(_ e: AXUIElement, _ n: String) -> CFTypeRef? { var v: CFTypeRef?; return AXUIElementCopyAttributeValue(e, n as CFString, &v) == .success ? v : nil }
 func place(_ r: CGRect) {
@@ -297,6 +297,7 @@ DispatchQueue.global().async {
         case "click": click(CGPoint(x: n[0], y: n[1]), count: n.count > 2 ? Int(n[2]) : 1)
         case "drag": drag(CGPoint(x: n[0], y: n[1]), CGPoint(x: n[2], y: n[3]))
         case "scroll": scroll(Int(n[0]))
+        case "hold": key(CGKeyCode(n[0]), held: n[1])
         case "key": key(CGKeyCode(n[0]), rest.contains("cs") ? cs : rest.contains("cmd") ? cmd : [])
         case "type": type(rest)
         case "pause": pause(n[0])

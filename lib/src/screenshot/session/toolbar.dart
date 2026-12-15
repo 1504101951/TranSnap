@@ -134,7 +134,11 @@ extension ScreenshotSessionToolbar on ScreenshotSession {
 
   void _chooseTool(String id, ScreenshotTool value) {
     if (_textInputOpen) commitText();
-    _tool = activeId == id ? ScreenshotTool.cursor : value;
+    _tool = activeId == id
+        ? ScreenshotTool.cursor
+        : value == ScreenshotTool.rect
+        ? _drawing.shape.tool
+        : value;
     _expandedRow = null;
     _ruler = null;
     picker.value = null;
@@ -162,8 +166,11 @@ extension ScreenshotSessionToolbar on ScreenshotSession {
       ScreenshotActions.scrolling: media
           ? () => _prepareCapture(CaptureTarget.region, scrolling: true)
           : null,
-      if (showDrawingAttributes && styleTool == ScreenshotTool.rect)
-        for (final shape in ShapeVariant.values)
+      if (showDrawingAttributes &&
+          (styleTool == ScreenshotTool.rect ||
+              styleTool == ScreenshotTool.step ||
+              styleTool == ScreenshotTool.arrow))
+        for (final shape in _toolbar.visibleShapes)
           '${ScreenshotActions.shapePrefix}${shape.name}': () =>
               _chooseShape(shape),
       if (showDrawingAttributes && styleTool == ScreenshotTool.brush)
@@ -192,20 +199,28 @@ extension ScreenshotSessionToolbar on ScreenshotSession {
       ScreenshotActions.sticker: hasImage ? hooks.openStickerPanel : null,
       ScreenshotActions.ocrCopy: hasImage ? _showRecognizedText : null,
       ScreenshotActions.ocrTranslate: hasImage ? _translateOcr : null,
-      ScreenshotActions.close: close,
+      ScreenshotActions.close: _nativeEscape,
+      ScreenshotActions.confirm: hasImage ? confirm : null,
       if (textControls) ...{
         ScreenshotActions.sizeDown: () => _nudgeFontSize(-1),
         ScreenshotActions.sizeUp: () => _nudgeFontSize(1),
       },
       if (_savedPath != null) ScreenshotActions.reveal: _revealSaved,
     };
-    if (_busy) return actions.map((id, _) => MapEntry(id, null));
+    if (_busy) {
+      return actions.map(
+        (id, action) =>
+            MapEntry(id, id == ScreenshotActions.close ? action : null),
+      );
+    }
     if (_childrenRevealed) return actions;
     return actions.map(
       (id, action) => MapEntry(
         id,
-        action == null
-            ? null
+        action == null ||
+                id == ScreenshotActions.close ||
+                id == ScreenshotActions.confirm
+            ? action
             : () {
                 final revealOnly =
                     activeId == id &&

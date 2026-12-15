@@ -8,6 +8,7 @@ abstract final class PreferenceKeys {
 
   static const screenshotToolbarChildren = 'screenshotToolbarNested';
 
+  static const screenshotShapeModes = "screenshotShapeModes";
   static const screenshotToolbarFavorites = 'screenshotToolbarQuickTools';
 
   static const automatic = 'automatic';

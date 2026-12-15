@@ -261,6 +261,8 @@ abstract final class MethodNames {
 
   static const toggleAutomatic = 'toggleAutomatic';
 
+  static const showRecognizedText = 'showRecognizedText';
+  static const peekScreenshotOriginal = 'peekScreenshotOriginal';
   static const translateScreenshotBlocks = 'translateScreenshotBlocks';
 
   static const prewarmTranslation = 'prewarmTranslation';

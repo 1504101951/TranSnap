@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:transnap/src/common/constants/screenshot/screenshot_enums.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -19,7 +20,7 @@ void main() {
   const opt = ShortcutModifiers.alt;
   const ctrl = ShortcutModifiers.control;
 
-  test('默认常用 6 个占无修饰 1–6，其余 9 个一级工具分为 ⌘、⌥ 两组，不含光标，每个工具只有一个键位', () {
+  test('默认常用 6 个占无修饰 1–6，其余 5 个一级工具分为 ⌘、⌥ 两组，不含光标，每个工具只有一个键位', () {
     final value = ScreenshotToolbarPreferences();
     expect(value.favorites, [
       ScreenshotActions.crop,
@@ -31,10 +32,10 @@ void main() {
     ]);
     expect(value.columns.map((c) => c.modifiers), [cmd, opt]);
     expect(value.columns[0].slots, [
-      ScreenshotActions.arrow,
-      ScreenshotActions.step,
       ScreenshotActions.text,
       ScreenshotActions.brush,
+      null,
+      null,
       null,
       null,
     ]);
@@ -42,8 +43,8 @@ void main() {
       ScreenshotActions.beautify,
       ScreenshotActions.ratio,
       ScreenshotActions.save,
-      ScreenshotActions.copy,
-      ScreenshotActions.close,
+      null,
+      null,
       null,
     ]);
     expect(
@@ -54,9 +55,9 @@ void main() {
     expect(grid.toSet().intersection(value.favorites.toSet()), isEmpty);
     expect(value.shortcutLabel(ScreenshotActions.crop), '1');
     expect(value.shortcutLabel(ScreenshotActions.pin), '6');
-    expect(value.shortcutLabel(ScreenshotActions.arrow), '⌘1');
+    expect(value.shortcutLabel(ScreenshotActions.text), '⌘1');
     expect(value.shortcutLabel(ScreenshotActions.beautify), '⌥1');
-    expect(value.shortcutLabel(ScreenshotActions.close), '⌥5');
+    expect(value.shortcutLabel(ScreenshotActions.close), isNull);
     expect(value.shortcutLabel(ScreenshotActions.scrolling), isNull);
     expect(value.actionAt(0, 2), ScreenshotActions.rect);
     expect(value.actionAt(0, 6), ScreenshotActions.pin);
@@ -73,8 +74,8 @@ void main() {
       columns: [
         ToolbarColumn(cmd, [
           ScreenshotActions.rect,
-          ScreenshotActions.arrow,
-          ScreenshotActions.step,
+          null,
+          null,
           ScreenshotActions.brush,
           ScreenshotActions.record,
           null,
@@ -83,8 +84,8 @@ void main() {
           ScreenshotActions.beautify,
           ScreenshotActions.ratio,
           ScreenshotActions.save,
-          ScreenshotActions.copy,
-          ScreenshotActions.close,
+          null,
+          null,
           ScreenshotActions.pin,
         ]),
         ToolbarColumn(ctrl, [
@@ -153,18 +154,119 @@ void main() {
     expect(restored.favorites, defaults.favorites);
   });
 
+  test('旧工具清空后保留常用与分组键位，孤立子级回到默认父级或首个可用空格', () {
+    final old = ScreenshotToolbarPreferences(
+      favorites: [
+        ScreenshotActions.arrow,
+        ScreenshotActions.rect,
+        ScreenshotActions.record,
+        ScreenshotActions.ocrCopy,
+        ScreenshotActions.ocrTranslate,
+        ScreenshotActions.pin,
+      ],
+      columns: [
+        ToolbarColumn(cmd, [
+          ScreenshotActions.step,
+          ScreenshotActions.copy,
+          ScreenshotActions.close,
+          null,
+          ScreenshotActions.brush,
+          null,
+        ]),
+        ToolbarColumn(opt, [
+          ScreenshotActions.beautify,
+          ScreenshotActions.ratio,
+          ScreenshotActions.save,
+          null,
+          null,
+          null,
+        ]),
+      ],
+      children: {
+        ScreenshotActions.rect: [ScreenshotActions.crop],
+        ScreenshotActions.arrow: [
+          ScreenshotActions.sticker,
+          ScreenshotActions.scrolling,
+          ScreenshotActions.text,
+        ],
+        ScreenshotActions.crop: [],
+        ScreenshotActions.step: [
+          ScreenshotActions.ruler,
+          ScreenshotActions.eyedropper,
+        ],
+      },
+      hidden: {ScreenshotActions.step, ScreenshotActions.save},
+    );
+    final migrated = ScreenshotToolbarPreferences.fromMap(old.toMap());
+    expect(migrated.favorites.take(2), [null, ScreenshotActions.rect]);
+    expect(migrated.columns[0].slots, [
+      null,
+      null,
+      null,
+      ScreenshotActions.scrolling,
+      ScreenshotActions.brush,
+      ScreenshotActions.text,
+    ]);
+    expect(migrated.columns[1].slots.skip(3), [
+      ScreenshotActions.ruler,
+      ScreenshotActions.eyedropper,
+      null,
+    ]);
+    expect(migrated.children[ScreenshotActions.beautify], [
+      ScreenshotActions.sticker,
+    ]);
+    expect(migrated.children[ScreenshotActions.rect], [ScreenshotActions.crop]);
+    expect(migrated.hidden, {ScreenshotActions.save});
+    expect(
+      ScreenshotToolbarPreferences.fromMap(migrated.toMap()).toMap(),
+      migrated.toMap(),
+    );
+  });
+
+  test('图形按保存顺序显示，隐藏当前模式回到首个可见模式，禁止全部隐藏', () {
+    final defaults = ScreenshotToolbarPreferences.fromMap({});
+    expect(defaults.visibleShapes, [
+      ShapeVariant.rectangle,
+      ShapeVariant.circle,
+      ShapeVariant.arrow,
+      ShapeVariant.step,
+      ShapeVariant.filledRectangle,
+      ShapeVariant.filledCircle,
+    ]);
+    final changed = defaults.copyWith(
+      shapeOrder: [...defaults.shapeOrder.reversed],
+      hiddenShapes: {ShapeVariant.filledCircle, ShapeVariant.rectangle},
+    );
+    final restored = ScreenshotToolbarPreferences.fromMap(changed.toMap());
+    expect(restored.visibleShapes, [
+      ShapeVariant.filledRectangle,
+      ShapeVariant.step,
+      ShapeVariant.arrow,
+      ShapeVariant.circle,
+    ]);
+    expect(
+      restored.availableShape(ShapeVariant.rectangle),
+      ShapeVariant.filledRectangle,
+    );
+    expect(restored.availableShape(ShapeVariant.arrow), ShapeVariant.arrow);
+    expect(
+      defaults.copyWith(hiddenShapes: ShapeVariant.values.toSet()).validate,
+      throwsFormatException,
+    );
+  });
+
   test('已保存网格缺少的功能：默认父级是一级时挂回，否则放进第一个空格，满了新增一列', () {
     final full = ScreenshotToolbarPreferences();
     final topLevel = full.topLevel;
-    final withoutClose = [
+    final withoutSave = [
       for (final column in full.columns)
         ToolbarColumn(column.modifiers, [
           for (final slot in column.slots)
-            slot == ScreenshotActions.close ? null : slot,
+            slot == ScreenshotActions.save ? null : slot,
         ]).toMap(),
     ];
     final restored = ScreenshotToolbarPreferences.fromMap({
-      PreferenceKeys.screenshotToolbarColumns: withoutClose,
+      PreferenceKeys.screenshotToolbarColumns: withoutSave,
       PreferenceKeys.screenshotToolbarFavorites: full.favorites,
       PreferenceKeys.screenshotToolbarChildren: {
         ScreenshotActions.crop: [
@@ -178,21 +280,23 @@ void main() {
       restored.children[ScreenshotActions.crop],
       contains(ScreenshotActions.scrolling),
     );
-    expect(restored.shortcutLabel(ScreenshotActions.close), '⌘5');
+    expect(restored.shortcutLabel(ScreenshotActions.save), '⌘3');
 
-    final twelve = topLevel.take(12).toList();
+    final six = topLevel.take(6).toList();
     final packed = ScreenshotToolbarPreferences.fromMap({
       PreferenceKeys.screenshotToolbarColumns: [
-        ToolbarColumn(cmd, twelve.sublist(0, 6)).toMap(),
-        ToolbarColumn(opt, twelve.sublist(6, 12)).toMap(),
+        ToolbarColumn(cmd, six).toMap(),
       ],
       PreferenceKeys.screenshotToolbarFavorites: const <String>[],
       PreferenceKeys.screenshotToolbarChildren:
           ScreenshotActions.defaultChildren,
     });
     expect(packed.favorites, isEmpty);
-    expect(packed.columns.map((c) => c.modifiers), [cmd, opt, ctrl]);
-    expect(packed.columns[2].slots.whereType<String>(), topLevel.skip(12));
+    expect(packed.columns.map((c) => c.modifiers), [cmd, opt]);
+    expect(
+      packed.columns[1].slots.whereType<String>().toSet(),
+      topLevel.skip(6).toSet(),
+    );
   });
 
   test('校验：组合只能是 ⌘⌥⌃ 的组合、不能无修饰、不含 ⇧、各列不重复，每列 6 格，最多 8 列；常用最多 5 个一级工具', () {
@@ -315,9 +419,9 @@ void main() {
       final value = ToolbarEdits.addColumn(ScreenshotToolbarPreferences());
       final loaded = ScreenshotToolbarPreferences.fromMap(value.toMap());
       expect(loaded.columns.map((column) => column.modifiers), [0, 0, 0]);
-      expect(loaded.columns.first.slots.first, ScreenshotActions.arrow);
+      expect(loaded.columns.first.slots.first, ScreenshotActions.text);
       expect(ToolbarLayout.grid(loaded), isEmpty);
-      expect(loaded.shortcutLabel(ScreenshotActions.arrow), isNull);
+      expect(loaded.shortcutLabel(ScreenshotActions.text), isNull);
       expect(loaded.actionAt(0, 1), ScreenshotActions.crop);
       expect(loaded.actionAt(cmd, 1), isNull);
     });
@@ -330,11 +434,11 @@ void main() {
         mask,
       );
       final loaded = ScreenshotToolbarPreferences.fromMap(value.toMap());
-      expect(loaded.shortcutLabel(ScreenshotActions.arrow), 'Ctrl+Shift+1');
-      expect(loaded.actionAt(mask, 1), ScreenshotActions.arrow);
+      expect(loaded.shortcutLabel(ScreenshotActions.text), 'Ctrl+Shift+1');
+      expect(loaded.actionAt(mask, 1), ScreenshotActions.text);
       expect(
         ToolbarLayout.grid(loaded).single.cells.first,
-        ScreenshotActions.arrow,
+        ScreenshotActions.text,
       );
       expect(
         ToolbarEdits.withModifiers(loaded, 1, mask).validate,
@@ -406,13 +510,13 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Ctrl').last);
         await tester.pumpAndSettle();
-        expect(saved().actionAt(ctrl, 1), ScreenshotActions.arrow);
+        expect(saved().actionAt(ctrl, 1), ScreenshotActions.text);
         await tester.tap(first);
         await tester.pumpAndSettle();
         await tester.tap(find.text('未设置').hitTestable());
         await tester.pumpAndSettle();
         expect(saved().actionAt(ctrl, 1), isNull);
-        expect(saved().columns.first.slots.first, ScreenshotActions.arrow);
+        expect(saved().columns.first.slots.first, ScreenshotActions.text);
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
@@ -426,15 +530,15 @@ void main() {
       );
       await drag(
         tester,
-        ScreenshotActions.close,
+        ScreenshotActions.save,
         find.byKey(const ValueKey('toolbar-slot-1-5')),
       );
-      expect(saved().shortcutLabel(ScreenshotActions.close), '⌥6');
+      expect(saved().shortcutLabel(ScreenshotActions.save), '⌥6');
       expect(
         tester
             .widget<Text>(
               find.byKey(
-                const ValueKey('toolbar-conflict-${ScreenshotActions.arrow}'),
+                const ValueKey('toolbar-conflict-${ScreenshotActions.text}'),
               ),
             )
             .data,
@@ -442,7 +546,7 @@ void main() {
       );
       expect(
         find.byKey(
-          const ValueKey('toolbar-conflict-${ScreenshotActions.text}'),
+          const ValueKey('toolbar-conflict-${ScreenshotActions.brush}'),
         ),
         findsNothing,
       );
@@ -474,7 +578,7 @@ void main() {
       );
       expect(saved().columns.map((c) => c.modifiers), [opt, cmd]);
       expect(saved().shortcutLabel(ScreenshotActions.beautify), '⌥1');
-      expect(saved().shortcutLabel(ScreenshotActions.arrow), '⌘1');
+      expect(saved().shortcutLabel(ScreenshotActions.text), '⌘1');
 
       await tester.tap(find.byKey(const ValueKey('drag-column-0')));
       await tester.pump();
@@ -503,19 +607,19 @@ void main() {
       );
       await drag(
         tester,
-        ScreenshotActions.arrow,
+        ScreenshotActions.text,
         find.byKey(const ValueKey('toolbar-slot-1-0')),
       );
-      expect(saved().shortcutLabel(ScreenshotActions.arrow), '⌥1');
+      expect(saved().shortcutLabel(ScreenshotActions.text), '⌥1');
       expect(saved().shortcutLabel(ScreenshotActions.beautify), '⌘1');
 
       await drag(
         tester,
-        ScreenshotActions.close,
+        ScreenshotActions.save,
         find.byKey(const ValueKey('toolbar-slot-1-5')),
       );
-      expect(saved().shortcutLabel(ScreenshotActions.close), '⌥6');
-      expect(saved().columns[1].slots[4], isNull);
+      expect(saved().shortcutLabel(ScreenshotActions.save), '⌥6');
+      expect(saved().columns[1].slots[2], isNull);
     });
 
     testWidgets('添加组用第一个未使用的组合，只有空组可删除，组合下拉不含其他组已用的组合', (tester) async {
@@ -584,23 +688,23 @@ void main() {
     testWidgets('隐藏保留格位与键位；方向键与相邻格交换', (tester) async {
       final saved = await pumpEditor(tester, ScreenshotToolbarPreferences());
       await tester.tap(
-        find.byKey(const ValueKey('visibility-${ScreenshotActions.arrow}')),
+        find.byKey(const ValueKey('visibility-${ScreenshotActions.text}')),
       );
       await tester.pumpAndSettle();
-      expect(saved().hidden, {ScreenshotActions.arrow});
-      expect(saved().shortcutLabel(ScreenshotActions.arrow), '⌘1');
+      expect(saved().hidden, {ScreenshotActions.text});
+      expect(saved().shortcutLabel(ScreenshotActions.text), '⌘1');
 
       await tester.tap(
-        find.byKey(const ValueKey('drag-${ScreenshotActions.arrow}')),
+        find.byKey(const ValueKey('drag-${ScreenshotActions.text}')),
       );
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await tester.pumpAndSettle();
-      expect(saved().shortcutLabel(ScreenshotActions.arrow), '⌘2');
-      expect(saved().shortcutLabel(ScreenshotActions.step), '⌘1');
+      expect(saved().shortcutLabel(ScreenshotActions.text), '⌘2');
+      expect(saved().shortcutLabel(ScreenshotActions.brush), '⌘1');
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pumpAndSettle();
-      expect(saved().shortcutLabel(ScreenshotActions.arrow), '⌥2');
+      expect(saved().shortcutLabel(ScreenshotActions.text), '⌥2');
     });
 
     testWidgets('组头眼睛一次隐藏整组，全部隐藏时一次全部显示；格子按内容宽等分不横向滚动', (tester) async {
@@ -643,23 +747,23 @@ void main() {
       final base = ScreenshotToolbarPreferences();
       final customColumns = [
         ToolbarColumn(cmd, [
-          ScreenshotActions.arrow,
+          ScreenshotActions.text,
           null,
           ...base.columns[0].slots.skip(2),
         ]),
-        base.columns[1].withSlot(5, ScreenshotActions.step),
+        base.columns[1].withSlot(5, ScreenshotActions.brush),
       ];
       final custom = base.copyWith(columns: customColumns);
       final saved = await pumpEditor(tester, custom);
 
       await tester.tap(
-        find.byKey(const ValueKey('drag-${ScreenshotActions.arrow}')),
+        find.byKey(const ValueKey('drag-${ScreenshotActions.text}')),
       );
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await tester.pumpAndSettle();
       expect(find.byType(NativeGlassBanner), findsNothing);
-      expect(saved().shortcutLabel(ScreenshotActions.arrow), '⌘2');
+      expect(saved().shortcutLabel(ScreenshotActions.text), '⌘2');
 
       await tester.tap(find.byKey(const ValueKey('toolbar-modifiers-0')));
       await tester.pumpAndSettle();
@@ -704,7 +808,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(saved().shortcutLabel(ScreenshotActions.scrolling), '⌘5');
+      expect(saved().shortcutLabel(ScreenshotActions.scrolling), '⌘3');
       expect(
         saved().children[ScreenshotActions.crop],
         isNot(contains(ScreenshotActions.scrolling)),
@@ -739,7 +843,7 @@ void main() {
       expect(resetButton().onPressed, isNull);
 
       await tester.tap(
-        find.byKey(const ValueKey('visibility-${ScreenshotActions.arrow}')),
+        find.byKey(const ValueKey('visibility-${ScreenshotActions.text}')),
       );
       await tester.pumpAndSettle();
       expect(resetButton().onPressed, isNotNull);
@@ -748,7 +852,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
-      expect(saved().hidden, {ScreenshotActions.arrow});
+      expect(saved().hidden, {ScreenshotActions.text});
 
       await tester.tap(find.byKey(const ValueKey('toolbar-reset-default')));
       await tester.pumpAndSettle();
@@ -765,13 +869,13 @@ void main() {
         systemSlots: {(modifiers: cmd, digit: 1)},
       );
       final eyeSize = tester.getSize(
-        find.byKey(const ValueKey('visibility-${ScreenshotActions.arrow}')),
+        find.byKey(const ValueKey('visibility-${ScreenshotActions.text}')),
       );
       expect(eyeSize.width, greaterThanOrEqualTo(24));
       expect(eyeSize.height, greaterThanOrEqualTo(24));
 
       final conflictText = find.byKey(
-        const ValueKey('toolbar-conflict-${ScreenshotActions.arrow}'),
+        const ValueKey('toolbar-conflict-${ScreenshotActions.text}'),
       );
       final element = tester.element(conflictText);
       expect(
@@ -803,19 +907,19 @@ void main() {
 
       await drag(
         tester,
-        ScreenshotActions.arrow,
+        ScreenshotActions.text,
         find.byKey(const ValueKey('toolbar-favorite-5')),
       );
-      expect(saved().favorites.last, ScreenshotActions.arrow);
-      expect(saved().shortcutLabel(ScreenshotActions.arrow), '6');
+      expect(saved().favorites.last, ScreenshotActions.text);
+      expect(saved().shortcutLabel(ScreenshotActions.text), '6');
       expect(saved().shortcutLabel(ScreenshotActions.pin), '⌘1');
 
       await drag(
         tester,
-        'favorite-${ScreenshotActions.arrow}',
+        'favorite-${ScreenshotActions.text}',
         find.byKey(const ValueKey('toolbar-favorite-0')),
       );
-      expect(saved().favorites.first, ScreenshotActions.arrow);
+      expect(saved().favorites.first, ScreenshotActions.text);
       expect(saved().favorites.last, ScreenshotActions.crop);
 
       await drag(

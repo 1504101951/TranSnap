@@ -25,7 +25,6 @@ import '../common/widgets/window/result_window.dart';
 import 'drawing/drawing_controls.dart';
 import 'editor/editor_surface.dart';
 import 'editor/native_cursor.dart';
-import 'recognition/recognized_text_panel.dart';
 import 'session/screenshot_session.dart';
 import 'stickers/sticker_panel.dart';
 import 'toolbar/toolbar_layout.dart';
@@ -64,6 +63,7 @@ class _ScreenshotAppState extends State<ScreenshotApp> {
   final _buttonKeys = <String, GlobalKey>{};
   final ValueNotifier<Rect> _toolbarRect = ValueNotifier(Rect.zero);
   late final ScreenshotSession _session;
+  late final AppLifecycleListener _lifecycle;
   Offset? _doubleTapPoint;
 
   @override
@@ -85,6 +85,9 @@ class _ScreenshotAppState extends State<ScreenshotApp> {
         openStickerPanel: _openStickerPanel,
       ),
     )..addListener(_rebuild);
+    _lifecycle = AppLifecycleListener(
+      onInactive: () => _session.showOriginal(false),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focusNode.requestFocus();
     });
@@ -96,6 +99,7 @@ class _ScreenshotAppState extends State<ScreenshotApp> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _session
       ..removeListener(_rebuild)
       ..dispose();
@@ -181,19 +185,13 @@ class _ScreenshotAppState extends State<ScreenshotApp> {
     await _session.finishStickerPanel(captureId, choice);
   }
 
-  void _closeRecognition() {
-    _session.dismissRecognition();
-    _focusNode.requestFocus();
-  }
-
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    final escape = event.logicalKey == LogicalKeyboardKey.escape;
-    if (_session.recognition != null) {
-      if (!escape) return KeyEventResult.ignored;
-      _closeRecognition();
+    if (event.logicalKey == LogicalKeyboardKey.space &&
+        _session.showOriginal(event is! KeyUpEvent)) {
       return KeyEventResult.handled;
     }
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final escape = event.logicalKey == LogicalKeyboardKey.escape;
     if (escape) {
       if (_session.collapseExpandedRow()) return KeyEventResult.handled;
       if (_session.textInputOpen) {
@@ -386,55 +384,6 @@ class _ScreenshotAppState extends State<ScreenshotApp> {
     );
   }
 
-  Widget _recognizedPanel(ScreenshotRecognition recognition) => LayoutBuilder(
-    builder: (context, constraints) {
-      final panelWidth = math.min(
-        RecognizedTextPanel.size.width,
-        math.max(0.0, constraints.maxWidth - GlassMetrics.space16),
-      );
-      final panelHeight = math.min(
-        RecognizedTextPanel.size.height,
-        math.max(0.0, constraints.maxHeight - GlassMetrics.space16),
-      );
-      final maxDx = math.max(
-        0.0,
-        (constraints.maxWidth - panelWidth) / 2 - GlassMetrics.space8,
-      );
-      final maxDy = math.max(
-        0.0,
-        (constraints.maxHeight - panelHeight) / 2 - GlassMetrics.space8,
-      );
-      Offset clampOffset(Offset value) => Offset(
-        value.dx.clamp(-maxDx, maxDx).toDouble(),
-        value.dy.clamp(-maxDy, maxDy).toDouble(),
-      );
-      final offset = _session.recognizedOffset;
-      return Center(
-        child: ValueListenableBuilder<Offset>(
-          valueListenable: offset,
-          builder: (context, value, child) =>
-              Transform.translate(offset: clampOffset(value), child: child),
-          child: SizedBox(
-            width: panelWidth,
-            height: panelHeight,
-            child: RecognizedTextPanel(
-              text: recognition.text,
-              codes: recognition.codes,
-              onCopyAll: () =>
-                  _session.copyRecognized(recognition.text, '已复制文字'),
-              onCopyCode: (payload) =>
-                  _session.copyRecognized(payload, '已复制内容'),
-              onOpenLink: _session.openLink,
-              onClose: _closeRecognition,
-              onDrag: (delta) =>
-                  offset.value = clampOffset(offset.value + delta),
-            ),
-          ),
-        ),
-      );
-    },
-  );
-
   @override
   Widget build(BuildContext context) {
     final session = _session;
@@ -446,7 +395,6 @@ class _ScreenshotAppState extends State<ScreenshotApp> {
     );
     final hasImage = session.document.hasImage;
     final openedImage = hasImage && session.isOpenedImage;
-    final recognition = session.recognition;
     final feedback = session.feedback;
     return NativeGlassApp(
       title: 'TranSnap 截图',
@@ -491,7 +439,6 @@ class _ScreenshotAppState extends State<ScreenshotApp> {
                     icon: const LineIcon(LucideIcons.x),
                   ),
                 ),
-              if (recognition != null) _recognizedPanel(recognition),
               if (openedImage) ..._buildOpenedImageTray(context, actions),
               if (hasImage && feedback.message != null)
                 ValueListenableBuilder<Rect>(

@@ -10,6 +10,10 @@ import '../../common/constants/style/motion_metrics.dart';
 import '../../common/constants/translation/text_mode.dart';
 
 import 'package:flutter/material.dart';
+
+import '../../common/widgets/recognition/recognized_code_row.dart';
+import '../../common/widgets/recognition/markdown_view.dart';
+
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -37,6 +41,7 @@ class TranslationOverlay extends StatefulWidget {
     required this.onSwapLanguages,
     required this.onSpeak,
     required this.onAddVocabulary,
+    this.onOpenCodeLink,
     this.onCollapse,
     this.onExpand,
     this.speakingSource,
@@ -51,6 +56,7 @@ class TranslationOverlay extends StatefulWidget {
   final VoidCallback onActivate;
   final VoidCallback onDismiss;
   final VoidCallback onDrag;
+  final Future<bool> Function(String url)? onOpenCodeLink;
   final VoidCallback? onCollapse;
   final VoidCallback? onExpand;
   final ValueChanged<TextMode> onMode;
@@ -109,6 +115,7 @@ class _TranslationOverlayState extends State<TranslationOverlay>
   String? _lastSessionId;
   int _sweepCount = 0;
   bool? _localSpeakingSource;
+  String? _codeFeedback;
   final Map<String, int> _copyTriggers = {};
   final ScrollController _sourceScroll = ScrollController();
   final ScrollController _resultScroll = ScrollController();
@@ -173,6 +180,7 @@ class _TranslationOverlayState extends State<TranslationOverlay>
     final id = widget.session.sessionId;
     _syncMorph(animate: animate && _lastSessionId == id);
     if (_lastSessionId != id || phase == TranslationPhase.idle) {
+      _codeFeedback = null;
       _lastSessionId = id;
       _localSpeakingSource = null;
       _copyTriggers.clear();
@@ -394,8 +402,11 @@ class _TranslationOverlayState extends State<TranslationOverlay>
     };
     final resultLabel = mode == TextMode.translate ? '译文' : modeLabel;
     final skeleton = busy && snap.translatedText.isEmpty;
-    final sourceOnly = widget.session.sourceIsTarget;
+    final recognized = widget.session.captureId != null;
+    final codesOnly = widget.session.codesOnly;
+    final sourceOnly = widget.session.sourceIsTarget || codesOnly;
     _alignPairs =
+        !recognized &&
         pairs.length > 1 &&
         definition == null &&
         !sourceOnly &&
@@ -423,13 +434,18 @@ class _TranslationOverlayState extends State<TranslationOverlay>
             spacing: GlassMetrics.space8,
             children: [
               if (!failed || snap.translatedText.isNotEmpty)
-                _paragraphs(
-                  pairs,
-                  translated: true,
-                  style: resultStyle,
-                  failed: failed,
-                  heights: heights,
-                ),
+                if (recognized)
+                  SelectionArea(
+                    child: MarkdownView(source: snap.translatedText),
+                  )
+                else
+                  _paragraphs(
+                    pairs,
+                    translated: true,
+                    style: resultStyle,
+                    failed: failed,
+                    heights: heights,
+                  ),
               if (failed)
                 NativeGlassBanner(
                   message: snap.message ?? status!,
@@ -451,13 +467,38 @@ class _TranslationOverlayState extends State<TranslationOverlay>
       ),
       child: KeyedSubtree(key: ValueKey(skeleton), child: resultBody(heights)),
     );
-    Widget sourceBody([List<double>? heights]) => _paragraphs(
-      pairs,
-      translated: false,
-      style: sourceStyle,
-      failed: false,
-      heights: heights,
-    );
+    Widget sourceBody([List<double>? heights]) => recognized
+        ? SelectionArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final code in widget.session.codes)
+                  RecognizedCodeRow(
+                    code: code,
+                    copyTrigger: _copyTriggers['code-${code.payload}'] ?? 0,
+                    onCopy: () => _copy(
+                      'code-${code.payload}',
+                      code.payload,
+                      feedback: '已复制内容',
+                    ),
+                    onOpen:
+                        isOpenableLink(code.payload) &&
+                            widget.onOpenCodeLink != null
+                        ? () => _openCode(code.payload)
+                        : null,
+                  ),
+                if (_codeFeedback != null) Text(_codeFeedback!),
+                if (!codesOnly) MarkdownView(source: snap.sourceText),
+              ],
+            ),
+          )
+        : _paragraphs(
+            pairs,
+            translated: false,
+            style: sourceStyle,
+            failed: false,
+            heights: heights,
+          );
     final sourceActions = [
       GlassIconButton(
         key: sourceOnly
@@ -600,7 +641,7 @@ class _TranslationOverlayState extends State<TranslationOverlay>
                       title: '原文',
                       faceRadius: sourceOnly ? faceRadius : null,
                       body: sourceBody(heights),
-                      footerActions: sourceActions,
+                      footerActions: codesOnly ? [] : sourceActions,
                       scrollController: _sourceScroll,
                     ),
                   ),
@@ -629,7 +670,17 @@ class _TranslationOverlayState extends State<TranslationOverlay>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _titleBar(context, busy: busy, status: status),
+            if (codesOnly)
+              Align(
+                alignment: Alignment.centerRight,
+                child: GlassIconButton(
+                  tooltip: '关闭',
+                  onPressed: widget.onDismiss,
+                  icon: const LineIcon(LucideIcons.x),
+                ),
+              )
+            else
+              _titleBar(context, busy: busy, status: status),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(
@@ -651,10 +702,29 @@ class _TranslationOverlayState extends State<TranslationOverlay>
     );
   }
 
-  void _copy(String paneKey, String text) {
-    Clipboard.setData(ClipboardData(text: text));
+  Future<void> _openCode(String url) async {
+    final id = widget.session.sessionId;
+    bool opened;
+    try {
+      opened = await widget.onOpenCodeLink!(url);
+    } on PlatformException {
+      opened = false;
+    }
+    if (!mounted || widget.session.sessionId != id) return;
+    if (opened) {
+      widget.onDismiss();
+    } else {
+      setState(() => _codeFeedback = '无法打开链接');
+    }
+  }
+
+  Future<void> _copy(String paneKey, String text, {String? feedback}) async {
+    final id = widget.session.sessionId;
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted || widget.session.sessionId != id) return;
     setState(() {
       _copyTriggers[paneKey] = (_copyTriggers[paneKey] ?? 0) + 1;
+      if (feedback != null) _codeFeedback = feedback;
     });
   }
 

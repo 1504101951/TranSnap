@@ -13,6 +13,9 @@ extension _ScreenshotToolbar on _ScreenshotAppState {
     final colors = Theme.of(context).colorScheme;
     final icons = <String, IconData>{
       ...ScreenshotActions.icons,
+      ScreenshotActions.close: LucideIcons.x,
+      ScreenshotActions.confirm: LucideIcons.check,
+      '${ScreenshotActions.shapePrefix}arrow': LucideIcons.arrowUpRight,
       ScreenshotActions.palette: LucideIcons.palette,
       ScreenshotActions.width: LucideIcons.slidersHorizontal,
       ScreenshotActions.sizeDown: LucideIcons.aArrowDown,
@@ -61,9 +64,11 @@ extension _ScreenshotToolbar on _ScreenshotAppState {
                 backgroundColor: const WidgetStatePropertyAll(
                   Colors.transparent,
                 ),
-                foregroundColor: WidgetStatePropertyAll(
-                  selected ? onAccent : colors.onSurface,
-                ),
+                foregroundColor: WidgetStatePropertyAll(switch (id) {
+                  ScreenshotActions.close => AppColors.error(dark),
+                  ScreenshotActions.confirm => AppColors.success(dark),
+                  _ => selected ? onAccent : colors.onSurface,
+                }),
                 shape: WidgetStatePropertyAll(
                   RoundedSuperellipseBorder(
                     borderRadius: BorderRadius.circular(radius),
@@ -77,7 +82,7 @@ extension _ScreenshotToolbar on _ScreenshotAppState {
                   circle: true,
                   size: compact ? 14 : 16,
                 ),
-                ScreenshotActions.step => ScreenshotActionIcon(
+                '${ScreenshotActions.shapePrefix}step' => ScreenshotActionIcon(
                   id,
                   size: compact ? 14 : 16,
                 ),
@@ -760,8 +765,29 @@ extension _ScreenshotToolbar on _ScreenshotAppState {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         spacing: ToolbarGrid.blockGap,
                         children: [
-                          for (final group in row.groups)
-                            groupOf(group, motion: motion),
+                          if (row.groups.last.key ==
+                              ToolbarLayout.confirmKey) ...[
+                            Flexible(
+                              child: SingleChildScrollView(
+                                primary: false,
+                                scrollDirection: axis,
+                                child: Flex(
+                                  direction: axis,
+                                  mainAxisSize: MainAxisSize.min,
+                                  spacing: ToolbarGrid.blockGap,
+                                  children: [
+                                    for (final group in row.groups.take(
+                                      row.groups.length - 1,
+                                    ))
+                                      groupOf(group, motion: motion),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            groupOf(row.groups.last),
+                          ] else
+                            for (final group in row.groups)
+                              groupOf(group, motion: motion),
                         ],
                       ),
               ),

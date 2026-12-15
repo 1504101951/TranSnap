@@ -107,13 +107,9 @@ class EditorSurface extends StatefulWidget {
   final Rect? toolbarSafeArea;
   final Size? displaySize;
 
-  final ({
-    List<double> lengths,
-    double grouped,
-    double blocks,
-    double thickness,
-  })
-  Function(int perLine)
+  final ({List<double> lengths, double grouped, double thickness}) Function(
+    int perLine,
+  )
   lines;
 
   final BeautifyStyle? beautify;
@@ -254,13 +250,7 @@ class _EditorSurfaceState extends State<EditorSurface> {
                   resultSize.height,
                 );
           ScreenshotEditorLayout placeFor(
-            ({
-              List<double> lengths,
-              double grouped,
-              double blocks,
-              double thickness,
-            })
-            lines,
+            ({List<double> lengths, double grouped, double thickness}) lines,
           ) => ScreenshotEditorLayout.place(
             viewport: constraints.biggest,
             imageRect: resultRect,
@@ -287,7 +277,7 @@ class _EditorSurfaceState extends State<EditorSurface> {
               ...lines.lengths,
               ToolbarGrid.buttonSize,
             ].reduce(math.max),
-            centerLength: lines.blocks,
+            centerLength: lines.lengths.first,
             thickness: math.max(lines.thickness, ToolbarGrid.blockThickness),
           );
           var perLine = ToolbarGrid.groupsPerLine;
