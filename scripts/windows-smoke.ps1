@@ -103,6 +103,8 @@ public static class Native {
 
 $windowClass = 'FLUTTER_RUNNER_WIN32_WINDOW'
 $failures = @()
+$scriptStart = Get-Date
+$diagnosed = $false
 
 function Save-Screen([string] $name) {
   $bounds = [System.Windows.Forms.SystemInformation]::VirtualScreen
@@ -127,9 +129,23 @@ function Wait-Until([scriptblock] $condition, [int] $seconds) {
   return $false
 }
 
+function Write-ProcessDiagnostics {
+  if ($script:diagnosed) { return }
+  $script:diagnosed = $true
+  $exited = $script:app.HasExited
+  Write-Host "进程已退出：$exited$(if ($exited) { '，退出码 0x{0:X8}' -f $script:app.ExitCode })"
+  Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $scriptStart } -ErrorAction SilentlyContinue |
+    Where-Object { $_.Message -match 'TranSnap' } |
+    Select-Object -First 5 |
+    ForEach-Object { Write-Host "事件 $($_.ProviderName) $($_.Id)：$($_.Message)" }
+}
+
 function Assert-That([string] $name, [bool] $passed) {
   Write-Host "$(if ($passed) { 'PASS' } else { 'FAIL' }) $name"
-  if (-not $passed) { $script:failures += $name }
+  if (-not $passed) {
+    $script:failures += $name
+    Write-ProcessDiagnostics
+  }
 }
 
 function Click-Settings([int] $x, [int] $y) {
