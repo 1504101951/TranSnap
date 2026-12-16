@@ -125,7 +125,7 @@ extension ScreenshotSessionToolbar on ScreenshotSession {
     if (crop) _tool = ScreenshotTool.crop;
     _expandedRow = _expandedRow == row ? null : row;
     if (crop) {
-      _selectedShapeId = null;
+      _shapeSelection = null;
       _selectedTextId = null;
     }
     _changed();
@@ -144,7 +144,7 @@ extension ScreenshotSessionToolbar on ScreenshotSession {
     picker.value = null;
     _syncPreviews();
     _recordingApplication = null;
-    _selectedShapeId = null;
+    _shapeSelection = null;
     _selectedTextId = null;
     _changed();
   }

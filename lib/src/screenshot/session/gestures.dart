@@ -6,26 +6,22 @@ extension ScreenshotSessionGestures on ScreenshotSession {
       commitText();
       return;
     }
-    if (_tool == ScreenshotTool.cursor && !_busy && _beginStickerDrag(point)) {
-      return;
-    }
-    if (_tool == ScreenshotTool.cursor &&
-        !_busy &&
-        AnnotationHits.text(document.annotations, point) == null) {
-      final shape = AnnotationHits.shape(
-        document.annotations,
-        point,
-        pixelRatio,
-      );
-      if (shape != null) {
-        _selectShape(shape.id);
-        _shapeSelecting = true;
+    if (!document.hasImage || _busy) return;
+    if (_tool.isShape || _tool == ScreenshotTool.cursor) {
+      final hit = _selectionHit(point);
+      if (hit != null) {
+        _selectShape(hit.annotation.id);
+        final handle = hit.handle;
+        if (handle != null) {
+          _shapeDrag = (annotation: hit.annotation, handle: handle);
+          _beginDrag(point);
+          _previewAnnotation = hit.annotation;
+        }
         _changed();
         return;
       }
     }
-    _selectedShapeId = null;
-    if (!document.hasImage || _busy) return;
+    _shapeSelection = null;
     if (_tool == ScreenshotTool.ruler) {
       _ruler = (start: point, end: point);
       _changed();
@@ -56,29 +52,30 @@ extension ScreenshotSessionGestures on ScreenshotSession {
     _dragCurrent = point;
   }
 
-  void _selectShape(String id) {
-    _selectedShapeId = id;
-    _selectedTextId = null;
-    _cropSelected = false;
-  }
-
-  bool _beginStickerDrag(Offset point) {
-    final sticker = AnnotationHits.sticker(
+  ShapeHit? _selectionHit(Offset point) {
+    if (_tool == ScreenshotTool.cursor) {
+      final sticker = AnnotationHits.sticker(
+        document.annotations,
+        styleSelection,
+        point,
+        pixelRatio,
+      );
+      if (sticker != null) return sticker;
+      if (AnnotationHits.text(document.annotations, point) != null) return null;
+    }
+    return AnnotationHits.shape(
       document.annotations,
-      styleSelection,
       point,
       pixelRatio,
+      selected: styleSelection,
+      cursorTool: _tool == ScreenshotTool.cursor,
     );
-    if (sticker == null) return false;
-    _selectShape(sticker.annotation.id);
-    _stickerDrag = (
-      handle: sticker.handle,
-      start: BoxFrame(sticker.annotation.bounds, sticker.annotation.rotation),
-    );
-    _beginDrag(point);
-    _previewAnnotation = sticker.annotation;
-    _changed();
-    return true;
+  }
+
+  void _selectShape(String id, {bool automatic = false}) {
+    _shapeSelection = (id: id, automatic: automatic);
+    _selectedTextId = null;
+    _cropSelected = false;
   }
 
   void _startCropGesture(Offset point) {
@@ -165,7 +162,6 @@ extension ScreenshotSessionGestures on ScreenshotSession {
       _changed();
       return;
     }
-    if (_shapeSelecting) return;
     final start = _dragStart;
     if (start == null || _textInputOpen) return;
     _dragCurrent = point;
@@ -175,29 +171,13 @@ extension ScreenshotSessionGestures on ScreenshotSession {
 
   void _previewDrag(Offset start, Offset point) {
     final imageArea = CropRules.imageArea(document.imageSize);
-    final stickerDrag = _stickerDrag;
-    if (stickerDrag != null) {
-      final shift = HardwareKeyboard.instance.isShiftPressed;
-      final frame = dragBox(
-        stickerDrag.start,
-        stickerDrag.handle,
-        from: start,
-        to: point,
-        rules: BoxRules(
-          area: StickerPlacement.area(
-            beautify: _beautify,
-            crop: document.cropRect,
-            image: document.imageSize,
-            pixelRatio: pixelRatio,
-          ),
-          minSide: CropMetrics.minSide,
-          keepRatio: shift,
-          snapRotation: shift,
-        ),
-      );
-      _previewAnnotation = _previewAnnotation!.copyWith(
-        bounds: frame.rect,
-        rotation: frame.rotation,
+    final drag = _shapeDrag;
+    if (drag != null) {
+      _previewAnnotation = _transformShape(
+        drag.annotation,
+        drag.handle,
+        start,
+        point,
       );
       return;
     }
@@ -250,25 +230,97 @@ extension ScreenshotSessionGestures on ScreenshotSession {
     _previewAnnotation = _draft(start, point);
   }
 
+  EditAnnotation _transformShape(
+    EditAnnotation original,
+    DragHandle handle,
+    Offset start,
+    Offset point,
+  ) {
+    final delta = point - start;
+    if (delta == Offset.zero) return original;
+    if (handle is ArrowEndpoint) {
+      final movingStart = handle == ArrowEndpoint.start;
+      final anchor = movingStart ? original.end! : original.start!;
+      final endpoint = movingStart ? original.start! : original.end!;
+      final moved = dragArrowEndpoint(
+        anchor: anchor,
+        endpoint: endpoint,
+        delta: delta,
+        area: CropRules.imageArea(document.imageSize),
+        minLength: CropMetrics.minSide,
+      );
+      final from = movingStart ? moved : anchor;
+      final to = movingStart ? anchor : moved;
+      return original.copyWith(
+        start: from,
+        end: to,
+        bounds: Rect.fromPoints(from, to),
+      );
+    }
+    final box = handle as BoxHandle;
+    final sticker = original.kind == AnnotationKind.sticker;
+    final shift = HardwareKeyboard.instance.isShiftPressed;
+    final target = sticker || box == BoxHandle.move
+        ? point
+        : boxHandlePoints(original.bounds)[box]! + delta;
+    final frame = dragBox(
+      BoxFrame(original.bounds, original.rotation),
+      box,
+      from: start,
+      to: target,
+      rules: BoxRules(
+        area: sticker
+            ? StickerPlacement.area(
+                beautify: _beautify,
+                crop: document.cropRect,
+                image: document.imageSize,
+                pixelRatio: pixelRatio,
+              )
+            : CropRules.imageArea(document.imageSize),
+        minSide: CropMetrics.minSide,
+        keepRatio: shift && (sticker || box.isCorner),
+        snapRotation: shift,
+      ),
+    );
+    final offset = frame.rect.topLeft - original.bounds.topLeft;
+    return original.copyWith(
+      bounds: frame.rect,
+      rotation: frame.rotation,
+      start: original.start?.translate(offset.dx, offset.dy),
+      end: original.end?.translate(offset.dx, offset.dy),
+    );
+  }
+
   void _clearDrag() {
     _dragStart = null;
     _dragCurrent = null;
     _previewAnnotation = null;
     _previewCrop = null;
     _resizeHandle = null;
+    _shapeDrag = null;
+  }
+
+  void cancelDrag() {
+    if (_dragStart == null || _textInputOpen) return;
+    _clearDrag();
+    _changed();
   }
 
   void endDrag([bool outside = false]) {
-    if (_stickerDrag != null) {
-      final preview = _previewAnnotation;
-      _stickerDrag = null;
+    final drag = _shapeDrag;
+    if (drag != null) {
+      final preview = _previewAnnotation!;
+      final current = styleSelection;
       _clearDrag();
-      _changed();
-      if (preview != null) document.updateAnnotation(preview);
-      return;
-    }
-    if (_shapeSelecting) {
-      _shapeSelecting = false;
+      if (identical(current, drag.annotation) &&
+          (drag.annotation.bounds != preview.bounds ||
+              drag.annotation.start != preview.start ||
+              drag.annotation.end != preview.end ||
+              drag.annotation.rotation != preview.rotation)) {
+        document.updateAnnotation(preview);
+      } else {
+        _changed();
+      }
       return;
     }
     final start = _dragStart;
@@ -337,7 +389,11 @@ extension ScreenshotSessionGestures on ScreenshotSession {
         _strokePoints.clear();
       default:
         if (preview == null || DraftAnnotations.isEmpty(preview)) return;
-        document.addAnnotation(DraftAnnotations.committed(preview));
+        _selectShape(
+          document.addAnnotation(DraftAnnotations.committed(preview)),
+          automatic: true,
+        );
+        _changed();
     }
   }
 
@@ -390,9 +446,9 @@ extension ScreenshotSessionGestures on ScreenshotSession {
   }
 
   void deleteSelection() {
-    final id = _selectedShapeId;
+    final id = selectedShapeId;
     if (id == null) return;
-    _selectedShapeId = null;
+    _shapeSelection = null;
     _changed();
     document.removeAnnotation(id);
   }
@@ -415,7 +471,7 @@ extension ScreenshotSessionGestures on ScreenshotSession {
     if (!document.hasImage ||
         _busy ||
         (_tool != ScreenshotTool.crop && _tool != ScreenshotTool.cursor) ||
-        _selectedShapeId != null ||
+        selectedShapeId != null ||
         _selectedTextId != null) {
       return false;
     }
@@ -439,16 +495,18 @@ extension ScreenshotSessionGestures on ScreenshotSession {
     _changed();
   }
 
-  void placeStep(Offset point) {
+  void shapeTap(Offset point) {
     if (!document.hasImage || _busy) return;
-    final draft = _draft(point, point)!;
-    document.addAnnotation(
-      EditAnnotation(
-        id: '',
-        kind: draft.kind,
-        style: draft.style,
-        bounds: draft.bounds,
-      ),
-    );
+    final hit = _selectionHit(point);
+    if (hit != null) {
+      _selectShape(hit.annotation.id);
+    } else {
+      _shapeSelection = null;
+      if (_tool == ScreenshotTool.step) {
+        _commitDraw(point, point, _draft(point, point));
+        return;
+      }
+    }
+    _changed();
   }
 }

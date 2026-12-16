@@ -79,15 +79,15 @@ class SettingsController {
   }
 
   Future<Object?> handle(MethodCall call) {
-    if (call.method == MethodNames.testService ||
-        call.method == MethodNames.checkSystemTranslation) {
+    if (call.method == DartEngineMethodNames.testService ||
+        call.method == DartEngineMethodNames.checkSystemTranslation) {
       return _verify(call);
     }
     return _enqueue(() async {
       switch (call.method) {
         case MethodNames.getSettings:
           return _snapshot();
-        case MethodNames.saveSettings:
+        case DartEngineMethodNames.saveSettings:
           final map = Map<Object?, Object?>.from(call.arguments as Map);
           if (map['revision'] != _revision) {
             throw PlatformException(
@@ -129,7 +129,7 @@ class SettingsController {
             }),
             {},
           );
-        case MethodNames.selectFontSet:
+        case DartEngineMethodNames.selectFontSet:
           return _save(
             AppSettings.fromMap({
               ..._current.toMap(),
@@ -157,7 +157,7 @@ class SettingsController {
       throw MissingPluginException('未配置翻译验证器');
     }
     final check = await _enqueue(() async {
-      if (call.method == MethodNames.checkSystemTranslation) {
+      if (call.method == DartEngineMethodNames.checkSystemTranslation) {
         final direction = _current.direction;
         return (
           run: () => serviceVerifier.checkSystemTranslation(direction),

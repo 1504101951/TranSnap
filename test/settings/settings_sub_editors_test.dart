@@ -185,7 +185,7 @@ void main() {
     const channel = MethodChannel(ChannelNames.settings);
     final pendingTest = Completer<String>();
     mockChannel(channel, (call) async {
-      if (call.method == MethodNames.testService) return pendingTest.future;
+      if (call.method == DartEngineMethodNames.testService) return pendingTest.future;
       return null;
     });
 

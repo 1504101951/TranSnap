@@ -96,8 +96,9 @@ abstract final class DraftAnnotations {
   );
 
   static bool isEmpty(EditAnnotation preview) =>
-      preview.kind != AnnotationKind.arrow &&
-      (preview.bounds.width < 1 || preview.bounds.height < 1);
+      preview.kind == AnnotationKind.arrow
+      ? (preview.end! - preview.start!).distance < 1
+      : (preview.bounds.width < 1 || preview.bounds.height < 1);
 
   static EditAnnotation stroke(
     List<Offset> points, {

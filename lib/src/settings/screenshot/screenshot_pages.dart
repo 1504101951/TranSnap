@@ -263,7 +263,7 @@ class _StickerThumbnailState extends State<_StickerThumbnail> {
                         child: Center(
                           child: DecoratedBox(
                             decoration: BoxDecoration(
-                              color: Color(0x99000000),
+                              color: AppColors.scrim,
                               shape: BoxShape.circle,
                             ),
                             child: SizedBox.square(

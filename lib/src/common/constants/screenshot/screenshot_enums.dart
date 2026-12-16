@@ -1,5 +1,7 @@
 import 'package:flutter/painting.dart';
 
+import '../style/drawing_metrics.dart';
+
 enum ScreenshotTool {
   cursor,
   crop,
@@ -9,7 +11,9 @@ enum ScreenshotTool {
   text,
   brush,
   eyedropper,
-  ruler,
+  ruler;
+
+  bool get isShape => this == rect || this == arrow || this == step;
 }
 
 abstract final class ResizeCursorAxes {
@@ -26,7 +30,7 @@ enum ShapeMode { solid, mosaic, highlighter }
 class ScreenshotDefaults {
   ScreenshotDefaults._();
 
-  static const Color strokeColor = Color(0xFFFF3B30);
+  static const Color strokeColor = DrawingMetrics.defaultStroke;
 
   static const double fontSize = 18;
 

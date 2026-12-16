@@ -8,45 +8,95 @@ import 'edit_document.dart';
 
 typedef StickerHit = ({EditAnnotation annotation, BoxHandle handle});
 
+typedef ShapeHit = ({EditAnnotation annotation, DragHandle? handle});
+
 abstract final class AnnotationHits {
-  static EditAnnotation? shape(
+  static ShapeHit? shape(
     List<EditAnnotation> annotations,
     Offset point,
-    double pixelRatio,
-  ) {
+    double pixelRatio, {
+    EditAnnotation? selected,
+    bool cursorTool = false,
+  }) {
+    final pad = GlassMetrics.cropHandleHitRadius * pixelRatio;
+    final DragHandle? control = switch (selected?.kind) {
+      AnnotationKind.rectangle => hitControlPoint(
+        boxHandlePoints(selected!.bounds),
+        point,
+        pad,
+      ),
+      AnnotationKind.arrow => hitControlPoint(
+        {
+          ArrowEndpoint.start: selected!.start!,
+          ArrowEndpoint.end: selected.end!,
+        },
+        point,
+        pad,
+      ),
+      _ => null,
+    };
+    if (control != null) return (annotation: selected!, handle: control);
     final tolerance = 6 * pixelRatio;
     for (final a in annotations.reversed) {
-      if (a.kind == AnnotationKind.text) continue;
-      if (!a.bounds.inflate(tolerance + a.strokeWidth / 2).contains(point)) {
+      if (a.kind == AnnotationKind.sticker || a.kind == AnnotationKind.text) {
         continue;
       }
-      if (a.kind == AnnotationKind.mask) return a;
-      if (a.kind == AnnotationKind.step) {
-        if ((point - a.bounds.center).distance <=
-            a.bounds.width / 2 + tolerance) {
-          return a;
-        }
+      if (!cursorTool &&
+          (a.kind == AnnotationKind.stroke || a.kind == AnnotationKind.mask)) {
         continue;
       }
-      if (a.kind == AnnotationKind.rectangle) {
-        if (_hitsRectangle(a, point, tolerance)) return a;
-        continue;
+      final margin = tolerance + a.strokeWidth / 2;
+      if (a.kind == AnnotationKind.arrow &&
+          (a.end! - a.start!).distance >= 1 &&
+          a.arrowHead.tip.contains(point)) {
+        return (annotation: a, handle: BoxHandle.move);
       }
-      if (_hitsPolyline(a, point, tolerance)) return a;
+      if (!a.bounds.inflate(margin).contains(point)) continue;
+      final hit = switch (a.kind) {
+        AnnotationKind.mask => true,
+        AnnotationKind.step =>
+          (point - a.bounds.center).distance <= a.bounds.width / 2 + tolerance,
+        AnnotationKind.rectangle => _hitsRectangle(
+          a,
+          point,
+          margin,
+          cursorTool && selected?.id == a.id,
+        ),
+        AnnotationKind.arrow ||
+        AnnotationKind.stroke => _hitsPolyline(a, point, tolerance),
+        _ => false,
+      };
+      if (hit) {
+        final fixed =
+            a.kind == AnnotationKind.stroke || a.kind == AnnotationKind.mask;
+        return (annotation: a, handle: fixed ? null : BoxHandle.move);
+      }
     }
     return null;
   }
 
-  static bool _hitsRectangle(EditAnnotation a, Offset point, double tolerance) {
+  static bool _hitsRectangle(
+    EditAnnotation a,
+    Offset point,
+    double margin,
+    bool selected,
+  ) {
+    final interior = a.shape.filled || selected;
     if (!a.shape.circular) {
-      return a.shape.filled ||
-          !a.bounds.deflate(tolerance + a.strokeWidth / 2).contains(point);
+      if (a.shape.filled) return a.bounds.contains(point);
+      return interior || !a.bounds.deflate(margin).contains(point);
     }
-    final distance = (point - a.bounds.center).distance;
-    final radius = a.bounds.width / 2;
-    return a.shape.filled
-        ? distance <= radius
-        : (distance - radius).abs() <= tolerance + a.strokeWidth / 2;
+    bool inOval(Rect rect) {
+      if (rect.isEmpty) return false;
+      final offset = point - rect.center;
+      final x = 2 * offset.dx / rect.width;
+      final y = 2 * offset.dy / rect.height;
+      return x * x + y * y <= 1;
+    }
+
+    if (a.shape.filled) return inOval(a.bounds);
+    return inOval(a.bounds.inflate(margin)) &&
+        (interior || !inOval(a.bounds.deflate(margin)));
   }
 
   static bool _hitsPolyline(EditAnnotation a, Offset point, double tolerance) {

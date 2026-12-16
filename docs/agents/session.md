@@ -6,7 +6,7 @@
 
 - 涉及领域判断的工作开始前先读 `docs/glossary.md`。
 - 会话私有产物使用 `<主题>.<会话ID>` 或 `<会话ID>/` 目录。
-- 规格、工单、报告和跟踪 Issue 写上 `<框架名>-Thread: <会话ID>`，框架名为实际运行的智能体框架，如 `Codex-Thread`、`Claude-Thread`、`Grok-Thread`、`Pi-Thread`；不借用其他框架的名称。
+- 工单、报告、跟踪 Issue 与 Issue 评论写上 `<框架名>-Thread: <会话ID>`，规格 Issue（#1、#67、#68、#154）正文不写；框架名为实际运行的智能体框架，如 `Codex-Thread`、`Claude-Thread`、`Grok-Thread`、`Pi-Thread`；不借用其他框架的名称。
 - 以明确的来源规格或工单为准，不按分支或话题猜测。
 - 写共享文件前立即重读；发现并发修改冲突就停止。
 - 两个进行中的会话不得在同一工作区修改或提交。

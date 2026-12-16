@@ -10,18 +10,7 @@ import '../feedback/app_tooltip.dart';
 import '../glass/native_glass.dart';
 import '../../constants/style/app_colors.dart';
 
-abstract final class ResultWindowColors {
-  static const mediaBorderWidth = 0.5;
-
-  static Color canvas(bool dark) =>
-      dark ? const Color(0xFF1C1C1E) : const Color(0xFFE9E9EB);
-
-  static Color mediaBorder(bool dark) =>
-      dark ? const Color(0x1AFFFFFF) : const Color(0x2E000000);
-
-  static Color mediaShadow(bool dark) =>
-      dark ? const Color(0x73000000) : const Color(0x2E000000);
-}
+export '../../constants/style/app_colors.dart' show ResultWindowColors;
 
 class ResultWindowCanvas extends StatelessWidget {
   const ResultWindowCanvas({
@@ -233,9 +222,7 @@ class ResultTextButton extends StatelessWidget {
             foregroundColor: WidgetStatePropertyAll(effectiveFg),
             shape: WidgetStatePropertyAll(
               RoundedSuperellipseBorder(
-                borderRadius: BorderRadius.circular(
-                  GlassMetrics.controlRadius,
-                ),
+                borderRadius: BorderRadius.circular(GlassMetrics.controlRadius),
               ),
             ),
           ),
@@ -392,7 +379,7 @@ class ResultUpwardTray extends StatelessWidget {
             ),
             shadows: const [
               BoxShadow(
-                color: Color(0x33000000),
+                color: AppColors.floatingShadow,
                 blurRadius: 12,
                 offset: Offset(0, 4),
               ),

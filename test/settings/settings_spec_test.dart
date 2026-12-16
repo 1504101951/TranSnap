@@ -28,7 +28,7 @@ void main() {
     const channel = MethodChannel(ChannelNames.settings);
     mockChannel(channel, (call) async {
       if (call.method == MethodNames.getSettings) return defaultSettingsSnapshot;
-      if (call.method == MethodNames.checkSystemTranslation) {
+      if (call.method == DartEngineMethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
       if (call.method == MethodNames.systemStatus) {
@@ -241,7 +241,7 @@ void main() {
     const channel = MethodChannel(ChannelNames.settings);
     mockChannel(channel, (call) async {
       if (call.method == MethodNames.systemStatus) return <String, Object?>{};
-      if (call.method == MethodNames.checkSystemTranslation) {
+      if (call.method == DartEngineMethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
       if (call.method == MethodNames.getSettings) {

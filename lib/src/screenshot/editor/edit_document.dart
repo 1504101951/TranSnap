@@ -48,6 +48,18 @@ class EditAnnotation {
   final ShapeVariant shape;
   final double fontSize;
 
+  ({Offset base, Path tip}) get arrowHead {
+    final direction = end! - start!;
+    final unit = direction / direction.distance;
+    final length = 8 + strokeWidth * 2;
+    final base = end! - unit * length;
+    final side = Offset(-unit.dy, unit.dx) * (length * 0.45);
+    return (
+      base: base,
+      tip: Path()..addPolygon([end!, base + side, base - side], true),
+    );
+  }
+
   EditAnnotation copyWith({
     Rect? bounds,
     Offset? start,
@@ -132,7 +144,7 @@ ui.Paragraph layoutTextBox({
   required String text,
   required double fontSize,
   required double width,
-  Color color = const Color(0xFF000000),
+  Color color = DrawingMetrics.defaultText,
   Paint? foreground,
 }) {
   final builder =
@@ -164,6 +176,9 @@ Map<String, int> stepNumbers(Iterable<EditAnnotation> annotations) {
 }
 
 class EditDocument extends ChangeNotifier {
+  EditDocument({this.onHistoryNavigation});
+
+  final VoidCallback? onHistoryNavigation;
   ui.Image? _source;
   int _width = 0;
   int _height = 0;
@@ -297,6 +312,7 @@ class EditDocument extends ChangeNotifier {
 
   void undo() {
     if (_undo.isEmpty) return;
+    onHistoryNavigation?.call();
     final command = _undo.removeLast();
     command.revert(this);
     _redo.add(command);
@@ -305,6 +321,7 @@ class EditDocument extends ChangeNotifier {
 
   void redo() {
     if (_redo.isEmpty) return;
+    onHistoryNavigation?.call();
     final command = _redo.removeLast();
     command.apply(this);
     _undo.add(command);
@@ -651,20 +668,11 @@ class EditDocument extends ChangeNotifier {
           ..isAntiAlias = false;
         final direction = end - start;
         if (direction.distance < 1) return;
-        final unit = direction / direction.distance;
-        final tipSize = 8 + annotation.strokeWidth * 2;
-        final base = end - unit * tipSize;
-        final left = base + _perp(unit) * (tipSize * 0.45);
-        final right = base - _perp(unit) * (tipSize * 0.45);
-        if (direction.distance > tipSize) canvas.drawLine(start, base, paint);
-        final tip = _fillPaint(annotation, arrowBounds)
-          ..style = PaintingStyle.fill;
-        final path = Path()
-          ..moveTo(end.dx, end.dy)
-          ..lineTo(left.dx, left.dy)
-          ..lineTo(right.dx, right.dy)
-          ..close();
-        canvas.drawPath(path, tip);
+        final head = annotation.arrowHead;
+        if ((head.base - end).distance < direction.distance) {
+          canvas.drawLine(start, head.base, paint);
+        }
+        canvas.drawPath(head.tip, _fillPaint(annotation, arrowBounds));
       case AnnotationKind.stroke:
         if (annotation.points.length < 2) return;
         if (annotation.shapeMode == ShapeMode.mosaic) {
@@ -770,6 +778,4 @@ class EditDocument extends ChangeNotifier {
     canvas.drawParagraph(paragraph, Offset(-size.width / 2, -size.height / 2));
     canvas.restore();
   }
-
-  static Offset _perp(Offset unit) => Offset(-unit.dy, unit.dx);
 }

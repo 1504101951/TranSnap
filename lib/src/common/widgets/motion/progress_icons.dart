@@ -108,7 +108,7 @@ class _RecordingPulseIconState extends State<RecordingPulseIcon>
     final dotColor = widget.paused
         ? colors.onSurfaceVariant
         : widget.active
-        ? const Color(0xFFFF3B30)
+        ? SystemHues.red
         : colors.primary;
     return SizedBox.square(
       dimension: widget.size,

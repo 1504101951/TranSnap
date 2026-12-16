@@ -612,8 +612,8 @@ void main() {
           },
         };
       }
-      if (call.method == MethodNames.vocabularyList ||
-          call.method == MethodNames.screenshotHistoryList) {
+      if (call.method == DartEngineMethodNames.vocabularyList ||
+          call.method == DartEngineMethodNames.screenshotHistoryList) {
         return const <Map<String, Object>>[];
       }
       if (call.method == MethodNames.screenshotHistoryRecording) {

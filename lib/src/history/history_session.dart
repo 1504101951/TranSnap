@@ -152,7 +152,7 @@ class HistorySession extends ChangeNotifier {
     _changed();
     try {
       final page = await channel.invokeListMethod<Map<Object?, Object?>>(
-        MethodNames.historyPage,
+        DartEngineMethodNames.historyPage,
         HistoryRules.pageArguments(
           query: search.text.trim(),
           source: _source,
@@ -189,8 +189,8 @@ class HistorySession extends ChangeNotifier {
   Future<void> loadManagement({bool prompt = false}) async {
     try {
       final results = await Future.wait<Object?>([
-        channel.invokeListMethod<String>(MethodNames.historySources),
-        channel.invokeMapMethod<String, Object?>(MethodNames.historyRetention),
+        channel.invokeListMethod<String>(DartEngineMethodNames.historySources),
+        channel.invokeMapMethod<String, Object?>(DartEngineMethodNames.historyRetention),
       ]);
       final sources = results[0] as List<String>?;
       final retention = results[1] as Map<String, Object?>?;
@@ -221,7 +221,7 @@ class HistorySession extends ChangeNotifier {
     _setManaging(true);
     try {
       final preview = await channel.invokeMapMethod<String, Object?>(
-        MethodNames.historyRetention,
+        DartEngineMethodNames.historyRetention,
         {'days': days},
       );
       if (_disposed) return;
@@ -233,7 +233,7 @@ class HistorySession extends ChangeNotifier {
           )) {
         return;
       }
-      await channel.invokeMethod<void>(MethodNames.setHistoryRetention, {
+      await channel.invokeMethod<void>(DartEngineMethodNames.setHistoryRetention, {
         'days': days,
       });
       if (!_disposed) await refresh();
@@ -258,7 +258,7 @@ class HistorySession extends ChangeNotifier {
     _setManaging(true);
     try {
       await channel.invokeMethod<void>(
-        id == null ? MethodNames.clearHistory : MethodNames.deleteHistory,
+        id == null ? DartEngineMethodNames.clearHistory : DartEngineMethodNames.deleteHistory,
         id == null ? null : {'id': id},
       );
       if (_disposed) return;

@@ -69,7 +69,7 @@ void main() {
   }) async {
     var revision = 0;
     mockChannel(channel, (call) async {
-      if (call.method == MethodNames.checkSystemTranslation) {
+      if (call.method == DartEngineMethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
       switch (call.method) {
@@ -84,7 +84,7 @@ void main() {
           };
         case MethodNames.mcpHelperPath:
           return loadHelper == null ? helperPath : await loadHelper();
-        case MethodNames.saveSettings:
+        case DartEngineMethodNames.saveSettings:
           final draft = Map<String, Object?>.from(call.arguments as Map);
           saved?.add(draft);
           return {...draft, 'revision': ++revision};

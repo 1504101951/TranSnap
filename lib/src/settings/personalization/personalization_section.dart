@@ -3,7 +3,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../common/constants/protocol/method_names.dart';
 import '../../common/constants/protocol/preference_keys.dart';
-import '../../common/constants/style/app_colors.dart';
 import '../../common/constants/style/appearance_modes.dart';
 import '../../common/constants/style/glass_metrics.dart';
 import '../../common/constants/style/interaction_metrics.dart';
@@ -49,7 +48,7 @@ List<Widget> buildPersonalizationGroups(
                 label: AccentColors.labels[id]!,
                 colors: AccentColors.swatches[id],
                 sweep: id == AccentColors.system
-                    ? _AccentColorSwatch.systemSweep
+                    ? AccentColors.systemSweep
                     : null,
                 icon: null,
               ),
@@ -159,11 +158,11 @@ List<Widget> buildPersonalizationGroups(
           state: fonts,
           onSelect: (set) => session.edit(() => settings.fontSet = set),
           onDownload: (set) =>
-              session.fontRequest(MethodNames.downloadFontSet, set.name),
+              session.fontRequest(DartEngineMethodNames.downloadFontSet, set.name),
           onCancel: () =>
-              session.openSystemPane(MethodNames.cancelFontDownload),
+              session.openSystemPane(DartEngineMethodNames.cancelFontDownload),
           onUninstall: (set) =>
-              session.fontRequest(MethodNames.uninstallFontSet, set.name),
+              session.fontRequest(DartEngineMethodNames.uninstallFontSet, set.name),
         ),
       ),
     ],
@@ -294,15 +293,6 @@ class _AccentColorSwatch extends StatefulWidget {
     this.sweep,
     this.icon,
   });
-
-  static const systemSweep = [
-    SystemHues.blue,
-    SystemHues.purple,
-    Color(0xFFF74F9E),
-    Color(0xFFF7821B),
-    Color(0xFF28A745),
-    SystemHues.blue,
-  ];
 
   final String id;
   final String keyPrefix;

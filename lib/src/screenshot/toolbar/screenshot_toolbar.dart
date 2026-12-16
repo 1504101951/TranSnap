@@ -111,7 +111,7 @@ extension _ScreenshotToolbar on _ScreenshotAppState {
           color: selected
               ? accentFill
               : raised
-              ? (dark ? const Color(0xFF3D3D41) : Colors.white)
+              ? (dark ? AppColors.raisedButtonDark : Colors.white)
               : Colors.transparent,
           shape: RoundedSuperellipseBorder(
             borderRadius: BorderRadius.circular(radius),
@@ -119,7 +119,7 @@ extension _ScreenshotToolbar on _ScreenshotAppState {
           shadows: raised
               ? const [
                   BoxShadow(
-                    color: Color(0x38000000),
+                    color: AppColors.raisedButtonShadow,
                     blurRadius: 6,
                     offset: Offset(0, 3),
                   ),
@@ -186,12 +186,12 @@ extension _ScreenshotToolbar on _ScreenshotAppState {
           shadows: [
             BoxShadow.lerp(
               const BoxShadow(
-                color: Color(0x33000000),
+                color: AppColors.floatingShadow,
                 blurRadius: 12,
                 offset: Offset(0, 4),
               ),
               const BoxShadow(
-                color: Color(0x4D000000),
+                color: AppColors.trayShadow,
                 blurRadius: 30,
                 offset: Offset(0, 12),
               ),

@@ -53,10 +53,6 @@ abstract final class MethodNames {
 
   static const capabilities = 'capabilities';
   static const publishFontState = 'publishFontState';
-  static const downloadFontSet = 'downloadFontSet';
-  static const cancelFontDownload = 'cancelFontDownload';
-  static const uninstallFontSet = 'uninstallFontSet';
-  static const selectFontSet = 'selectFontSet';
 
   static const appStartFailed = 'appStartFailed';
 
@@ -99,7 +95,6 @@ abstract final class MethodNames {
   static const getAppearance = 'getAppearance';
 
   static const getScreenshot = 'getScreenshot';
-  static const copyScreenshotPixels = 'TranSnapCopyScreenshotPixels';
 
   static const getSettings = 'getSettings';
 
@@ -107,12 +102,8 @@ abstract final class MethodNames {
 
   static const hideOverlayTooltip = 'hideOverlayTooltip';
 
-  static const historyPage = 'historyPage';
-
   static const prepareMcpGeometry = 'prepareMcpGeometry';
   static const mcpHelperPath = 'mcpHelperPath';
-
-  static const historyRecording = 'historyRecording';
 
   static const loadSettings = 'loadSettings';
 
@@ -169,21 +160,7 @@ abstract final class MethodNames {
 
   static const saveScreenshot = 'saveScreenshot';
 
-  static const saveSettings = 'saveSettings';
-
   static const screenshotChanged = 'screenshotChanged';
-
-  static const setHistoryRecording = 'setHistoryRecording';
-
-  static const historySources = 'historySources';
-
-  static const historyRetention = 'historyRetention';
-
-  static const setHistoryRetention = 'setHistoryRetention';
-
-  static const deleteHistory = 'deleteHistory';
-
-  static const clearHistory = 'clearHistory';
 
   static const setOverlaySize = 'setOverlaySize';
 
@@ -199,17 +176,7 @@ abstract final class MethodNames {
 
   static const recordScreenshotHistory = 'recordScreenshotHistory';
 
-  static const screenshotHistoryList = 'screenshotHistoryList';
-
-  static const deleteScreenshotHistory = 'deleteScreenshotHistory';
-
-  static const clearScreenshotHistory = 'clearScreenshotHistory';
-
   static const screenshotHistoryRecording = 'screenshotHistoryRecording';
-
-  static const setScreenshotHistoryRecording = 'setScreenshotHistoryRecording';
-
-  static const addScreenshotHistory = 'addScreenshotHistory';
 
   static const stitchScreenshots = 'stitchScreenshots';
 
@@ -235,12 +202,6 @@ abstract final class MethodNames {
 
   static const lookupDefinition = 'lookupDefinition';
 
-  static const vocabularyList = 'vocabularyList';
-
-  static const deleteVocabulary = 'deleteVocabulary';
-
-  static const vocabularyCsv = 'vocabularyCsv';
-
   static const saveTextFile = 'saveTextFile';
 
   static const openGlossaryFile = 'openGlossaryFile';
@@ -254,10 +215,6 @@ abstract final class MethodNames {
   static const cancelSystemTranslation = 'cancelSystemTranslation';
 
   static const systemTranslationStatus = 'systemTranslationStatus';
-
-  static const testService = 'testService';
-
-  static const checkSystemTranslation = 'checkSystemTranslation';
 
   static const toggleAutomatic = 'toggleAutomatic';
 
@@ -274,4 +231,34 @@ abstract final class MethodNames {
   static const undoPressed = 'undoPressed';
 
   static const zoomWindow = 'zoomWindow';
+}
+
+abstract final class DartEngineMethodNames {
+  static const downloadFontSet = 'downloadFontSet';
+  static const cancelFontDownload = 'cancelFontDownload';
+  static const uninstallFontSet = 'uninstallFontSet';
+  static const selectFontSet = 'selectFontSet';
+  static const historyPage = 'historyPage';
+  static const historyRecording = 'historyRecording';
+  static const saveSettings = 'saveSettings';
+  static const setHistoryRecording = 'setHistoryRecording';
+  static const historySources = 'historySources';
+  static const historyRetention = 'historyRetention';
+  static const setHistoryRetention = 'setHistoryRetention';
+  static const deleteHistory = 'deleteHistory';
+  static const clearHistory = 'clearHistory';
+  static const screenshotHistoryList = 'screenshotHistoryList';
+  static const deleteScreenshotHistory = 'deleteScreenshotHistory';
+  static const clearScreenshotHistory = 'clearScreenshotHistory';
+  static const setScreenshotHistoryRecording = 'setScreenshotHistoryRecording';
+  static const addScreenshotHistory = 'addScreenshotHistory';
+  static const vocabularyList = 'vocabularyList';
+  static const deleteVocabulary = 'deleteVocabulary';
+  static const vocabularyCsv = 'vocabularyCsv';
+  static const testService = 'testService';
+  static const checkSystemTranslation = 'checkSystemTranslation';
+}
+
+abstract final class NativeSymbols {
+  static const copyScreenshotPixels = 'TranSnapCopyScreenshotPixels';
 }

@@ -119,7 +119,7 @@ void main() {
       },
     };
     final committed = await controller.handle(
-      MethodCall(MethodNames.saveSettings, toolbarSlot),
+      MethodCall(DartEngineMethodNames.saveSettings, toolbarSlot),
     ) as Map;
     expect(committed['revision'], 1);
     expect(controller.current.shortcut?.key, 'Digit1');
@@ -139,7 +139,7 @@ void main() {
       onSaved: (_) {},
     );
     final first = await controller.handle(
-      MethodCall(MethodNames.saveSettings, {
+      MethodCall(DartEngineMethodNames.saveSettings, {
         ...controller.current.toMap(),
         'revision': 0,
         PreferenceKeys.automatic: false,
@@ -154,7 +154,7 @@ void main() {
     );
     await index.writeAsString('');
     final second = await controller.handle(
-      MethodCall(MethodNames.saveSettings, {
+      MethodCall(DartEngineMethodNames.saveSettings, {
         ...controller.current.toMap(),
         'revision': first['revision'],
         PreferenceKeys.automatic: true,
@@ -175,7 +175,7 @@ void main() {
       verifier: pending,
     );
     final service = controller.handle(
-      const MethodCall(MethodNames.testService, {
+      const MethodCall(DartEngineMethodNames.testService, {
         'config': {
           'id': 'api',
           'kind': 'openai',
@@ -187,12 +187,12 @@ void main() {
       }),
     );
     final packs = controller.handle(
-      const MethodCall(MethodNames.checkSystemTranslation),
+      const MethodCall(DartEngineMethodNames.checkSystemTranslation),
     );
     final updated =
         await controller
                 .handle(
-                  MethodCall(MethodNames.saveSettings, {
+                  MethodCall(DartEngineMethodNames.saveSettings, {
                     ...controller.current.toMap(),
                     'revision': 0,
                     PreferenceKeys.primaryLanguage: 'ja',
@@ -203,7 +203,7 @@ void main() {
     expect(updated['revision'], 1);
     expect(controller.current.primaryLanguage, 'ja');
     final current = controller.handle(
-      const MethodCall(MethodNames.checkSystemTranslation),
+      const MethodCall(DartEngineMethodNames.checkSystemTranslation),
     );
     expect(await current, 'ja');
     pending.result.complete('旧配置的结果');
@@ -228,14 +228,14 @@ void main() {
         verifier: pending,
       );
       final service = controller.handle(
-        MethodCall(MethodNames.testService, {
+        MethodCall(DartEngineMethodNames.testService, {
           'config': {...config.toMap(), 'model': 'draft'},
           'credentials': <String, String>{},
         }),
       );
       await controller
           .handle(
-            MethodCall(MethodNames.saveSettings, {
+            MethodCall(DartEngineMethodNames.saveSettings, {
               ...controller.current.toMap(),
               'revision': 0,
               PreferenceKeys.automatic: false,
@@ -280,7 +280,7 @@ void main() {
 
   test('同一修订的并发草稿只接受首个提交，过期草稿不覆盖系统文件', () async {
     final first = controller.handle(
-      MethodCall(MethodNames.saveSettings, {
+      MethodCall(DartEngineMethodNames.saveSettings, {
         ...controller.current.toMap(),
         'revision': 0,
         PreferenceKeys.gifFramesPerSecond: 24,
@@ -288,7 +288,7 @@ void main() {
     );
     final conflict = expectLater(
       controller.handle(
-        MethodCall(MethodNames.saveSettings, {
+        MethodCall(DartEngineMethodNames.saveSettings, {
           ...controller.current.toMap(),
           'revision': 0,
           PreferenceKeys.gifFramesPerSecond: 20,
@@ -322,7 +322,7 @@ void main() {
 
     await expectLater(
       controller.handle(
-        MethodCall(MethodNames.saveSettings, {
+        MethodCall(DartEngineMethodNames.saveSettings, {
           ...controller.current.toMap(),
           'revision': 2,
           PreferenceKeys.gifFramesPerSecond: 31,
@@ -337,7 +337,7 @@ void main() {
       ),
     );
     final next = await controller.handle(
-      MethodCall(MethodNames.saveSettings, {
+      MethodCall(DartEngineMethodNames.saveSettings, {
         ...controller.current.toMap(),
         'revision': 2,
         PreferenceKeys.gifFramesPerSecond: 30,
@@ -369,7 +369,7 @@ void main() {
           platform: _FileSettingsPlatform(saved),
           verifier: const DefaultTranslationServiceVerifier(),
           onSaved: (_) {},
-        ).handle(const MethodCall(MethodNames.checkSystemTranslation));
+        ).handle(const MethodCall(DartEngineMethodNames.checkSystemTranslation));
 
     test('设置次要语言时检查双向，只列出未安装的语言对并给出下载位置', () async {
       nativeStatuses({'en>zh-CN': 'supported'});

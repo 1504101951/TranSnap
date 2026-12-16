@@ -36,14 +36,22 @@ extension ScreenshotSessionStyle on ScreenshotSession {
       hooks.focusEditor();
     }
     if (result == null) return;
-    _applyStyleResult(edit, result);
+    final updateDefaults =
+        edit.selected == null ||
+        edit.editingText ||
+        _shapeSelection == (id: edit.selected!.id, automatic: true);
+    _applyStyleResult(edit, result, updateDefaults);
     _changed();
-    if ((edit.selected == null || edit.editingText) && _editingTextId == null) {
+    if (updateDefaults && _editingTextId == null) {
       _persistDrawing();
     }
   }
 
-  void _applyStyleResult(DrawingStyleEdit edit, Object result) {
+  void _applyStyleResult(
+    DrawingStyleEdit edit,
+    Object result,
+    bool updateDefaults,
+  ) {
     if (edit.editingText && result is ColorFill) {
       _textStyle = _textStyle.copyWith(fill: result);
       _previewAnnotation = _previewAnnotation?.copyWith(
@@ -72,7 +80,7 @@ extension ScreenshotSessionStyle on ScreenshotSession {
           style.strokeWidth != current.strokeWidth) {
         document.updateAnnotation(current.copyWith(style: style));
       }
-      return;
+      if (!updateDefaults) return;
     }
     if (result is double) {
       _nextStyle = _nextStyle.copyWith(strokeWidth: result);
@@ -202,9 +210,7 @@ extension ScreenshotSessionStyle on ScreenshotSession {
       ),
     );
     _tool = ScreenshotTool.cursor;
-    _selectedShapeId = annotationId;
-    _selectedTextId = null;
-    _cropSelected = false;
+    _selectShape(annotationId);
     _changed();
   }
 
@@ -212,16 +218,20 @@ extension ScreenshotSessionStyle on ScreenshotSession {
     final selected = styleSelection;
     if (selected?.kind == AnnotationKind.rectangle &&
         value.tool == ScreenshotTool.rect) {
-      final bounds = value.circular
-          ? DraftAnnotations.circleBounds(selected!.bounds)
+      final bounds = value.circular && !selected!.shape.circular
+          ? DraftAnnotations.circleBounds(selected.bounds)
           : selected!.bounds;
+      if (_shapeSelection?.automatic == true) {
+        _drawing = _drawing.copyWith(shape: value);
+        _persistDrawing();
+      }
       document.updateAnnotation(
         selected.copyWith(shape: value, bounds: bounds),
       );
       return;
     }
     _selectedTextId = null;
-    _selectedShapeId = null;
+    _shapeSelection = null;
     _tool = value.tool;
     _drawing = _drawing.copyWith(shape: value);
     _changed();
@@ -250,7 +260,7 @@ extension ScreenshotSessionStyle on ScreenshotSession {
       _drawing = _drawing.copyWith(brushMode: wanted);
       _persistDrawing();
     }
-    _selectedShapeId = null;
+    _shapeSelection = null;
     _selectedTextId = null;
     _changed();
   }

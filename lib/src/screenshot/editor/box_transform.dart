@@ -3,7 +3,11 @@ import 'dart:ui';
 
 import '../../common/utils/geometry.dart';
 
-enum BoxHandle {
+sealed class DragHandle {}
+
+enum ArrowEndpoint implements DragHandle { start, end }
+
+enum BoxHandle implements DragHandle {
   nw,
   n,
   ne,
@@ -14,6 +18,8 @@ enum BoxHandle {
   w,
   move,
   rotate;
+
+  bool get isCorner => this == nw || this == ne || this == sw || this == se;
 
   BoxHandle get widthOnly => this == n || this == s ? move : this;
 }
@@ -65,6 +71,32 @@ Offset _rotate(Offset point, Offset center, double angle) {
 Offset _local(BoxFrame frame, Offset point) =>
     _rotate(point, frame.rect.center, -frame.rotation);
 
+Map<BoxHandle, Offset> boxHandlePoints(Rect rect) => {
+  BoxHandle.nw: rect.topLeft,
+  BoxHandle.ne: rect.topRight,
+  BoxHandle.sw: rect.bottomLeft,
+  BoxHandle.se: rect.bottomRight,
+  BoxHandle.n: rect.topCenter,
+  BoxHandle.s: rect.bottomCenter,
+  BoxHandle.w: rect.centerLeft,
+  BoxHandle.e: rect.centerRight,
+};
+
+T? hitControlPoint<T>(Map<T, Offset> points, Offset point, double pad) {
+  T? nearest;
+  var distance = double.infinity;
+  for (final entry in points.entries) {
+    final delta = entry.value - point;
+    if (delta.dx.abs() <= pad &&
+        delta.dy.abs() <= pad &&
+        delta.distanceSquared < distance) {
+      nearest = entry.key;
+      distance = delta.distanceSquared;
+    }
+  }
+  return nearest;
+}
+
 BoxHandle? hitBoxHandle(
   BoxFrame frame,
   Offset point, {
@@ -81,19 +113,8 @@ BoxHandle? hitBoxHandle(
       near(Offset(rect.center.dx, rect.top - rotateDistance))) {
     return BoxHandle.rotate;
   }
-  final points = {
-    BoxHandle.nw: rect.topLeft,
-    BoxHandle.ne: rect.topRight,
-    BoxHandle.sw: rect.bottomLeft,
-    BoxHandle.se: rect.bottomRight,
-    BoxHandle.n: rect.topCenter,
-    BoxHandle.s: rect.bottomCenter,
-    BoxHandle.w: rect.centerLeft,
-    BoxHandle.e: rect.centerRight,
-  };
-  for (final entry in points.entries) {
-    if (near(entry.value)) return entry.key;
-  }
+  final handle = hitControlPoint(boxHandlePoints(rect), local, pad);
+  if (handle != null) return handle;
   final edge = edgePad ?? pad;
   final withinX = local.dx >= rect.left && local.dx <= rect.right;
   final withinY = local.dy >= rect.top && local.dy <= rect.bottom;
@@ -103,6 +124,54 @@ BoxHandle? hitBoxHandle(
   if ((local.dx - rect.right).abs() <= edge && withinY) return BoxHandle.e;
   if (rect.contains(local)) return BoxHandle.move;
   return null;
+}
+
+Offset dragArrowEndpoint({
+  required Offset anchor,
+  required Offset endpoint,
+  required Offset delta,
+  required Rect area,
+  required double minLength,
+}) {
+  final target = endpoint + delta;
+  final bounded = Offset(
+    target.dx.clamp(area.left, area.right),
+    target.dy.clamp(area.top, area.bottom),
+  );
+  final offset = bounded - anchor;
+  if (offset.distance >= minLength) return bounded;
+  final direction = offset == Offset.zero ? endpoint - anchor : offset;
+  final radial = anchor + Offset.fromDirection(direction.direction, minLength);
+  bool inside(Offset p) =>
+      p.dx >= area.left &&
+      p.dx <= area.right &&
+      p.dy >= area.top &&
+      p.dy <= area.bottom;
+  if (inside(radial)) return radial;
+
+  final candidates = <Offset>[];
+  for (final x in [area.left, area.right]) {
+    final dx = x - anchor.dx;
+    if (dx.abs() > minLength) continue;
+    final dy = math.sqrt(minLength * minLength - dx * dx);
+    candidates.addAll([Offset(x, anchor.dy + dy), Offset(x, anchor.dy - dy)]);
+  }
+  for (final y in [area.top, area.bottom]) {
+    final dy = y - anchor.dy;
+    if (dy.abs() > minLength) continue;
+    final dx = math.sqrt(minLength * minLength - dy * dy);
+    candidates.addAll([Offset(anchor.dx + dx, y), Offset(anchor.dx - dx, y)]);
+  }
+  var nearest = endpoint;
+  var distance = double.infinity;
+  for (final point in candidates.where(inside)) {
+    final next = (point - radial).distanceSquared;
+    if (next < distance) {
+      distance = next;
+      nearest = point;
+    }
+  }
+  return nearest;
 }
 
 BoxFrame dragBox(

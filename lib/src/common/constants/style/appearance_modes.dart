@@ -57,6 +57,15 @@ abstract final class AccentColors {
     graphite: '石墨',
   };
 
+  static const systemSweep = [
+    SystemHues.blue,
+    SystemHues.purple,
+    Color(0xFFF74F9E),
+    Color(0xFFF7821B),
+    Color(0xFF28A745),
+    SystemHues.blue,
+  ];
+
   static const swatches = <String, ({Color light, Color dark})>{
     blue: (light: Color(0xFF2F6FE4), dark: Color(0xFF4C8DFF)),
     purple: (light: Color(0xFF6E56CF), dark: Color(0xFF9B8AFB)),

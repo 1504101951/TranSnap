@@ -79,7 +79,7 @@ void main() {
     final harness = _Harness(directory, base);
     await harness.library.start();
     final result = await harness.library.handle(
-      const MethodCall(MethodNames.downloadFontSet, 'legible'),
+      const MethodCall(DartEngineMethodNames.downloadFontSet, 'legible'),
     );
     expect(result, isTrue);
     expect(harness.selections, [FontSet.legible]);
@@ -176,7 +176,7 @@ void main() {
       FontFile.geist,
     });
     await harness.library.handle(
-      const MethodCall(MethodNames.uninstallFontSet, 'legible'),
+      const MethodCall(DartEngineMethodNames.uninstallFontSet, 'legible'),
     );
     expect(harness.selections, [FontSet.neutral]);
     expect(

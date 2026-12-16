@@ -1121,7 +1121,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
           shadowColor: Colors.transparent,
           foregroundColor: visible
               ? NativeGlassTheme.accentOf(context)
-              : const Color(0xFF929292),
+              : AppColors.outlineDark,
         ),
         icon: LineIcon(
           visible ? LucideIcons.eye : LucideIcons.eyeOff,

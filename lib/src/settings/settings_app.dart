@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import '../common/widgets/icon/line_icon.dart';
+import '../common/constants/style/app_colors.dart';
 import '../common/constants/style/glass_metrics.dart';
 import '../common/constants/translation/system_translation.dart';
 import '../common/constants/style/drawing_metrics.dart';

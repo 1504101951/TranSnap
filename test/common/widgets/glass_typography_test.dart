@@ -108,7 +108,7 @@ void main() {
   testWidgets('设置页快捷键行与开关行字重一致，列表子页不重复标题、添加按钮与标题同行、空状态在卡片内居中', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
     mockChannel(channel, (call) async {
-      if (call.method == MethodNames.checkSystemTranslation) {
+      if (call.method == DartEngineMethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
       if (call.method == MethodNames.systemStatus) {

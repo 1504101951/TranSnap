@@ -1,11 +1,25 @@
 import 'dart:ui';
 
+import 'app_colors.dart';
+
 abstract final class DrawingMetrics {
   static const paletteWidth = 280.0;
   static const padding = 12.0;
   static const gap = 8.0;
   static const fieldWidth = 256.0;
   static const fieldHeight = 144.0;
+  static const defaultStroke = SystemHues.red;
+  static const defaultFill = Color(0xFF000000);
+  static const defaultText = Color(0xFF000000);
+  static const hueGradient = [
+    Color(0xFFFF0000),
+    Color(0xFFFFFF00),
+    Color(0xFF00FF00),
+    Color(0xFF00FFFF),
+    Color(0xFF0000FF),
+    Color(0xFFFF00FF),
+    Color(0xFFFF0000),
+  ];
   static const hueHeight = 16.0;
   static const swatch = 24.0;
   static const minWidth = 1.0;

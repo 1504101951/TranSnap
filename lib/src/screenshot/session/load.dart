@@ -78,7 +78,10 @@ extension ScreenshotSessionLoad on ScreenshotSession {
   void _restoreVisibleShape() {
     final shape = _toolbar.availableShape(_drawing.shape);
     if (shape == _drawing.shape) return;
-    if (activeId == ScreenshotActions.rect) _tool = shape.tool;
+    if (activeId == ScreenshotActions.rect) {
+      _tool = shape.tool;
+      _shapeSelection = null;
+    }
     _drawing = _drawing.copyWith(shape: shape);
     _persistDrawing();
   }
@@ -191,8 +194,8 @@ extension ScreenshotSessionLoad on ScreenshotSession {
     _ocrOverlays = [];
     _tool = isOpenedImage ? ScreenshotTool.cursor : ScreenshotTool.crop;
     _selectedTextId = null;
-    _selectedShapeId = null;
-    _shapeSelecting = false;
+    _shapeSelection = null;
+    _shapeDrag = null;
     _editingTextId = null;
     _resizeHandle = null;
     _cropSelected = false;

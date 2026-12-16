@@ -105,7 +105,7 @@ class _ServiceEditorState extends State<ServiceEditor> {
         _messageIsError = false;
       });
       final translation = await const MethodChannel(ChannelNames.settings)
-          .invokeMethod<String>(MethodNames.testService, {
+          .invokeMethod<String>(DartEngineMethodNames.testService, {
             'config': draft.config.toMap(),
             'credentials': draft.credentials,
           });

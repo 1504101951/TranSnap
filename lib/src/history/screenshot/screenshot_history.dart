@@ -270,20 +270,20 @@ Future<Object?> handleScreenshotHistoryRequest(
         now: now,
       );
       return null;
-    case MethodNames.screenshotHistoryList:
+    case DartEngineMethodNames.screenshotHistoryList:
       return [for (final record in store.list()) record.toMap()];
-    case MethodNames.deleteScreenshotHistory:
+    case DartEngineMethodNames.deleteScreenshotHistory:
       await store.delete(map['id'] as int);
       return null;
-    case MethodNames.clearScreenshotHistory:
+    case DartEngineMethodNames.clearScreenshotHistory:
       await store.clear();
       return null;
     case MethodNames.screenshotHistoryRecording:
       return store.recordingEnabled;
-    case MethodNames.setScreenshotHistoryRecording:
+    case DartEngineMethodNames.setScreenshotHistoryRecording:
       store.recordingEnabled = map['enabled'] == true;
       return null;
-    case MethodNames.addScreenshotHistory:
+    case DartEngineMethodNames.addScreenshotHistory:
       await store.add([
         for (final png in map['images'] as List) png as Uint8List,
       ], now);

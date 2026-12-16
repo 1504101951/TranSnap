@@ -132,7 +132,7 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
     directory: Directory('$support/Fonts'),
     publish: bridge.publishFontState,
     select: (set) =>
-        settings.handle(MethodCall(MethodNames.selectFontSet, set.name)),
+        settings.handle(MethodCall(DartEngineMethodNames.selectFontSet, set.name)),
     selected: () => settings.current.fontSet,
   );
   unawaited(fonts.start());
@@ -167,16 +167,16 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
   bridge.handleApplicationRequests((call) async {
     switch (call.method) {
       case MethodNames.getSettings:
-      case MethodNames.saveSettings:
+      case DartEngineMethodNames.saveSettings:
       case MethodNames.saveDrawingPreferences:
       case MethodNames.saveRecordingOptions:
       case MethodNames.toggleAutomatic:
-      case MethodNames.testService:
-      case MethodNames.checkSystemTranslation:
+      case DartEngineMethodNames.testService:
+      case DartEngineMethodNames.checkSystemTranslation:
         return settings.handle(call);
-      case MethodNames.downloadFontSet:
-      case MethodNames.cancelFontDownload:
-      case MethodNames.uninstallFontSet:
+      case DartEngineMethodNames.downloadFontSet:
+      case DartEngineMethodNames.cancelFontDownload:
+      case DartEngineMethodNames.uninstallFontSet:
         return fonts.handle(call);
       case MethodNames.selectionPointer:
       case MethodNames.selectionKey:
@@ -188,26 +188,26 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
       case MethodNames.shouldCopySelection:
       case MethodNames.acceptsCopiedSelection:
         return handleSelectionContextRequest(call);
-      case MethodNames.historyPage:
-      case MethodNames.historyRecording:
-      case MethodNames.setHistoryRecording:
-      case MethodNames.historySources:
-      case MethodNames.historyRetention:
-      case MethodNames.setHistoryRetention:
-      case MethodNames.deleteHistory:
-      case MethodNames.clearHistory:
+      case DartEngineMethodNames.historyPage:
+      case DartEngineMethodNames.historyRecording:
+      case DartEngineMethodNames.setHistoryRecording:
+      case DartEngineMethodNames.historySources:
+      case DartEngineMethodNames.historyRetention:
+      case DartEngineMethodNames.setHistoryRetention:
+      case DartEngineMethodNames.deleteHistory:
+      case DartEngineMethodNames.clearHistory:
         return handleHistoryRequest(history, call);
-      case MethodNames.vocabularyList:
-      case MethodNames.deleteVocabulary:
-      case MethodNames.vocabularyCsv:
+      case DartEngineMethodNames.vocabularyList:
+      case DartEngineMethodNames.deleteVocabulary:
+      case DartEngineMethodNames.vocabularyCsv:
         return handleVocabularyRequest(vocabulary, call);
       case MethodNames.recordScreenshotHistory:
-      case MethodNames.screenshotHistoryList:
-      case MethodNames.deleteScreenshotHistory:
-      case MethodNames.clearScreenshotHistory:
+      case DartEngineMethodNames.screenshotHistoryList:
+      case DartEngineMethodNames.deleteScreenshotHistory:
+      case DartEngineMethodNames.clearScreenshotHistory:
       case MethodNames.screenshotHistoryRecording:
-      case MethodNames.setScreenshotHistoryRecording:
-      case MethodNames.addScreenshotHistory:
+      case DartEngineMethodNames.setScreenshotHistoryRecording:
+      case DartEngineMethodNames.addScreenshotHistory:
         return handleScreenshotHistoryRequest(
           screenshots,
           call,

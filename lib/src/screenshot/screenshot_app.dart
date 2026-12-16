@@ -303,12 +303,13 @@ class _ScreenshotAppState extends State<ScreenshotApp> {
       onDragStart: session.startDrag,
       onDragUpdate: session.updateDrag,
       onDragEnd: session.endDrag,
+      onDragCancel: session.cancelDrag,
       onTextTap: (point) {
         if (session.tool == renderedTool) session.textTap(point);
       },
       onCropTap: session.cropTap,
-      onStepTap: (point) {
-        if (session.tool == renderedTool) session.placeStep(point);
+      onShapeTap: (point) {
+        if (session.tool == renderedTool) session.shapeTap(point);
       },
       ruler: session.ruler,
       picker: session.picker,
@@ -350,7 +351,7 @@ class _ScreenshotAppState extends State<ScreenshotApp> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 400),
         child: Material(
-          color: const Color(0xF0111111),
+          color: AppColors.screenshotStatusBackground,
           borderRadius: BorderRadius.circular(12),
           child: Padding(
             padding: const EdgeInsets.all(20),

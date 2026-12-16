@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 
+import '../../common/constants/style/app_colors.dart';
 import '../../common/constants/style/drawing_metrics.dart';
 import '../../common/constants/style/glass_metrics.dart';
 import '../../common/constants/screenshot/screenshot_enums.dart';
@@ -13,6 +14,7 @@ import '../../common/utils/geometry.dart';
 import '../../common/widgets/motion/app_motion.dart';
 import '../../common/widgets/glass/native_glass.dart';
 import '../../common/widgets/window/result_window.dart';
+import 'annotation_hits.dart';
 import 'native_cursor.dart';
 import 'beautify.dart';
 import 'edit_document.dart';
@@ -22,7 +24,7 @@ import 'screenshot_editor_layout.dart';
 import '../../common/constants/screenshot/toolbar_grid.dart';
 
 MouseCursor cursorForEditHandle(
-  BoxHandle? handle, {
+  DragHandle? handle, {
   required bool plusWhenIdle,
   required MethodChannel channel,
 }) {
@@ -47,6 +49,7 @@ MouseCursor cursorForEditHandle(
       );
     case BoxHandle.move:
     case BoxHandle.rotate:
+    case ArrowEndpoint():
       return SystemMouseCursors.grab;
     case null:
       return plusWhenIdle
@@ -78,9 +81,10 @@ class EditorSurface extends StatefulWidget {
     required this.onDragStart,
     required this.onDragUpdate,
     required this.onDragEnd,
+    required this.onDragCancel,
     required this.onTextTap,
     required this.onCropTap,
-    required this.onStepTap,
+    required this.onShapeTap,
     required this.ruler,
     required this.picker,
     required this.pickerColor,
@@ -137,10 +141,11 @@ class EditorSurface extends StatefulWidget {
   final ValueChanged<Offset> onDragStart;
   final ValueChanged<Offset> onDragUpdate;
   final ValueChanged<bool> onDragEnd;
+  final VoidCallback onDragCancel;
   final ValueChanged<Offset> onTextTap;
   final ValueChanged<Offset> onCropTap;
 
-  final ValueChanged<Offset> onStepTap;
+  final ValueChanged<Offset> onShapeTap;
 
   final ({Offset start, Offset end})? ruler;
   final ValueListenable<Offset?> picker;
@@ -149,7 +154,7 @@ class EditorSurface extends StatefulWidget {
   final ValueChanged<Offset?> onPickerHover;
   final ValueChanged<Offset> onPickerTap;
   final bool cropSelected;
-  final BoxHandle? activeHandle;
+  final DragHandle? activeHandle;
   final VoidCallback onDoubleTap;
   final ValueChanged<Offset> onDoubleTapDown;
 
@@ -372,6 +377,7 @@ class _EditorSurfaceState extends State<EditorSurface> {
                   ? null
                   : (details) =>
                         widget.onDragUpdate(toImage(details.localPosition)),
+              onPanCancel: widget.onDragCancel,
               onPanEnd: widget.busy || widget.textInputOpen
                   ? null
                   : (details) {
@@ -393,8 +399,8 @@ class _EditorSurfaceState extends State<EditorSurface> {
                       } else if (widget.tool == ScreenshotTool.text ||
                           widget.tool == ScreenshotTool.cursor) {
                         widget.onTextTap(point);
-                      } else if (widget.tool == ScreenshotTool.step) {
-                        widget.onStepTap(point);
+                      } else if (widget.tool.isShape) {
+                        widget.onShapeTap(point);
                       } else if (widget.tool == ScreenshotTool.eyedropper) {
                         widget.onPickerTap(point);
                       }
@@ -473,8 +479,7 @@ class _EditorSurfaceState extends State<EditorSurface> {
               final pad = GlassMetrics.cropHandleHitRadius * widget.pixelRatio;
               if (widget.tool == ScreenshotTool.cursor ||
                   widget.tool == ScreenshotTool.text) {
-                final box =
-                    (widget.previewAnnotation ?? widget.selectedText)?.bounds;
+                final box = widget.selectedText?.bounds;
                 final handle = box == null
                     ? null
                     : hitBoxHandle(
@@ -511,6 +516,22 @@ class _EditorSurfaceState extends State<EditorSurface> {
                 }
                 if (widget.tool == ScreenshotTool.text) {
                   return SystemMouseCursors.basic;
+                }
+              }
+              if (widget.tool.isShape || widget.tool == ScreenshotTool.cursor) {
+                final hit = AnnotationHits.shape(
+                  widget.document.annotations,
+                  point,
+                  widget.pixelRatio,
+                  selected: widget.selectedShape,
+                  cursorTool: widget.tool == ScreenshotTool.cursor,
+                );
+                if (hit != null) {
+                  return cursorForEditHandle(
+                    hit.handle,
+                    plusWhenIdle: false,
+                    channel: widget.channel,
+                  );
                 }
               }
               if (widget.tool == ScreenshotTool.crop ||
@@ -872,7 +893,7 @@ class _DimPainter extends CustomPainter {
       }
     }
     final shade = Path.combine(PathOperation.difference, outer, visible);
-    canvas.drawPath(shade, Paint()..color = const Color(0x99000000));
+    canvas.drawPath(shade, Paint()..color = AppColors.scrim);
     if (beautify != null && windows == null) {
       paintBeautifyBackdrop(canvas, cropDisplay, beautify!, unit: beautifyUnit);
     }
@@ -958,26 +979,21 @@ class _OverlayPainter extends CustomPainter {
     final scaleY = size.height / imageSize.height;
     canvas.save();
     canvas.scale(scaleX, scaleY);
-    final draggingId = previewAnnotation?.id;
+    final preview = previewAnnotation;
     final numbers = stepNumbers(annotations);
     for (final annotation in annotations) {
-      if (draggingId != null &&
-          draggingId != 'preview' &&
-          annotation.id == draggingId) {
-        continue;
-      }
       EditDocument.paintAnnotation(
         canvas,
-        annotation,
+        preview?.id == annotation.id ? preview! : annotation,
         sourceImage: sourceImage,
         stepNumber: numbers[annotation.id],
         stickers: stickers,
       );
     }
-    if (previewAnnotation != null) {
+    if (preview != null && preview.id == 'preview') {
       EditDocument.paintAnnotation(
         canvas,
-        previewAnnotation!,
+        preview,
         sourceImage: sourceImage,
         stepNumber: numbers.length + 1,
         stickers: stickers,
@@ -993,6 +1009,21 @@ class _OverlayPainter extends CustomPainter {
         ..strokeWidth = 1 / scaleX;
       if (selected.kind == AnnotationKind.sticker) {
         _paintStickerSelection(canvas, selected, stroke, scaleX);
+      } else if (selected.kind == AnnotationKind.rectangle) {
+        canvas.drawRect(selected.bounds, stroke);
+        _paintControls(
+          canvas,
+          boxHandlePoints(selected.bounds).values,
+          stroke,
+          scaleX,
+        );
+      } else if (selected.kind == AnnotationKind.arrow) {
+        _paintControls(
+          canvas,
+          [selected.start!, selected.end!],
+          stroke,
+          scaleX,
+        );
       } else {
         canvas.drawRect(selected.bounds.inflate(2), stroke);
       }
@@ -1008,28 +1039,33 @@ class _OverlayPainter extends CustomPainter {
   ) {
     final rect = sticker.bounds;
     final center = rect.center;
-    final handle = GlassMetrics.cropHandle / scale;
     final knob = StickerMetrics.rotateHandle / scale;
     final knobCenter = Offset(
       center.dx,
       rect.top - StickerMetrics.rotateDistance * pixelRatio,
     );
-    final fill = Paint()..color = const Color(0xFFFFFFFF);
+    final fill = Paint()..color = AppColors.rotateHandle;
     canvas.save();
     canvas.translate(center.dx, center.dy);
     canvas.rotate(sticker.rotation);
     canvas.translate(-center.dx, -center.dy);
     canvas.drawRect(rect, stroke);
-    for (final point in [
-      rect.topLeft,
-      rect.topCenter,
-      rect.topRight,
-      rect.centerRight,
-      rect.bottomRight,
-      rect.bottomCenter,
-      rect.bottomLeft,
-      rect.centerLeft,
-    ]) {
+    _paintControls(canvas, boxHandlePoints(rect).values, stroke, scale);
+    canvas.drawLine(rect.topCenter, knobCenter, stroke);
+    canvas.drawCircle(knobCenter, knob / 2, fill);
+    canvas.drawCircle(knobCenter, knob / 2, stroke);
+    canvas.restore();
+  }
+
+  void _paintControls(
+    Canvas canvas,
+    Iterable<Offset> points,
+    Paint stroke,
+    double scale,
+  ) {
+    final handle = GlassMetrics.cropHandle / scale;
+    final fill = Paint()..color = AppColors.rotateHandle;
+    for (final point in points) {
       final square = Rect.fromCenter(
         center: point,
         width: handle,
@@ -1038,10 +1074,6 @@ class _OverlayPainter extends CustomPainter {
       canvas.drawRect(square, fill);
       canvas.drawRect(square, stroke);
     }
-    canvas.drawLine(rect.topCenter, knobCenter, stroke);
-    canvas.drawCircle(knobCenter, knob / 2, fill);
-    canvas.drawCircle(knobCenter, knob / 2, stroke);
-    canvas.restore();
   }
 
   @override

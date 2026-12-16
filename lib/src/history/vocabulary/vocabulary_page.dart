@@ -56,7 +56,7 @@ class _VocabularyPageState extends State<VocabularyPage> {
     });
     try {
       final rows = await widget.channel.invokeListMethod<Map<Object?, Object?>>(
-        MethodNames.vocabularyList,
+        DartEngineMethodNames.vocabularyList,
       );
       if (!mounted) return;
       setState(() {
@@ -93,7 +93,7 @@ class _VocabularyPageState extends State<VocabularyPage> {
       _errorMessage = null;
     });
     try {
-      await widget.channel.invokeMethod<void>(MethodNames.deleteVocabulary, {
+      await widget.channel.invokeMethod<void>(DartEngineMethodNames.deleteVocabulary, {
         'word': word,
       });
       if (!mounted) return;
@@ -129,7 +129,7 @@ class _VocabularyPageState extends State<VocabularyPage> {
     });
     try {
       final csv = await widget.channel.invokeMethod<String>(
-        MethodNames.vocabularyCsv,
+        DartEngineMethodNames.vocabularyCsv,
       );
       if (csv == null) {
         if (!mounted) return;

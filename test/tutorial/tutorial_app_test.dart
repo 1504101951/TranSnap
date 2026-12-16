@@ -64,7 +64,7 @@ void main() {
           };
         case MethodNames.getSettings:
           return state;
-        case MethodNames.checkSystemTranslation:
+        case DartEngineMethodNames.checkSystemTranslation:
           return '已安装离线语言包';
         case TutorialMethods.finishTutorial:
           finished = true;
@@ -118,12 +118,12 @@ void main() {
           };
         case MethodNames.getSettings:
           return state;
-        case MethodNames.saveSettings:
+        case DartEngineMethodNames.saveSettings:
           final next = Map<String, Object?>.from(call.arguments as Map)
             ..remove('credentials');
           state = {...next, 'revision': (state['revision'] as int) + 1};
           return state;
-        case MethodNames.checkSystemTranslation:
+        case DartEngineMethodNames.checkSystemTranslation:
           return '需安装语言包';
         case MethodNames.openTranslationLanguages:
           openedLanguages = true;
@@ -333,14 +333,14 @@ void main() {
           };
         case MethodNames.getSettings:
           return state;
-        case MethodNames.saveSettings:
+        case DartEngineMethodNames.saveSettings:
           final next = Map<String, Object?>.from(call.arguments as Map)
             ..remove('credentials');
           state = {...next, 'revision': (state['revision'] as int) + 1};
           return state;
         case MethodNames.mcpHelperPath:
           return '/test/transnap-mcp';
-        case MethodNames.checkSystemTranslation:
+        case DartEngineMethodNames.checkSystemTranslation:
           return '已安装';
         case TutorialMethods.finishTutorial:
           finished = true;
@@ -436,7 +436,7 @@ void main() {
           };
         case MethodNames.getSettings:
           return state;
-        case MethodNames.checkSystemTranslation:
+        case DartEngineMethodNames.checkSystemTranslation:
           return '已安装';
         case TutorialMethods.tutorialTranslate:
           return {
@@ -484,7 +484,7 @@ void main() {
           return {'accessibility': true, 'screenAccess': true};
         case MethodNames.getSettings:
           return {...defaultSettings().toMap(), 'revision': 0};
-        case MethodNames.checkSystemTranslation:
+        case DartEngineMethodNames.checkSystemTranslation:
           return '已安装';
         case TutorialMethods.openTutorial:
           openedTutorial = true;

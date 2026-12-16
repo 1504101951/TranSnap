@@ -101,11 +101,11 @@ void main() {
     holdSettings = true;
     final updating = request(MethodNames.toggleAutomatic);
     await saveStarted.future;
-    await request(MethodNames.setHistoryRecording, {'enabled': false});
+    await request(DartEngineMethodNames.setHistoryRecording, {'enabled': false});
     expect(history.recordingEnabled, isFalse);
-    expect(await request(MethodNames.historyPage), isEmpty);
-    await request(MethodNames.setHistoryRetention, {'days': 0});
-    await request(MethodNames.setHistoryRecording, {'enabled': true});
+    expect(await request(DartEngineMethodNames.historyPage), isEmpty);
+    await request(DartEngineMethodNames.setHistoryRetention, {'days': 0});
+    await request(DartEngineMethodNames.setHistoryRecording, {'enabled': true});
     for (final stamp in [1, DateTime.now().millisecondsSinceEpoch]) {
       history.insert(
         sourceText: 'source',
@@ -117,8 +117,8 @@ void main() {
         sourceLabel: 'Safari',
       );
     }
-    expect(await request(MethodNames.historySources), ['Safari']);
-    final filtered = await request(MethodNames.historyPage, {
+    expect(await request(DartEngineMethodNames.historySources), ['Safari']);
+    final filtered = await request(DartEngineMethodNames.historyPage, {
       'query': '译文',
       'source': 'Safari',
       'from': 1,
@@ -126,13 +126,13 @@ void main() {
     }) as List;
     expect(filtered, hasLength(1));
     expect(
-      (await request(MethodNames.historyRetention, {'days': 30})
+      (await request(DartEngineMethodNames.historyRetention, {'days': 30})
           as Map)['expiredCount'],
       1,
     );
-    await request(MethodNames.setHistoryRetention, {'days': 30});
+    await request(DartEngineMethodNames.setHistoryRetention, {'days': 30});
     expect(history.page(), hasLength(1));
-    await request(MethodNames.deleteHistory, {'id': history.page().single.id});
+    await request(DartEngineMethodNames.deleteHistory, {'id': history.page().single.id});
     expect(history.page(), isEmpty);
     history.insert(
       sourceText: 'last',
@@ -142,9 +142,9 @@ void main() {
       providerId: 'test',
       completedAt: DateTime.now().millisecondsSinceEpoch,
     );
-    await request(MethodNames.clearHistory);
+    await request(DartEngineMethodNames.clearHistory);
     expect(history.page(), isEmpty);
-    await request(MethodNames.setHistoryRecording, {'enabled': false});
+    await request(DartEngineMethodNames.setHistoryRecording, {'enabled': false});
     expect(detection.isCompleted, isFalse);
     expect(saving.isCompleted, isFalse);
     saving.complete();

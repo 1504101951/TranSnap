@@ -156,7 +156,7 @@ void main() {
     };
     const channel = MethodChannel(ChannelNames.settings);
     mockChannel(channel, (call) async {
-      if (call.method == MethodNames.checkSystemTranslation) {
+      if (call.method == DartEngineMethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
       if (call.method == MethodNames.systemStatus) {
@@ -170,7 +170,7 @@ void main() {
           'text': 'term,translation,language\nAPI,接口,zh-CN',
         };
       }
-      if (call.method == MethodNames.saveSettings) {
+      if (call.method == DartEngineMethodNames.saveSettings) {
         final draft = Map<String, Object?>.from(call.arguments as Map)
           ..remove('credentials');
         if (saved['revision'] == 0) await gate.future;
@@ -228,7 +228,7 @@ void main() {
     };
     const channel = MethodChannel(ChannelNames.settings);
     mockChannel(channel, (call) async {
-      if (call.method == MethodNames.checkSystemTranslation) {
+      if (call.method == DartEngineMethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
       if (call.method == MethodNames.systemStatus) {
@@ -242,7 +242,7 @@ void main() {
           'text': 'term,translation,language\nAPI,接口,zh-CN',
         };
       }
-      if (call.method == MethodNames.saveSettings) {
+      if (call.method == DartEngineMethodNames.saveSettings) {
         final candidate = AppSettings.fromMap(
           Map<Object?, Object?>.from(call.arguments as Map),
         );
@@ -324,7 +324,7 @@ void main() {
       const GlossaryEntry(term: 'Swift', translation: '', language: 'sv'),
     ];
     mockChannel(channel, (call) async {
-      if (call.method == MethodNames.checkSystemTranslation) {
+      if (call.method == DartEngineMethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
       if (call.method != MethodNames.saveTextFile) return null;

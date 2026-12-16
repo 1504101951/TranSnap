@@ -14,8 +14,7 @@ extension ScreenshotSessionText on ScreenshotSession {
     _setTextInput(true);
     _cropSelected = false;
     _selectedTextId = null;
-    _selectedShapeId = null;
-    _shapeSelecting = false;
+    _shapeSelection = null;
     _editingTextId = null;
     textController.text = '';
     _dragStart = box.topLeft;
@@ -92,18 +91,14 @@ extension ScreenshotSessionText on ScreenshotSession {
     if (!document.hasImage || _busy) return;
     final hit = AnnotationHits.text(document.annotations, point);
     if (_tool == ScreenshotTool.cursor && hit == null) {
-      final shape = AnnotationHits.shape(
-        document.annotations,
-        point,
-        pixelRatio,
-      );
+      final shape = _selectionHit(point)?.annotation;
       if (shape != null) {
         _selectShape(shape.id);
         _changed();
         return;
       }
     }
-    _selectedShapeId = null;
+    _shapeSelection = null;
     if (_tool == ScreenshotTool.cursor) {
       if (hit == null) {
         cropTap(point);

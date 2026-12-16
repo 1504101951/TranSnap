@@ -36,19 +36,19 @@ void main() {
     mockChannel(const MethodChannel(ChannelNames.settings), (call) async {
       calls.add(call);
       switch (call.method) {
-        case MethodNames.checkSystemTranslation:
+        case DartEngineMethodNames.checkSystemTranslation:
           return languagePackInstalledStatus;
         case MethodNames.systemStatus:
           return {'accessibility': true, 'screenAccess': true};
         case MethodNames.getSettings:
           return saved;
-        case MethodNames.saveSettings:
+        case DartEngineMethodNames.saveSettings:
           saved = Map<String, Object?>.from(call.arguments as Map)
             ..remove('credentials')
             ..['revision'] = (saved['revision'] as int) + 1;
           return saved;
-        case MethodNames.downloadFontSet:
-        case MethodNames.uninstallFontSet:
+        case DartEngineMethodNames.downloadFontSet:
+        case DartEngineMethodNames.uninstallFontSet:
           if (failure case final error?) throw error;
           return true;
       }
@@ -143,8 +143,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('font-set-legible')));
     await tester.pumpAndSettle();
     expect(
-      calls.where((call) => call.method == MethodNames.downloadFontSet).single,
-      isMethodCall(MethodNames.downloadFontSet, arguments: 'legible'),
+      calls.where((call) => call.method == DartEngineMethodNames.downloadFontSet).single,
+      isMethodCall(DartEngineMethodNames.downloadFontSet, arguments: 'legible'),
     );
 
     await openMenu(tester);
@@ -171,8 +171,8 @@ void main() {
     await tester.tap(uninstallButton);
     await tester.pumpAndSettle();
     expect(
-      calls.where((call) => call.method == MethodNames.uninstallFontSet).single,
-      isMethodCall(MethodNames.uninstallFontSet, arguments: 'geometric'),
+      calls.where((call) => call.method == DartEngineMethodNames.uninstallFontSet).single,
+      isMethodCall(DartEngineMethodNames.uninstallFontSet, arguments: 'geometric'),
     );
   });
 
@@ -194,7 +194,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       calls.map((call) => call.method),
-      contains(MethodNames.cancelFontDownload),
+      contains(DartEngineMethodNames.cancelFontDownload),
     );
   });
 

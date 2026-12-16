@@ -47,12 +47,12 @@ void main() {
     mockChannel(channel, (call) async {
       final arguments = call.arguments as Map?;
       switch (call.method) {
-        case MethodNames.screenshotHistoryList:
+        case DartEngineMethodNames.screenshotHistoryList:
           return rows;
-        case MethodNames.deleteScreenshotHistory:
+        case DartEngineMethodNames.deleteScreenshotHistory:
           rows.removeWhere((row) => row['id'] == arguments!['id']);
           return null;
-        case MethodNames.clearScreenshotHistory:
+        case DartEngineMethodNames.clearScreenshotHistory:
           rows.clear();
           return null;
       }
@@ -139,14 +139,14 @@ void main() {
     mockChannel(channel, (call) async {
       final arguments = call.arguments as Map?;
       switch (call.method) {
-        case MethodNames.screenshotHistoryList:
+        case DartEngineMethodNames.screenshotHistoryList:
           return rows;
         case MethodNames.screenshotHistoryRecording:
           return false;
         case MethodNames.stitchScreenshots:
           stitched = arguments!['paths'] as List<Object?>;
           return Uint8List.fromList(pixel);
-        case MethodNames.addScreenshotHistory:
+        case DartEngineMethodNames.addScreenshotHistory:
           for (final _ in arguments!['images'] as List) {
             rows.insert(0, row(100 + rows.length, 99));
           }
@@ -249,7 +249,7 @@ void main() {
     const channel = MethodChannel('test/screenshot-compose-busy');
     mockChannel(channel, (call) async {
       switch (call.method) {
-        case MethodNames.screenshotHistoryList:
+        case DartEngineMethodNames.screenshotHistoryList:
           return rows;
         case MethodNames.screenshotHistoryRecording:
           return false;
@@ -308,7 +308,7 @@ void main() {
     const channel = MethodChannel('test/screenshot-split-min');
     mockChannel(channel, (call) async {
       switch (call.method) {
-        case MethodNames.screenshotHistoryList:
+        case DartEngineMethodNames.screenshotHistoryList:
           return [
             {
               'id': 1,
@@ -420,7 +420,7 @@ void main() {
     var failLoad = true;
     mockChannel(channel, (call) async {
       switch (call.method) {
-        case MethodNames.screenshotHistoryList:
+        case DartEngineMethodNames.screenshotHistoryList:
           if (failLoad) {
             throw PlatformException(code: 'io_error', message: '截图历史索引不可读');
           }

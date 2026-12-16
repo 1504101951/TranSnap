@@ -89,7 +89,14 @@ class ScreenshotSession extends ChangeNotifier {
   final MethodChannel channel;
   final TextEditingController textController;
   final ScreenshotViewHooks hooks;
-  final EditDocument document = EditDocument();
+  late final EditDocument document = EditDocument(
+    onHistoryNavigation: () {
+      final selection = _shapeSelection;
+      if (selection != null) {
+        _shapeSelection = (id: selection.id, automatic: false);
+      }
+    },
+  );
   final ValueNotifier<Offset?> picker = ValueNotifier(null);
   double pixelRatio = 1;
   bool _disposed = false;
@@ -138,17 +145,16 @@ class ScreenshotSession extends ChangeNotifier {
   EditAnnotation? _previewAnnotation;
   Rect? _previewCrop;
   BoxHandle? _resizeHandle;
-  ({BoxHandle handle, BoxFrame start})? _stickerDrag;
+  ({EditAnnotation annotation, DragHandle handle})? _shapeDrag;
   final List<Offset> _strokePoints = [];
   Rect _strokeBounds = Rect.zero;
   DrawingStyle _textStyle = const DrawingStyle();
   double _fontSize = ScreenshotDefaults.fontSize;
   String? _selectedTextId;
-  String? _selectedShapeId;
+  ({String id, bool automatic})? _shapeSelection;
   String? _editingTextId;
   String? _lastTextTapId;
   DateTime _lastTextTapAt = DateTime.fromMillisecondsSinceEpoch(0);
-  bool _shapeSelecting = false;
   bool _cropSelected = false;
 
   Map<Object?, Object?> get capture => _capture;
@@ -218,8 +224,8 @@ class ScreenshotSession extends ChangeNotifier {
   Offset? get dragCurrent => _dragCurrent;
   EditAnnotation? get previewAnnotation => _previewAnnotation;
   Rect? get previewCrop => _previewCrop;
-  BoxHandle? get resizeHandle => _resizeHandle;
-  String? get selectedShapeId => _selectedShapeId;
+  DragHandle? get resizeHandle => _shapeDrag?.handle ?? _resizeHandle;
+  String? get selectedShapeId => _shapeSelection?.id;
   bool get cropSelected => _cropSelected;
 
   String get activeId => ToolbarRules.activeId(_expandedRow, _tool);
@@ -229,7 +235,7 @@ class ScreenshotSession extends ChangeNotifier {
       : const [];
 
   EditAnnotation? get styleSelection => document.annotations
-      .where((a) => a.id == (_selectedShapeId ?? _selectedTextId))
+      .where((a) => a.id == (selectedShapeId ?? _selectedTextId))
       .firstOrNull;
   EditAnnotation? get selectedText =>
       document.annotations.where((a) => a.id == _selectedTextId).firstOrNull;

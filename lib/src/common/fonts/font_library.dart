@@ -94,12 +94,12 @@ class FontLibrary {
 
   Future<Object?> handle(MethodCall call) async {
     switch (call.method) {
-      case MethodNames.downloadFontSet:
+      case DartEngineMethodNames.downloadFontSet:
         return download(FontSet.values.byName(call.arguments as String));
-      case MethodNames.cancelFontDownload:
+      case DartEngineMethodNames.cancelFontDownload:
         cancel();
         return null;
-      case MethodNames.uninstallFontSet:
+      case DartEngineMethodNames.uninstallFontSet:
         await uninstall(FontSet.values.byName(call.arguments as String));
         return null;
     }

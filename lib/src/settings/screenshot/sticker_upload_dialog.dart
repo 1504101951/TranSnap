@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../../common/constants/style/app_colors.dart';
 import '../../common/constants/style/drawing_metrics.dart';
 import '../../common/constants/style/glass_metrics.dart';
 import '../../common/widgets/glass/native_glass.dart';
@@ -189,8 +190,8 @@ class _CheckerPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     const cell = StickerMetrics.checker;
-    final lightSquare = dark ? const Color(0xFF2C2C2E) : Colors.white;
-    final altSquare = dark ? const Color(0xFF3A3A3C) : const Color(0xFFE5E5E5);
+    final lightSquare = dark ? AppColors.charcoal : Colors.white;
+    final altSquare = dark ? AppColors.checkerDark : AppColors.checkerLight;
     canvas.drawRect(Offset.zero & size, Paint()..color = lightSquare);
     final altPaint = Paint()..color = altSquare;
     for (var y = 0; y * cell < size.height; y++) {

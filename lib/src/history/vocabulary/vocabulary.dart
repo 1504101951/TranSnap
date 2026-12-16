@@ -101,13 +101,13 @@ CREATE TABLE IF NOT EXISTS vocabulary (
 
 Object? handleVocabularyRequest(VocabularyStore vocabulary, MethodCall call) {
   switch (call.method) {
-    case MethodNames.vocabularyList:
+    case DartEngineMethodNames.vocabularyList:
       return [for (final entry in vocabulary.list()) entry.toMap()];
-    case MethodNames.deleteVocabulary:
+    case DartEngineMethodNames.deleteVocabulary:
       final map = Map<Object?, Object?>.from(call.arguments as Map);
       vocabulary.delete(map['word'] as String);
       return null;
-    case MethodNames.vocabularyCsv:
+    case DartEngineMethodNames.vocabularyCsv:
       return vocabulary.csv();
     default:
       throw MissingPluginException('未知生词本操作：${call.method}');

@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../../constants/style/app_colors.dart';
 import '../../constants/style/line_icon_weights.dart';
 import '../../constants/screenshot/screenshot_actions.dart';
 
@@ -63,7 +64,7 @@ class ShapeFillIcon extends StatelessWidget {
       child: CustomPaint(
         painter: _ShapeFillPainter(
           circle: circle,
-          color: color ?? theme.color ?? const Color(0xFF000000),
+          color: color ?? theme.color ?? AppColors.iconFallback,
         ),
       ),
     );
@@ -115,7 +116,7 @@ class ScreenshotActionIcon extends StatelessWidget {
       dimension: size ?? theme.size ?? 24,
       child: CustomPaint(
         painter: _StepIconPainter(
-          color ?? theme.color ?? const Color(0xFF000000),
+          color ?? theme.color ?? AppColors.iconFallback,
         ),
       ),
     );

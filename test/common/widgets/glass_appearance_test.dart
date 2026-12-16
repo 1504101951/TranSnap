@@ -19,14 +19,14 @@ void main() {
     const channel = MethodChannel(ChannelNames.settings);
     var saved = {...defaultSettingsSnapshot};
     mockChannel(channel, (call) async {
-      if (call.method == MethodNames.checkSystemTranslation) {
+      if (call.method == DartEngineMethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
       if (call.method == MethodNames.systemStatus) {
         return {'accessibility': true};
       }
       if (call.method == MethodNames.getSettings) return saved;
-      if (call.method == MethodNames.saveSettings) {
+      if (call.method == DartEngineMethodNames.saveSettings) {
         saved = Map<String, Object?>.from(call.arguments as Map)
           ..remove('credentials')
           ..['revision'] = (saved['revision'] as int) + 1;
@@ -85,7 +85,7 @@ void main() {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     mockChannel(channel, (call) async {
-      if (call.method == MethodNames.checkSystemTranslation) {
+      if (call.method == DartEngineMethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
       if (call.method == MethodNames.systemStatus) {
@@ -455,13 +455,13 @@ void main() {
     var saved = {...defaultSettingsSnapshot};
     mockChannel(channel, (call) async {
       switch (call.method) {
-        case MethodNames.checkSystemTranslation:
+        case DartEngineMethodNames.checkSystemTranslation:
           return languagePackInstalledStatus;
         case MethodNames.systemStatus:
           return {'accessibility': true};
         case MethodNames.getSettings:
           return saved;
-        case MethodNames.saveSettings:
+        case DartEngineMethodNames.saveSettings:
           saved = Map<String, Object?>.from(call.arguments as Map)
             ..remove('credentials')
             ..['revision'] = (saved['revision'] as int) + 1;
@@ -500,13 +500,13 @@ void main() {
     var saved = {...defaultSettingsSnapshot};
     mockChannel(channel, (call) async {
       switch (call.method) {
-        case MethodNames.checkSystemTranslation:
+        case DartEngineMethodNames.checkSystemTranslation:
           return languagePackInstalledStatus;
         case MethodNames.systemStatus:
           return {'accessibility': true};
         case MethodNames.getSettings:
           return saved;
-        case MethodNames.saveSettings:
+        case DartEngineMethodNames.saveSettings:
           saved = Map<String, Object?>.from(call.arguments as Map)
             ..remove('credentials')
             ..['revision'] = (saved['revision'] as int) + 1;
@@ -544,13 +544,13 @@ void main() {
     var saved = {...defaultSettingsSnapshot};
     mockChannel(channel, (call) async {
       switch (call.method) {
-        case MethodNames.checkSystemTranslation:
+        case DartEngineMethodNames.checkSystemTranslation:
           return languagePackInstalledStatus;
         case MethodNames.systemStatus:
           return {'accessibility': true};
         case MethodNames.getSettings:
           return saved;
-        case MethodNames.saveSettings:
+        case DartEngineMethodNames.saveSettings:
           saved = Map<String, Object?>.from(call.arguments as Map)
             ..remove('credentials')
             ..['revision'] = (saved['revision'] as int) + 1;

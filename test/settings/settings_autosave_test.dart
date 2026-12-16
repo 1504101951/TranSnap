@@ -30,7 +30,7 @@ void main() {
           };
         case MethodNames.systemStatus:
           return <String, Object>{};
-        case MethodNames.saveSettings:
+        case DartEngineMethodNames.saveSettings:
           final draft = Map<Object?, Object?>.from(call.arguments as Map);
           final revision = (draft['revision'] as int) + 1;
           return {
@@ -72,14 +72,14 @@ void main() {
     var saved = {...defaultSettingsSnapshot};
     const channel = MethodChannel(ChannelNames.settings);
     mockChannel(channel, (call) async {
-      if (call.method == MethodNames.checkSystemTranslation) {
+      if (call.method == DartEngineMethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
       if (call.method == MethodNames.systemStatus) {
         return {'accessibility': true};
       }
       if (call.method == MethodNames.getSettings) return saved;
-      if (call.method == MethodNames.saveSettings) {
+      if (call.method == DartEngineMethodNames.saveSettings) {
         final draft = Map<String, Object?>.from(call.arguments as Map)
           ..remove('credentials');
         if (first) {
@@ -129,14 +129,14 @@ void main() {
     };
     const channel = MethodChannel(ChannelNames.settings);
     mockChannel(channel, (call) async {
-      if (call.method == MethodNames.checkSystemTranslation) {
+      if (call.method == DartEngineMethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
       if (call.method == MethodNames.systemStatus) {
         return {'accessibility': true};
       }
       if (call.method == MethodNames.getSettings) return saved;
-      if (call.method == MethodNames.saveSettings) {
+      if (call.method == DartEngineMethodNames.saveSettings) {
         final draft = Map<String, Object?>.from(call.arguments as Map)
           ..remove('credentials');
         saved = {...draft, 'revision': (saved['revision'] as int) + 1};
@@ -194,7 +194,7 @@ void main() {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     mockChannel(channel, (call) async {
-      if (call.method == MethodNames.checkSystemTranslation) {
+      if (call.method == DartEngineMethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
       if (call.method == MethodNames.systemStatus) {
@@ -205,7 +205,7 @@ void main() {
         return {'accessibility': true};
       }
       if (call.method == MethodNames.getSettings) return {...saved};
-      if (call.method == MethodNames.saveSettings) {
+      if (call.method == DartEngineMethodNames.saveSettings) {
         final draft = Map<String, Object?>.from(call.arguments as Map)
           ..remove('credentials');
         expect(draft['revision'], saved['revision']);

@@ -48,14 +48,14 @@ void main() {
     ];
     mockChannel(channel, (call) async {
       switch (call.method) {
-        case MethodNames.vocabularyList:
+        case DartEngineMethodNames.vocabularyList:
           return rows;
-        case MethodNames.deleteVocabulary:
+        case DartEngineMethodNames.deleteVocabulary:
           rows.removeWhere(
             (row) => row['word'] == (call.arguments as Map)['word'],
           );
           return null;
-        case MethodNames.vocabularyCsv:
+        case DartEngineMethodNames.vocabularyCsv:
           return '"pear","梨","noun 梨"\n';
         case MethodNames.saveTextFile:
           return '/Users/test/TranSnap 生词本.csv';
@@ -135,7 +135,7 @@ void main() {
     final pending = Completer<String?>();
     mockChannel(channel, (call) async {
       switch (call.method) {
-        case MethodNames.vocabularyList:
+        case DartEngineMethodNames.vocabularyList:
           return [
             {
               'word': 'pear',
@@ -144,7 +144,7 @@ void main() {
               'addedAt': 1,
             },
           ];
-        case MethodNames.vocabularyCsv:
+        case DartEngineMethodNames.vocabularyCsv:
           return '"pear","梨","noun 梨"\n';
         case MethodNames.saveTextFile:
           return pending.future;
@@ -179,7 +179,7 @@ void main() {
     const channel = MethodChannel('test/vocabulary-load-error');
     var failLoad = true;
     mockChannel(channel, (call) async {
-      if (call.method == MethodNames.vocabularyList) {
+      if (call.method == DartEngineMethodNames.vocabularyList) {
         if (failLoad) {
           throw PlatformException(code: 'db_error', message: '生词库连接失败');
         }
@@ -222,7 +222,7 @@ void main() {
     });
     mockChannel(channel, (call) async {
       switch (call.method) {
-        case MethodNames.vocabularyList:
+        case DartEngineMethodNames.vocabularyList:
           return [
             {
               'word': 'pear',
@@ -231,7 +231,7 @@ void main() {
               'addedAt': 1,
             },
           ];
-        case MethodNames.deleteVocabulary:
+        case DartEngineMethodNames.deleteVocabulary:
           throw PlatformException(code: 'delete_failed', message: '删除失败，磁盘只读');
       }
       return null;

@@ -216,7 +216,7 @@ class SettingsSession extends ChangeNotifier {
     String? status;
     try {
       status = await channel.invokeMethod<String>(
-        MethodNames.checkSystemTranslation,
+        DartEngineMethodNames.checkSystemTranslation,
       );
       if (status == null) return;
     } on PlatformException catch (error) {
@@ -253,7 +253,7 @@ class SettingsSession extends ChangeNotifier {
     bool? screenshotRecording;
     try {
       historyRecording = await channel.invokeMethod<bool>(
-        MethodNames.historyRecording,
+        DartEngineMethodNames.historyRecording,
       );
     } on MissingPluginException catch (_) {
     } on PlatformException catch (_) {}
@@ -274,7 +274,7 @@ class SettingsSession extends ChangeNotifier {
     _autosave = AutosaveRules.cleared(_autosave);
     _changed();
     try {
-      await channel.invokeMethod<void>(MethodNames.setHistoryRecording, {
+      await channel.invokeMethod<void>(DartEngineMethodNames.setHistoryRecording, {
         'enabled': enabled,
       });
       _historyRecording = enabled;
@@ -292,7 +292,7 @@ class SettingsSession extends ChangeNotifier {
     _changed();
     try {
       await channel.invokeMethod<void>(
-        MethodNames.setScreenshotHistoryRecording,
+        DartEngineMethodNames.setScreenshotHistoryRecording,
         {'enabled': enabled},
       );
       _screenshotHistoryRecording = enabled;
@@ -386,7 +386,7 @@ class SettingsSession extends ChangeNotifier {
           ),
         );
         final saved = (await channel.invokeMapMethod<Object?, Object?>(
-          MethodNames.saveSettings,
+          DartEngineMethodNames.saveSettings,
           {
             ...preferences,
             'revision': _autosave.revision,

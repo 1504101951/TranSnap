@@ -8,7 +8,7 @@ class DrawingPreferences {
   DrawingPreferences({
     Map<ScreenshotTool, DrawingStyle>? styles,
     Map<String, DrawingStyle>? variants,
-    this.fillColor = const Color(0xFF000000),
+    this.fillColor = DrawingMetrics.defaultFill,
     this.shape = ShapeVariant.rectangle,
     this.brushMode = ShapeMode.solid,
     this.fontSize = ScreenshotDefaults.fontSize,

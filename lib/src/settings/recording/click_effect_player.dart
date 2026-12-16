@@ -436,7 +436,7 @@ class _ClickEffectPainter extends CustomPainter {
           canvas,
           at,
           14,
-          const Color(0x73FFD60A),
+          AppColors.clickHighlight,
           t < 0.3 ? 1 : 1 - (t - 0.3) / 0.4,
         );
     }
@@ -474,8 +474,8 @@ class _ClickEffectPainter extends CustomPainter {
       Paint()
         ..shader = LinearGradient(
           colors: dark
-              ? const [Color(0xFF2A3140), Color(0xFF1E2430)]
-              : const [Color(0xFFDDE3EC), Color(0xFFC9D2DF)],
+              ? AppColors.recordingPreviewDark
+              : AppColors.recordingPreviewLight,
         ).createShader(Offset.zero & size),
     );
     canvas.drawRRect(

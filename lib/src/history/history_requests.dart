@@ -5,7 +5,7 @@ import 'translation/translation_history.dart';
 
 Object? handleHistoryRequest(TranslationHistoryStore history, MethodCall call) {
   switch (call.method) {
-    case MethodNames.historyPage:
+    case DartEngineMethodNames.historyPage:
       final map = Map<Object?, Object?>.from(call.arguments as Map? ?? {});
       final cursor = map['before'] as Map?;
       return [
@@ -33,9 +33,9 @@ Object? handleHistoryRequest(TranslationHistoryStore history, MethodCall call) {
             'sourceLabel': row.sourceLabel,
           },
       ];
-    case MethodNames.historySources:
+    case DartEngineMethodNames.historySources:
       return history.sources();
-    case MethodNames.historyRetention:
+    case DartEngineMethodNames.historyRetention:
       final map = Map<Object?, Object?>.from(call.arguments as Map? ?? {});
       return {
         'days': history.retentionDays,
@@ -44,20 +44,20 @@ Object? handleHistoryRequest(TranslationHistoryStore history, MethodCall call) {
           map['days'] as int? ?? history.retentionDays,
         ),
       };
-    case MethodNames.setHistoryRetention:
+    case DartEngineMethodNames.setHistoryRetention:
       final map = Map<Object?, Object?>.from(call.arguments as Map);
       history.setRetention(map['days'] as int);
       return null;
-    case MethodNames.deleteHistory:
+    case DartEngineMethodNames.deleteHistory:
       final map = Map<Object?, Object?>.from(call.arguments as Map);
       history.delete(map['id'] as int);
       return null;
-    case MethodNames.clearHistory:
+    case DartEngineMethodNames.clearHistory:
       history.clear();
       return null;
-    case MethodNames.historyRecording:
+    case DartEngineMethodNames.historyRecording:
       return history.recordingEnabled;
-    case MethodNames.setHistoryRecording:
+    case DartEngineMethodNames.setHistoryRecording:
       final map = Map<Object?, Object?>.from(call.arguments as Map);
       history.recordingEnabled = map['enabled'] == true;
       return null;

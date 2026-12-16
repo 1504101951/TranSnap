@@ -77,7 +77,7 @@ class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
     });
     try {
       final rows = await widget.channel.invokeListMethod<Map<Object?, Object?>>(
-        MethodNames.screenshotHistoryList,
+        DartEngineMethodNames.screenshotHistoryList,
       );
       if (!mounted) return;
       final records = (rows ?? const []).map(ScreenshotRecord.fromMap).toList();
@@ -141,7 +141,7 @@ class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
       destructive: true,
     );
     if (!confirmed || !mounted) return;
-    await _run(MethodNames.clearScreenshotHistory, null, true, 'clear');
+    await _run(DartEngineMethodNames.clearScreenshotHistory, null, true, 'clear');
   }
 
   Future<void> _deleteRecord(ScreenshotRecord record) async {
@@ -159,7 +159,7 @@ class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
     );
     if (!confirmed || !mounted) return;
     await _run(
-      MethodNames.deleteScreenshotHistory,
+      DartEngineMethodNames.deleteScreenshotHistory,
       {'id': record.id},
       true,
       'delete-${record.id}',
@@ -186,7 +186,7 @@ class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
     try {
       final images = await produce();
       await widget.channel.invokeMethod<void>(
-        MethodNames.addScreenshotHistory,
+        DartEngineMethodNames.addScreenshotHistory,
         {'images': images},
       );
       if (!mounted) return;

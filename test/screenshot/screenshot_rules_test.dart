@@ -184,7 +184,11 @@ void main() {
 
     test('线框矩形只在描边附近命中，内部不命中', () {
       expect(
-        AnnotationHits.shape([outline], const Offset(103, 150), 1)?.id,
+        AnnotationHits.shape(
+          [outline],
+          const Offset(103, 150),
+          1,
+        )?.annotation.id,
         'outline',
       );
       expect(
@@ -347,10 +351,12 @@ void main() {
   });
 
   group('DraftAnnotations', () {
-    test('箭头即使零尺寸也提交，其他图形任一边小于 1 像素时丢弃', () {
+    test('零长度箭头与不足一像素宽的矩形都丢弃', () {
       final arrow = EditAnnotation(
         id: 'preview',
         kind: AnnotationKind.arrow,
+        start: Offset.zero,
+        end: Offset.zero,
         bounds: Rect.zero,
       );
       final thin = EditAnnotation(
@@ -358,7 +364,7 @@ void main() {
         kind: AnnotationKind.rectangle,
         bounds: Rect.fromLTWH(0, 0, 0.9, 30),
       );
-      expect(DraftAnnotations.isEmpty(arrow), isFalse);
+      expect(DraftAnnotations.isEmpty(arrow), isTrue);
       expect(DraftAnnotations.isEmpty(thin), isTrue);
     });
 

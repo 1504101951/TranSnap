@@ -3,7 +3,7 @@ import 'dart:ui' as ui;
 
 import '../../common/constants/protocol/method_names.dart';
 
-@Native<Pointer<Void> Function(Int64)>(symbol: MethodNames.copyScreenshotPixels)
+@Native<Pointer<Void> Function(Int64)>(symbol: NativeSymbols.copyScreenshotPixels)
 external Pointer<Void> _copyScreenshotPixels(int token);
 
 @Native<Pointer<Uint8> Function(Pointer<Void>)>(symbol: 'CFDataGetBytePtr')

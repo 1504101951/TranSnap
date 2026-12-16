@@ -38,7 +38,7 @@ void main() {
     );
     handleVocabularyRequest(
       store,
-      const MethodCall(MethodNames.deleteVocabulary, {'word': 'APPLE'}),
+      const MethodCall(DartEngineMethodNames.deleteVocabulary, {'word': 'APPLE'}),
     );
     expect(store.list().map((e) => e.word), ['pear']);
   });

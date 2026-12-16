@@ -220,7 +220,7 @@ abstract final class NativeGlassTheme {
           surface: AppColors.surface(dark),
           onSurface: dark ? Colors.white : Colors.black,
           onSurfaceVariant: AppColors.onSurfaceVariant(dark),
-          outline: dark ? const Color(0xFF929292) : const Color(0xFF696969),
+          outline: dark ? AppColors.outlineDark : AppColors.outlineLight,
           outlineVariant: AppColors.outlineVariant(dark),
           primary: dark
               ? Color.lerp(accent, Colors.white, 0.35)
@@ -524,7 +524,7 @@ abstract final class NativeGlassTheme {
       ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
-          color: dark ? const Color(0xFFE5E5EA) : const Color(0xFF2C2C2E),
+          color: dark ? AppColors.tooltipLight : AppColors.charcoal,
           borderRadius: BorderRadius.circular(GlassMetrics.controlRadius),
         ),
         textStyle: TextStyle(
