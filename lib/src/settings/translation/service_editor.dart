@@ -3,7 +3,7 @@ import '../../common/constants/protocol/channel_names.dart';
 import '../../common/constants/style/glass_metrics.dart';
 import '../../common/constants/protocol/method_names.dart';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 

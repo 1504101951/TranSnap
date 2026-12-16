@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../common/constants/protocol/selection_gesture_types.dart';
 import '../../common/constants/translation/text_mode.dart';

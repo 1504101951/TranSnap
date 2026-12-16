@@ -522,7 +522,7 @@ void CaptureController::Refresh() {
 }
 
 bool CaptureController::ConfirmQuit() {
-  if (!run_) return true;
+  if (!Pending()) return true;
   TASKDIALOGCONFIG config{};
   config.cbSize = sizeof(config);
   config.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_SIZE_TO_CONTENT;

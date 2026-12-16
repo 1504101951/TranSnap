@@ -40,6 +40,10 @@ class PlatformBridge {
 
   void ToggleAutomatic();
 
+  static constexpr unsigned kCanInstallUpdate = 0x8003;
+
+  void CheckForUpdates();
+
   void SetWindowHandlers(std::function<void()> settings_changed,
                          std::function<void()> history_changed,
                          std::function<void()> open_settings,

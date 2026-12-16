@@ -12,7 +12,7 @@ import 'personalization/personalization_section.dart';
 import '../common/constants/protocol/channel_names.dart';
 import '../common/constants/screenshot/screenshot_enums.dart';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:motor/motor.dart';

@@ -49,6 +49,8 @@ abstract final class MethodNames {
   static const screenshotToolbarSlot = 'screenshotToolbarSlot';
   static const screenshotToolbarTab = 'screenshotToolbarTab';
 
+  static const prepareUpdater = 'prepareUpdater';
+  static const checkForUpdates = 'checkForUpdates';
   static const appReady = 'appReady';
 
   static const capabilities = 'capabilities';
@@ -257,6 +259,10 @@ abstract final class DartEngineMethodNames {
   static const vocabularyCsv = 'vocabularyCsv';
   static const testService = 'testService';
   static const checkSystemTranslation = 'checkSystemTranslation';
+}
+
+abstract final class SystemStatusKeys {
+  static const appVersion = 'appVersion';
 }
 
 abstract final class NativeSymbols {

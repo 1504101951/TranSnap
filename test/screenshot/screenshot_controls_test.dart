@@ -7,7 +7,7 @@ import 'package:transnap/src/screenshot/toolbar/toolbar_layout.dart';
 
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:transnap/src/common/constants/screenshot/screenshot_actions.dart';

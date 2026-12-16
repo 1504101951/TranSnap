@@ -33,7 +33,10 @@ void main() {
         case MethodNames.capabilities:
           return [for (final c in PlatformCapability.values) c.name];
         case MethodNames.loadSettings:
-          return {PreferenceKeys.glassOpacity: GlassOpacity.defaultOpacity};
+          return {
+            PreferenceKeys.glassOpacity: GlassOpacity.defaultOpacity,
+            PreferenceKeys.automaticUpdates: false,
+          };
         case MethodNames.applicationSupportPath:
           return directory.path;
         case MethodNames.applySettings:

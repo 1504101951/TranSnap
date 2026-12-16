@@ -65,6 +65,7 @@ bool FlutterWindow::OnCreate() {
                         [this](bool clipboard) { bridge_->Screenshots().OpenImage(clipboard); },
                         [this]() { bridge_->Screenshots().Media().Stop(); },
                         [this]() { if (auto* host = bridge_->Mcp()) host->Stop(); },
+                        [this]() { bridge_->CheckForUpdates(); },
                         [this]() { ::PostMessageW(GetHandle(), WM_CLOSE, 0, 0); }});
   if (auto* host = bridge_->Mcp()) {
     host->OnStatus([this](bool controlling, bool capturing) { tray_->McpStatus(controlling, capturing); });
@@ -108,6 +109,8 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
   switch (message) {
+    case PlatformBridge::kCanInstallUpdate:
+      return bridge_ && !bridge_->Screenshots().Media().Pending();
     case WM_CLOSE:
       if (bridge_ && !bridge_->Screenshots().Media().ConfirmQuit()) return 0;
       break;

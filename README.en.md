@@ -14,6 +14,7 @@
 
 - [Getting Started](#getting-started)
   - [Install & Run](#install--run)
+  - [In-App Updates](#in-app-updates)
   - [Default Shortcuts](#default-shortcuts)
 - [See It in Action](#see-it-in-action)
 - [Key Features](#key-features)
@@ -33,7 +34,7 @@
 #### Windows x64 (pending device testing)
 
 1. Choose a version with `TranSnap-Setup.exe` on [GitHub Releases](https://github.com/1504101951/TranSnap/releases). Download the installer and `TranSnap-Setup.exe.sha256`. Run `Get-FileHash .\TranSnap-Setup.exe -Algorithm SHA256` in the download directory and compare the result with the checksum. Stop if the source or checksum does not match.
-2. The installer is unsigned. If SmartScreen appears, select **More info → Run anyway** only after checking the release source and hash and deciding you trust the release. Save any open capture results before upgrading. Setup installs for the current user and launches TranSnap.
+2. The installer has no Windows Authenticode signature. If SmartScreen appears, select **More info → Run anyway** only after checking the release source and hash and deciding you trust the release. Save any open capture results before upgrading. Setup installs for the current user and launches TranSnap.
 3. Open Settings from the tray and record shortcuts. Uninstall keeps your data unless you select **同时删除我的设置与历史** (also remove my settings and history). MCP appears in Settings when TranSnap finds its helper in the same directory and opens its local named pipe.
 
 Windows omits system translation, dictionary definitions, vocabulary, QR and barcode scanning, WebM export, the native macOS click effect, and the macOS permissions wizard. Windows OCR returns paragraphs and lists in Markdown and keeps table rows as plain text.
@@ -52,6 +53,14 @@ curl -fsSL https://raw.githubusercontent.com/1504101951/TranSnap/main/scripts/in
 ```bash
 xattr -dr com.apple.quarantine /Applications/TranSnap.app
 ```
+
+### In-App Updates
+
+Open **Settings → General** to see the installed version, toggle automatic checks, or select **Check for Updates**. You can also check from the macOS menu bar or Windows tray. By default, TranSnap checks GitHub at startup and every 24 hours. Turn automatic checks off to check only on request.
+
+Select Update to download, verify, install, and restart. Finish any capture and save or discard recordings and scrolling screenshots first. Windows blocks installation while a capture or result is pending. On macOS, handle pending work yourself before updating.
+
+The release workflow signs the ZIP and installer with Ed25519 and publishes the signatures in the [macOS feed](https://github.com/1504101951/TranSnap/releases/latest/download/appcast-macos.xml) and [Windows feed](https://github.com/1504101951/TranSnap/releases/latest/download/appcast-windows.xml). The Mac app also uses the fixed `TranSnap Local Signing` certificate.
 
 ### Default Shortcuts
 
@@ -208,7 +217,7 @@ See the [Windows guide](docs/windows.md) for x64 builds, testing, and Inno Setup
 ### Requirements
 - macOS 26.0+ (SDK 26+) on an Apple silicon Mac
 - Xcode 27+ & Command Line Tools
-- Flutter SDK (Dart `^3.13.2`)
+- Flutter SDK 3.50.3 (Dart `^3.14.3`)
 - A `TranSnap Local Signing` certificate in your login keychain (see [macOS Guide](docs/macos.md))
 
 ```bash

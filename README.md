@@ -14,6 +14,7 @@
 
 - [快速开始](#快速开始)
   - [安装与运行](#安装与运行)
+  - [应用内更新](#应用内更新)
   - [默认全局快捷键](#默认全局快捷键)
 - [功能介绍](#功能介绍)
 - [核心能力](#核心能力)
@@ -33,7 +34,7 @@
 #### Windows x64（待验收）
 
 1. 从 [GitHub Releases](https://github.com/1504101951/TranSnap/releases) 选择附带 `TranSnap-Setup.exe` 的版本，同时下载 `TranSnap-Setup.exe.sha256`。在下载目录执行 `Get-FileHash .\TranSnap-Setup.exe -Algorithm SHA256`，对照校验文件。来源不明或哈希不匹配时请停止安装。
-2. 安装包暂未签名。仅当你已核对官方发布地址、文件哈希并信任此版本时，遇到 SmartScreen 提示可选择「更多信息」→「仍要运行」。安装仅作用于当前用户。覆盖安装前先保存采集结果，安装完成后程序会启动。
+2. 安装包未使用 Windows Authenticode 签名。仅当你已核对官方发布地址、文件哈希并信任此版本时，遇到 SmartScreen 提示可选择「更多信息」→「仍要运行」。安装仅作用于当前用户。覆盖安装前先保存采集结果，安装完成后程序会启动。
 3. 在托盘中打开「设置」并录制快捷键。卸载默认保留数据，可勾选「同时删除我的设置与历史」。主程序找到同目录的助手并成功创建本地命名管道后，设置中显示 MCP。
 
 #### macOS
@@ -52,6 +53,14 @@ xattr -dr com.apple.quarantine /Applications/TranSnap.app
 ```
 
 首次运行请在顶部菜单栏或「设置 → 通用 → 权限与启动」按指引授予**辅助功能**与**屏幕录制**权限。
+
+### 应用内更新
+
+在「设置 → 通用」查看当前版本、切换「自动检查更新」或点击「检查更新」。macOS 菜单栏和 Windows 托盘也提供「检查更新」。默认在启动时和每 24 小时从 GitHub 检查，关闭后仅手动检查。
+
+发现新版后，点击更新才会下载、验签、安装并重新启动。请先结束采集，保存或放弃录屏和长截图。Windows 会在有待处理采集时阻止安装。macOS 需自行先处理。
+
+发布流程为 ZIP 和安装程序生成 Ed25519 签名，分别写入 GitHub Release 的 [macOS 清单](https://github.com/1504101951/TranSnap/releases/latest/download/appcast-macos.xml)和 [Windows 清单](https://github.com/1504101951/TranSnap/releases/latest/download/appcast-windows.xml)。Mac 应用还使用固定的 `TranSnap Local Signing` 证书签名。
 
 ### 默认全局快捷键
 
@@ -212,7 +221,7 @@ Windows x64 的构建、测试与 Inno Setup 打包命令见 [Windows 构建说�
 ### 环境要求
 - macOS 26.0 或更高版本（SDK 26+），Apple 芯片 Mac
 - Xcode 27+ 与对应 Command Line Tools
-- Flutter SDK（Dart `^3.13.2`）
+- Flutter SDK 3.50.3（Dart `^3.14.3`）
 - 本机登录钥匙串中的 `TranSnap Local Signing` 代码签名证书（配置指南见 [macOS 构建与签名说明](docs/macos.md)）
 
 ### 常用命令

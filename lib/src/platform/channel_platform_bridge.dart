@@ -203,6 +203,9 @@ class ChannelPlatformBridge implements SettingsPlatform {
   Future<String?> lookupDefinition(String text) => _methods
       .invokeMethod<String>(MethodNames.lookupDefinition, {'text': text});
 
+  Future<bool> prepareUpdater() async =>
+      (await _methods.invokeMethod<bool>(MethodNames.prepareUpdater))!;
+
   Future<void> appReady() => _methods.invokeMethod<void>(MethodNames.appReady);
 
   Future<void> perfMark(String stage, Stopwatch watch) =>

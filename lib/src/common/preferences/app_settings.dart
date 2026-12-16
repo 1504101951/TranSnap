@@ -41,6 +41,7 @@ class AppSettings {
     this.accentColor = AccentColors.system,
     this.accentForeground = AccentForegrounds.auto,
     this.launchAtLogin = false,
+    this.automaticUpdates = true,
     Map<String, String>? excludedApps,
     List<GlossaryEntry>? glossary,
     Map<TextMode, String>? prompts,
@@ -107,6 +108,7 @@ class AppSettings {
   String accentColor;
   String accentForeground;
   bool launchAtLogin;
+  bool automaticUpdates;
   final Map<String, String> excludedApps;
 
   final List<GlossaryEntry> glossary;
@@ -207,6 +209,7 @@ class AppSettings {
       accentForeground:
           map[PreferenceKeys.accentForeground] as String? ??
           AccentForegrounds.auto,
+      automaticUpdates: map[PreferenceKeys.automaticUpdates] as bool? ?? true,
       launchAtLogin: map[PreferenceKeys.launchAtLogin] as bool? ?? false,
       excludedApps: Map<String, String>.from(
         map[PreferenceKeys.excludedApps] as Map? ?? {},
@@ -346,6 +349,7 @@ class AppSettings {
     PreferenceKeys.accentColor: accentColor,
     PreferenceKeys.accentForeground: accentForeground,
     PreferenceKeys.launchAtLogin: launchAtLogin,
+    PreferenceKeys.automaticUpdates: automaticUpdates,
     PreferenceKeys.excludedApps: excludedApps,
     PreferenceKeys.glossary: [for (final entry in glossary) entry.toMap()],
     for (final entry in PreferenceKeys.prompts.entries)

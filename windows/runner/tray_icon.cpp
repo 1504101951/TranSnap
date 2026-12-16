@@ -249,6 +249,7 @@ void TrayIcon::ShowMenu() {
   add(L"打开图片", kOpenImage);
   add(L"从剪贴板打开图片", kOpenClipboard);
   add();
+  add(L"检查更新", kCheckForUpdates);
   add(L"退出", kQuit);
   HMENU menu = ::CreatePopupMenu();
   HMENU monitors = ::CreatePopupMenu();
@@ -302,6 +303,8 @@ void TrayIcon::ShowMenu() {
     actions_.stop_capture();
   } else if (command == kStopControl) {
     actions_.stop_control();
+  } else if (command == kCheckForUpdates) {
+    actions_.check_for_updates();
   } else if (command == kQuit) {
     actions_.quit();
   }

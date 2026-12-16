@@ -45,6 +45,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
         menu.autoenablesItems = false
+        let update = NSMenuItem(title: "检查更新", action: #selector(checkForUpdates), keyEquivalent: "")
+        update.target = self
         if liveAbort {
             automaticItem = nil
             accessItem = nil
@@ -73,6 +75,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             history.target = self
             menu.addItem(history)
             menu.addItem(.separator())
+            menu.addItem(update)
             let quit = NSMenuItem(title: "退出", action: #selector(quit), keyEquivalent: "q")
             quit.target = self
             menu.addItem(quit)
@@ -141,6 +144,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(screenItem)
 
         menu.addItem(NSMenuItem.separator())
+        menu.addItem(update)
         let quit = NSMenuItem(title: "退出", action: #selector(quit), keyEquivalent: "q")
         quit.target = self
         menu.addItem(quit)
@@ -304,6 +308,14 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     }
 
     @objc private func stopCapture() { bridge?.capture.stop() }
+
+    @objc private func checkForUpdates() {
+        bridge?.requestApplication(AppConstants.checkForUpdatesMethod) { value in
+            if let error = value as? FlutterError {
+                AlertPresenter.present(title: "无法检查更新", info: error.message ?? error.code)
+            }
+        }
+    }
 
     @objc private func toggleAutomatic() {
         bridge?.requestApplication(AppConstants.toggleAutomaticMethod) { [weak self] value in

@@ -2,7 +2,7 @@ import 'package:transnap/src/common/constants/protocol/platform_capabilities.dar
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:transnap/src/common/constants/protocol/channel_names.dart';
@@ -17,6 +17,10 @@ import '../support/settings_pages.dart';
 import '../support/mock_channel.dart';
 
 void main() {
+  final loginSwitch = find.byWidgetPredicate(
+    (w) => w is NativeGlassSwitch && w.label == '登录时启动',
+  );
+
   testWidgets('保存回包缺少凭据状态时保留有效标记，提示可见且下一次编辑使用已提交修订', (tester) async {
     const channel = MethodChannel('test/credential-status');
     final width = TextEditingController();
@@ -95,14 +99,7 @@ void main() {
       SettingsApp(capabilities: PlatformCapability.values.toSet()),
     );
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byWidgetPredicate(
-          (w) => w is NativeGlassSwitchTile && w.title == '登录时启动',
-        ),
-        matching: find.byType(NativeGlassSwitch),
-      ),
-    );
+    await tester.tap(loginSwitch);
     await tester.pumpAndSettle();
     await openSettingsPage(tester, '个性化');
     await tester.tap(find.text('深色'));
@@ -116,10 +113,7 @@ void main() {
     expect(find.text('深色'), findsOneWidget);
     expect(find.text('保存设置'), findsNothing);
     await openSettingsPage(tester, '权限与启动');
-    expect(
-      tester.widget<NativeGlassSwitch>(find.byType(NativeGlassSwitch)).value,
-      true,
-    );
+    expect(tester.widget<NativeGlassSwitch>(loginSwitch).value, true);
   });
 
   testWidgets('无效语言组合保留草稿，修正后自动保存', (tester) async {
@@ -227,31 +221,14 @@ void main() {
       (_) {},
     );
     await tester.pump();
-    await tester.tap(
-      find.descendant(
-        of: find.byWidgetPredicate(
-          (w) => w is NativeGlassSwitchTile && w.title == '登录时启动',
-        ),
-        matching: find.byType(NativeGlassSwitch),
-      ),
-    );
+    await tester.tap(loginSwitch);
     await tester.pumpAndSettle();
     expect(saved[PreferenceKeys.launchAtLogin], true);
     statusGate.complete();
     await loading;
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<NativeGlassSwitch>(find.byType(NativeGlassSwitch)).value,
-      true,
-    );
-    await tester.tap(
-      find.descendant(
-        of: find.byWidgetPredicate(
-          (w) => w is NativeGlassSwitchTile && w.title == '登录时启动',
-        ),
-        matching: find.byType(NativeGlassSwitch),
-      ),
-    );
+    expect(tester.widget<NativeGlassSwitch>(loginSwitch).value, true);
+    await tester.tap(loginSwitch);
     await tester.pumpAndSettle();
     expect(saved[PreferenceKeys.launchAtLogin], false);
     expect(find.text('重新加载设置'), findsNothing);

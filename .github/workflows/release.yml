@@ -28,7 +28,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.47.7
+          flutter-version: 3.50.3
           cache: true
       - env:
           MACOS_SIGNING_P12: ${{ secrets.MACOS_SIGNING_P12 }}
@@ -51,10 +51,20 @@ jobs:
         with:
           name: TranSnap-windows-installer-${{ github.sha }}
           path: dist
+      - name: Verify release archives
+        run: |
+          (cd dist && shasum -a 256 -c SHA256SUMS.txt TranSnap-Setup.exe.sha256)
+      - name: Sign updates and generate appcasts
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          signatures="$(swift scripts/sign_updates.swift dist/TranSnap.zip dist/TranSnap-Setup.exe)"
+          unset SPARKLE_ED_PRIVATE_KEY
+          version="$(sed -n 's/^version: //p' pubspec.yaml)"
+          dart scripts/generate_appcasts.dart "$version" "$signatures"
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          (cd dist && shasum -a 256 -c TranSnap-Setup.exe.sha256)
-          gh release create "$GITHUB_REF_NAME" dist/TranSnap.zip dist/SHA256SUMS.txt dist/TranSnap-Setup.exe dist/TranSnap-Setup.exe.sha256 --title "${GITHUB_REF_NAME#v}" --notes-from-tag --verify-tag
+          gh release create "$GITHUB_REF_NAME" dist/TranSnap.zip dist/SHA256SUMS.txt dist/TranSnap-Setup.exe dist/TranSnap-Setup.exe.sha256 dist/appcast-macos.xml dist/appcast-windows.xml --title "${GITHUB_REF_NAME#v}" --notes-from-tag --verify-tag
       - if: always()
         run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true

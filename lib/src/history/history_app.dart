@@ -10,8 +10,8 @@ import '../common/widgets/feedback/app_tooltip.dart';
 import '../common/widgets/window/window_drag_area.dart';
 import '../common/widgets/glass/native_glass.dart';
 
-import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoActivityIndicator;
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 

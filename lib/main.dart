@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -18,6 +18,7 @@ import 'src/history/history_requests.dart';
 import 'src/history/screenshot/screenshot_history.dart';
 import 'src/history/translation/translation_history.dart';
 import 'src/history/vocabulary/vocabulary.dart';
+import 'src/platform/app_updates.dart';
 import 'src/platform/channel_platform_bridge.dart';
 import 'src/screenshot/screenshot_app.dart';
 import 'src/translation/selection/paste_target.dart';
@@ -105,11 +106,13 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
     },
   );
   late final FontLibrary fonts;
+  final updates = AppUpdates(bridge);
   final settings = SettingsController(
     initial: initial,
     platform: bridge,
     verifier: const DefaultTranslationServiceVerifier(),
     onSaved: (candidate) {
+      updates.schedule(candidate.automaticUpdates);
       final closedId = session.dismissIfServiceRemoved({
         for (final service in candidate.services) service.id,
       });
@@ -166,6 +169,9 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
   final gestures = SelectionGestureDetector();
   bridge.handleApplicationRequests((call) async {
     switch (call.method) {
+      case MethodNames.checkForUpdates:
+        await updates.check();
+        return null;
       case MethodNames.getSettings:
       case DartEngineMethodNames.saveSettings:
       case MethodNames.saveDrawingPreferences:
@@ -307,6 +313,7 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
     ),
   );
   await bridge.appReady();
+  updates.schedule(settings.current.automaticUpdates);
   unawaited(bridge.perfMark('launch-dart-ready', total));
 }
 

@@ -1,17 +1,19 @@
 name: transnap
 description: macOS 26+ 全局选区翻译。Flutter/Dart 负责应用与业务；Swift 提供系统桥与原生玻璃材料。
 publish_to: "none"
-# Release metadata supplies the macOS app version and build number.
 version: 1.0.8+28
 
 environment:
-  sdk: ^3.13.2
+  sdk: ^3.14.3
 
 dependencies:
   flutter:
     sdk: flutter
-  flutter_localizations:
-    sdk: flutter
+  material_ui: ^1.14.0
+  cupertino_ui: ^1.1.8
+  auto_updater: 2.0.0
+  auto_updater_sparkle: 1.0.0
+  auto_updater_winsparkle: 1.0.0
   characters: ^1.4.1
   crypto: ^3.0.7
   sqlite3: ^3.6.0

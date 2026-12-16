@@ -9,7 +9,7 @@ import '../../common/constants/style/interaction_metrics.dart';
 import '../../common/constants/style/motion_metrics.dart';
 import '../../common/constants/translation/text_mode.dart';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../common/widgets/recognition/recognized_code_row.dart';
 import '../../common/widgets/recognition/markdown_view.dart';

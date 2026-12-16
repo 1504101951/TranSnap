@@ -6,6 +6,8 @@
 #include <winrt/base.h>
 
 #include <algorithm>
+#include <atomic>
+#include <bit>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
@@ -39,6 +41,35 @@ namespace {
 using flutter::EncodableList;
 using flutter::EncodableMap;
 using flutter::EncodableValue;
+
+std::atomic<HWND> update_window{nullptr};
+
+int __cdecl CanInstallUpdate() {
+  const auto window = update_window.load();
+  DWORD_PTR allowed = 0;
+  return window && ::SendMessageTimeoutW(window, PlatformBridge::kCanInstallUpdate, 0, 0,
+                                         SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT, 5000, &allowed) &&
+         allowed != 0;
+}
+
+bool PrepareUpdater(HWND window) {
+  if (!::FindResourceA(nullptr, "EdDSAPub", "EDDSA")) return false;
+  static const auto library = ::LoadLibraryExW(L"WinSparkle.dll", nullptr,
+      LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+  if (!library) return false;
+  const auto automatic = std::bit_cast<void(__cdecl*)(int)>(
+      ::GetProcAddress(library, "win_sparkle_set_automatic_check_for_updates"));
+  const auto version = std::bit_cast<void(__cdecl*)(const wchar_t*)>(
+      ::GetProcAddress(library, "win_sparkle_set_app_build_version"));
+  const auto guard = std::bit_cast<void(__cdecl*)(int(__cdecl*)())>(
+      ::GetProcAddress(library, "win_sparkle_set_can_shutdown_callback"));
+  if (!automatic || !version || !guard) return false;
+  automatic(0);
+  version(std::to_wstring(FLUTTER_VERSION_BUILD).c_str());
+  update_window.store(window);
+  guard(CanInstallUpdate);
+  return true;
+}
 
 const std::map<std::string, std::pair<int64_t, int64_t>>& AccentSwatches() {
   static const std::map<std::string, std::pair<int64_t, int64_t>> swatches{
@@ -161,6 +192,7 @@ PlatformBridge::PlatformBridge(flutter::BinaryMessenger* messenger, OverlayWindo
 }
 
 PlatformBridge::~PlatformBridge() {
+  update_window.store(nullptr);
   mcp_.reset();
   screenshots_.reset();
 }
@@ -309,6 +341,18 @@ void PlatformBridge::SetWindowHandlers(std::function<void()> settings_changed,
 
 void PlatformBridge::SystemAppearanceChanged() {
   BroadcastAppearance();
+}
+
+void PlatformBridge::CheckForUpdates() {
+  platform_->InvokeMethod(
+      protocol::kCheckForUpdates, nullptr,
+      std::make_unique<flutter::MethodResultFunctions<EncodableValue>>(
+          nullptr,
+          [this](const std::string& code, const std::string& message, const EncodableValue*) {
+            message_window::Show(L"无法检查更新", Utf16FromUtf8(message.empty() ? code : message),
+                                 protocol::kAcknowledgeButton, PrefersDark());
+          },
+          nullptr));
 }
 
 void PlatformBridge::ToggleAutomatic() {
@@ -497,6 +541,12 @@ bool PlatformBridge::HandleLocal(const Call& call, Result& result) {
     app_fonts::Update(args);
     BroadcastAppearance();
     result->Success();
+  } else if (method == protocol::kPrepareUpdater) {
+    if (PrepareUpdater(overlay_window_)) {
+      result->Success(EncodableValue(true));
+    } else {
+      result->Error(protocol::kUpdaterUnavailableError, "更新组件或签名公钥不可用。");
+    }
   } else if (method == protocol::kAppReady) {
     app_ready_();
     result->Success();
@@ -678,7 +728,9 @@ bool PlatformBridge::HandleLocal(const Call& call, Result& result) {
     }
     result->Success();
   } else if (method == protocol::kSystemStatus) {
+    const std::string version = FLUTTER_VERSION;
     result->Success(EncodableValue(EncodableMap{
+        {EncodableValue(protocol::kAppVersionKey), EncodableValue(version.substr(0, version.find('+')))},
         {EncodableValue(protocol::kLoginNeedsApprovalKey), EncodableValue(false)},
     }));
   } else {

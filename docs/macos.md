@@ -42,8 +42,16 @@ base64 -i ~/TranSnap-signing.p12 | gh secret set MACOS_SIGNING_P12
 gh secret set MACOS_SIGNING_P12_PASSWORD
 ```
 
-3. Release 标题为版本号，说明取自标签附注，附件为 `TranSnap.zip` 与 `SHA256SUMS.txt`。
+3. Release 标题为版本号，说明取自标签附注。CI 核对两端 SHA-256，上传 `TranSnap.zip`、`SHA256SUMS.txt`、`TranSnap-Setup.exe`、`TranSnap-Setup.exe.sha256` 及两份更新清单。
 4. 用户通过 `scripts/install.sh` 在线安装或更新最新 Release，用法见 README「安装与运行」。
+
+### 应用内更新
+
+1. 「设置 → 通用」显示当前版本和「自动检查更新」。主 Dart 引擎默认在启动及每隔 86400 秒发起一次后台检查。关闭后取消计时器，间隔为 0。菜单栏和设置页均可手动「检查更新」。Sparkle 内置调度和自动下载关闭，附属窗口不安排检查。
+2. `auto_updater_sparkle` 使用 Sparkle 2.10.1 读取 [appcast-macos.xml](https://github.com/1504101951/TranSnap/releases/latest/download/appcast-macos.xml)。用户确认后下载指定标签的 ZIP，解压前根据 `SUPublicEDKey` 验证签名。安装前请先处理采集及录屏、长截图结果。插件没有开放可否决安装的 delegate，退出时的丢弃确认无法保证在安装前阻止更新。
+3. 发布版本采用 `主.次.修订+构建号`。三段版本用于标签、`CFBundleShortVersionString` 和 `sparkle:shortVersionString`。正整数构建号用于 `CFBundleVersion` 和 `sparkle:version`，每次发布需递增，跨主版本也不重置。两端仅接受更高构建号。
+4. 在 macOS 发布任务中，`scripts/sign_updates.swift` 从环境变量 `SPARKLE_ED_PRIVATE_KEY` 读取 Base64 编码的 32 字节 Ed25519 种子，核对派生公钥与 `Info.plist` 后用 CryptoKit 签名两个文件。私钥不落盘，签名后清除环境变量。`scripts/generate_appcasts.dart` 将签名、文件字节数及固定标签下载地址写入各自清单。
+5. 打包时先签 Sparkle 的 XPC 服务、Autoupdate 和 Updater.app，再签 framework 和主应用。[Sparkle 的一致性检查](https://github.com/sparkle-project/Sparkle/blob/2.10.1/Autoupdate/SUCodeSigningVerifier.m#L26-L77) 读取旧应用的指定要求，再校验新版所有架构。固定自签名的要求包含 Bundle ID 与叶证书指纹，须保留同一张证书和私钥。仅证书名称相同不足以匹配。
 
 ### 允许保留的工具提示
 

@@ -318,6 +318,12 @@ resign() {
 while IFS= read -r -d '' library; do
   resign "$library"
 done < <(find "$package_stage/TranSnap.app/Contents" -type f -name '*.dylib' -print0)
+sparkle="$package_stage/TranSnap.app/Contents/Frameworks/Sparkle.framework/Versions/Current"
+for service in "$sparkle"/XPCServices/*.xpc; do
+  resign "$service"
+done
+resign "$sparkle/Autoupdate"
+resign "$sparkle/Updater.app"
 for framework in "$package_stage/TranSnap.app/Contents/Frameworks/"*.framework; do
   resign "$framework"
 done

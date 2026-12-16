@@ -75,6 +75,7 @@ class SettingsSession extends ChangeNotifier {
   Set<String> _credentialIds = {};
   final Map<String, Map<String, String>?> _credentials = {};
   SettingsPage _page = SettingsPage.general;
+  bool _checkingUpdates = false;
   String? _languagePackStatus;
   bool? _historyRecording;
   bool _savingHistoryRecording = false;
@@ -90,6 +91,7 @@ class SettingsSession extends ChangeNotifier {
   AutosaveState get autosave => _autosave;
   String? get recordingTarget => _recordingTarget;
   SettingsPage get page => _page;
+  bool get checkingUpdates => _checkingUpdates;
   String? get languagePackStatus => _languagePackStatus;
   bool? get historyRecording => _historyRecording;
   bool get savingHistoryRecording => _savingHistoryRecording;
@@ -178,6 +180,20 @@ class SettingsSession extends ChangeNotifier {
     } on PlatformException catch (_) {}
     if (opened == true || _disposed) return;
     _report('无法打开链接');
+  }
+
+  Future<void> checkForUpdates() async {
+    if (_checkingUpdates) return;
+    _checkingUpdates = true;
+    _changed();
+    try {
+      await channel.invokeMethod<void>(MethodNames.checkForUpdates);
+    } on PlatformException catch (error) {
+      _report(error.message ?? '无法检查更新');
+    } finally {
+      _checkingUpdates = false;
+      _changed();
+    }
   }
 
   Future<void> openSystemPane(String method) =>

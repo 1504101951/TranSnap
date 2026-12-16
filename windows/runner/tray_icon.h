@@ -16,6 +16,7 @@ class TrayIcon {
     std::function<void(bool)> open_image;
     std::function<void()> stop_capture;
     std::function<void()> stop_control;
+    std::function<void()> check_for_updates;
     std::function<void()> quit;
   };
 
@@ -31,7 +32,7 @@ class TrayIcon {
  private:
   enum Command : UINT {
     kOpenSettings = 1, kOpenHistory, kToggleAutomatic, kQuit, kRegion, kOpenImage,
-    kOpenClipboard, kStopCapture, kStopControl, kMonitor = 100
+    kOpenClipboard, kStopCapture, kStopControl, kCheckForUpdates, kMonitor = 100
   };
 
   void Add(bool modify = false);

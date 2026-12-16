@@ -5,13 +5,21 @@ Windows x64 版本**待真机验收**。最低系统为 Windows 10 2004（build 
 ## 1. 获取与安装
 
 - 在 [Windows 工作流](https://github.com/1504101951/TranSnap/actions/workflows/windows.yml) 成功的运行记录中下载 `TranSnap-windows-x64-<提交号>`，完整解压后运行 `TranSnap.exe`。保留同目录的 DLL、`data` 和 MCP 助手。安装测试使用 `TranSnap-windows-installer-<提交号>`。
-- 正式分发只通过 [GitHub Releases](https://github.com/1504101951/TranSnap/releases)。选择带有 `TranSnap-Setup.exe` 和 `TranSnap-Setup.exe.sha256` 的版本，在下载目录用 `Get-FileHash .\TranSnap-Setup.exe -Algorithm SHA256` 核对。安装程序暂未签名，SmartScreen 提示的处理见 [README](../README.md#安装与运行)。
+- 正式分发只通过 [GitHub Releases](https://github.com/1504101951/TranSnap/releases)。选择带有 `TranSnap-Setup.exe` 和 `TranSnap-Setup.exe.sha256` 的版本，在下载目录用 `Get-FileHash .\TranSnap-Setup.exe -Algorithm SHA256` 核对。安装程序未使用 Authenticode 签名，SmartScreen 提示的处理见 [README](../README.md#安装与运行)。
 - 程序默认安装到当前用户的 `%LOCALAPPDATA%\Programs\TranSnap`，建立开始菜单快捷方式和卸载项。安装前请求已有实例正常退出，等待最多 30 秒。请先处理未保存的结果。安装完成后启动应用。静默安装参数为 `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-`。
 - 卸载默认保留设置、凭据和历史。交互卸载时可勾选「同时删除我的设置与历史」，同时清理下载字体和操控日志。静默卸载保留上述数据。用户导出的文件和导入的贴纸图片保留。
 
+### 应用内更新
+
+1. 在托盘或「设置 → 通用」点击「检查更新」。通用页显示三段版本号。「自动检查更新」默认开启，启动时及每 86400 秒检查 [appcast-windows.xml](https://github.com/1504101951/TranSnap/releases/latest/download/appcast-windows.xml)。主 Dart 引擎负责定时，关闭时取消计时器，间隔为 0，仅手动检查。WinSparkle 的定时检查单独禁用，因为它会将小于 3600 秒的间隔提高到 3600 秒。
+2. `win_sparkle_set_app_build_version` 使用 `FLUTTER_VERSION_BUILD`，对应 `pubspec.yaml` 中 `+` 后的正整数。每次发布都要递增。WinSparkle 只提示 `sparkle:version` 更高的版本，`sparkle:shortVersionString` 用于展示。
+3. 用户确认后下载对应标签下的 `TranSnap-Setup.exe`。WinSparkle 以 `Runner.rc` 中类型为 `EDDSA` 的 `EdDSAPub` 资源校验 `sparkle:edSignature`。签名由 [macOS 发布任务](macos.md#应用内更新) 使用仓库密钥 `SPARKLE_ED_PRIVATE_KEY` 生成。应用内验签与 Windows Authenticode 相互独立。
+4. `win_sparkle_set_can_shutdown_callback` 在启动安装程序前向主线程查询退出流程使用的 `CaptureController::Pending()`。活动采集、未处理结果或查询失败都会阻止安装，WinSparkle 提示处理未保存内容。处理后可重试。清单通过 `sparkle:installerArguments` 传入上述静默参数，安装程序请求实例退出，`[Run]` 使用 `nowait`，静默安装也会启动应用。
+5. 发行目录须包含 `WinSparkle.dll` 和 `auto_updater_winsparkle_plugin.dll`。打包脚本检查两者存在且为 x64。
+
 ## 2. 界面与数据
 
-1. 手动启动打开设置，登录启动只显示托盘图标。重复启动打开已有实例的设置。托盘提供设置、翻译历史、仅使用快捷键、区域截图、截取显示器、打开图片、从剪贴板打开图片与退出。活动期间可停止采集、实时翻译或操控。
+1. 手动启动打开设置，登录启动只显示托盘图标。重复启动打开已有实例的设置。托盘提供设置、翻译历史、仅使用快捷键、区域截图、截取显示器、打开图片、从剪贴板打开图片、检查更新与退出。活动期间可停止采集、实时翻译或操控。
 2. 选中文字由 UI Automation 读取。读取失败时可用 Ctrl+C 复制并还原剪贴板。密码框不读取。排除应用按可执行文件路径识别。系统翻译、词典释义、生词本与 macOS 权限向导在 Windows 隐藏。
 3. 翻译、输入翻译与截图没有默认全局快捷键。全局快捷键至少包含 Ctrl、Alt 或 Win，保留文本编辑组合键。截图工具栏修饰键可选 Ctrl、Alt、Shift、Win，常用组以外未分配修饰键的组仅在设置中出现。全局与工具栏快捷键不能冲突。
 4. 区域截图冻结每个显示器的原始像素。托盘「截取显示器」选中指定整屏。支持编辑、复制 PNG 与位图、保存、桌面贴图、通过翻译卡片阅读识别文字，以及在原图上逐段翻译、按住空格对照。Windows OCR 依赖系统已安装的识别语言。[微软文档](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr)仅对具有包身份的桌面应用提供支持，独立解压或纯 Inno 安装没有包身份，截图识别、原位翻译、实时翻译和 MCP 文字输出均需实机核验。表格按普通文本行输出，二维码和条码入口隐藏。截图历史最多保留 100 条和 30 天，可拼接、拆分、比较或在资源管理器中显示。
@@ -36,7 +44,7 @@ Windows x64 版本**待真机验收**。最低系统为 Windows 10 2004（build 
 
 ## 4. 本机构建
 
-在 Windows x64 上安装 Flutter 3.47.7、Visual Studio 的「使用 C++ 的桌面开发」工作负载、Windows SDK 和 PowerShell 7。打包使用 [Inno Setup](https://jrsoftware.org/isdl.php) 7.1.1 x64。以下命令从仓库根目录运行。将最后一条命令的编译器路径替换为本机位置。
+在 Windows x64 上安装 Flutter 3.50.3、Visual Studio 的「使用 C++ 的桌面开发」工作负载、Windows SDK 和 PowerShell 7。打包使用 [Inno Setup](https://jrsoftware.org/isdl.php) 7.1.1 x64。以下命令从仓库根目录运行。将最后一条命令的编译器路径替换为本机位置。
 
 ```powershell
 flutter pub get
@@ -49,7 +57,7 @@ ctest --test-dir build/native-tests -C Release --output-on-failure
 ./scripts/package-windows.ps1 -Compiler 'C:\Tools\Inno Setup 7\ISCC.exe'
 ```
 
-运行目录为 `build/windows/x64/runner/Release`。打包脚本校验应用与 `pubspec.yaml` 的版本、必要文件及根目录程序与 DLL 的 x64 架构。输出 `dist/TranSnap-Setup.exe` 和单独的 SHA-256 文件。安装程序保持未签名。
+运行目录为 `build/windows/x64/runner/Release`。打包脚本校验应用与 `pubspec.yaml` 的版本、必要文件及根目录程序与 DLL 的 x64 架构。输出 `dist/TranSnap-Setup.exe` 和单独的 SHA-256 文件。安装程序未使用 Authenticode 签名。
 
 ## 5. CI 与验收
 
