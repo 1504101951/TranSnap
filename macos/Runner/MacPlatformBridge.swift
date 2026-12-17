@@ -1,4 +1,5 @@
 import Cocoa
+import UniformTypeIdentifiers
 import Carbon
 import CoreServices
 import Security
@@ -14,6 +15,8 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
     private let overlay: OverlayPanelController
     private let selectionMonitor: SelectionMonitor
     let screenshot = ScreenshotWindowController()
+    @MainActor lazy var voice = SpeechController(bridge: self)
+    @MainActor lazy var documents = DocumentWindow(bridge: self)
     @MainActor lazy var live: LiveRegionCoordinator = LiveRegionCoordinator(bridge: self, controls: self.capture)
     @MainActor lazy var capture: CaptureWindowController = {
         let controller = CaptureWindowController(screenshot: screenshot)
@@ -42,6 +45,10 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
     private var inputAnchor: InputAnchor?
     private var inputSelection: AXUIElement?
     var closePermissionWizard: (() -> Void)?
+    var showSpeechPermissions: (() -> Void)?
+    var showSpeechSettings: (() -> Void)?
+    var recordingsChanged: ((Any?) -> Void)?
+    var speechStateChanged: ((Any?) -> Void)?
     var requestInterceptor: ((FlutterMethodCall, @escaping FlutterResult) -> Bool)?
     var shortcutRecorder: ((SelectionMonitor.HotKeyBinding) -> Void)?
     private(set) var recognitionCaptureId: String?
@@ -115,6 +122,27 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
         if requestInterceptor?(call, result) == true { return }
         let args = call.argumentsDictionary
         switch call.method {
+        case AppConstants.speechCatalogMethod,
+             AppConstants.beginSpeechMethod,
+             AppConstants.endSpeechMethod,
+             AppConstants.pauseSpeechMethod,
+             AppConstants.transcribeAudioMethod,
+             AppConstants.readSpeechAudioMethod,
+             AppConstants.identifySpeakersMethod,
+             AppConstants.meetingPromptMethod,
+             AppConstants.publishCaptionMethod,
+             AppConstants.showCaptionMethod,
+             AppConstants.captionMenuMethod,
+             AppConstants.positionCaptionMethod,
+             AppConstants.showMeetingMethod,
+             AppConstants.meetingInfoMethod,
+             AppConstants.meetingPlaybackMethod,
+             AppConstants.exportMeetingAudioMethod,
+             AppConstants.closeMeetingMethod,
+             AppConstants.openRecordingsMethod,
+             AppConstants.requestMicrophoneAccessMethod,
+             AppConstants.startWindowDragMethod:
+            Task { @MainActor in await self.voice.handle(call, result) }
         case AppConstants.showOverlayMethod:
             guard let sessionId = args["sessionId"] as? String,
                   let x = args["x"] as? Double,
@@ -271,7 +299,11 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
                     ?? (settings[AppConstants.screenshotSaveDirectoryKey] as? String)).path
             result(settings)
         case AppConstants.openSettingsMethod:
-            MainActor.assumeIsolated { StatusBarController.shared.showSettings?() }
+            if args["page"] as? String == "speechRecognition" {
+                showSpeechSettings?()
+            } else {
+                MainActor.assumeIsolated { StatusBarController.shared.showSettings?() }
+            }
             result(nil)
         case AppConstants.chooseScreenshotDirectoryMethod:
             let panel = NSOpenPanel()
@@ -452,8 +484,12 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             }
             let panel = NSSavePanel()
             panel.nameFieldStringValue = suggestedName
-            panel.allowedContentTypes = (suggestedName as NSString).pathExtension.lowercased() == "json"
-                ? [.json] : [.commaSeparatedText]
+            switch (suggestedName as NSString).pathExtension.lowercased() {
+            case "json": panel.allowedContentTypes = [.json]
+            case "md": panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
+            case "txt": panel.allowedContentTypes = [.plainText]
+            default: panel.allowedContentTypes = [.commaSeparatedText]
+            }
             NSApp.activate(ignoringOtherApps: true)
             panel.begin { response in
                 guard response == .OK, let url = panel.url else { result(nil); return }
@@ -521,6 +557,8 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             ])
         case AppConstants.permissionWizardStatusMethod:
             result([
+                "speechPermissions": MainActor.assumeIsolated { voice.requestedPermissions.map(\.rawValue) },
+                "microphone": SpeechController.canRecordMicrophone,
                 "accessibility": AccessibilitySelection.isTrusted(prompt: false),
                 "screenAccess": ScreenCaptureService.isAuthorized(),
                 "finishedOrSkipped": AppPreferences.store.bool(forKey: AppConstants.permissionWizardFinishedKey),
@@ -529,6 +567,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             AppPreferences.store.set(true, forKey: AppConstants.permissionWizardFinishedKey)
             result(nil)
         case AppConstants.closePermissionWizardMethod:
+            MainActor.assumeIsolated { voice.requestedPermissions.removeAll() }
             closePermissionWizard?()
             result(nil)
         case AppConstants.applicationSupportPathMethod:
@@ -538,6 +577,13 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
         case AppConstants.mcpHelperPathMethod:
             let executable = Bundle.main.executableURL!.deletingLastPathComponent()
             result(executable.appendingPathComponent(AppConstants.mcpHelperName).path)
+        case AppConstants.recordingsChangedMethod:
+            recordingsChanged?(call.arguments)
+            MainActor.assumeIsolated { voice.windows.refresh(args["id"] as? String) }
+            result(nil)
+        case AppConstants.publishSpeechStateMethod:
+            speechStateChanged?(call.arguments)
+            result(nil)
         case AppConstants.historyChangedMethod:
             NotificationCenter.default.post(name: AppConstants.historyChangedNotification, object: nil)
             result(nil)
@@ -651,7 +697,9 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             }
         }
         guard let automatic = settings[AppConstants.automaticKey] as? Bool,
-              shortcuts.count == GlobalHotKey.allCases.count,
+              GlobalHotKey.allCases.allSatisfy({ purpose in
+                  shortcuts[purpose] != nil || (!GlobalHotKey.preset.contains(purpose) && settings[purpose.preferenceKey] == nil)
+              }),
               let excluded = settings[AppConstants.excludedAppsKey] as? [String: String],
               let login = settings[AppConstants.launchAtLoginKey] as? Bool,
               credentials.values.allSatisfy({ $0 is NSNull || $0 is [String: String] }) else {
@@ -687,7 +735,10 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             NativeGlassFactory.preview = [:]
             NotificationCenter.default.post(name: AppConstants.appearanceChangedNotification, object: nil)
             screenshot.toolbarPreferencesChanged()
-            DispatchQueue.main.async { StatusBarController.shared.updateAutomatic(automatic) }
+            DispatchQueue.main.async {
+                StatusBarController.shared.updateAutomatic(automatic)
+                StatusBarController.shared.reloadMenu()
+            }
             result(nil)
         } catch {
             let originalError = error

@@ -1,4 +1,5 @@
 import '../../common/preferences/language_direction.dart';
+import '../../common/utils/han.dart';
 
 typedef ForeignSpan = ({int start, int end, String text});
 
@@ -17,7 +18,8 @@ abstract final class ForeignTerms {
   };
 
   static const _cjkRange =
-      r'\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\u{20000}-\u{3134F}';
+      r'\u3040-\u30FF\uAC00-\uD7AF'
+      '${Han.ranges}';
   static const _latinLetter =
       r'A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F\u1E00-\u1EFF';
 

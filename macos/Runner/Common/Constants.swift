@@ -30,7 +30,53 @@ enum ScrollCaptureMode: String {
     case manual, automatic
 }
 
+enum SpeechAction: String { case captions, meeting, pauseMeeting, discardMeeting, source, exit }
+enum SpeechUse: String { case caption, meeting }
+enum SoundSource: String, CaseIterable { case microphone, system }
+enum SpeechEngine: String { case system, openAI }
+enum SpeechEvent: String { case samples, text, status, error }
+
 enum AppConstants {
+    static let showSpeechSettingsMethod = "showSpeechSettings"
+    static let requestMicrophoneAccessMethod = "requestMicrophoneAccess"
+    static let captionEntrypoint = "captionMain"
+    static let meetingEntrypoint = "meetingMain"
+    static let speechFailedError = "speech_failed"
+    static let captionShortcutKey = "captionShortcut"
+    static let meetingShortcutKey = "meetingShortcut"
+    static let meetingSourceKey = "meetingSource"
+    static let speechRate = 16000
+    static let meetingRate = 48000
+    static let captionPositionsKey = "captionPositions"
+
+    static let speechCatalogMethod = "speechCatalog"
+    static let beginSpeechMethod = "beginSpeech"
+    static let endSpeechMethod = "endSpeech"
+    static let pauseSpeechMethod = "pauseSpeech"
+    static let speechEventMethod = "speechEvent"
+    static let speechCommandMethod = "speechCommand"
+    static let transcribeAudioMethod = "transcribeAudio"
+    static let readSpeechAudioMethod = "readSpeechAudio"
+    static let identifySpeakersMethod = "identifySpeakers"
+    static let meetingPromptMethod = "meetingPrompt"
+    static let recordingsChangedMethod = "recordingsChanged"
+    static let publishCaptionMethod = "publishCaption"
+    static let showCaptionMethod = "showCaption"
+    static let captionMenuMethod = "captionMenu"
+    static let positionCaptionMethod = "positionCaption"
+    static let showMeetingMethod = "showMeeting"
+    static let meetingInfoMethod = "meetingInfo"
+    static let meetingPlaybackMethod = "meetingPlayback"
+    static let exportMeetingAudioMethod = "exportMeetingAudio"
+    static let closeMeetingMethod = "closeMeeting"
+    static let publishSpeechStateMethod = "publishSpeechState"
+    static let openRecordingsMethod = "openRecordings"
+    static let documentSize = NSSize(width: 760, height: 640)
+    static let documentMinimumSize = NSSize(width: 600, height: 400)
+    static let documentInfoMethod = "documentInfo"
+    static let readDocumentPageMethod = "readDocumentPage"
+    static let closeDocumentMethod = "closeDocument"
+    static let cancelDocumentMethod = "cancelDocument"
     static let windowStartupChannel = "transnap/window_startup"
     static let windowReadyMethod = "windowReady"
     static let windowStartupTimeout: TimeInterval = 5
@@ -200,7 +246,7 @@ enum AppConstants {
     static let checkForUpdatesMethod = "checkForUpdates"
     static let appReadyMethod = "appReady"
     static let capabilitiesMethod = "capabilities"
-    static let platformCapabilities = ["appleTranslation", "dictionary", "permissions", "screenshot", "barcode", "recording", "systemClickEffect", "webm", "liveTranslation", "mcp", "defaultShortcuts"]
+    static let platformCapabilities = ["speech", "systemRecognition", "fluidAudio", "appleTranslation", "dictionary", "permissions", "screenshot", "barcode", "recording", "systemClickEffect", "webm", "liveTranslation", "mcp", "defaultShortcuts", "menuDrop"]
     static let appStartFailedMethod = "appStartFailed"
     static let perfMarkMethod = "perfMark"
     static let appearanceChangedMethod = "appearanceChanged"
@@ -274,6 +320,7 @@ enum AppConstants {
     static let publishFontStateMethod = "publishFontState"
     static let hideOverlayMethod = "hideOverlay"
     static let hideOverlayTooltipMethod = "hideOverlayTooltip"
+    static let documentEntrypoint = "documentMain"
     static let historyEntrypoint = "historyMain"
     static let keychainFailedError = "keychain_failed"
     static let credentialsKeychainService = "com.coolyang.transnap.credentials"
@@ -746,12 +793,18 @@ enum GlobalHotKey: CaseIterable {
     case translate
     case input
     case screenshot
+    case captions
+    case meeting
+
+    static let preset: [GlobalHotKey] = [.translate, .input, .screenshot]
 
     var preferenceKey: String {
         switch self {
         case .translate: AppConstants.shortcutKey
         case .input: AppConstants.inputShortcutKey
         case .screenshot: AppConstants.screenshotShortcutKey
+        case .captions: AppConstants.captionShortcutKey
+        case .meeting: AppConstants.meetingShortcutKey
         }
     }
 
@@ -760,15 +813,19 @@ enum GlobalHotKey: CaseIterable {
         case .translate: "全局翻译快捷键"
         case .input: "输入翻译快捷键"
         case .screenshot: "区域截图快捷键"
+        case .captions: "实时字幕快捷键"
+        case .meeting: "开始/停止录音快捷键"
         }
     }
 
-    var defaultShortcut: [String: Any] {
-        let label = switch self {
+    var defaultShortcut: [String: Any]? {
+        let label: String? = switch self {
         case .translate: "T"
         case .input: "R"
         case .screenshot: "S"
+        case .captions, .meeting: nil
         }
+        guard let label else { return nil }
         return ["key": "Key\(label)", "modifiers": ["control", "alt"], "label": label]
     }
 

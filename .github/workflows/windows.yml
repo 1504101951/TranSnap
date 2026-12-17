@@ -39,7 +39,10 @@ jobs:
           cache: true
       - run: flutter pub get
       - if: github.event_name != 'push' || github.ref_type != 'tag'
-        run: flutter test --no-pub test/settings/mcp_windows_test.dart
+        run: flutter test --no-pub test/settings/mcp_windows_test.dart test/speech test/translation/document
+      - name: Prepare sherpa-onnx x64
+        shell: pwsh
+        run: ./scripts/prepare-windows-speech.ps1
       - run: flutter build windows --release --no-pub
       - run: cmake -S windows/test -B build/native-tests
       - run: cmake --build build/native-tests --config Release

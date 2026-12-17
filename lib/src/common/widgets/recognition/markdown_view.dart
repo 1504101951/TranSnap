@@ -109,7 +109,12 @@ List<String> _tableCells(String line) {
 }
 
 class MarkdownView extends StatelessWidget {
-  const MarkdownView({super.key, required this.source});
+  const MarkdownView({super.key, required this.source, this.textBuilder});
+
+  final Widget Function(String text, TextStyle style)? textBuilder;
+
+  Widget _text(String text, TextStyle style) =>
+      textBuilder?.call(text, style) ?? Text(text, style: style);
 
   final String source;
 
@@ -144,15 +149,15 @@ class MarkdownView extends StatelessWidget {
 
   Widget _block(MarkdownBlock block, TextStyle body, ColorScheme colors) =>
       switch (block) {
-        MarkdownHeading(:final text) => Text(
+        MarkdownHeading(:final text) => _text(
           text,
-          style: body.copyWith(
+          body.copyWith(
             fontSize: 15,
             height: 22 / 15,
             fontWeight: FontWeight.w600,
           ),
         ),
-        MarkdownParagraph(:final text) => Text(text, style: body),
+        MarkdownParagraph(:final text) => _text(text, body),
         MarkdownList(:final items) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -164,7 +169,7 @@ class MarkdownView extends StatelessWidget {
                   children: [
                     Text('•', style: body),
                     const SizedBox(width: 6),
-                    Expanded(child: Text(item, style: body)),
+                    Expanded(child: _text(item, body)),
                   ],
                 ),
               ),
@@ -185,9 +190,9 @@ class MarkdownView extends StatelessWidget {
                           horizontal: 8,
                           vertical: 4,
                         ),
-                        child: Text(
+                        child: _text(
                           cell,
-                          style: index == 0
+                          index == 0
                               ? body.copyWith(fontWeight: FontWeight.w600)
                               : body,
                         ),

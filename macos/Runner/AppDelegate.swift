@@ -70,6 +70,14 @@ class AppDelegate: FlutterAppDelegate {
         StatusBarController.shared.refreshSettings = { [weak self] in self?.settingsWindow.refresh() }
         StatusBarController.shared.showHistory = { [weak self] in self?.historyWindow.show() }
         StatusBarController.shared.install()
+        bridge.showSpeechPermissions = { [weak self] in self?.permissionWizard.show() }
+        bridge.showSpeechSettings = { [weak self] in self?.settingsWindow.show(then: AppConstants.showSpeechSettingsMethod) }
+        bridge.recordingsChanged = { [weak self] value in
+            self?.historyWindow.invoke(AppConstants.recordingsChangedMethod, arguments: value)
+        }
+        bridge.speechStateChanged = { [weak self] value in
+            self?.settingsWindow.invoke(AppConstants.publishSpeechStateMethod, arguments: value)
+        }
         bridge.closePermissionWizard = { [weak self] in self?.permissionWizard.close() }
         tutorial = TutorialCoordinator.install(
             bridge: bridge,
@@ -132,11 +140,17 @@ class AppDelegate: FlutterAppDelegate {
                 return .terminateCancel
             }
         }
-        settingsWindow.shutdown()
-        tutorial?.shutdown()
-        permissionWizard.close()
-        historyWindow.close()
         Task { @MainActor in
+            if let voice = self.bridge?.voice, voice.isRecording || voice.windows.captionOpen {
+                guard await voice.confirmExit() else {
+                    sender.reply(toApplicationShouldTerminate: false)
+                    return
+                }
+            }
+            self.settingsWindow.shutdown()
+            self.tutorial?.shutdown()
+            self.permissionWizard.close()
+            self.historyWindow.close()
             await capture.shutdown()
             sender.reply(toApplicationShouldTerminate: true)
         }

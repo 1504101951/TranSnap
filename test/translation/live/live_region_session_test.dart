@@ -166,6 +166,55 @@ const _transient = TranslationFailureKind.transient;
 const _halfSecond = Duration(milliseconds: 500);
 
 void main() {
+  test('纯段落沿用实时翻译调度，整页等最后一批完成，重复、同语种和数字按原序返回', () async {
+    final provider = ScriptedProvider();
+    final clock = ManualClock();
+    final session = LiveRegionSession(
+      providerFor: (_) => provider,
+      detectLanguage: (text) async => text.contains('中') ? 'zh-CN' : 'en',
+      clock: clock,
+    )..start(_settings(secondary: null), 1);
+    final page = session.translateParagraphs([
+      '中文',
+      '42',
+      '中文',
+      for (var i = 0; i < 21; i++) 'Word $i',
+    ]);
+    await _delivered(session);
+    provider.complete(0, [for (var i = 0; i < 18; i++) '词 $i', '词 18']);
+    await _delivered(session);
+    clock.elapse(_halfSecond);
+    await _delivered(session);
+    provider.complete(1, ['词 19', '词 20']);
+    expect(await page, ['中文', '42', '中文', for (var i = 0; i < 21; i++) '词 $i']);
+    final cancelled = session.translateParagraphs(['Another page']);
+    final result = expectLater(cancelled, throwsA(isA<TranslationFailure>()));
+    session.discard(2);
+    await result;
+  });
+
+  test('单页服务失败可重试，暂停时的旧译文不进入继续后的页面', () async {
+    final provider = ScriptedProvider(parallel: false);
+    final session = _session(provider, ManualClock())..start(_settings(), 1);
+    final page = session.translateParagraphs(['Hello']);
+    final failure = expectLater(
+      page,
+      throwsA(isA<TranslationFailure>().having((e) => e.message, '原因', '离线')),
+    );
+    await _delivered(session);
+    provider.fail(0, TranslationFailureKind.service, '离线');
+    await failure;
+    final retry = session.translateParagraphs(['Hello']);
+    await _delivered(session);
+    session.pause(2);
+    provider.complete(1, ['已过期']);
+    await _delivered(session);
+    session.resume(3);
+    await _delivered(session);
+    provider.complete(2, ['你好']);
+    expect(await retry, ['你好']);
+  });
+
   test('首个非空画面的多个段落块合成一个批次，增量按下标盖到各自的矩形', () async {
     final clock = ManualClock();
     final provider = ScriptedProvider();

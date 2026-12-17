@@ -38,7 +38,9 @@ void main() {
     );
     handleVocabularyRequest(
       store,
-      const MethodCall(DartEngineMethodNames.deleteVocabulary, {'word': 'APPLE'}),
+      const MethodCall(DartEngineMethodNames.deleteVocabulary, {
+        'word': 'APPLE',
+      }),
     );
     expect(store.list().map((e) => e.word), ['pear']);
   });
@@ -64,6 +66,9 @@ void main() {
       'state-of-the-art',
       '苹果',
       '人工智能',
+      '𰻞𰻞面',
+      '\u{31350}\u{2EBF0}\u{2F801}㐀',
+      'café au lait',
       'a' * 40,
     ]) {
       expect(SelectionSession.isDictionaryTerm(term), isTrue, reason: term);
@@ -72,6 +77,7 @@ void main() {
       'one two three four',
       'a' * 41,
       '中华人民共和',
+      '𰻞' * 5,
       'Hello, world',
       '苹果 手机',
       '',

@@ -16,8 +16,11 @@ class UninstallData : public testing::Test {
   void SetUp() override {
     std::filesystem::create_directories(directory / "ScreenshotHistory");
     std::filesystem::create_directories(directory / "Fonts");
+    std::filesystem::create_directories(directory / "Recordings");
+    std::filesystem::create_directories(directory / "SpeechModels/local");
     for (const auto* item : {"preferences.json", "translation_history.sqlite", "translation_history.sqlite-shm",
-                            "translation_history.sqlite-wal", "control.log", "ScreenshotHistory/a.png", "Fonts/ui.ttf"}) {
+                            "translation_history.sqlite-wal", "control.log", "ScreenshotHistory/a.png", "Fonts/ui.ttf",
+                            "Recordings/meeting.m4a", "SpeechModels/local/tokens.txt"}) {
       std::ofstream(directory / item) << "contents";
     }
   }

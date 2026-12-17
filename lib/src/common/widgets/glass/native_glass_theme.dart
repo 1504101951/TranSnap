@@ -670,7 +670,13 @@ class GlassAppearance {
 }
 
 class NativeGlassApp extends StatefulWidget {
-  const NativeGlassApp({super.key, required this.home, this.title = ''});
+  const NativeGlassApp({
+    super.key,
+    required this.home,
+    this.title = '',
+    this.transparent = false,
+  });
+  final bool transparent;
   final Widget home;
   final String title;
 
@@ -731,7 +737,7 @@ class _NativeGlassAppState extends State<NativeGlassApp> {
       theme: NativeGlassTheme.data(Brightness.light, appearance),
       darkTheme: NativeGlassTheme.data(Brightness.dark, appearance),
       builder: (context, child) => _GlassAppearanceScope(
-        child: widget.home is NativeGlassWindowPage
+        child: widget.transparent || widget.home is NativeGlassWindowPage
             ? child!
             : switch (appearance.material) {
                 GlassMaterials.opaque => ColoredBox(

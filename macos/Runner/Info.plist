@@ -44,7 +44,11 @@
 	<true/>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>使用麦克风生成实时字幕或保存会议录音。</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>使用系统的离线语音识别生成实时字幕和会议转写。</string>
 	<key>NSScreenCaptureUsageDescription</key>
-	<string>TranSnap 需要屏幕录制权限，以便截取你选中的屏幕区域并在桌面上标注、复制或贴图。</string>
+	<string>TranSnap 需要屏幕录制权限，以便截取你选中的屏幕区域、在桌面上标注、复制或贴图，以及在使用实时字幕或会议录音时采集系统声音。</string>
 </dict>
 </plist>

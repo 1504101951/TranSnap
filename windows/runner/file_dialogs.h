@@ -4,8 +4,11 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace file_dialogs {
+
+std::vector<std::filesystem::path> ChooseDocument(std::string& error);
 
 std::optional<std::filesystem::path> ChooseImage(std::string& error);
 

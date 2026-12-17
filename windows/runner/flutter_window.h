@@ -10,6 +10,7 @@
 
 #include "auxiliary_window.h"
 #include "overlay_window.h"
+#include "document_window.h"
 #include "platform_bridge.h"
 #include "tray_icon.h"
 #include "win32_window.h"
@@ -39,6 +40,7 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<AuxiliaryWindow> settings_window_;
   std::unique_ptr<AuxiliaryWindow> history_window_;
   std::unique_ptr<TrayIcon> tray_;
+  std::unique_ptr<DocumentWindow> document_;
   winrt::Windows::UI::ViewManagement::UISettings system_settings_{nullptr};
   winrt::Windows::UI::ViewManagement::UISettings::AdvancedEffectsEnabledChanged_revoker
       transparency_changed_;

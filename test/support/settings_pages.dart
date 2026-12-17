@@ -25,7 +25,12 @@ Future<void> openSettingsPage(WidgetTester tester, String label) async {
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
   }
-  await tester.tap(settingsSidebarRow(label));
+  final row = settingsSidebarRow(label);
+  if (row.hitTestable().evaluate().isEmpty) {
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+  }
+  await tester.tap(row);
   await tester.pumpAndSettle();
 }
 

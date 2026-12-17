@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../common/constants/protocol/method_names.dart';
+import '../common/constants/speech.dart';
 import '../common/constants/protocol/platform_capabilities.dart';
 import '../common/constants/protocol/shortcut_keys.dart';
 import '../common/constants/screenshot/toolbar_grid.dart';
@@ -27,6 +28,9 @@ enum SettingsPage {
   screenshotActions,
   stickers,
   toolbar,
+  speechRecognition,
+  captions,
+  meetings,
   mcp,
   about,
 }
@@ -68,6 +72,43 @@ class SettingsSession extends ChangeNotifier {
 
   AppSettings? _settings;
   Map<Object?, Object?> _status = {};
+  Map<Object?, Object?> speechState = {};
+
+  Future<void> _loadSpeech() async {
+    try {
+      final state = await channel.invokeMapMethod<Object?, Object?>(
+        DartEngineMethodNames.speechState,
+      );
+      if (state == null || _disposed) return;
+      speechState = state;
+      _changed();
+    } on PlatformException catch (error) {
+      _report(error.message);
+    }
+  }
+
+  Future<void> model(SpeechModel kind, ModelAction action) async {
+    try {
+      final installed = await channel.invokeMethod<bool>(
+        DartEngineMethodNames.speechModel,
+        {'kind': kind.name, 'action': action.name},
+      );
+      if (_disposed || action == ModelAction.cancel) return;
+      if (action == ModelAction.install && installed != true) return;
+      if (kind == SpeechModel.diarization) {
+        edit(
+          () => _settings!.speech.identifySpeakers =
+              action == ModelAction.install,
+        );
+      } else if (action == ModelAction.install) {
+        edit(() => _settings!.speech.engine = SpeechEngine.local);
+      }
+      await _loadSpeech();
+    } on PlatformException catch (error) {
+      _report(error.message);
+    }
+  }
+
   AutosaveState _autosave = const AutosaveState();
   Completer<bool>? _saveCompletion;
   String? _recordingTarget;
@@ -106,6 +147,8 @@ class SettingsSession extends ChangeNotifier {
         (settings.shortcut, '全局翻译'),
         (settings.inputShortcut, '输入翻译'),
         (settings.screenshotShortcut, '区域截图'),
+        (settings.speech.captionShortcut, '实时字幕'),
+        (settings.speech.meetingShortcut, '开始/停止录音'),
       ])
         if (shortcut != null)
           ?ToolbarGrid.slotOf(shortcut.key, shortcut.modifiers): purpose,
@@ -134,6 +177,11 @@ class SettingsSession extends ChangeNotifier {
   }
 
   Future<Object?> _handleCall(MethodCall call) async {
+    if (call.method == MethodNames.publishSpeechState) {
+      speechState = {...speechState, ...call.arguments as Map};
+      _changed();
+      return null;
+    }
     if (call.method == MethodNames.settingsWindowState) {
       if (_autosave.saving) await _saveCompletion!.future;
       if (_disposed ||
@@ -173,6 +221,10 @@ class SettingsSession extends ChangeNotifier {
       unawaited(_checkLanguagePacks());
     }
     if (page == SettingsPage.toolbar) unawaited(_loadSystemShortcuts());
+    if (page == SettingsPage.speechRecognition ||
+        page == SettingsPage.meetings) {
+      unawaited(_loadSpeech());
+    }
   }
 
   void resumed() {
@@ -530,6 +582,9 @@ class SettingsSession extends ChangeNotifier {
   void deleteService(ServiceConfig service) => edit(() {
     _settings!.services.remove(service);
     _credentials[service.id] = null;
+    if (_settings!.speech.summaryServiceId == service.id) {
+      _settings!.speech.summaryServiceId = null;
+    }
     if (_settings!.defaultServiceId == service.id) {
       _settings!.defaultServiceId = ServiceConfig.builtins(capabilities)
           .keys

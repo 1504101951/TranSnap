@@ -1,5 +1,26 @@
 class LanguageDirection {
   const LanguageDirection({required this.primaryCode, this.secondaryCode});
+  static const languages = {
+    'zh-CN': '简体中文',
+    'zh-TW': '繁體中文',
+    'en': 'English',
+    'ja': '日本語',
+    'ko': '한국어',
+    'fr': 'Français',
+    'de': 'Deutsch',
+    'es': 'Español',
+    'pt': 'Português',
+    'it': 'Italiano',
+    'ru': 'Русский',
+    'ar': 'العربية',
+    'hi': 'हिन्दी',
+    'th': 'ไทย',
+    'vi': 'Tiếng Việt',
+    'id': 'Bahasa Indonesia',
+    'nl': 'Nederlands',
+    'tr': 'Türkçe',
+  };
+
   final String primaryCode;
   final String? secondaryCode;
 

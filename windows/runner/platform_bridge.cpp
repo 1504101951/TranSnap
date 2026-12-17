@@ -34,6 +34,7 @@
 #include "text_file.h"
 #include "uia_selection.h"
 #include "web_link.h"
+#include "voice_controller.h"
 #include "windows_system.h"
 
 namespace {
@@ -156,6 +157,7 @@ PlatformBridge::PlatformBridge(flutter::BinaryMessenger* messenger, OverlayWindo
             sink_ = nullptr;
             return nullptr;
           }));
+  voice_ = std::make_unique<VoiceController>(*this);
   screenshots_ = std::make_unique<ScreenshotController>(*this);
   capture_ = std::make_unique<SelectionCapture>(SelectionCapture::Delegate{
       [this](const char* method, EncodableValue arguments, SelectionMonitor::Reply reply) {
@@ -178,6 +180,8 @@ PlatformBridge::PlatformBridge(flutter::BinaryMessenger* messenger, OverlayWindo
       [this](const std::string& gesture) {
         if (gesture == protocol::kScreenshotGesture) {
           screenshots_->Freeze();
+        } else if (gesture == protocol::kSpeechCaptions || gesture == protocol::kSpeechMeeting) {
+          voice_->Command(gesture);
         } else {
           capture_->Capture(gesture);
         }
@@ -194,6 +198,7 @@ PlatformBridge::PlatformBridge(flutter::BinaryMessenger* messenger, OverlayWindo
 PlatformBridge::~PlatformBridge() {
   update_window.store(nullptr);
   mcp_.reset();
+  voice_.reset();
   screenshots_.reset();
 }
 
@@ -474,13 +479,15 @@ bool PlatformBridge::HandleLocal(const Call& call, Result& result) {
                               : nullptr;
   EncodableMap empty;
   const EncodableMap& args = arguments ? *arguments : empty;
-  if (HandleOverlay(call, result)) {
+  if (voice_->Handle(call, result) || HandleOverlay(call, result)) {
     return true;
   }
   if (method == protocol::kCapabilities) {
     EncodableList capabilities{EncodableValue(protocol::kScreenshotCapability),
                                EncodableValue(protocol::kRecordingCapability),
-                               EncodableValue(protocol::kLiveCapability)};
+                               EncodableValue(protocol::kLiveCapability),
+                               EncodableValue(protocol::kSpeechCapability),
+                               EncodableValue(protocol::kSherpaOnnxCapability)};
     if (mcp_) capabilities.emplace_back(protocol::kMcpCapability);
     result->Success(EncodableValue(std::move(capabilities)));
   } else if (method == protocol::kMcpHelperPath) {
@@ -764,6 +771,9 @@ void PlatformBridge::ApplySettings(const EncodableMap& arguments, Result& result
       !Get<double>(*settings, protocol::kGlassOpacityKey)) {
     result->Error(protocol::kBadSettingsError, "系统设置参数不完整。");
     return;
+  }
+  if (const auto* positions = Find(preferences_, protocol::kCaptionPositionsKey)) {
+    (*settings)[EncodableValue(protocol::kCaptionPositionsKey)] = *positions;
   }
   std::vector<std::pair<std::string, std::optional<EncodableMap>>> requested;
   for (const auto& [key, value] : *credentials) {

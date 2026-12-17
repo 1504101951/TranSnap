@@ -472,10 +472,8 @@ void main() {
 
     for (final failure in [false, PlatformException(code: 'bad_args')]) {
       outcome = failure;
-      await tester.tap(find.text('个性化'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('排除应用'));
-      await tester.pumpAndSettle();
+      await openSettingsPage(tester, '个性化');
+      await openSettingsPage(tester, '排除应用');
       expect(find.text('无法打开链接'), findsNothing);
       await tester.tap(star);
       await tester.pumpAndSettle();

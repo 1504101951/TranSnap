@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import '../../common/constants/translation/live_region.dart';
 import '../../common/constants/translation/text_limits.dart';
 import '../../common/preferences/app_settings.dart';
+import '../../common/utils/han.dart';
 import '../language/foreign_terms.dart';
 import '../../common/preferences/language_direction.dart';
 import 'live_block_cache.dart';
@@ -238,6 +239,7 @@ class LiveRegionSession {
   var _rateLimitStreak = 0;
   var _epoch = 0;
   var _pending = 0;
+  Completer<void>? _textCompletion;
   final List<Completer<void>> _waiters = [];
 
   void start(AppSettings settings, int generation) {
@@ -279,6 +281,7 @@ class LiveRegionSession {
     _generation = generation;
     _phase = LiveRegionPhase.running;
     _publish();
+    if (_textCompletion != null) _evaluate();
   }
 
   void end(int generation) {
@@ -322,6 +325,45 @@ class LiveRegionSession {
 
   void noteSettings(AppSettings settings) {
     _latestSettings = settings;
+  }
+
+  Future<List<String>> translateParagraphs(List<String> texts) async {
+    if (_phase != LiveRegionPhase.running || _textCompletion != null) {
+      throw StateError('翻译会话未就绪');
+    }
+    final completion = _textCompletion = Completer<void>();
+    final settings = _latestSettings!;
+    final now = clock.now();
+    _halt = null;
+    _lastError = null;
+    _screenLanguage = null;
+    _cache.clear();
+    _paragraphs = {
+      for (final text in texts)
+        if (_meaningful.hasMatch(text))
+          text: _appear(text, now, settings, immediate: true),
+    };
+    _evaluate();
+    try {
+      await completion.future;
+      return [for (final text in texts) _paragraphs[text]?.shown ?? text];
+    } finally {
+      if (_textCompletion == completion) _textCompletion = null;
+    }
+  }
+
+  void _finishText() {
+    final completion = _textCompletion;
+    if (completion == null || completion.isCompleted || _inflight.isNotEmpty) {
+      return;
+    }
+    if (_paragraphs.values.every((paragraph) => paragraph.done)) {
+      completion.complete();
+    } else {
+      completion.completeError(
+        TranslationFailure(_halt ?? _lastError ?? incompleteTranslationMessage),
+      );
+    }
   }
 
   Future<void> onOcr(LiveOcrSample sample) async {
@@ -457,6 +499,7 @@ class LiveRegionSession {
   void _evaluate() {
     if (_phase != LiveRegionPhase.running || _halt != null) {
       clock.cancelSchedule();
+      if (_phase == LiveRegionPhase.running) _finishText();
       return;
     }
     final settings = _latestSettings!;
@@ -489,6 +532,7 @@ class LiveRegionSession {
     if (ready.isEmpty) {
       if (nextDue == null) {
         clock.cancelSchedule();
+        _finishText();
       } else {
         clock.schedule(nextDue.difference(now), _evaluate);
       }
@@ -782,6 +826,11 @@ class LiveRegionSession {
   }
 
   void _release() {
+    final completion = _textCompletion;
+    _textCompletion = null;
+    if (completion != null && !completion.isCompleted) {
+      completion.completeError(const TranslationFailure('翻译已取消。'));
+    }
     clock.cancelSchedule();
     for (final batch in _inflight) {
       batch.cancelled = true;
@@ -831,9 +880,11 @@ class LiveRegionSession {
   bool _sending(String text) =>
       _inflight.any((batch) => !batch.cancelled && batch.texts.contains(text));
 
-  bool _containsCjk(String text) => RegExp(r'[㐀-鿿]').hasMatch(text);
-
-  static final _meaningful = RegExp(r'\p{L}{2,}|[㐀-鿿぀-ヿ가-힯]', unicode: true);
+  static final _meaningful = RegExp(
+    r'\p{L}{2,}|'
+    '[${Han.ranges}぀-ヿ가-힯]',
+    unicode: true,
+  );
   static final _latinOnly = RegExp(
     r'^[\p{Script=Latin}\P{L}]*$',
     unicode: true,
@@ -855,10 +906,10 @@ class LiveRegionSession {
   }
 
   Future<List<String?>> _detectEach(List<String> texts) async {
-    final hanzi = texts.where(_containsCjk).toList();
+    final hanzi = texts.where(Han.character.hasMatch).toList();
     final others = [
       for (final text in texts)
-        if (!_containsCjk(text)) text,
+        if (!Han.character.hasMatch(text)) text,
     ];
     final hanziLanguage = hanzi.isEmpty
         ? null
@@ -880,7 +931,7 @@ class LiveRegionSession {
     };
     return [
       for (final text in texts)
-        _containsCjk(text) ? hanziLanguage : languages[text],
+        Han.character.hasMatch(text) ? hanziLanguage : languages[text],
     ];
   }
 

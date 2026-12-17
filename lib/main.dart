@@ -6,6 +6,13 @@ import 'package:flutter/services.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import 'src/capture/capture_app.dart';
+import 'src/speech/speech_coordinator.dart';
+import 'src/speech/caption_app.dart';
+import 'src/speech/meeting_app.dart';
+import 'src/history/recordings/meeting_store.dart';
+import 'src/common/constants/speech.dart';
+import 'src/translation/document/document_session.dart';
+import 'src/translation/document/document_app.dart';
 import 'src/common/constants/protocol/channel_names.dart';
 import 'src/common/constants/translation/live_region.dart';
 import 'src/common/constants/protocol/method_names.dart';
@@ -88,6 +95,7 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
     onChanged: () => unawaited(bridge.notifyHistoryChanged()),
   );
   final session = SelectionSession(
+    pronunciation: initial.pronunciation,
     provider: providerForSettings(initial, bridge),
     inputProvider: providerForInput(initial, bridge),
     detectLanguage: detectLanguage,
@@ -121,6 +129,7 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
         unawaited(bridge.hideOverlay(sessionId: closedId));
       }
       if (!session.isExpanded) session.dismiss();
+      session.pronunciation = candidate.pronunciation;
       session.language = candidate.direction;
       session.inputLanguage = candidate.inputDirection;
       session.provider = providerForSettings(candidate, bridge);
@@ -134,8 +143,9 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
   fonts = FontLibrary(
     directory: Directory('$support/Fonts'),
     publish: bridge.publishFontState,
-    select: (set) =>
-        settings.handle(MethodCall(DartEngineMethodNames.selectFontSet, set.name)),
+    select: (set) => settings.handle(
+      MethodCall(DartEngineMethodNames.selectFontSet, set.name),
+    ),
     selected: () => settings.current.fontSet,
   );
   unawaited(fonts.start());
@@ -166,9 +176,63 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
     },
   );
 
+  final documents = DocumentTranslator(
+    LiveRegionSession(
+      providerFor: (settings) => providerForSettings(settings, bridge),
+      detectLanguage: detectLanguage,
+      clock: SystemLiveRegionClock(),
+    ),
+  );
+  const native = MethodChannel(ChannelNames.platform);
+  final speech = capabilities.contains(PlatformCapability.speech)
+      ? SpeechCoordinator(
+          store: MeetingStore(
+            database,
+            Directory('$support/Recordings'),
+            onChanged: (id) => unawaited(
+              native.invokeMethod<void>(MethodNames.recordingsChanged, {
+                'id': ?id,
+              }),
+            ),
+          ),
+          modelDirectory: Directory(
+            '$support/${SpeechDefaults.modelDirectory}',
+          ),
+          settings: () => settings.current,
+          updateSpeech: settings.updateSpeech,
+          settingsPlatform: settings.platform,
+          platform: capabilities,
+          translator: LiveRegionSession(
+            providerFor: (settings) => providerForSettings(settings, bridge),
+            detectLanguage: detectLanguage,
+            clock: SystemLiveRegionClock(),
+          ),
+        )
+      : null;
   final gestures = SelectionGestureDetector();
   bridge.handleApplicationRequests((call) async {
     switch (call.method) {
+      case MethodNames.speechCommand:
+      case MethodNames.speechEvent:
+      case DartEngineMethodNames.speechState:
+      case DartEngineMethodNames.speechModel:
+      case DartEngineMethodNames.captionView:
+      case DartEngineMethodNames.meetingList:
+      case DartEngineMethodNames.meetingView:
+      case DartEngineMethodNames.meetingEdit:
+      case DartEngineMethodNames.removeMeetings:
+      case DartEngineMethodNames.retryTranscript:
+      case DartEngineMethodNames.transcribeMeeting:
+      case DartEngineMethodNames.summarizeMeeting:
+      case DartEngineMethodNames.retrySpeakers:
+      case DartEngineMethodNames.openMeeting:
+      case DartEngineMethodNames.captionAction:
+        return speech?.handle(call);
+      case DartEngineMethodNames.prepareDocument:
+      case DartEngineMethodNames.translateDocumentPage:
+      case DartEngineMethodNames.pauseDocument:
+      case MethodNames.cancelDocument:
+        return documents.handle(call, settings.current);
       case MethodNames.checkForUpdates:
         await updates.check();
         return null;
@@ -313,6 +377,7 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
     ),
   );
   await bridge.appReady();
+  unawaited(speech?.resume());
   updates.schedule(settings.current.automaticUpdates);
   unawaited(bridge.perfMark('launch-dart-ready', total));
 }
@@ -353,6 +418,22 @@ Future<void> permissionWizardMain() async {
 Future<void> tutorialMain() async {
   WidgetsFlutterBinding.ensureInitialized();
   await _runWindow(TutorialApp(capabilities: await _windowCapabilities()));
+}
+
+@pragma('vm:entry-point')
+Future<void> captionMain() async {
+  await _runWindow(const CaptionApp());
+}
+
+@pragma('vm:entry-point')
+Future<void> meetingMain() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await _runWindow(MeetingApp(capabilities: await _windowCapabilities()));
+}
+
+@pragma('vm:entry-point')
+Future<void> documentMain() async {
+  await _runWindow(const DocumentApp());
 }
 
 @pragma('vm:entry-point')

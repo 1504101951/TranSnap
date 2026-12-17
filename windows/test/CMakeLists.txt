@@ -54,6 +54,7 @@ add_executable(native_tests
   "${RUNNER_DIR}/mcp_preview_layout.cpp"
   "${RUNNER_DIR}/uninstall_data.cpp"
   "${RUNNER_DIR}/media_frames.cpp"
+  "${RUNNER_DIR}/meeting_audio.cpp"
   "${RUNNER_DIR}/video_io.cpp"
   "${RUNNER_DIR}/animation_export.cpp"
   "${RUNNER_DIR}/image_io.cpp"

@@ -78,6 +78,13 @@ class SettingsController {
     return operation;
   }
 
+  Future<void> updateSpeech(void Function(AppSettings candidate) change) =>
+      _enqueue(() async {
+        final candidate = current;
+        change(candidate);
+        await _save(candidate, {});
+      });
+
   Future<Object?> handle(MethodCall call) {
     if (call.method == DartEngineMethodNames.testService ||
         call.method == DartEngineMethodNames.checkSystemTranslation) {

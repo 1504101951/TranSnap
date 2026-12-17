@@ -19,13 +19,15 @@ Windows x64 版本**待真机验收**。最低系统为 Windows 10 2004（build 
 
 ## 2. 界面与数据
 
-1. 手动启动打开设置，登录启动只显示托盘图标。重复启动打开已有实例的设置。托盘提供设置、翻译历史、仅使用快捷键、区域截图、截取显示器、打开图片、从剪贴板打开图片、检查更新与退出。活动期间可停止采集、实时翻译或操控。
+1. 手动启动打开设置，登录启动只显示托盘图标。重复启动打开已有实例的设置。托盘提供设置、翻译历史、仅使用快捷键、区域截图、截取显示器、打开图片、从剪贴板打开图片、翻译文档、实时字幕、会议录音、检查更新与退出。活动期间可停止采集、实时翻译或操控。
 2. 选中文字由 UI Automation 读取。读取失败时可用 Ctrl+C 复制并还原剪贴板。密码框不读取。排除应用按可执行文件路径识别。系统翻译、词典释义、生词本与 macOS 权限向导在 Windows 隐藏。
-3. 翻译、输入翻译与截图没有默认全局快捷键。全局快捷键至少包含 Ctrl、Alt 或 Win，保留文本编辑组合键。截图工具栏修饰键可选 Ctrl、Alt、Shift、Win，常用组以外未分配修饰键的组仅在设置中出现。全局与工具栏快捷键不能冲突。
+3. 翻译、输入翻译、截图、实时字幕与录音没有默认全局快捷键。全局快捷键至少包含 Ctrl、Alt 或 Win，保留文本编辑组合键。截图工具栏修饰键可选 Ctrl、Alt、Shift、Win，常用组以外未分配修饰键的组仅在设置中出现。全局与工具栏快捷键不能冲突。
 4. 区域截图冻结每个显示器的原始像素。托盘「截取显示器」选中指定整屏。支持编辑、复制 PNG 与位图、保存、桌面贴图、通过翻译卡片阅读识别文字，以及在原图上逐段翻译、按住空格对照。Windows OCR 依赖系统已安装的识别语言。[微软文档](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr)仅对具有包身份的桌面应用提供支持，独立解压或纯 Inno 安装没有包身份，截图识别、原位翻译、实时翻译和 MCP 文字输出均需实机核验。表格按普通文本行输出，二维码和条码入口隐藏。截图历史最多保留 100 条和 30 天，可拼接、拆分、比较或在资源管理器中显示。
 5. 录屏按选区、显示器或应用采集，输出无音轨的 30 fps H.264 MP4。可逐帧裁剪、播放、复制文件、保存 MP4 或导出 GIF、APNG。复制的视频位于 `%TEMP%\TranSnap-Clipboard`，关闭结果窗口后仍可粘贴，下次启动清理。Windows 提供五种自绘点击特效，隐藏 macOS 系统特效与 WebM 导出。长截图支持手动滚动和自动滚动，自动模式优先用 UI Automation 的 ScrollPattern。
 6. 录制目标行可开启实时翻译，是否写入视频由实时录屏偏好决定。暂停、恢复与重新开始都会重置画面去重状态。译文盖层在截图编辑时收起，同步录制的视频包含可见译文。
 7. `%APPDATA%\TranSnap` 下的 `preferences.json`、`translation_history.sqlite`、`ScreenshotHistory`、`Fonts`、`Stickers`、`control.log` 分别保存偏好、数据库、历史图片、下载字体、贴纸与操控记录。服务凭据由 Windows 凭据管理器保存，目标为 `TranSnap/credentials/<服务标识>`。登录启动写入当前用户的 `Run` 项。导出根目录默认是用户「图片」下的「截图」，再按截图、视频、gif、apng 和本地日期分目录。
+8. 在「语音 → 识别」下载本机模型。WASAPI 系统回环、麦克风和已有录音统一使用本机 sherpa-onnx，Silero VAD 按停顿切句，SenseVoice int8 识别整句，支持中英日韩粤。选择 OpenAI 转录时会把声音上传到已配置的服务。录音位于应用数据目录下的 `Recordings`，按需下载的识别与说话人区分模型位于 `SpeechModels`。用户可在「语音」中卸载模型。
+9. 托盘「翻译文档…」可选 PDF 或多张图片，PDF 经 Windows.Data.Pdf 渲染后复用截图 OCR。托盘图标不接收拖放。验收时分别测试有文字层与扫描版 PDF、自然排序图片、失败页重试和部分导出。
 
 ## 3. 本地 MCP
 
@@ -46,13 +48,14 @@ Windows x64 版本**待真机验收**。最低系统为 Windows 10 2004（build 
 
 Windows 的多窗口使用多个 Flutter 引擎。[上游崩溃记录](https://github.com/flutter/flutter/issues/197347)指出 ANGLE 在多引擎并发渲染时可能访问无效内存。[ANGLE 修复](https://github.com/flutter/flutter/issues/197238)尚未回移到 Flutter 3.50.x。仅 Windows 构建、冒烟、安装冒烟和发布暂时固定使用包含修复的 Flutter 3.52.0-0.1.pre（beta）。Flutter 3.52 稳定版发布后，复测外观切换、多窗口、MCP 和安装冒烟，通过后切回稳定版。
 
-在 Windows x64 上安装上述 Flutter SDK、Visual Studio 的「使用 C++ 的桌面开发」工作负载、Windows SDK 和 PowerShell 7。打包使用 [Inno Setup](https://jrsoftware.org/isdl.php) 7.1.1 x64。以下命令从仓库根目录运行。将最后一条命令的编译器路径替换为本机位置。
+在 Windows x64 上安装上述 Flutter SDK、Visual Studio 的「使用 C++ 的桌面开发」工作负载、Windows SDK 和 PowerShell 7。打包使用 [Inno Setup](https://jrsoftware.org/isdl.php) 7.1.1 x64。构建前由 `prepare-windows-speech.ps1` 校验并解压 sherpa-onnx 1.12.25 x64 动态库到 `build/sherpa-onnx`，已缓存且校验通过的压缩包可复用。安装包包含 C API 和 ONNX Runtime，模型由用户另行下载。以下命令从仓库根目录运行。将最后一条命令的编译器路径替换为本机位置。
 
 ```powershell
 flutter pub get
 dart run scripts/check_conventions.dart
 flutter analyze
 flutter test
+./scripts/prepare-windows-speech.ps1
 flutter build windows --release
 cmake -S windows/test -B build/native-tests
 cmake --build build/native-tests --config Release
@@ -64,7 +67,9 @@ ctest --test-dir build/native-tests -C Release --output-on-failure
 
 ## 5. CI 与验收
 
-`.github/workflows/dart.yml` 在 Ubuntu 上执行约定检查、静态分析和三片共享测试。`.github/workflows/windows.yml` 在 Windows 上单独运行 `mcp_windows_test.dart`。推送到 `main` 时跳过仅改文档、录制工具或 macOS 专用文件的变更，新推送取消同分支旧运行。手动触发和发布调用独立执行。原生作业构建 Release、运行 C++ 测试、打包并上传产物。`windows-mcp-smoke.ps1` 检查协议及主程序运行和退出时的连接结果。桌面冒烟和覆盖安装测试会操作窗口、进程、用户数据和注册表，只在无既有安装的干净测试账户中执行。
+语音实机验收包括麦克风授权、仅系统声音、双声道同时采集、暂停与设备断开、字幕和录音并用、保存后按声道转写、退出后续转、说话人区分、跨显示器拖动和托盘计时。原生测试用合成信号检查 M4A 双声道、静音及按时间读取，模型下载测试使用本地假文件。
+
+`.github/workflows/dart.yml` 在 Ubuntu 上执行约定检查、静态分析和三片共享测试。`.github/workflows/windows.yml` 在 Windows 上运行 MCP、语音及文档翻译测试。推送到 `main` 时跳过仅改文档、录制工具或 macOS 专用文件的变更，新推送取消同分支旧运行。手动触发和发布调用独立执行。原生作业构建 Release、运行 C++ 测试、打包并上传产物。`windows-mcp-smoke.ps1` 检查协议及主程序运行和退出时的连接结果。桌面冒烟和覆盖安装测试会操作窗口、进程、用户数据和注册表，只在无既有安装的干净测试账户中执行。
 
 推送 `v*` 标签时，`release.yml` 的 Windows 分支校验标签与 `pubspec.yaml` 版本，复用 Windows 构建、原生测试、打包与冒烟结果。发布时不重复运行 Dart 测试。Windows 作业核对哈希、签名并通过 `scripts/generate_appcasts.dart` 生成清单，将安装程序与校验文件上传至标记为 latest 的版本 Release，再覆盖固定发布 `appcast` 中的 `appcast-windows.xml`。两端独立发布，互不等待。
 

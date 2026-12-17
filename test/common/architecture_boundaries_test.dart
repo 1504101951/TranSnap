@@ -10,6 +10,7 @@ void main() {
     'screenshot': {'common'},
     'history': {'common'},
     'translation': {'common', 'platform', 'history'},
+    'speech': {'common', 'platform', 'history', 'translation'},
     'settings': {
       'common',
       'platform',

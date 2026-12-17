@@ -7,6 +7,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     weak var bridge: MacPlatformBridge?
 
     private var statusItem: NSStatusItem?
+    private var recordingTimer: Timer?
     private var installed = false
     private var automaticItem: NSMenuItem?
     private var accessItem: NSMenuItem?
@@ -34,6 +35,13 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         item.button?.imagePosition = .imageOnly
         item.button?.title = ""
         statusItem = item
+        if let button = item.button {
+            let drop = MenuDropView(frame: button.bounds)
+            drop.autoresizingMask = [.width, .height]
+            drop.registerForDraggedTypes([.fileURL, .png, .tiff, .string])
+            drop.receive = { [weak self] payload, anchor in self?.receive(payload, anchor) }
+            button.addSubview(drop)
+        }
         syncStatusButton()
         reloadMenu()
         DispatchQueue.main.async { [weak self] in
@@ -59,6 +67,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             abortItem.target = self
             abortItem.image = NSImage(systemSymbolName: "stop.circle.fill", accessibilityDescription: "停止实时翻译")
             menu.addItem(abortItem)
+            addDocument(to: menu)
+            addSpeech(to: menu)
 
             if stopControl != nil {
                 let stop = NSMenuItem(title: "停止操控", action: #selector(stopComputerControl), keyEquivalent: "")
@@ -113,6 +123,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         let clipboard = NSMenuItem(title: "从剪贴板打开图片", action: #selector(openClipboardImage), keyEquivalent: "")
         clipboard.target = self
         menu.addItem(clipboard)
+        addDocument(to: menu)
+        addSpeech(to: menu)
         let stop = NSMenuItem(title: "停止采集", action: #selector(stopCapture), keyEquivalent: "")
         stop.target = self
         stop.isEnabled = bridge?.capture.canStop == true
@@ -216,8 +228,99 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             ?? NSImage(systemSymbolName: "globe", accessibilityDescription: description)
         image?.isTemplate = true
         button.image = image
+        updateRecordingLabel()
         button.toolTip = description
         button.setAccessibilityLabel(description)
+    }
+
+    private func addSpeech(to menu: NSMenu) {
+        guard let voice = bridge?.voice else { return }
+        menu.addItem(.separator())
+        func add(_ title: String, _ action: SpeechAction, key: GlobalHotKey? = nil) -> NSMenuItem {
+            let item = menu.addItem(withTitle: title, action: #selector(voiceCommand(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = action
+            if let shortcut = key?.formattedShortcut(in: AppPreferences.current) {
+                item.title += shortcut.titleSuffix
+                item.keyEquivalent = shortcut.keyEquivalent
+                item.keyEquivalentModifierMask = shortcut.modifiers
+            }
+            return item
+        }
+        let captions = add("实时字幕", .captions, key: .captions)
+        captions.state = voice.windows.captionOpen ? .on : .off
+        _ = add(voice.isRecording ? "停止录音" : "开始录音", .meeting, key: .meeting)
+        if voice.isRecording {
+            _ = add(voice.paused ? "继续录音" : "暂停录音", .pauseMeeting)
+            _ = add("结束录音", .meeting)
+            _ = add("放弃录音", .discardMeeting)
+        }
+        let source = menu.addItem(withTitle: "录音来源", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        let selected = AppPreferences.current[AppConstants.meetingSourceKey] as? String ?? "both"
+        for (value, title) in [("both", "麦克风与系统声音"), (SoundSource.microphone.rawValue, "仅麦克风"),
+                               (SoundSource.system.rawValue, "仅系统声音")] {
+            let item = submenu.addItem(withTitle: title, action: #selector(voiceCommand(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = value
+            item.state = selected == value ? .on : .off
+        }
+        source.submenu = submenu
+        source.isEnabled = !voice.isRecording
+        menu.addItem(.separator())
+    }
+
+    @objc private func voiceCommand(_ item: NSMenuItem) {
+        if let action = item.representedObject as? SpeechAction {
+            bridge?.voice.command(action)
+        } else if let source = item.representedObject as? String {
+            bridge?.voice.command(.source, source: source)
+        }
+    }
+
+    func updateRecording() {
+        recordingTimer?.invalidate()
+        recordingTimer = nil
+        if let voice = bridge?.voice, voice.isRecording, !voice.paused {
+            let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updateRecordingLabel() }
+            }
+            recordingTimer = timer
+            RunLoop.main.add(timer, forMode: .common)
+        }
+        updateRecordingLabel()
+        reloadMenu()
+    }
+
+    private func updateRecordingLabel() {
+        guard let button = statusItem?.button else { return }
+        guard let voice = bridge?.voice, voice.isRecording else {
+            button.title = ""
+            button.imagePosition = .imageOnly
+            statusItem?.length = NSStatusItem.squareLength
+            return
+        }
+        let text = NSAttributedString(string: voice.duration, attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular),
+            .foregroundColor: NSColor.labelColor,
+        ])
+        let padding: CGFloat = 4
+        let diameter: CGFloat = 8
+        let size = NSSize(width: ceil(text.size().width) + diameter + 3 * padding, height: ceil(text.size().height))
+        let purple = NativeGlassFactory.resolvedAccentNSColor(for: button.effectiveAppearance, mode: "purple")
+        let badge = NSImage(size: size, flipped: false) { rect in
+            NSColor.labelColor.withAlphaComponent(0.08).setFill()
+            NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4).fill()
+            purple.setFill()
+            NSBezierPath(ovalIn: NSRect(x: padding, y: (rect.height - diameter) / 2, width: diameter, height: diameter)).fill()
+            text.draw(at: NSPoint(x: 2 * padding + diameter, y: 0))
+            return true
+        }
+        button.imagePosition = .imageLeading
+        statusItem?.length = NSStatusItem.variableLength
+        let attachment = NSTextAttachment()
+        attachment.image = badge
+        button.attributedTitle = NSAttributedString(attachment: attachment)
     }
 
     @objc private func abortLive() {
@@ -280,6 +383,33 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     @objc private func captureScreenshot() {
         DispatchQueue.main.async { [weak self] in self?.bridge?.screenshot.capture() }
+    }
+
+    private func addDocument(to menu: NSMenu) {
+        let document = NSMenuItem(title: "翻译文档…", action: #selector(translateDocument), keyEquivalent: "")
+        document.target = self
+        menu.addItem(document)
+    }
+
+    @objc private func translateDocument() {
+        DispatchQueue.main.async { [weak self] in self?.bridge?.documents.choose() }
+    }
+
+    private func receive(_ item: MenuDrop, _ anchor: NSPoint) {
+        guard let bridge else { return }
+        switch item {
+        case .text(let text):
+            bridge.emitSelectionCaptured(
+                text: text, gesture: SelectionGesture.hotkey.rawValue, x: anchor.x, y: anchor.y,
+                sourcePID: ProcessInfo.processInfo.processIdentifier, sourceAppName: "拖放"
+            )
+        case .image(let url):
+            bridge.screenshot.openDroppedImage { try Data(contentsOf: url) }
+        case .imageData(let data):
+            bridge.screenshot.openDroppedImage { data }
+        case .document(let urls, let ignored):
+            bridge.documents.open(urls, ignored: ignored)
+        }
     }
 
     @objc private func openImage() {

@@ -1,6 +1,21 @@
 import '../translation/text_mode.dart';
 
 abstract final class PreferenceKeys {
+  static const captionPositions = 'captionPositions';
+  static const speechEngine = 'speechEngine';
+  static const speechLanguage = 'speechLanguage';
+  static const transcriptionModel = 'transcriptionModel';
+  static const captionShortcut = 'captionShortcut';
+  static const meetingShortcut = 'meetingShortcut';
+  static const captionSource = 'captionSource';
+  static const captionMode = 'captionMode';
+  static const meetingSource = 'meetingSource';
+  static const autoTranscribe = 'autoTranscribe';
+  static const autoSummary = 'autoSummary';
+  static const summaryServiceId = 'summaryServiceId';
+  static const summaryPrompt = 'summaryPrompt';
+  static const identifySpeakers = 'identifySpeakers';
+  static const skipRecordingConsent = 'skipRecordingConsent';
   static const screenshotDrawing = 'screenshotDrawing';
   static const screenshotToolbarHidden = 'screenshotToolbarHiddenIds';
 
@@ -36,6 +51,8 @@ abstract final class PreferenceKeys {
   static const glassAppearance = 'glassAppearance';
 
   static const glassOpacity = 'glassOpacity';
+
+  static const pronunciation = 'pronunciation';
 
   static const fontSet = 'fontSet';
 

@@ -4,6 +4,7 @@
 #include <windows.h>
 
 #include <functional>
+#include <string>
 
 class TrayIcon {
  public:
@@ -18,6 +19,9 @@ class TrayIcon {
     std::function<void()> stop_control;
     std::function<void()> check_for_updates;
     std::function<void()> quit;
+    std::function<void()> document;
+    std::function<void(const std::string&, const std::string&)> speech;
+    std::function<std::string()> meeting_source;
   };
 
   static constexpr UINT kCallbackMessage = WM_APP + 1;
@@ -25,6 +29,7 @@ class TrayIcon {
   TrayIcon(HWND window, Actions actions);
   ~TrayIcon();
 
+  void SpeechStatus(bool caption, bool recording, bool paused, int seconds);
   void McpStatus(bool controlling, bool capturing);
   void CaptureStatus(bool active, bool live, int countdown);
   bool HandleMessage(UINT message, WPARAM wparam, LPARAM lparam);
@@ -32,7 +37,8 @@ class TrayIcon {
  private:
   enum Command : UINT {
     kOpenSettings = 1, kOpenHistory, kToggleAutomatic, kQuit, kRegion, kOpenImage,
-    kOpenClipboard, kStopCapture, kStopControl, kCheckForUpdates, kMonitor = 100
+    kOpenClipboard, kStopCapture, kStopControl, kCheckForUpdates, kDocument, kCaption,
+    kMeeting, kPause, kDiscard, kSource, kBoth, kMic, kSystem, kMonitor = 100
   };
 
   void Add(bool modify = false);
@@ -50,6 +56,10 @@ class TrayIcon {
   bool active_ = false;
   bool live_ = false;
   int countdown_ = 0;
+  bool caption_ = false;
+  bool recording_ = false;
+  bool paused_ = false;
+  int elapsed_ = 0;
 };
 
 #endif

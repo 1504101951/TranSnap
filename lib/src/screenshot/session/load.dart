@@ -261,6 +261,9 @@ extension ScreenshotSessionLoad on ScreenshotSession {
       _cropSelected = !isOpenedImage && value['cropSelected'] == true;
     }
     _changed();
+    if (isOpenedImage && value['recognizeOnOpen'] == true) {
+      await _showRecognizedText();
+    }
   }
 
   Future<void> _perfMark(String stage, Stopwatch watch) =>

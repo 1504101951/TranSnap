@@ -173,7 +173,15 @@ class NativeGlassSettingRow extends StatelessWidget {
   );
 }
 
-enum NativeGlassStatusTone { done, pending, failed, absent, checking }
+enum NativeGlassStatusTone {
+  done,
+  pending,
+  failed,
+  absent,
+  checking,
+  transcript,
+  audio,
+}
 
 class NativeGlassStatus extends StatelessWidget {
   const NativeGlassStatus({super.key, required this.tone, required this.label});
@@ -207,6 +215,14 @@ class NativeGlassStatus extends StatelessWidget {
       NativeGlassStatusTone.absent => (
         LucideIcons.circleMinus,
         AppColors.onSurfaceTertiary(dark),
+      ),
+      NativeGlassStatusTone.transcript => (
+        LucideIcons.fileText,
+        theme.colorScheme.onSurfaceVariant,
+      ),
+      NativeGlassStatusTone.audio => (
+        LucideIcons.mic,
+        theme.colorScheme.onSurfaceVariant,
       ),
       NativeGlassStatusTone.checking => (
         null,

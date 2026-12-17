@@ -10,11 +10,12 @@ import '../common/utils/shortcut_tokens.dart';
 import 'history_rules.dart';
 import 'translation/translation_history.dart';
 
-enum HistorySection { history, vocabulary, screenshots }
+enum HistorySection { history, vocabulary, screenshots, meetings }
 
 typedef HistoryShortcutTokens = ({
   List<String> translate,
   List<String> screenshot,
+  List<String> meeting,
 });
 
 typedef HistoryConfirm = Future<bool> Function({
@@ -35,12 +36,13 @@ class HistorySession extends ChangeNotifier {
     unawaited(loadShortcuts());
   }
 
-  static const _searchDelay = Duration(milliseconds: 200);
+  static const searchDelay = Duration(milliseconds: 200);
 
   static String sectionTitle(HistorySection section) => switch (section) {
     HistorySection.history => '翻译历史',
     HistorySection.vocabulary => '生词本',
     HistorySection.screenshots => '截图历史',
+    HistorySection.meetings => '录音',
   };
 
   final MethodChannel channel;
@@ -68,6 +70,8 @@ class HistorySession extends ChangeNotifier {
   Timer? _searchDebounce;
   final Map<int, int> _copyTriggers = {};
   int _changeVersion = 0;
+  int _recordingsVersion = 0;
+  int get recordingsVersion => _recordingsVersion;
 
   List<TranslationRecord> get items => _items;
   bool get loading => _loading;
@@ -101,6 +105,11 @@ class HistorySession extends ChangeNotifier {
   }
 
   Future<void> _handleCall(MethodCall call) async {
+    if (call.method == MethodNames.recordingsChanged) {
+      _recordingsVersion++;
+      _changed();
+      return;
+    }
     if (call.method != MethodNames.historyChanged) return;
     _changeVersion += 1;
     _changed();
@@ -121,6 +130,7 @@ class HistorySession extends ChangeNotifier {
       _shortcutTokens = (
         translate: tokens(PreferenceKeys.shortcut),
         screenshot: tokens(PreferenceKeys.screenshotShortcut),
+        meeting: tokens(PreferenceKeys.meetingShortcut),
       );
       _changed();
     } on MissingPluginException catch (_) {
@@ -190,7 +200,9 @@ class HistorySession extends ChangeNotifier {
     try {
       final results = await Future.wait<Object?>([
         channel.invokeListMethod<String>(DartEngineMethodNames.historySources),
-        channel.invokeMapMethod<String, Object?>(DartEngineMethodNames.historyRetention),
+        channel.invokeMapMethod<String, Object?>(
+          DartEngineMethodNames.historyRetention,
+        ),
       ]);
       final sources = results[0] as List<String>?;
       final retention = results[1] as Map<String, Object?>?;
@@ -233,9 +245,10 @@ class HistorySession extends ChangeNotifier {
           )) {
         return;
       }
-      await channel.invokeMethod<void>(DartEngineMethodNames.setHistoryRetention, {
-        'days': days,
-      });
+      await channel.invokeMethod<void>(
+        DartEngineMethodNames.setHistoryRetention,
+        {'days': days},
+      );
       if (!_disposed) await refresh();
     } on PlatformException catch (error) {
       if (_disposed) return;
@@ -258,7 +271,9 @@ class HistorySession extends ChangeNotifier {
     _setManaging(true);
     try {
       await channel.invokeMethod<void>(
-        id == null ? DartEngineMethodNames.clearHistory : DartEngineMethodNames.deleteHistory,
+        id == null
+            ? DartEngineMethodNames.clearHistory
+            : DartEngineMethodNames.deleteHistory,
         id == null ? null : {'id': id},
       );
       if (_disposed) return;
@@ -285,7 +300,7 @@ class HistorySession extends ChangeNotifier {
   void searchChanged() {
     _changed();
     _searchDebounce?.cancel();
-    _searchDebounce = Timer(_searchDelay, () {
+    _searchDebounce = Timer(searchDelay, () {
       if (!_disposed) unawaited(loadMore(reset: true));
     });
   }

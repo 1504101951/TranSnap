@@ -25,9 +25,11 @@ inline constexpr Purpose kPurposes[] = {
     {protocol::kShortcutKey, "全局翻译快捷键", protocol::kHotkeyGesture},
     {protocol::kInputShortcutKey, "输入翻译快捷键", protocol::kInputHotkeyGesture},
     {protocol::kScreenshotShortcutKey, "区域截图快捷键", protocol::kScreenshotGesture},
+    {protocol::kCaptionShortcutKey, "实时字幕", protocol::kSpeechCaptions},
+    {protocol::kMeetingShortcutKey, "开始/停止录音", protocol::kSpeechMeeting},
 };
 
-inline constexpr char kDuplicateMessage[] = "翻译、输入翻译与截图快捷键不能相同。";
+inline constexpr char kDuplicateMessage[] = "全局快捷键不能相同。";
 
 std::optional<Shortcut> Parse(const std::string& key, const std::vector<std::string>& modifiers,
                               std::string& error);

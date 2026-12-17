@@ -22,6 +22,7 @@ $app = Join-Path $release 'TranSnap.exe'
 $helper = Join-Path $release 'transnap-mcp.exe'
 foreach ($path in @($app, $helper, 'flutter_windows.dll', 'data/app.so', 'data/icudtl.dat',
                     'data/flutter_assets/AssetManifest.bin', 'data/flutter_assets/NativeAssetsManifest.json',
+                    'sherpa-onnx-c-api.dll', 'onnxruntime.dll',
                     'WinSparkle.dll', 'auto_updater_winsparkle_plugin.dll',
                     'sqlite3.dll', 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) {
   $file = if ([IO.Path]::IsPathRooted($path)) { $path } else { Join-Path $release $path }

@@ -19,7 +19,8 @@ AuxiliaryWindow::~AuxiliaryWindow() {
   Destroy();
 }
 
-bool AuxiliaryWindow::Open() {
+bool AuxiliaryWindow::Open(const char* on_ready) {
+  if (on_ready) on_ready_ = on_ready;
   if (GetHandle()) {
     if (ready_) {
       Refresh();
@@ -97,6 +98,7 @@ bool AuxiliaryWindow::OnCreate() {
 }
 
 void AuxiliaryWindow::OnDestroy() {
+  on_ready_ = nullptr;
   alive_.reset();
   bridge_.CancelRecording(this);
   if (appearance_token_ != 0) {
@@ -153,6 +155,9 @@ void AuxiliaryWindow::SetMinimumSize(int width, int height) {
 }
 
 void AuxiliaryWindow::Present() {
+  if (const auto* method = std::exchange(on_ready_, nullptr)) {
+    Invoke(method, flutter::EncodableValue());
+  }
   HWND window = GetHandle();
   if (options_.present) {
     options_.present(window);

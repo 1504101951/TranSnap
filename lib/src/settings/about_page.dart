@@ -1,6 +1,66 @@
 part of 'settings_app.dart';
 
 extension _AboutPage on _SettingsPageState {
+  Future<void> _showLicenses() async {
+    const licenses = {
+      'SenseVoiceSmall · 阿里巴巴 · FunASR 模型开源协议 1.1':
+          'speech/sensevoice-MODEL_LICENSE.txt',
+      'Silero VAD v5 · MIT': 'speech/silero-vad-LICENSE.txt',
+      'sherpa-onnx · Apache 2.0': 'speech/sherpa-onnx-LICENSE.txt',
+      'pyannote segmentation 3.0 · MIT':
+          'speech/pyannote-segmentation-LICENSE.txt',
+      '3D-Speaker CAM++ · Apache 2.0': 'speech/3dspeaker-campplus-LICENSE.txt',
+      'FluidAudio · Apache 2.0': 'speech/fluidaudio-LICENSE.txt',
+      'FluidAudio 离线模型 · CC BY 4.0': 'speech/fluidaudio-diarizer-LICENSE.txt',
+      'FluidAudio 离线模型 · 署名与来源': 'speech/fluidaudio-diarizer-NOTICE.md',
+      'fastcluster': 'speech/fastcluster-LICENSE.md',
+      'VBx': 'speech/vbx-LICENSE.md',
+      'pinyin · BSD 2-Clause': 'pronunciation/pinyin-LICENSE.txt',
+      'Unicode Unihan': 'pronunciation/UNICODE-LICENSE.txt',
+      'CMU 发音词典': 'pronunciation/CMU-LICENSE.txt',
+    };
+    var selected = licenses.keys.first;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => NativeGlassDialog(
+          title: const Text('语音与注音开源许可'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              NativeGlassMenuButton<String>(
+                value: selected,
+                items: {for (final name in licenses.keys) name: name},
+                onChanged: (value) => update(() => selected = value),
+              ),
+              const SizedBox(height: GlassMetrics.space12),
+              Flexible(
+                child: FutureBuilder<String>(
+                  key: ValueKey(selected),
+                  future: rootBundle.loadString('assets/${licenses[selected]}'),
+                  builder: (context, snapshot) => SingleChildScrollView(
+                    child: SelectionArea(
+                      child: Text(
+                        snapshot.hasError ? '无法读取许可文件。' : snapshot.data ?? '',
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            GlassButton.text(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('关闭'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   List<Widget> _aboutPage(AppSettings settings) {
     final colors = Theme.of(context).colorScheme;
     final secondary = colors.onSurfaceVariant;
@@ -87,6 +147,13 @@ extension _AboutPage on _SettingsPageState {
                 ),
               ),
             ),
+          NativeGlassSettingRow(
+            title: '语音与注音开源许可',
+            child: GlassButton.text(
+              onPressed: _showLicenses,
+              child: const Text('查看'),
+            ),
+          ),
         ],
       ),
     ];

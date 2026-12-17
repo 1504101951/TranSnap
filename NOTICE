@@ -17,3 +17,16 @@ notice and license text are in assets/fonts/licenses/. The files in
 assets/fonts/names/ are subsets of these fonts that contain only the
 characters of the font menu; their font names are removed so that no Reserved
 Font Name is used.
+
+Pronunciation data derives from the Unicode Consortium's Unihan kMandarin
+and Carnegie Mellon University's CMU Pronouncing Dictionary. The data tables
+and license texts, including the pinyin package license, are in assets/pronunciation/.
+
+Speech processing uses FluidAudio on macOS and sherpa-onnx on Windows.
+Downloaded models include the FluidAudio offline diarizer, pyannote segmentation
+3.0, 3D-Speaker CAM++, Silero VAD v5 and Alibaba Group's SenseVoiceSmall.
+SenseVoiceSmall (https://github.com/FunAudioLLM/SenseVoice) is distributed
+as the sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09 conversion
+from https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models under
+the FunASR Model Open Source License Agreement version 1.1.
+See assets/speech/ for licenses, notices and the model manifest.

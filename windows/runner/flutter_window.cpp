@@ -9,6 +9,7 @@
 #include "protocol.h"
 #include "screenshot_controller.h"
 #include "windows_system.h"
+#include "voice_controller.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project, bool launched_at_login)
     : project_(project),
@@ -33,6 +34,7 @@ bool FlutterWindow::OnCreate() {
   overlay_ = std::make_unique<OverlayWindow>(GetHandle());
   bridge_ = std::make_unique<PlatformBridge>(
       flutter_controller_->engine()->messenger(), *overlay_, GetHandle());
+  document_ = std::make_unique<DocumentWindow>(*bridge_);
   settings_window_ = std::make_unique<AuxiliaryWindow>(
       *bridge_, AuxiliaryWindow::Options{protocol::kSettingsEntrypoint, L"设置",
                                          760, 640, protocol::kRefreshSettings});
@@ -66,7 +68,13 @@ bool FlutterWindow::OnCreate() {
                         [this]() { bridge_->Screenshots().Media().Stop(); },
                         [this]() { if (auto* host = bridge_->Mcp()) host->Stop(); },
                         [this]() { bridge_->CheckForUpdates(); },
-                        [this]() { ::PostMessageW(GetHandle(), WM_CLOSE, 0, 0); }});
+                        [this]() { ::PostMessageW(GetHandle(), WM_CLOSE, 0, 0); },
+                        [this]() { document_->Choose(); },
+                        [this](const std::string& action, const std::string& source) {
+                          bridge_->Voice().Command(action, source);
+                        },
+                        [this]() { return bridge_->Voice().MeetingSource(); }});
+  bridge_->Voice().Connect(*settings_window_, *history_window_, *tray_);
   if (auto* host = bridge_->Mcp()) {
     host->OnStatus([this](bool controlling, bool capturing) { tray_->McpStatus(controlling, capturing); });
   }
@@ -84,6 +92,8 @@ void FlutterWindow::ApplyTheme() {
   windows_system::SetAcrylic(GetHandle(), !windows_system::SystemPrefersOpaqueGlass());
   settings_window_->ApplyTheme();
   history_window_->ApplyTheme();
+  document_->ApplyTheme();
+  bridge_->Voice().ApplyTheme();
   bridge_->Screenshots().Refresh();
 }
 
@@ -91,6 +101,7 @@ void FlutterWindow::OnDestroy() {
   transparency_changed_.revoke();
   system_settings_ = nullptr;
   if (bridge_ && bridge_->Mcp()) bridge_->Mcp()->OnStatus(nullptr);
+  document_ = nullptr;
   tray_ = nullptr;
   settings_window_ = nullptr;
   history_window_ = nullptr;
@@ -110,9 +121,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               LPARAM const lparam) noexcept {
   switch (message) {
     case PlatformBridge::kCanInstallUpdate:
-      return bridge_ && !bridge_->Screenshots().Media().Pending();
+      return bridge_ && !bridge_->Screenshots().Media().Pending() && !bridge_->Voice().Pending();
     case WM_CLOSE:
       if (bridge_ && !bridge_->Screenshots().Media().ConfirmQuit()) return 0;
+      if (bridge_ && !bridge_->Voice().ConfirmQuit()) return 0;
       break;
     case kTransparencyEffectsChangedMessage:
     case WM_DWMCOLORIZATIONCOLORCHANGED:

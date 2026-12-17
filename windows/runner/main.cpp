@@ -27,7 +27,7 @@ int UninstallOptions() {
   dialog.cbSize = sizeof(dialog);
   dialog.pszWindowTitle = L"卸载 TranSnap";
   dialog.pszMainInstruction = L"卸载后保留设置和历史";
-  dialog.pszContent = L"勾选下方选项将删除当前用户的设置、服务凭据、翻译历史、截图历史、下载字体及操控日志。已导出的文件会保留。";
+  dialog.pszContent = L"勾选下方选项将删除当前用户的设置、服务凭据、翻译历史、截图历史、录音、已下载模型、下载字体及操控日志。已导出的文件会保留。";
   dialog.pszVerificationText = L"同时删除我的设置与历史";
   const TASKDIALOG_BUTTON proceed{IDOK, L"继续卸载"};
   dialog.cButtons = 1;

@@ -170,11 +170,19 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
         loadImage { data }
     }
 
-    private func loadImage(_ read: @escaping @Sendable () throws -> Data) {
+    func openDroppedImage(_ read: @escaping @Sendable () throws -> Data) {
+        guard !capturing, window?.attachedSheet == nil else { return }
+        loadImage(recognize: true, read)
+    }
+
+    private var recognizeOnOpen = false
+
+    private func loadImage(recognize: Bool = false, _ read: @escaping @Sendable () throws -> Data) {
         MainActor.assumeIsolated { bridge?.capture.cancelCountdown() }
         cancelCapture()
         window?.orderOut(nil)
         displaysFrozenScreen = false
+        recognizeOnOpen = recognize
         selectedDisplayID = 0
         selectedScale = NSScreen.main?.backingScaleFactor ?? 1
         displayFrame = NSScreen.main?.visibleFrame ?? displayFrame
@@ -420,7 +428,10 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
             value["toolbarSafeWidth"] = screen.visibleFrame.width
             value["toolbarSafeHeight"] = screen.visibleFrame.height
         }
-        if !displaysFrozenScreen { value["imageScale"] = selectedScale }
+        if !displaysFrozenScreen {
+            value["imageScale"] = selectedScale
+            value["recognizeOnOpen"] = recognizeOnOpen
+        }
         if let image, let captureId, let sharedPixels {
             value["id"] = captureId
             value[AppConstants.screenshotPixelTokenKey] = sharedPixels.token

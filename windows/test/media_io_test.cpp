@@ -9,13 +9,16 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
+#include <numbers>
 #include <fstream>
 #include <memory>
 #include <stdexcept>
 
 #include "capture_target.h"
 #include "image_io.h"
+#include "meeting_audio.h"
 #include "protocol.h"
 #include "text_encoding.h"
 #include "video_io.h"
@@ -84,6 +87,51 @@ class MediaFiles : public testing::Test {
     return movie;
   }
 };
+
+TEST_F(MediaFiles, MeetingAudioPreservesSeparateChannelsAndSeeksToSpeechSamples) {
+  const auto path = directory / L"双声道.m4a";
+  constexpr int rate = protocol::kMeetingRate;
+  voice::MeetingAudio recording(path, 2);
+  std::vector<int16_t> chunk(rate / 10 * 2);
+  for (int batch = 0; batch < 15; ++batch) {
+    for (int frame = 0; frame < rate / 10; ++frame) {
+      const auto phase = 2 * std::numbers::pi * frame / rate;
+      chunk[2 * frame] = static_cast<int16_t>(12000 * std::sin(400 * phase));
+      chunk[2 * frame + 1] = static_cast<int16_t>(12000 * std::sin(800 * phase));
+    }
+    recording.Write(chunk);
+  }
+  recording.Finish();
+  for (int channel = 0; channel < 2; ++channel) {
+    voice::Samples audio;
+    voice::MeetingAudio::Read(path, channel, 250, 1250, [&](const auto& samples) {
+      audio.insert(audio.end(), samples.begin(), samples.end());
+    });
+    ASSERT_NEAR(static_cast<int>(audio.size()), protocol::kSpeechRate, protocol::kSpeechRate / 20);
+    int crossings = 0;
+    for (size_t i = 1; i < audio.size(); ++i) {
+      if (audio[i - 1] < 0 && audio[i] >= 0) ++crossings;
+    }
+    const auto frequency = crossings * static_cast<double>(protocol::kSpeechRate) / static_cast<double>(audio.size());
+    EXPECT_NEAR(frequency, channel == 0 ? 400.0 : 800.0, 15.0);
+  }
+  EXPECT_THROW(voice::MeetingAudio::Read(path, 2, 0, 0, [](const auto&) {}), std::invalid_argument);
+}
+
+TEST_F(MediaFiles, MeetingAudioKeepsOneChannelAndSilenceAtSpeechRate) {
+  const auto path = directory / L"单声道.m4a";
+  voice::MeetingAudio recording(path, 1);
+  const std::vector<int16_t> silence(protocol::kMeetingRate, 0);
+  recording.Write(silence);
+  recording.Finish();
+  voice::Samples audio;
+  voice::MeetingAudio::Read(path, 0, 0, 0, [&](const auto& samples) {
+    audio.insert(audio.end(), samples.begin(), samples.end());
+  });
+  EXPECT_NEAR(static_cast<int>(audio.size()), protocol::kSpeechRate, protocol::kSpeechRate / 10);
+  EXPECT_TRUE(std::all_of(audio.begin(), audio.end(), [](float value) { return std::abs(value) < 0.01f; }));
+  EXPECT_THROW(voice::MeetingAudio::Read(path, 1, 0, 0, [](const auto&) {}), std::invalid_argument);
+}
 
 TEST_F(MediaFiles, PngRoundTripDoesNotOverwritePreviousImageOrEscapeScreenshotFolder) {
   PixelImage image(2, 2);

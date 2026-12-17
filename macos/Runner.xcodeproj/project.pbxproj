@@ -21,14 +21,23 @@
 /* End PBXAggregateTarget section */
 
 /* Begin PBXBuildFile section */
+		7581A390AD5F70AC31CBA201 = {isa = PBXBuildFile; productRef = 7581A390AD5F70AC31CBA202; };
 		A79000000000000000000002 /* ApplicationRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A79000000000000000000001 /* ApplicationRecorder.swift */; };
 		331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C80D7294CF71000263BE5 /* RunnerTests.swift */; };
+		1D89FCAA84D713B627CCE1E3 /* MeetingAudioTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4806322BBF96743B24566948 /* MeetingAudioTests.swift */; };
+		B6C2FACAA8A103BCEE018E5E /* DocumentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97812CD2871D0C4B146EEC23 /* DocumentTests.swift */; };
 		A28000000000000000000022 /* ImageFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = A28000000000000000000021 /* ImageFixtures.swift */; };
 		A2800000000000000000000A /* CaptureMediaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A28000000000000000000009 /* CaptureMediaTests.swift */; };
 		7F1D8BE2810B47DEBB410004 /* GIFEncoderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F1D8BE2810B47DEBB410003 /* GIFEncoderTests.swift */; };
 		7F1D8BE2810B47DEBB410008 /* APNGEncoderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F1D8BE2810B47DEBB410007 /* APNGEncoderTests.swift */; };
 		335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */; };
 		33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC10F02044A3C60003C045 /* AppDelegate.swift */; };
+		AC6A7A2A71543FF2921D4D7A /* SpeechWindows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72A6996CDADEB33A56935562 /* SpeechWindows.swift */; };
+		BD0A7593A21D822E5801244C /* SpeechController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53C13B6896EBE20B0DEDFB6B /* SpeechController.swift */; };
+		3665D156B8381AD87167570F /* SpeechCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 476694095B2BA3ADF93E77E2 /* SpeechCapture.swift */; };
+		3C53CED059CAC9B042C99C1C /* SpeechRecognition.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC28B9BFB674CA9A20C951B5 /* SpeechRecognition.swift */; };
+		670CE3CB0DDA87C93234F8EF /* MeetingAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 039DE9DF1B5399CA55907908 /* MeetingAudio.swift */; };
+		F673B9CB94BB36C3A15610A9 /* DocumentWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF0ED5DEF7F7029BE4782653 /* DocumentWindow.swift */; };
 		33CC10F32044A3C60003C045 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 33CC10F22044A3C60003C045 /* AppIcon.icon */; };
 		33CC10F62044A3C60003C045 /* MainMenu.xib in Resources */ = {isa = PBXBuildFile; fileRef = 33CC10F42044A3C60003C045 /* MainMenu.xib */; };
 		33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC11122044BFA00003C045 /* MainFlutterWindow.swift */; };
@@ -144,6 +153,8 @@
 		A79000000000000000000001 /* ApplicationRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationRecorder.swift; sourceTree = "<group>"; };
 		331C80D5294CF71000263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		331C80D7294CF71000263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
+		4806322BBF96743B24566948 /* MeetingAudioTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingAudioTests.swift; sourceTree = "<group>"; };
+		97812CD2871D0C4B146EEC23 /* DocumentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentTests.swift; sourceTree = "<group>"; };
 		A28000000000000000000021 /* ImageFixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageFixtures.swift; sourceTree = "<group>"; };
 		A28000000000000000000009 /* CaptureMediaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureMediaTests.swift; sourceTree = "<group>"; };
 		7F1D8BE2810B47DEBB410003 /* GIFEncoderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GIFEncoderTests.swift; sourceTree = "<group>"; };
@@ -152,6 +163,12 @@
 		335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = GeneratedPluginRegistrant.swift; sourceTree = "<group>"; };
 		33CC10ED2044A3C60003C045 /* TranSnap.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "TranSnap.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		33CC10F02044A3C60003C045 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		72A6996CDADEB33A56935562 /* SpeechWindows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechWindows.swift; sourceTree = "<group>"; };
+		53C13B6896EBE20B0DEDFB6B /* SpeechController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechController.swift; sourceTree = "<group>"; };
+		476694095B2BA3ADF93E77E2 /* SpeechCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechCapture.swift; sourceTree = "<group>"; };
+		CC28B9BFB674CA9A20C951B5 /* SpeechRecognition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechRecognition.swift; sourceTree = "<group>"; };
+		039DE9DF1B5399CA55907908 /* MeetingAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingAudio.swift; sourceTree = "<group>"; };
+		FF0ED5DEF7F7029BE4782653 /* DocumentWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentWindow.swift; sourceTree = "<group>"; };
 		33CC10F22044A3C60003C045 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = AppIcon.icon; path = Runner/AppIcon.icon; sourceTree = "<group>"; };
 		33CC10F52044A3C60003C045 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Base.lproj/MainMenu.xib; sourceTree = "<group>"; };
 		33CC10F72044A3C60003C045 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = Runner/Info.plist; sourceTree = "<group>"; };
@@ -233,6 +250,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */,
+				7581A390AD5F70AC31CBA201,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -250,6 +268,8 @@
 			isa = PBXGroup;
 			children = (
 				331C80D7294CF71000263BE5 /* RunnerTests.swift */,
+				4806322BBF96743B24566948 /* MeetingAudioTests.swift */,
+				97812CD2871D0C4B146EEC23 /* DocumentTests.swift */,
 				A28000000000000000000009 /* CaptureMediaTests.swift */,
 				7F1D8BE2810B47DEBB410003 /* GIFEncoderTests.swift */,
 				7F1D8BE2810B47DEBB410007 /* APNGEncoderTests.swift */,
@@ -333,6 +353,12 @@
 				A18C00000000000000000005 /* Common */,
 				A96M0000000000000000000A /* MCP */,
 				33CC10F02044A3C60003C045 /* AppDelegate.swift */,
+				72A6996CDADEB33A56935562 /* SpeechWindows.swift */,
+				53C13B6896EBE20B0DEDFB6B /* SpeechController.swift */,
+				476694095B2BA3ADF93E77E2 /* SpeechCapture.swift */,
+				CC28B9BFB674CA9A20C951B5 /* SpeechRecognition.swift */,
+				039DE9DF1B5399CA55907908 /* MeetingAudio.swift */,
+				FF0ED5DEF7F7029BE4782653 /* DocumentWindow.swift */,
 				A26000000000000000000001 /* NativeGlass.swift */,
 				33CC11122044BFA00003C045 /* MainFlutterWindow.swift */,
 				A13A00000000000000000001 /* OverlayPanel.swift */,
@@ -459,6 +485,7 @@
 			name = Runner;
 			packageProductDependencies = (
 				78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */,
+				7581A390AD5F70AC31CBA202,
 			);
 			productName = Runner;
 			productReference = 33CC10ED2044A3C60003C045 /* TranSnap.app */;
@@ -521,6 +548,7 @@
 			);
 			mainGroup = 33CC10E42044A3C60003C045;
 			packageReferences = (
+				7581A390AD5F70AC31CBA203,
 				781AD8BC2B33823900A9FFBB /* XCLocalSwiftPackageReference "Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage" */,
 			);
 			productRefGroup = 33CC10EE2044A3C60003C045 /* Products */;
@@ -601,6 +629,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */,
+				1D89FCAA84D713B627CCE1E3 /* MeetingAudioTests.swift in Sources */,
+				B6C2FACAA8A103BCEE018E5E /* DocumentTests.swift in Sources */,
 				A2800000000000000000000A /* CaptureMediaTests.swift in Sources */,
 				7F1D8BE2810B47DEBB410004 /* GIFEncoderTests.swift in Sources */,
 				7F1D8BE2810B47DEBB410008 /* APNGEncoderTests.swift in Sources */,
@@ -616,6 +646,12 @@
 			files = (
 				33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */,
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
+				AC6A7A2A71543FF2921D4D7A /* SpeechWindows.swift in Sources */,
+				BD0A7593A21D822E5801244C /* SpeechController.swift in Sources */,
+				3665D156B8381AD87167570F /* SpeechCapture.swift in Sources */,
+				3C53CED059CAC9B042C99C1C /* SpeechRecognition.swift in Sources */,
+				670CE3CB0DDA87C93234F8EF /* MeetingAudio.swift in Sources */,
+				F673B9CB94BB36C3A15610A9 /* DocumentWindow.swift in Sources */,
 				A26000000000000000000002 /* NativeGlass.swift in Sources */,
 				A13A00000000000000000002 /* OverlayPanel.swift in Sources */,
 				A14C00000000000000000004 /* ScreenshotWindowController.swift in Sources */,
@@ -1088,7 +1124,18 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+		7581A390AD5F70AC31CBA203 = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/FluidInference/FluidAudio";
+			requirement = { kind = exactVersion; version = 0.14.8; };
+		};
+
 /* Begin XCSwiftPackageProductDependency section */
+		7581A390AD5F70AC31CBA202 = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7581A390AD5F70AC31CBA203;
+			productName = FluidAudio;
+		};
 		78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = FlutterGeneratedPluginSwiftPackage;

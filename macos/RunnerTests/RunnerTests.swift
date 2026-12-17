@@ -1879,7 +1879,14 @@ final class WindowStartupTests: XCTestCase {
     }
 
     private static func answerCapabilities(_ call: FlutterMethodCall, _ reply: @escaping FlutterResult) {
-        reply(call.method == AppConstants.capabilitiesMethod ? AppConstants.platformCapabilities : nil)
+        switch call.method {
+        case AppConstants.capabilitiesMethod:
+            reply(AppConstants.platformCapabilities)
+        case AppConstants.documentInfoMethod:
+            reply(FlutterError(code: AppConstants.badArgsError, message: "未打开文档", details: nil))
+        default:
+            reply(nil)
+        }
     }
 
     @MainActor
@@ -1899,7 +1906,8 @@ final class WindowStartupTests: XCTestCase {
     func testAllWindowEntrypointsAcknowledgeWithoutAWindow() async throws {
         for entrypoint in [AppConstants.settingsEntrypoint, AppConstants.permissionWizardEntrypoint,
                            AppConstants.historyEntrypoint, AppConstants.screenshotEntrypoint,
-                           AppConstants.captureEntrypoint] {
+                           AppConstants.captureEntrypoint, AppConstants.documentEntrypoint,
+                           AppConstants.captionEntrypoint, AppConstants.meetingEntrypoint] {
             let begin = ContinuousClock.now
             let outcome = await start(entrypoint)
             let elapsed = (ContinuousClock.now - begin).components

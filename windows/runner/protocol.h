@@ -2,6 +2,37 @@
 #define RUNNER_PROTOCOL_H_
 
 namespace protocol {
+inline constexpr char kShowSpeechSettings[] = "showSpeechSettings";
+inline constexpr char kCaptionShortcutKey[] = "captionShortcut";
+inline constexpr char kMeetingShortcutKey[] = "meetingShortcut";
+inline constexpr char kMeetingSourceKey[] = "meetingSource";
+inline constexpr char kCaptionPositionsKey[] = "captionPositions";
+inline constexpr char kBeginSpeech[] = "beginSpeech";
+inline constexpr char kEndSpeech[] = "endSpeech";
+inline constexpr char kPauseSpeech[] = "pauseSpeech";
+inline constexpr char kSpeechEvent[] = "speechEvent";
+inline constexpr char kSpeechCommand[] = "speechCommand";
+inline constexpr char kTranscribeAudio[] = "transcribeAudio";
+inline constexpr char kReadSpeechAudio[] = "readSpeechAudio";
+inline constexpr char kIdentifySpeakers[] = "identifySpeakers";
+inline constexpr char kMeetingPrompt[] = "meetingPrompt";
+inline constexpr char kRecordingsChanged[] = "recordingsChanged";
+inline constexpr char kPublishCaption[] = "publishCaption";
+inline constexpr char kShowCaption[] = "showCaption";
+inline constexpr char kCaptionMenu[] = "captionMenu";
+inline constexpr char kPositionCaption[] = "positionCaption";
+inline constexpr char kShowMeeting[] = "showMeeting";
+inline constexpr char kMeetingInfo[] = "meetingInfo";
+inline constexpr char kMeetingPlayback[] = "meetingPlayback";
+inline constexpr char kExportMeetingAudio[] = "exportMeetingAudio";
+inline constexpr char kCloseMeeting[] = "closeMeeting";
+inline constexpr char kPublishSpeechState[] = "publishSpeechState";
+inline constexpr char kOpenRecordings[] = "openRecordings";
+inline constexpr char kScanSpeech[] = "scanSpeech";
+inline constexpr char kDocumentInfo[] = "documentInfo";
+inline constexpr char kReadDocumentPage[] = "readDocumentPage";
+inline constexpr char kCloseDocument[] = "closeDocument";
+inline constexpr char kCancelDocument[] = "cancelDocument";
 
 inline constexpr char kPlatformChannel[] = "transnap/platform";
 inline constexpr char kPlatformEventsChannel[] = "transnap/platform/events";
@@ -118,6 +149,33 @@ inline constexpr char kSelectionInvalidatedEvent[] = "selectionInvalidated";
 inline constexpr char kEscapePressedEvent[] = "escapePressed";
 
 inline namespace values {
+inline constexpr char kCaptionEntrypoint[] = "captionMain";
+inline constexpr char kMeetingEntrypoint[] = "meetingMain";
+inline constexpr char kSpeechCapability[] = "speech";
+inline constexpr char kSherpaOnnxCapability[] = "sherpaOnnx";
+inline constexpr char kSpeechCaptions[] = "captions";
+inline constexpr char kSpeechMeeting[] = "meeting";
+inline constexpr char kSpeechPause[] = "pauseMeeting";
+inline constexpr char kSpeechDiscard[] = "discardMeeting";
+inline constexpr char kSpeechSource[] = "source";
+inline constexpr char kSpeechExit[] = "exit";
+inline constexpr char kSpeechCaption[] = "caption";
+inline constexpr char kSpeechMicrophone[] = "microphone";
+inline constexpr char kSpeechSystem[] = "system";
+inline constexpr char kSpeechBoth[] = "both";
+inline constexpr char kSpeechLocal[] = "local";
+inline constexpr char kSpeechSettings[] = "speechRecognition";
+inline constexpr char kBilingualCaption[] = "bilingual";
+inline constexpr char kTranslatedCaption[] = "translated";
+inline constexpr char kOriginalCaption[] = "original";
+inline constexpr wchar_t kRecordingsDirectory[] = L"Recordings";
+inline constexpr wchar_t kSpeechDirectory[] = L"SpeechModels";
+inline constexpr char kSpeechSamples[] = "samples";
+inline constexpr char kSpeechSegment[] = "segment";
+inline constexpr char kSpeechError[] = "error";
+inline constexpr int kSpeechRate = 16000;
+inline constexpr int kMeetingRate = 48000;
+inline constexpr char kDocumentEntrypoint[] = "documentMain";
 
 inline constexpr char kScreenshotEntrypoint[] = "screenshotMain";
 inline constexpr char kScreenshotCapability[] = "screenshot";

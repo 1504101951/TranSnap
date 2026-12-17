@@ -41,11 +41,11 @@ final class SelectionMonitor {
     }
 
     func configure(automatic: Bool, excludedApps: Set<String>, shortcuts: [GlobalHotKey: HotKeyBinding]) throws {
-        guard Set(GlobalHotKey.allCases) == Set(shortcuts.keys) else {
+        guard Set(GlobalHotKey.preset).isSubset(of: shortcuts.keys) else {
             throw NSError(domain: AppConstants.errorDomain, code: 4, userInfo: [NSLocalizedDescriptionKey: "全局快捷键配置不完整。"])
         }
         for purpose in GlobalHotKey.allCases {
-            let binding = shortcuts[purpose]!
+            guard let binding = shortcuts[purpose] else { continue }
             do {
                 try Self.validateShortcut(keyCode: binding.keyCode, modifiers: binding.modifiers)
             } catch {
@@ -55,7 +55,7 @@ final class SelectionMonitor {
             }
         }
         guard Set(shortcuts.values).count == shortcuts.count else {
-            throw NSError(domain: AppConstants.errorDomain, code: 3, userInfo: [NSLocalizedDescriptionKey: "翻译、输入翻译与截图快捷键不能相同。"])
+            throw NSError(domain: AppConstants.errorDomain, code: 3, userInfo: [NSLocalizedDescriptionKey: "各项全局快捷键不能相同。"])
         }
         if hotKeyHandler == nil {
             var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -74,6 +74,10 @@ final class SelectionMonitor {
                         return
                     }
                     switch entry.key {
+                    case .captions:
+                        monitor.bridge?.voice.command(.captions)
+                    case .meeting:
+                        monitor.bridge?.voice.command(.meeting)
                     case .screenshot:
                         monitor.onScreenshotHotKey?()
                     case .translate:
@@ -92,7 +96,7 @@ final class SelectionMonitor {
         var created: [EventHotKeyRef] = []
         do {
             for purpose in GlobalHotKey.allCases {
-                let binding = shortcuts[purpose]!
+                guard let binding = shortcuts[purpose] else { continue }
                 if let existing = hotKeys.values.first(where: { $0.binding == binding }) {
                     replacements[purpose] = RegisteredHotKey(id: existing.id, binding: binding, reference: existing.reference)
                     continue

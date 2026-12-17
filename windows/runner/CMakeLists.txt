@@ -12,6 +12,7 @@ add_executable(${BINARY_NAME} WIN32
   "capture_target.cpp"
   "clipboard.cpp"
   "credentials.cpp"
+  "document_window.cpp"
   "file_dialogs.cpp"
   "flutter_window.cpp"
   "global_hotkeys.cpp"
@@ -44,6 +45,7 @@ add_executable(${BINARY_NAME} WIN32
   "uninstall_data.cpp"
   "media_frames.cpp"
   "message_window.cpp"
+  "meeting_audio.cpp"
   "ocr.cpp"
   "ocr_layout.cpp"
   "overlay_morph.cpp"
@@ -69,6 +71,10 @@ add_executable(${BINARY_NAME} WIN32
   "utils.cpp"
   "video_io.cpp"
   "video_player.cpp"
+  "voice_capture.cpp"
+  "voice_controller.cpp"
+  "voice_recognition.cpp"
+  "voice_windows.cpp"
   "web_link.cpp"
   "win32_window.cpp"
   "windows_system.cpp"
@@ -91,10 +97,14 @@ target_compile_features(${BINARY_NAME} PRIVATE cxx_std_20)
 
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "d3d11.lib" "comctl32.lib" "gdi32.lib" "shell32.lib")
-target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib" "d2d1.lib" "dwrite.lib" "oleacc.lib" "uxtheme.lib")
+target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib" "d2d1.lib" "dwrite.lib" "oleacc.lib" "uxtheme.lib" "shlwapi.lib")
 target_link_libraries(${BINARY_NAME} PRIVATE "crypt32.lib" "advapi32.lib" "elscore.lib" "version.lib" "windowsapp.lib")
 target_link_libraries(${BINARY_NAME} PRIVATE "mf.lib" "mfplat.lib" "mfreadwrite.lib" "mfuuid.lib" "windowscodecs.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
+set(SHERPA_ONNX_ROOT "${CMAKE_SOURCE_DIR}/../build/sherpa-onnx" CACHE PATH "sherpa-onnx Windows x64 shared library")
+target_compile_definitions(${BINARY_NAME} PRIVATE SHERPA_ONNX_BUILD_SHARED_LIBS=1)
+target_include_directories(${BINARY_NAME} PRIVATE "${SHERPA_ONNX_ROOT}/include")
+target_link_libraries(${BINARY_NAME} PRIVATE "${SHERPA_ONNX_ROOT}/lib/sherpa-onnx-c-api.lib")
 
 add_dependencies(${BINARY_NAME} flutter_assemble)
 

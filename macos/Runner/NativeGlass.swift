@@ -64,8 +64,8 @@ final class NativeGlassFactory: NSObject, FlutterPlatformViewFactory {
                 AppConstants.prefersOpaqueGlassKey: prefersOpaqueGlass]
     }
 
-    static func resolvedAccentNSColor(for appearance: NSAppearance) -> NSColor {
-        let accentMode = visualPreferences[AppConstants.accentColorKey] as? String ?? AppConstants.accentSystem
+    static func resolvedAccentNSColor(for appearance: NSAppearance, mode: String? = nil) -> NSColor {
+        let accentMode = mode ?? visualPreferences[AppConstants.accentColorKey] as? String ?? AppConstants.accentSystem
         guard let swatch = accentPair(accentMode) else {
             return NSColor.controlAccentColor
         }

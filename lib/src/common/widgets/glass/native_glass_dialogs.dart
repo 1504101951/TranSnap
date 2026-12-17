@@ -7,11 +7,15 @@ class NativeGlassDialog extends StatelessWidget {
     required this.content,
     required this.actions,
     this.maxWidth = 568,
+    this.titleGap = GlassMetrics.space16,
+    this.actionGap = GlassMetrics.space16,
   });
   final Widget title;
   final Widget content;
   final List<Widget> actions;
   final double maxWidth;
+  final double titleGap;
+  final double actionGap;
 
   static Future<bool> confirm({
     required BuildContext context,
@@ -70,7 +74,7 @@ class NativeGlassDialog extends StatelessWidget {
                 style: GlassTextStyles.dialogTitle(context),
                 child: title,
               ),
-              const SizedBox(height: GlassMetrics.space16),
+              SizedBox(height: titleGap),
               Flexible(
                 child: ScrollConfiguration(
                   behavior: ScrollConfiguration.of(context)
@@ -78,7 +82,7 @@ class NativeGlassDialog extends StatelessWidget {
                   child: content,
                 ),
               ),
-              const SizedBox(height: GlassMetrics.space16),
+              SizedBox(height: actionGap),
               OverflowBar(
                 alignment: MainAxisAlignment.end,
                 spacing: GlassMetrics.space8,

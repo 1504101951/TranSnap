@@ -2,6 +2,8 @@
 
 ## 一、一键打包与安装
 
+首次构建需解析 Swift 包 FluidAudio 0.14.8。说话人区分模型由用户在「设置 → 语音 → 录音」按需下载。语音识别使用 SpeechAnalyzer，缺少语音模型时由系统的 AssetInventory 安装。采集系统声音需要屏幕录制权限，采集麦克风时单独申请麦克风权限。
+
 项目提供固定签名的一键构建脚本：
 
 ```bash
@@ -9,7 +11,7 @@
 ```
 
 执行前请注意：
-1. **结束进程的时机**。Release 构建、逐层签名、ZIP 打包、解包验签及 Bundle ID 校验全部通过后，脚本才强制结束正在运行的 **TranSnap**。5 秒内未退出则中止安装。请提前保存未完成的录屏或长截图。
+1. **结束进程的时机**。Release 构建、逐层签名、ZIP 打包、解包验签及 Bundle ID 校验全部通过后，脚本才强制结束正在运行的 **TranSnap**。5 秒内未退出则中止安装。请提前保存未完成的录音、录屏或长截图。
 2. **清理与安装路径**。唯一安装目标为 `/Applications/TranSnap.app`。构建期间保留现有应用，替换前备份目标。复制或验签失败时恢复备份，首次安装失败则清除残留目标。目标验签成功后才清理其他同身份且未运行的副本，包括 `~/Applications/TranSnap.app` 和两个 Applications 目录中的 `TranSnap 2.app`。清理、注册或在 Finder 中显示应用失败时保留新版。交付压缩包为 `dist/TranSnap.zip`。
 3. **环境变量覆写签名身份**（可选）：
 
@@ -128,7 +130,7 @@ security find-identity -v -p codesigning
 
 ## 五、自动检查
 
-`.github/workflows/dart.yml` 在 Ubuntu 上并行执行约定检查与静态分析作业、三片共享测试。`.github/workflows/macos.yml` 在 `xcode-27` 上运行 `mcp_platforms_test.dart` 和原生构建测试。推送到 `main` 时跳过仅改文档、录制工具或 Windows 专用文件的变更，新推送取消同分支旧运行。手动运行独立执行。原生作业生成 Flutter 配置后由 Xcode 构建并测试，构建输出出现 `warning:` 即失败。
+`.github/workflows/dart.yml` 在 Ubuntu 上并行执行约定检查与静态分析作业、三片共享测试。`.github/workflows/macos.yml` 在 `xcode-27` 上运行 MCP、语音模型下载测试和原生构建测试。推送到 `main` 时跳过仅改文档、录制工具或 Windows 专用文件的变更，新推送取消同分支旧运行。手动运行独立执行。原生作业生成 Flutter 配置后由 Xcode 构建并测试，构建输出出现 `warning:` 即失败。
 
 - 会显示窗口的原生用例只在设置 `TEST_RUNNER_TRANSNAP_WINDOW_TESTS=1` 时运行，依赖屏幕录制授权的用例在未授权时跳过。
 - GitHub 虚拟机运行器中 `RecognizeDocumentsRequest` 会抛出 `unknownError`，工作流临时跳过 `RunnerTests/testScreenCaptureOcrReadsDrawnText`、`RunnerTests/testScreenCaptureOcrLocatesEmbeddedWordSegment`、`MCPTests/testImageReplyScalesPngAndReturnsMarkdown` 三个用例，文字识别改动以本地原生测试为准；运行器镜像更新后去掉跳过参数手动验证，通过后一并删除跳过参数与本条说明。

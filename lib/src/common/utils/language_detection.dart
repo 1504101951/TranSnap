@@ -1,4 +1,5 @@
 import '../constants/protocol/preference_keys.dart';
+import 'han.dart';
 
 typedef LanguageCandidate = ({String code, double? confidence});
 
@@ -140,14 +141,17 @@ abstract final class LanguageDetection {
     List<String> preferred,
   ) {
     final ranked = result.candidates;
+    final script = preferred.map(_chineseScript).nonNulls.firstOrNull;
+    if ((ranked.isEmpty || script != null) && _missedChinese(text, ranked)) {
+      return 'zh-${script ?? 'Hans'}';
+    }
     if (ranked.isEmpty) return null;
     final top = ranked.first;
-    final script = preferred.map(_chineseScript).nonNulls.firstOrNull;
-    if (script != null && _missedChinese(text, ranked)) return 'zh-$script';
     final bases = {for (final code in preferred) _base(code)};
     final chosen = (top.confidence ?? confidence) >= confidence
         ? top.code
         : ranked
+                  .take(candidateLimit)
                   .where((candidate) => bases.contains(_base(candidate.code)))
                   .firstOrNull
                   ?.code ??
@@ -164,8 +168,9 @@ abstract final class LanguageDetection {
 
   static bool _missedChinese(String text, List<LanguageCandidate> ranked) =>
       !ranked.any((candidate) => _cjk.contains(_base(candidate.code))) &&
-      _hanzi.hasMatch(text) &&
-      _hanzi.allMatches(text).length >= _latinWord.allMatches(text).length;
+      Han.character.hasMatch(text) &&
+      Han.character.allMatches(text).length >=
+          _latinWord.allMatches(text).length;
 
   static String? _latinFallback(String text, List<String> preferred) {
     if (text.codeUnits.any((unit) => unit > 0x7F) ||
@@ -181,7 +186,6 @@ abstract final class LanguageDetection {
   }
 
   static const _cjk = {'zh', 'ja', 'ko'};
-  static final _hanzi = RegExp('[㐀-鿿]');
   static final _latinWord = RegExp(r"[A-Za-zÀ-ÖØ-öø-ɏ']+");
   static final _asciiLetter = RegExp('[A-Za-z]');
 

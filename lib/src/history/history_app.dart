@@ -1,3 +1,8 @@
+import 'dart:async';
+
+import '../common/constants/speech.dart';
+import '../common/constants/protocol/method_names.dart';
+import 'recordings/meeting.dart';
 import '../common/widgets/icon/line_icon.dart';
 import '../common/constants/protocol/channel_names.dart';
 import '../common/constants/style/app_colors.dart';
@@ -22,6 +27,8 @@ import 'history_session.dart';
 import 'screenshot/screenshot_history_page.dart';
 import 'translation/translation_history.dart';
 import 'vocabulary/vocabulary_page.dart';
+
+part 'recordings/meeting_page.dart';
 
 class HistoryApp extends StatefulWidget {
   const HistoryApp({
@@ -97,6 +104,8 @@ class _HistoryAppState extends State<HistoryApp> {
         HistorySection.vocabulary: '生词本',
       if (capabilities.contains(PlatformCapability.screenshot))
         HistorySection.screenshots: '截图历史',
+      if (capabilities.contains(PlatformCapability.speech))
+        HistorySection.meetings: '录音',
     };
     final segments = options.length > 1
         ? NativeGlassSegments<HistorySection>(
@@ -314,54 +323,12 @@ class _HistoryAppState extends State<HistoryApp> {
           Row(
             children: [
               Expanded(
-                child: SizedBox(
-                  height: GlassMetrics.hitSize,
-                  child: NativeGlassInputBox(
-                    child: TextField(
-                      key: const ValueKey('history-search'),
-                      controller: _search,
-                      maxLines: 1,
-                      textAlignVertical: TextAlignVertical.center,
-                      decoration: InputDecoration(
-                        hintText: '搜索原文或译文',
-                        prefixIconConstraints: const BoxConstraints.tightFor(
-                          width: GlassMetrics.hitSize,
-                          height: GlassMetrics.hitSize,
-                        ),
-                        prefixIcon: const LineIcon(
-                          LucideIcons.search,
-                          size: GlassMetrics.icon,
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 0,
-                        ),
-                        suffixIconConstraints: const BoxConstraints.tightFor(
-                          width: GlassMetrics.hitSize,
-                          height: GlassMetrics.hitSize,
-                        ),
-                        suffixIcon: _search.text.isEmpty
-                            ? null
-                            : AppTooltip(
-                                message: '清空搜索',
-                                child: IconButton(
-                                  key: const ValueKey('history-search-clear'),
-                                  constraints: const BoxConstraints.tightFor(
-                                    width: GlassMetrics.hitSize,
-                                    height: GlassMetrics.hitSize,
-                                  ),
-                                  padding: EdgeInsets.zero,
-                                  icon: const LineIcon(
-                                    LucideIcons.x,
-                                    size: GlassMetrics.icon,
-                                  ),
-                                  onPressed: _session.clearSearch,
-                                ),
-                              ),
-                      ),
-                      onChanged: (_) => _session.searchChanged(),
-                    ),
-                  ),
+                child: _historySearch(
+                  'history',
+                  _search,
+                  '搜索原文或译文',
+                  _session.searchChanged,
+                  _session.clearSearch,
                 ),
               ),
               const SizedBox(width: GlassMetrics.space8),
@@ -706,6 +673,14 @@ class _HistoryAppState extends State<HistoryApp> {
                   )
                 else
                   const SizedBox.shrink(),
+                if (_session.visited(HistorySection.meetings))
+                  _MeetingPage(
+                    channel: widget.channel,
+                    version: _session.recordingsVersion,
+                    shortcut: _session.shortcuts?.meeting ?? const [],
+                  )
+                else
+                  const SizedBox.shrink(),
               ],
             ),
           ),
@@ -767,3 +742,50 @@ class _DateGroupHeaderDelegate extends SliverPersistentHeaderDelegate {
       oldDelegate.background != background ||
       oldDelegate.textColor != textColor;
 }
+
+Widget _historySearch(
+  String id,
+  TextEditingController controller,
+  String hint,
+  VoidCallback changed,
+  VoidCallback clear,
+) => SizedBox(
+  height: GlassMetrics.hitSize,
+  child: NativeGlassInputBox(
+    child: TextField(
+      key: ValueKey('$id-search'),
+      controller: controller,
+      maxLines: 1,
+      textAlignVertical: TextAlignVertical.center,
+      decoration: InputDecoration(
+        hintText: hint,
+        prefixIconConstraints: const BoxConstraints.tightFor(
+          width: GlassMetrics.hitSize,
+          height: GlassMetrics.hitSize,
+        ),
+        prefixIcon: const LineIcon(LucideIcons.search, size: GlassMetrics.icon),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+        suffixIconConstraints: const BoxConstraints.tightFor(
+          width: GlassMetrics.hitSize,
+          height: GlassMetrics.hitSize,
+        ),
+        suffixIcon: controller.text.isEmpty
+            ? null
+            : AppTooltip(
+                message: '清空搜索',
+                child: IconButton(
+                  key: ValueKey('$id-search-clear'),
+                  constraints: const BoxConstraints.tightFor(
+                    width: GlassMetrics.hitSize,
+                    height: GlassMetrics.hitSize,
+                  ),
+                  padding: EdgeInsets.zero,
+                  icon: const LineIcon(LucideIcons.x, size: GlassMetrics.icon),
+                  onPressed: clear,
+                ),
+              ),
+      ),
+      onChanged: (_) => changed(),
+    ),
+  ),
+);

@@ -43,18 +43,6 @@ class _PromptEditorState extends State<PromptEditor> {
   bool get _hasEmpty =>
       _controllers.values.any((controller) => controller.text.trim().isEmpty);
 
-  Future<void> _confirmReset(TextMode mode, String label) async {
-    final confirmed = await NativeGlassDialog.confirm(
-      context: context,
-      title: '恢复默认提示词',
-      message: '确定将“$label”提示词恢复为默认内容吗？当前修改将被替换。',
-      confirmLabel: '恢复默认',
-      destructive: true,
-    );
-    if (!confirmed || !mounted) return;
-    setState(() => _controllers[mode]!.text = defaultPrompts[mode]!);
-  }
-
   @override
   Widget build(BuildContext context) => NativeGlassDialog(
     title: const Text('提示词'),
@@ -63,10 +51,7 @@ class _PromptEditorState extends State<PromptEditor> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            '以下提示词所有模型服务共用。',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
+          Text('以下提示词所有模型服务共用。', style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: GlassMetrics.space8),
           for (final entry in PromptEditor.labels.entries)
             _field(entry.key, entry.value),
@@ -96,61 +81,105 @@ class _PromptEditorState extends State<PromptEditor> {
   Widget _field(TextMode mode, String label) {
     final controller = _controllers[mode]!;
     final fallback = defaultPrompts[mode]!;
-    final error = controller.text.trim().isEmpty ? '提示词不能为空。' : null;
     final icon = switch (mode) {
       TextMode.translate => LucideIcons.languages,
       TextMode.polish => LucideIcons.wandSparkles,
       TextMode.correct => LucideIcons.spellCheck,
       TextMode.explain => LucideIcons.lightbulb,
     };
+    return PromptField(
+      controller: controller,
+      label: label,
+      fallback: fallback,
+      icon: icon,
+      onChanged: () => setState(() {}),
+      extra: [
+        const GlassText.body('思考'),
+        const SizedBox(width: 6),
+        NativeGlassSwitch(
+          key: ValueKey('思考-$label'),
+          label: '$label思考',
+          value: _thinking[mode]!,
+          onChanged: (value) => setState(() => _thinking[mode] = value),
+        ),
+        const SizedBox(width: GlassMetrics.actionGap),
+      ],
+    );
+  }
+}
+
+class PromptField extends StatelessWidget {
+  const PromptField({
+    super.key,
+    required this.controller,
+    required this.label,
+    required this.fallback,
+    required this.icon,
+    required this.onChanged,
+    this.extra = const [],
+  });
+  final TextEditingController controller;
+  final String label;
+  final String fallback;
+  final IconData icon;
+  final VoidCallback onChanged;
+  final List<Widget> extra;
+
+  Future<void> _confirmReset(BuildContext context) async {
+    final confirmed = await NativeGlassDialog.confirm(
+      context: context,
+      title: '恢复默认提示词',
+      message: '确定将“$label”提示词恢复为默认内容吗？当前修改将被替换。',
+      confirmLabel: '恢复默认',
+      destructive: true,
+    );
+    if (!confirmed || !context.mounted) return;
+    controller.text = fallback;
+    onChanged();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final error = controller.text.trim().isEmpty ? '提示词不能为空。' : null;
     return Padding(
       padding: const EdgeInsets.only(bottom: GlassMetrics.space12),
       child: GlassCard(
         radius: GlassMetrics.groupRadius,
         padding: const EdgeInsets.all(GlassMetrics.space12),
         child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  NativeGlassRowIcon(icon: icon),
-                  const SizedBox(width: GlassMetrics.rowIconGap),
-                  Expanded(child: GlassText.fieldLabel(label)),
-                  const GlassText.body('思考'),
-                  const SizedBox(width: 6),
-                  NativeGlassSwitch(
-                    key: ValueKey('思考-$label'),
-                    label: '$label思考',
-                    value: _thinking[mode]!,
-                    onChanged: (value) =>
-                        setState(() => _thinking[mode] = value),
-                  ),
-                  const SizedBox(width: GlassMetrics.actionGap),
-                  GlassButton.text(
-                    buttonKey: ValueKey('恢复默认-$label'),
-                    onPressed: controller.text == fallback
-                        ? null
-                        : () => _confirmReset(mode, label),
-                    child: const Text('恢复默认'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: GlassMetrics.space8),
-              NativeGlassField(
-                label: null,
-                semanticLabel: label,
-                errorText: error,
-                child: TextField(
-                  key: ValueKey('提示词-$label'),
-                  controller: controller,
-                  minLines: 4,
-                  maxLines: 8,
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                NativeGlassRowIcon(icon: icon),
+                const SizedBox(width: GlassMetrics.rowIconGap),
+                Expanded(child: GlassText.fieldLabel(label)),
+                ...extra,
+                GlassButton.text(
+                  buttonKey: ValueKey('恢复默认-$label'),
+                  onPressed: controller.text == fallback
+                      ? null
+                      : () => _confirmReset(context),
+                  child: const Text('恢复默认'),
                 ),
+              ],
+            ),
+            const SizedBox(height: GlassMetrics.space8),
+            NativeGlassField(
+              label: null,
+              semanticLabel: label,
+              errorText: error,
+              child: TextField(
+                key: ValueKey('提示词-$label'),
+                controller: controller,
+                minLines: 4,
+                maxLines: 8,
+                onChanged: (_) => onChanged(),
+                decoration: const InputDecoration(),
               ),
-            ],
-          ),
+            ),
+          ],
+        ),
       ),
     );
   }

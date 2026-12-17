@@ -30,7 +30,7 @@ jobs:
           flutter-version: 3.50.3
           cache: true
       - run: flutter pub get
-      - run: flutter test --no-pub test/settings/mcp_platforms_test.dart
+      - run: flutter test --no-pub test/settings/mcp_platforms_test.dart test/speech/speech_models_test.dart
       - run: flutter build macos --config-only --debug --no-pub
       - shell: bash
         run: |

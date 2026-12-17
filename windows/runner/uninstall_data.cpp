@@ -34,7 +34,8 @@ void Remove(const std::filesystem::path& path, Entry entry) {
                                L"translation_history.sqlite-shm", L"translation_history.sqlite-journal"}) {
         Remove(path / file, Entry::file);
       }
-      for (const auto* folder : {protocol::kFontsDirectoryName, L"ScreenshotHistory"}) Remove(path / folder, Entry::folder);
+      for (const auto* folder : {protocol::kFontsDirectoryName, L"ScreenshotHistory",
+                                 protocol::kRecordingsDirectory, protocol::kSpeechDirectory}) Remove(path / folder, Entry::folder);
       if (!std::filesystem::is_empty(path)) return;
     } else if (directory && entry != Entry::file) {
       for (const auto& child : std::filesystem::directory_iterator(path)) Remove(child.path(), Entry::child);

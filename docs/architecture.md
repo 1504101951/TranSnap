@@ -17,9 +17,12 @@
 | 选区划词 / 翻译浮层 / 输入替换气泡 | 主引擎（`TranSnapApp`） | 持有唯一偏好状态、当前 `SelectionSession`、主翻译队列与实时翻译 `LiveRegionSession` |
 | 设置窗口（`settingsMain`） | 独立附属引擎 | 配置变更经 `transnap/settings` 提交到主引擎。macOS 关闭后 30 秒内复用，确认保存完成且没有冲突、草稿或编辑操作后回收。重建时通过 `settingsWindowState` 恢复本次运行中的子页、语言选项卡和滚动位置 |
 | 权限向导（`permissionWizardMain`） | 独立附属引擎 | 独立引导权限授权；授权完成直接进入主应用状态 |
-| 历史管理窗口（`historyMain`） | 独立附属引擎 | 承载翻译历史、生词本与截图历史三大分段，由数据库变更事件自动刷新 |
+| 历史管理窗口（`historyMain`） | 独立附属引擎 | 承载翻译历史、生词本、截图历史与录音。录音只响应录音数据变化 |
 | 截图与图片编辑（`screenshotMain`） | 独立附属引擎 | 承载 `ScreenshotApp` 画布与工具栏，文字识别与贴图等系统调用经控制器路由 |
 | 采集控制与结果窗（`captureMain`） | 独立附属引擎 | 承载录制悬浮四气泡控制条，以及视频与长截图结果窗。macOS 根据 `previewCaptureTarget` 的 `expanded` 字段在展开录制目标时预热，窗口隐藏且连续空闲 10 秒后回收。目标展开、采集准备、录制、暂停、长截图、预览、导出及实时翻译期间保留引擎 |
+| 实时字幕（`captionMain`） | 独立附属引擎 | 显示当前一句和识别状态，调整来源、语言和显示模式 |
+| 录音详情（`meetingMain`） | 独立附属引擎 | 展示播放条、转写和总结，原生宿主管理播放器 |
+| 文档翻译（`documentMain`） | 独立附属引擎 | 选择页范围、逐页读取、对照与导出，关闭时取消翻译 |
 
 ### 2. 请求路由与数据唯一所有权
 - Swift 侧所有附属窗口由 `WindowEngine.start` 统一创建引擎、安装通道与注册原生玻璃平台视图。
@@ -60,11 +63,25 @@
   - `TranslationSessionPool` 按源语言、目标语言和翻译策略复用空闲会话。每个在途请求独占一个会话，无匹配时按需创建。仅成功返回完整译文的会话可归还，取消或失败的会话不再复用。池内最多保留 4 个空闲会话，超出时淘汰最早归还的一个。该上限不限制在途请求数。
   - `SpeechService` 负责离线语音朗读。
 
-### 3. 两端共享的长截图规则
+### 3. 声音采集与录音存储
+
+主引擎的 `SpeechCoordinator` 协调字幕与录音。每个声音来源只采集一次，按订阅分别暂停与结束。macOS 用 ScreenCaptureKit 和 AVAudioEngine 取音，系统识别由 SpeechAnalyzer 处理。Windows 用 WASAPI 麦克风与回环输入，实时和已保存的音频均转为 16 kHz 单声道 PCM，由 sherpa-onnx 的 Silero VAD 切句、SenseVoice int8 逐句识别。OpenAI 转录由 Dart 使用已配置的服务地址与系统凭据提交 WAV。
+
+`RecordingSession` 保存计时与分段状态。应用数据目录的 `Recordings` 保存 48 kHz AAC 的 M4A 文件，双声道左麦克风、右系统声音，单路录音为单声道。`MeetingStore` 先落盘，再在同一 SQLite 事务写入 `meetings`、`meeting_segments`，失败清理新文件。`MeetingJobs` 按时间段和声道续转，`meeting_summaries` 独立保存总结。`recordingsChanged` 只通知录音相关界面。
+
+说话人区分按录音和声道独立运行。macOS 使用 FluidAudio，Windows 使用 sherpa-onnx。Dart 按重叠时长匹配，按首次发言顺序编号。`SpeechModels` 依据 `models-v1` 的 `models.json` 校验下载大小和 SHA-256，和界面字体共用 `VerifiedDownload`。模型保存在 `SpeechModels` 目录内。
+
+### 4. 文档翻译与注音
+
+macOS 从 PDFKit 取文字层，无文字层时渲染后识别。Windows 用 Windows.Data.Pdf 渲染。两端复用截图 OCR，将表格拆为行。`DocumentSession` 按页处理，`DocumentTranslator` 和 `CaptionSession` 分别使用独立的 `LiveRegionSession`，沿用分段语言判断、术语表、批次间隔和并发上限。目标为主要语言，字幕和文档翻译都不写入翻译历史。
+
+`common/utils/han.dart` 集中定义汉字范围。`Readings` 按需加载读音表，`ReadingText` 在正文上方绘制标注。使用 Python 3.10 以上运行 `python3 scripts/generate_pronunciation.py Unihan_Readings.txt cmudict.dict` 可重新生成 `assets/pronunciation` 内的两张表。数据源为 Unicode 17.0 Unihan 的 `kMandarin` 和 CMU 发音词典。
+
+### 5. 两端共享的长截图规则
 
 采集引擎接收 `analyzeScrollFrame`。Dart 的 `ScrollWorker` 按采集 ID 在独立 isolate 中保留 `ScrollStitcher` 与 `AutoScrollPlan`，判断画面变化、固定区、正文位移、像素上限、步长和暂停条件。原生按返回区间合并原图行，提供滚动位置与实际操作结果。会话结束后释放样本。
 
-### 4. Windows 采集模块（`windows/runner/`）
+### 6. Windows 采集模块（`windows/runner/`）
 
 - `ScreenshotController` 使用 Windows.Graphics.Capture 冻结显示器，经独立编辑窗口展示原始像素。系统 OCR 结果转为段落、列表与字符范围。历史记录由主 Dart 引擎写入。
 - `CaptureController` 负责控制气泡、倒计时、结果与取消。后台 `CaptureRun` 读取 `CaptureSource`，区域按显示器像素采集，应用按固定联合画布合成。Media Foundation 写入和读取 H.264 视频，`VideoPlayer` 通过 Flutter 纹理显示选定帧。

@@ -1,4 +1,5 @@
 import '../../common/constants/style/glass_metrics.dart';
+import '../../common/constants/speech.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -25,6 +26,8 @@ class _PermissionWizardAppState extends State<PermissionWizardApp>
   bool _accessibility = false;
 
   bool _screenAccess = false;
+  bool _microphone = false;
+  Set<SoundSource> _speech = {};
 
   String? _busyMethod;
 
@@ -32,7 +35,10 @@ class _PermissionWizardAppState extends State<PermissionWizardApp>
 
   String? _message;
 
-  bool get _canEnter => _accessibility && _screenAccess;
+  bool get _canEnter => _speech.isEmpty
+      ? _accessibility && _screenAccess
+      : (!_speech.contains(SoundSource.microphone) || _microphone) &&
+            (!_speech.contains(SoundSource.system) || _screenAccess);
 
   @override
   void initState() {
@@ -62,7 +68,12 @@ class _PermissionWizardAppState extends State<PermissionWizardApp>
       setState(() {
         _accessibility = status['accessibility'] == true;
         _screenAccess = status['screenAccess'] == true;
-        if (_accessibility && _screenAccess) _message = null;
+        _speech = {
+          for (final source in status['speechPermissions'] as List? ?? const [])
+            SoundSource.values.byName(source as String),
+        };
+        _microphone = status['microphone'] == true;
+        if (_canEnter) _message = null;
       });
     } on PlatformException catch (error) {
       if (!mounted) return;
@@ -93,13 +104,21 @@ class _PermissionWizardAppState extends State<PermissionWizardApp>
 
   Future<void> _skip() async {
     if (_busy) return;
-    await widget.channel.invokeMethod<void>(MethodNames.finishPermissionWizard);
+    if (_speech.isEmpty) {
+      await widget.channel.invokeMethod<void>(
+        MethodNames.finishPermissionWizard,
+      );
+    }
     await widget.channel.invokeMethod<void>(MethodNames.closePermissionWizard);
   }
 
   Future<void> _enter() async {
     if (_busy || !_canEnter) return;
-    await widget.channel.invokeMethod<void>(MethodNames.finishPermissionWizard);
+    if (_speech.isEmpty) {
+      await widget.channel.invokeMethod<void>(
+        MethodNames.finishPermissionWizard,
+      );
+    }
     await widget.channel.invokeMethod<void>(MethodNames.closePermissionWizard);
   }
 
@@ -126,40 +145,65 @@ class _PermissionWizardAppState extends State<PermissionWizardApp>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const GlassText.pageTitle('使用前需要两项权限'),
+                        GlassText.pageTitle(
+                          _speech.isEmpty ? '使用前需要两项权限' : '授权声音采集',
+                        ),
                         const SizedBox(height: GlassMetrics.space8),
-                        const Text('授权后 TranSnap 会出现在系统列表中。都完成后即可进入应用。'),
+                        Text(
+                          _speech.isEmpty
+                              ? '授权后 TranSnap 会出现在系统列表中。都完成后即可进入应用。'
+                              : '只申请所选声音来源的权限。授权后请重新启动字幕或录音。',
+                        ),
                         const SizedBox(height: GlassMetrics.space20),
                         NativeGlassGroup(
                           dividerIndent: 0,
                           children: [
-                            _PermissionRow(
-                              title: '辅助功能',
-                              granted: _accessibility,
-                              buttonLabel: '授权辅助功能',
-                              busy:
-                                  _busyMethod == MethodNames.openAccessibility,
-                              onPressed: _busy
-                                  ? null
-                                  : () => _request(
-                                      _accessibility,
-                                      MethodNames.openAccessibility,
-                                    ),
-                            ),
-                            _PermissionRow(
-                              title: '屏幕录制',
-                              granted: _screenAccess,
-                              buttonLabel: '申请录屏权限',
-                              busy:
-                                  _busyMethod ==
-                                  MethodNames.requestScreenAccess,
-                              onPressed: _busy
-                                  ? null
-                                  : () => _request(
-                                      _screenAccess,
-                                      MethodNames.requestScreenAccess,
-                                    ),
-                            ),
+                            if (_speech.isEmpty)
+                              _PermissionRow(
+                                title: '辅助功能',
+                                granted: _accessibility,
+                                buttonLabel: '授权辅助功能',
+                                busy:
+                                    _busyMethod ==
+                                    MethodNames.openAccessibility,
+                                onPressed: _busy
+                                    ? null
+                                    : () => _request(
+                                        _accessibility,
+                                        MethodNames.openAccessibility,
+                                      ),
+                              ),
+                            if (_speech.contains(SoundSource.microphone))
+                              _PermissionRow(
+                                title: '麦克风',
+                                granted: _microphone,
+                                buttonLabel: '申请麦克风权限',
+                                busy:
+                                    _busyMethod ==
+                                    MethodNames.requestMicrophoneAccess,
+                                onPressed: _busy
+                                    ? null
+                                    : () => _request(
+                                        _microphone,
+                                        MethodNames.requestMicrophoneAccess,
+                                      ),
+                              ),
+                            if (_speech.isEmpty ||
+                                _speech.contains(SoundSource.system))
+                              _PermissionRow(
+                                title: '屏幕录制',
+                                granted: _screenAccess,
+                                buttonLabel: '申请录屏权限',
+                                busy:
+                                    _busyMethod ==
+                                    MethodNames.requestScreenAccess,
+                                onPressed: _busy
+                                    ? null
+                                    : () => _request(
+                                        _screenAccess,
+                                        MethodNames.requestScreenAccess,
+                                      ),
+                              ),
                           ],
                         ),
                         if (_message != null)
@@ -178,7 +222,7 @@ class _PermissionWizardAppState extends State<PermissionWizardApp>
                     const Spacer(),
                     GlassButton.primary(
                       onPressed: _busy || !_canEnter ? null : _enter,
-                      child: const Text('进入应用'),
+                      child: Text(_speech.isEmpty ? '进入应用' : '完成'),
                     ),
                   ],
                 ),

@@ -20,6 +20,7 @@
 #include "speech_service.h"
 
 class ScreenshotController;
+class VoiceController;
 namespace mcp {
 class Host;
 }
@@ -32,6 +33,7 @@ class PlatformBridge {
   ~PlatformBridge();
 
   ScreenshotController& Screenshots();
+  VoiceController& Voice() const { return *voice_; }
   mcp::Host* Mcp() const { return mcp_.get(); }
 
   void Emit(const flutter::EncodableMap& event);
@@ -70,6 +72,8 @@ class PlatformBridge {
  private:
   friend class ScreenshotController;
   friend class CaptureController;
+  friend class DocumentWindow;
+  friend class VoiceController;
   friend class mcp::Host;
   void ConfigureMcp();
 
@@ -109,6 +113,7 @@ class PlatformBridge {
   std::function<void()> appearance_changed_;
   std::function<void()> app_ready_;
   std::unique_ptr<SpeechService> speech_;
+  std::unique_ptr<VoiceController> voice_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> platform_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> appearance_;
   std::unique_ptr<flutter::EventChannel<flutter::EncodableValue>> events_;

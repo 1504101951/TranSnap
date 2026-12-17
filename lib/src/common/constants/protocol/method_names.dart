@@ -1,4 +1,33 @@
 abstract final class MethodNames {
+  static const showSpeechSettings = 'showSpeechSettings';
+  static const requestMicrophoneAccess = 'requestMicrophoneAccess';
+  static const speechCatalog = 'speechCatalog';
+  static const beginSpeech = 'beginSpeech';
+  static const endSpeech = 'endSpeech';
+  static const pauseSpeech = 'pauseSpeech';
+  static const speechEvent = 'speechEvent';
+  static const speechCommand = 'speechCommand';
+  static const transcribeAudio = 'transcribeAudio';
+  static const readSpeechAudio = 'readSpeechAudio';
+  static const identifySpeakers = 'identifySpeakers';
+  static const meetingPrompt = 'meetingPrompt';
+  static const recordingsChanged = 'recordingsChanged';
+  static const publishCaption = 'publishCaption';
+  static const showCaption = 'showCaption';
+  static const captionMenu = 'captionMenu';
+  static const positionCaption = 'positionCaption';
+  static const showMeeting = 'showMeeting';
+  static const meetingInfo = 'meetingInfo';
+  static const meetingPlayback = 'meetingPlayback';
+  static const exportMeetingAudio = 'exportMeetingAudio';
+  static const closeMeeting = 'closeMeeting';
+  static const publishSpeechState = 'publishSpeechState';
+  static const openRecordings = 'openRecordings';
+  static const scanSpeech = 'scanSpeech';
+  static const documentInfo = 'documentInfo';
+  static const readDocumentPage = 'readDocumentPage';
+  static const closeDocument = 'closeDocument';
+  static const cancelDocument = 'cancelDocument';
   static const windowReady = 'windowReady';
 
   static const getCaptureState = 'getCaptureState';
@@ -237,6 +266,22 @@ abstract final class MethodNames {
 }
 
 abstract final class DartEngineMethodNames {
+  static const speechState = 'speechState';
+  static const speechModel = 'speechModel';
+  static const captionView = 'captionView';
+  static const meetingList = 'meetingList';
+  static const meetingView = 'meetingView';
+  static const meetingEdit = 'meetingEdit';
+  static const removeMeetings = 'removeMeetings';
+  static const retryTranscript = 'retryTranscript';
+  static const transcribeMeeting = 'transcribeMeeting';
+  static const summarizeMeeting = 'summarizeMeeting';
+  static const retrySpeakers = 'retrySpeakers';
+  static const openMeeting = 'openMeeting';
+  static const captionAction = 'captionAction';
+  static const prepareDocument = 'prepareDocument';
+  static const translateDocumentPage = 'translateDocumentPage';
+  static const pauseDocument = 'pauseDocument';
   static const downloadFontSet = 'downloadFontSet';
   static const cancelFontDownload = 'cancelFontDownload';
   static const uninstallFontSet = 'uninstallFontSet';

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../common/constants/protocol/method_names.dart';
+import '../../common/constants/translation/pronunciation.dart';
 import '../../common/constants/protocol/preference_keys.dart';
 import '../../common/constants/style/appearance_modes.dart';
 import '../../common/constants/style/glass_metrics.dart';
@@ -151,18 +152,29 @@ List<Widget> buildPersonalizationGroups(
           ],
         ),
       ),
+      NativeGlassDropdown<Pronunciation>(
+        label: '拼音与音标',
+        leading: const NativeGlassRowIcon(icon: LucideIcons.languages),
+        value: settings.pronunciation,
+        items: {for (final mode in Pronunciation.values) mode: mode.label},
+        onChanged: (mode) => session.edit(() => settings.pronunciation = mode),
+      ),
       ValueListenableBuilder<FontState>(
         valueListenable: FontState.current,
         builder: (context, fonts, _) => FontSetPicker(
           value: settings.fontSet,
           state: fonts,
           onSelect: (set) => session.edit(() => settings.fontSet = set),
-          onDownload: (set) =>
-              session.fontRequest(DartEngineMethodNames.downloadFontSet, set.name),
+          onDownload: (set) => session.fontRequest(
+            DartEngineMethodNames.downloadFontSet,
+            set.name,
+          ),
           onCancel: () =>
               session.openSystemPane(DartEngineMethodNames.cancelFontDownload),
-          onUninstall: (set) =>
-              session.fontRequest(DartEngineMethodNames.uninstallFontSet, set.name),
+          onUninstall: (set) => session.fontRequest(
+            DartEngineMethodNames.uninstallFontSet,
+            set.name,
+          ),
         ),
       ),
     ],

@@ -9,6 +9,13 @@ enum PlatformCapability {
   webm,
   liveTranslation,
   mcp,
+  menuDrop,
+  speech,
+  systemRecognition,
+  localRecognition,
+  openAITranscription,
+  fluidAudio,
+  sherpaOnnx,
   defaultShortcuts;
 
   static Set<PlatformCapability> parse(List<Object?> names) => {

@@ -49,4 +49,4 @@ Source-Spec: #1。Codex-Thread: 01a0a9f5-d737-7871-a14f-c80c1fb51332。
 - 注释与警告压制：Dart、Swift、C++ 按词法区分字符串与注释；`.sh`、`.ps1`、`.py`、`.iss` 只检查整行注释与 PowerShell `<# #>` 块，行尾注释不在检查范围内。
 - 协议常量：Swift `Constants.swift` 与 C++ `protocol.h` 中的协议名必须在 Dart 协议常量中存在；`MethodNames`、`ChannelNames` 的每个值必须由 Swift 或 C++ 定义。
 - 颜色：见上节。
-- 依赖方向：`common` 不依赖其他模块；`platform`、`capture`、`screenshot`、`history` 只依赖 `common`；`translation` 只依赖 `common`、`platform`、`history`；`settings` 不依赖 `tutorial`；`liquid_glass_widgets` 只从公开入口导入。
+- 依赖方向：`common` 不依赖其他模块；`platform`、`capture`、`screenshot`、`history` 只依赖 `common`；`translation` 只依赖 `common`、`platform`、`history`；`speech` 只依赖 `common`、`platform`、`history`、`translation`；`settings` 不依赖 `tutorial`；`liquid_glass_widgets` 只从公开入口导入。

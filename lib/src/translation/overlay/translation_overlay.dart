@@ -24,6 +24,8 @@ import '../../common/widgets/glass/glass_icon_button.dart';
 import '../../common/widgets/glass/native_glass.dart';
 
 import '../selection/selection_session.dart';
+import '../language/readings.dart';
+import 'reading_text.dart';
 import '../../common/preferences/app_settings.dart';
 import '../../common/widgets/dictionary/dictionary_definition.dart';
 import '../engine/translation_types.dart';
@@ -381,6 +383,22 @@ class _TranslationOverlayState extends State<TranslationOverlay>
   );
 
   Widget _card(BuildContext context) {
+    final session = widget.session;
+    if (!session.pronunciation.enabled(
+          SelectionSession.isDictionaryTerm(session.snapshot.sourceText),
+        ) ||
+        ![session.snapshot.detectedLanguage, session.outputLanguage].any(
+          (language) => const {'en', 'zh'}.contains(language?.split('-').first),
+        )) {
+      return _cardBody(context, null);
+    }
+    return FutureBuilder(
+      future: Readings.shared,
+      builder: (context, snapshot) => _cardBody(context, snapshot.data),
+    );
+  }
+
+  Widget _cardBody(BuildContext context, Readings? readings) {
     final snap = widget.session.snapshot;
     final definition = widget.session.definition;
     final pairs = snap.pairs.isEmpty
@@ -424,6 +442,20 @@ class _TranslationOverlayState extends State<TranslationOverlay>
           ? TranslationOverlay.sentenceStyle
           : TranslationOverlay.wordStyle,
     );
+    ReadingText annotated(String text, TextStyle style, bool translated) =>
+        ReadingText(
+          context,
+          text,
+          style,
+          readings,
+          translated ? widget.session.outputLanguage : snap.detectedLanguage,
+        );
+    final sources = [
+      for (final pair in pairs) annotated(pair.source, sourceStyle, false),
+    ];
+    final results = [
+      for (final pair in pairs) annotated(pair.translation, resultStyle, true),
+    ];
     Widget resultBody(List<double>? heights) => skeleton
         ? Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -436,13 +468,17 @@ class _TranslationOverlayState extends State<TranslationOverlay>
               if (!failed || snap.translatedText.isNotEmpty)
                 if (recognized)
                   SelectionArea(
-                    child: MarkdownView(source: snap.translatedText),
+                    child: MarkdownView(
+                      source: snap.translatedText,
+                      textBuilder: (text, style) =>
+                          annotated(text, style, true).build(),
+                    ),
                   )
                 else
                   _paragraphs(
                     pairs,
                     translated: true,
-                    style: resultStyle,
+                    paragraphs: results,
                     failed: failed,
                     heights: heights,
                   ),
@@ -488,14 +524,19 @@ class _TranslationOverlayState extends State<TranslationOverlay>
                         : null,
                   ),
                 if (_codeFeedback != null) Text(_codeFeedback!),
-                if (!codesOnly) MarkdownView(source: snap.sourceText),
+                if (!codesOnly)
+                  MarkdownView(
+                    source: snap.sourceText,
+                    textBuilder: (text, style) =>
+                        annotated(text, style, false).build(),
+                  ),
               ],
             ),
           )
         : _paragraphs(
             pairs,
             translated: false,
-            style: sourceStyle,
+            paragraphs: sources,
             failed: false,
             heights: heights,
           );
@@ -628,8 +669,8 @@ class _TranslationOverlayState extends State<TranslationOverlay>
                       context,
                       pairs,
                       width: paneWidth - GlassMetrics.cardPanePaddingX * 2,
-                      source: sourceStyle,
-                      translated: resultStyle,
+                      source: sources,
+                      translated: results,
                     )
                   : null;
               return Row(
@@ -757,8 +798,8 @@ class _TranslationOverlayState extends State<TranslationOverlay>
     BuildContext context,
     List<TranslationPair> pairs, {
     required double width,
-    required TextStyle source,
-    required TextStyle translated,
+    required List<ReadingText> source,
+    required List<ReadingText> translated,
   }) {
     final defaults = DefaultTextStyle.of(context);
     final painter = TextPainter(
@@ -769,19 +810,16 @@ class _TranslationOverlayState extends State<TranslationOverlay>
           defaults.textHeightBehavior ??
           DefaultTextHeightBehavior.maybeOf(context),
     );
-    double measure(String text, TextStyle style) {
+    double measure(ReadingText paragraph) {
       painter
-        ..text = TextSpan(text: text, style: defaults.style.merge(style))
+        ..text = TextSpan(style: defaults.style, children: [paragraph.span])
         ..layout(maxWidth: width);
       return painter.height;
     }
 
     final heights = [
-      for (final pair in pairs)
-        math.max(
-          measure(pair.source, source),
-          measure(pair.translation, translated),
-        ),
+      for (var index = 0; index < pairs.length; index++)
+        math.max(measure(source[index]), measure(translated[index])),
     ];
     painter.dispose();
     return heights;
@@ -1084,7 +1122,7 @@ class _TranslationOverlayState extends State<TranslationOverlay>
   Widget _paragraphs(
     List<TranslationPair> pairs, {
     required bool translated,
-    required TextStyle style,
+    required List<ReadingText> paragraphs,
     required bool failed,
     List<double>? heights,
   }) => SelectionArea(
@@ -1100,8 +1138,13 @@ class _TranslationOverlayState extends State<TranslationOverlay>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 translated
-                    ? _translatedParagraph(pair, index, style, failed)
-                    : _sourceParagraph(pairs, index, style),
+                    ? _translatedParagraph(
+                        pair,
+                        index,
+                        paragraphs[index],
+                        failed,
+                      )
+                    : _sourceParagraph(pairs, index, paragraphs[index]),
               ],
             ),
           ),
@@ -1112,7 +1155,7 @@ class _TranslationOverlayState extends State<TranslationOverlay>
   Widget _translatedParagraph(
     TranslationPair pair,
     int index,
-    TextStyle style,
+    ReadingText text,
     bool failed,
   ) {
     final sessionId = widget.session.sessionId;
@@ -1121,16 +1164,12 @@ class _TranslationOverlayState extends State<TranslationOverlay>
       onEnter: (_) => setState(() => _hoveredParagraph = (sessionId, index)),
       onExit: (_) => setState(() => _hoveredParagraph = null),
       child: failed
-          ? Text(
-              pair.translation,
-              key: ValueKey('translated-paragraph-$index'),
-              style: style,
-            )
+          ? text.build(key: ValueKey('translated-paragraph-$index'))
           : CharReveal(
               key: ValueKey('translated-paragraph-$index'),
               text: pair.translation,
-              style: style,
-              builder: (context, span) => Text.rich(span),
+              style: text.span.style!,
+              builder: (context, span) => text.build(reveal: span),
             ),
     );
     if (!failed) return paragraph;
@@ -1145,7 +1184,7 @@ class _TranslationOverlayState extends State<TranslationOverlay>
   Widget _sourceParagraph(
     List<TranslationPair> pairs,
     int index,
-    TextStyle style,
+    ReadingText text,
   ) {
     final sessionId = widget.session.sessionId;
     final highlighted =
@@ -1161,7 +1200,7 @@ class _TranslationOverlayState extends State<TranslationOverlay>
               : Colors.transparent,
           borderRadius: BorderRadius.circular(GlassMetrics.smallRadius),
         ),
-        child: Text(pairs[index].source, style: style),
+        child: text.build(),
       ),
     );
   }

@@ -12,7 +12,7 @@ import '../../common/widgets/icon/line_icon.dart';
 import '../../common/widgets/glass/native_glass.dart';
 import '../../common/fonts/font_state.dart';
 
-class FontSetPicker extends StatefulWidget {
+class FontSetPicker extends StatelessWidget {
   const FontSetPicker({
     super.key,
     required this.value,
@@ -42,10 +42,90 @@ class FontSetPicker extends StatefulWidget {
       '${(bytes / 1000000).toStringAsFixed(1)} MB';
 
   @override
-  State<FontSetPicker> createState() => _FontSetPickerState();
+  Widget build(BuildContext context) {
+    final download = state.download;
+    return DownloadPicker(
+      id: 'font',
+      title: '字体',
+      icon: LucideIcons.type,
+      value: value.name,
+      entries: [
+        for (final set in FontSet.values)
+          DownloadChoice(
+            id: set.name,
+            label: set.label,
+            detail: set.composition,
+            font: set,
+            status: set.isBundled
+                ? '内置'
+                : state.isAvailable(set)
+                ? '已下载'
+                : '未下载 · ${megabytes(state.missingBytes(set))}',
+            onSelect: () =>
+                state.isAvailable(set) ? onSelect(set) : onDownload(set),
+            onUninstall: state.isAvailable(set) && !set.isBundled
+                ? () => onUninstall(set)
+                : null,
+          ),
+      ],
+      download: download == null
+          ? null
+          : (
+              label: download.set.label,
+              received: download.received,
+              total: download.total,
+            ),
+      onCancel: onCancel,
+    );
+  }
 }
 
-class _FontSetPickerState extends State<FontSetPicker> {
+typedef DownloadProgress = ({String label, int received, int total});
+
+class DownloadChoice {
+  const DownloadChoice({
+    required this.id,
+    required this.label,
+    required this.detail,
+    required this.onSelect,
+    this.font,
+    this.status = '',
+    this.onUninstall,
+  });
+  final String id;
+  final String label;
+  final String detail;
+  final String status;
+  final FontSet? font;
+  final VoidCallback? onSelect;
+  final VoidCallback? onUninstall;
+}
+
+class DownloadPicker extends StatefulWidget {
+  const DownloadPicker({
+    super.key,
+    required this.id,
+    required this.title,
+    required this.icon,
+    required this.value,
+    required this.entries,
+    this.caption,
+    this.download,
+    required this.onCancel,
+  });
+  final String id;
+  final String title;
+  final IconData icon;
+  final String? caption;
+  final String value;
+  final List<DownloadChoice> entries;
+  final DownloadProgress? download;
+  final VoidCallback onCancel;
+  @override
+  State<DownloadPicker> createState() => _DownloadPickerState();
+}
+
+class _DownloadPickerState extends State<DownloadPicker> {
   final _buttonFocus = FocusNode();
   final _selectedFocus = FocusNode();
 
@@ -58,13 +138,14 @@ class _FontSetPickerState extends State<FontSetPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final download = widget.state.download;
+    final download = widget.download;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         NativeGlassSettingRow(
-          title: '字体',
-          leading: const NativeGlassRowIcon(icon: LucideIcons.type),
+          title: widget.title,
+          caption: widget.caption,
+          leading: NativeGlassRowIcon(icon: widget.icon),
           child: MenuAnchor(
             childFocusNode: _buttonFocus,
             style: NativeGlassMenuPanel.anchorStyle,
@@ -77,7 +158,7 @@ class _FontSetPickerState extends State<FontSetPicker> {
               NativeGlassMenuPanel(
                 maxHeight: GlassMetrics.fontMenuMaxHeight,
                 children: [
-                  for (final set in FontSet.values)
+                  for (final set in widget.entries)
                     SizedBox(
                       width: FontSetPicker.menuWidth - 8,
                       child: _item(context, set),
@@ -88,11 +169,10 @@ class _FontSetPickerState extends State<FontSetPicker> {
             builder: (context, controller, _) => SizedBox(
               width: FontSetPicker.triggerWidth,
               child: GlassButton.text(
-                buttonKey: const ValueKey('font-set-trigger'),
+                buttonKey: ValueKey('${widget.id}-set-trigger'),
                 focusNode: _buttonFocus,
-                onPressed: () => controller.isOpen
-                    ? controller.close()
-                    : controller.open(),
+                onPressed: () =>
+                    controller.isOpen ? controller.close() : controller.open(),
                 style: TextButton.styleFrom(
                   minimumSize: const Size(0, FontSetPicker.triggerHeight),
                   padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -101,7 +181,9 @@ class _FontSetPickerState extends State<FontSetPicker> {
                   children: [
                     Expanded(
                       child: Text(
-                        widget.value.label,
+                        widget.entries
+                            .firstWhere((entry) => entry.id == widget.value)
+                            .label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -122,26 +204,18 @@ class _FontSetPickerState extends State<FontSetPicker> {
     );
   }
 
-  Widget _item(BuildContext context, FontSet set) {
+  Widget _item(BuildContext context, DownloadChoice set) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final state = widget.state;
-    final available = state.isAvailable(set);
-    final status = set.isBundled
-        ? '内置'
-        : available
-        ? '已下载'
-        : '未下载 · ${FontSetPicker.megabytes(state.missingBytes(set))}';
     return NativeGlassButtonFeedback(
       radius: GlassMetrics.menuItemRadius,
-      enabled: true,
+      enabled: set.onSelect != null,
       hoverFeedback: false,
       pressScale: InteractionMetrics.rowPressedScale,
       child: MenuItemButton(
-        key: ValueKey('font-set-${set.name}'),
-        focusNode: set == widget.value ? _selectedFocus : null,
-        onPressed: () =>
-            available ? widget.onSelect(set) : widget.onDownload(set),
+        key: ValueKey('${widget.id}-set-${set.id}'),
+        focusNode: set.id == widget.value ? _selectedFocus : null,
+        onPressed: set.onSelect,
         style: NativeGlassMenuItem.style(
           context,
           height: FontSetPicker.itemHeight,
@@ -161,7 +235,7 @@ class _FontSetPickerState extends State<FontSetPicker> {
               children: [
                 SizedBox(
                   width: FontSetPicker.checkColumn,
-                  child: set == widget.value
+                  child: set.id == widget.value
                       ? LineIcon(
                           LucideIcons.check,
                           size: FontSetPicker.smallIcon,
@@ -179,20 +253,24 @@ class _FontSetPickerState extends State<FontSetPicker> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontFamily: set.nameFamily,
-                          fontFamilyFallback: [set.nameTitleFamily],
+                          fontFamily: set.font?.nameFamily,
+                          fontFamilyFallback: set.font == null
+                              ? null
+                              : [set.font!.nameTitleFamily],
                           fontSize: 13,
                           height: 18 / 13,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
                       Text(
-                        set.composition,
+                        set.detail,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontFamily: set.nameFamily,
-                          fontFamilyFallback: [set.nameTextFamily],
+                          fontFamily: set.font?.nameFamily,
+                          fontFamilyFallback: set.font == null
+                              ? null
+                              : [set.font!.nameTextFamily],
                           fontSize: GlassMetrics.microFont,
                           height: 14 / GlassMetrics.microFont,
                           color: secondary,
@@ -203,17 +281,17 @@ class _FontSetPickerState extends State<FontSetPicker> {
                 ),
                 const SizedBox(width: GlassMetrics.space8),
                 Text(
-                  status,
+                  set.status,
                   style: theme.textTheme.bodySmall!.copyWith(
                     fontSize: GlassMetrics.microFont,
-                    color: set.isBundled ? marker : secondary,
+                    color: set.font?.isBundled == true ? marker : secondary,
                   ),
                 ),
-                if (available && !set.isBundled) ...[
+                if (set.onUninstall != null) ...[
                   const SizedBox(width: GlassMetrics.space4),
-                  _FontUninstallButton(
-                    buttonKey: ValueKey('font-set-uninstall-${set.name}'),
-                    onPressed: () => widget.onUninstall(set),
+                  _UninstallButton(
+                    buttonKey: ValueKey('${widget.id}-set-uninstall-${set.id}'),
+                    onPressed: set.onUninstall!,
                     highlighted: highlighted,
                   ),
                 ],
@@ -225,7 +303,7 @@ class _FontSetPickerState extends State<FontSetPicker> {
     );
   }
 
-  Widget _progress(BuildContext context, FontDownload download) {
+  Widget _progress(BuildContext context, DownloadProgress download) {
     final secondary = Theme.of(context).colorScheme.onSurfaceVariant;
     final fraction = download.total == 0
         ? 1.0
@@ -243,7 +321,7 @@ class _FontSetPickerState extends State<FontSetPicker> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  '正在下载 ${download.set.label} · ${(fraction * 100).floor()}%'
+                  '正在下载 ${download.label} · ${(fraction * 100).floor()}%'
                   '（${FontSetPicker.megabytes(download.received)} / '
                   '${FontSetPicker.megabytes(download.total)}）',
                   style: Theme.of(context).textTheme.bodySmall,
@@ -254,7 +332,7 @@ class _FontSetPickerState extends State<FontSetPicker> {
                     FontSetPicker.progressHeight / 2,
                   ),
                   child: LinearProgressIndicator(
-                    key: const ValueKey('font-download-progress'),
+                    key: ValueKey('${widget.id}-download-progress'),
                     value: fraction,
                     minHeight: FontSetPicker.progressHeight,
                     color: NativeGlassTheme.accentOf(context),
@@ -266,7 +344,7 @@ class _FontSetPickerState extends State<FontSetPicker> {
           ),
           const SizedBox(width: GlassMetrics.space12),
           GlassButton.text(
-            buttonKey: const ValueKey('font-download-cancel'),
+            buttonKey: ValueKey('${widget.id}-download-cancel'),
             onPressed: widget.onCancel,
             child: const Text('取消'),
           ),
@@ -276,8 +354,8 @@ class _FontSetPickerState extends State<FontSetPicker> {
   }
 }
 
-class _FontUninstallButton extends StatefulWidget {
-  const _FontUninstallButton({
+class _UninstallButton extends StatefulWidget {
+  const _UninstallButton({
     required this.buttonKey,
     required this.onPressed,
     required this.highlighted,
@@ -291,10 +369,10 @@ class _FontUninstallButton extends StatefulWidget {
   static const _iconSize = 13.0;
 
   @override
-  State<_FontUninstallButton> createState() => _FontUninstallButtonState();
+  State<_UninstallButton> createState() => _UninstallButtonState();
 }
 
-class _FontUninstallButtonState extends State<_FontUninstallButton> {
+class _UninstallButtonState extends State<_UninstallButton> {
   bool _hovered = false;
   bool _pressed = false;
   bool _focused = false;
@@ -336,8 +414,8 @@ class _FontUninstallButtonState extends State<_FontUninstallButton> {
                 duration: AppMotion.reduced(context)
                     ? Duration.zero
                     : GlassMetrics.transition,
-                width: _FontUninstallButton._visual,
-                height: _FontUninstallButton._visual,
+                width: _UninstallButton._visual,
+                height: _UninstallButton._visual,
                 decoration: BoxDecoration(
                   color: fill,
                   borderRadius: BorderRadius.circular(GlassMetrics.smallRadius),
@@ -351,7 +429,7 @@ class _FontUninstallButtonState extends State<_FontUninstallButton> {
                 alignment: Alignment.center,
                 child: LineIcon(
                   LucideIcons.trash2,
-                  size: _FontUninstallButton._iconSize,
+                  size: _UninstallButton._iconSize,
                   color: highlighted ? active : idle,
                 ),
               ),

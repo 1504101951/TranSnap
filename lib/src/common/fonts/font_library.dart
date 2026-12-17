@@ -1,4 +1,5 @@
-import 'dart:convert';
+import '../utils/verified_download.dart';
+
 import 'dart:io';
 import 'dart:isolate';
 
@@ -27,8 +28,7 @@ class FontLibrary {
   final Uri Function(FontFile file) locate;
 
   FontState _state = const FontState();
-  HttpClient? _client;
-  bool _cancelled = false;
+  VerifiedDownload? _download;
 
   FontState get state => _state;
 
@@ -120,7 +120,10 @@ class FontLibrary {
     final total = missing.fold(0, (sum, file) => sum + file.bytes);
     var received = 0;
     var percent = 0;
-    _cancelled = false;
+    final transfer = _download = VerifiedDownload(
+      downloadError: ErrorCodes.fontDownload,
+      checksumError: ErrorCodes.fontChecksum,
+    );
     await _set(
       FontState(
         downloaded: _state.downloaded,
@@ -129,17 +132,23 @@ class FontLibrary {
     );
     try {
       for (final file in missing) {
-        final fetched = await _fetch(file, (count) {
-          received += count;
-          final next = received * 100 ~/ total;
-          if (next == percent) return;
-          percent = next;
-          _state = FontState(
-            downloaded: _state.downloaded,
-            download: (set: set, received: received, total: total),
-          );
-          noteSelection(selected());
-        });
+        final fetched = await transfer.fetch(
+          url: locate(file),
+          destination: File(_path(file)),
+          bytes: file.bytes,
+          checksum: file.sha256,
+          onChunk: (count) {
+            received += count;
+            final next = received * 100 ~/ total;
+            if (next == percent) return;
+            percent = next;
+            _state = FontState(
+              downloaded: _state.downloaded,
+              download: (set: set, received: received, total: total),
+            );
+            noteSelection(selected());
+          },
+        );
         if (!fetched) return false;
         _state = FontState(
           downloaded: {..._state.downloaded, file},
@@ -147,67 +156,14 @@ class FontLibrary {
         );
       }
     } finally {
+      _download = null;
       await _set(FontState(downloaded: _state.downloaded));
     }
     await select(set);
     return true;
   }
 
-  Future<bool> _fetch(FontFile file, void Function(int count) onChunk) async {
-    final part = File('${_path(file)}.part');
-    final client = _client = HttpClient();
-    final digests = <Digest>[];
-    final hasher = sha256.startChunkedConversion(
-      ChunkedConversionSink.withCallback(digests.addAll),
-    );
-    var count = 0;
-    try {
-      final response = await (await client.getUrl(locate(file))).close();
-      if (response.statusCode != HttpStatus.ok) {
-        throw HttpException('HTTP ${response.statusCode}');
-      }
-      final sink = part.openWrite();
-      try {
-        await for (final chunk in response) {
-          sink.add(chunk);
-          hasher.add(chunk);
-          count += chunk.length;
-          onChunk(chunk.length);
-        }
-      } finally {
-        await sink.close();
-      }
-    } on IOException catch (error) {
-      if (part.existsSync()) part.deleteSync();
-      if (_cancelled) return false;
-      throw PlatformException(
-        code: ErrorCodes.fontDownload,
-        message: '「${file.fileName}」下载失败（$error），可重试。',
-      );
-    } finally {
-      client.close(force: true);
-      _client = null;
-    }
-    if (_cancelled) {
-      part.deleteSync();
-      return false;
-    }
-    hasher.close();
-    if (count != file.bytes || digests.single.toString() != file.sha256) {
-      part.deleteSync();
-      throw PlatformException(
-        code: ErrorCodes.fontChecksum,
-        message: '「${file.fileName}」校验失败，已删除下载内容，可重试。',
-      );
-    }
-    part.renameSync(_path(file));
-    return true;
-  }
-
-  void cancel() {
-    _cancelled = true;
-    _client?.close(force: true);
-  }
+  void cancel() => _download?.cancel();
 
   Future<void> uninstall(FontSet set) async {
     if (selected() == set) await select(FontSet.fallback);

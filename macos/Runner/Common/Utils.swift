@@ -97,7 +97,7 @@ enum AppPreferences {
     }
 
     static func withDefaultShortcuts(_ stored: [String: Any]) -> [String: Any] {
-        GlobalHotKey.allCases.reduce(into: stored) { preferences, purpose in
+        GlobalHotKey.preset.reduce(into: stored) { preferences, purpose in
             preferences[purpose.preferenceKey] = preferences[purpose.preferenceKey] ?? purpose.defaultShortcut
         }
     }
@@ -110,7 +110,7 @@ enum AppPreferences {
     static func normalizedShortcuts(_ stored: [String: Any]) -> [String: Any]? {
         var preferences = stored
         var changed = false
-        for purpose in GlobalHotKey.allCases {
+        for purpose in GlobalHotKey.preset {
             let codeKey = "\(purpose.preferenceKey)KeyCode"
             let modifiersKey = "\(purpose.preferenceKey)Modifiers"
             let labelKey = "\(purpose.preferenceKey)Label"

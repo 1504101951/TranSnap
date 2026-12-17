@@ -1,0 +1,44 @@
+{
+  "macos": {
+    "engine": "FluidAudio",
+    "layout": "zip，解压后得到 Segmentation.mlmodelc、FBank.mlmodelc、Embedding.mlmodelc、PldaRho.mlmodelc 与 plda-parameters.json（FluidAudio OfflineDiarizer 所需全部文件）",
+    "files": [
+      {
+        "file": "fluidaudio-offline-diarizer.zip",
+        "size": 18877669,
+        "sha256": "05d4c8bea79a166c50e54c02b56cc7a6ae42d91bceaf71a69eaec2edb4d63c16"
+      }
+    ],
+    "source": "https://huggingface.co/FluidInference/speaker-diarization-coreml/tree/7eab74f3463c736418d0eb10296261ae581146c9",
+    "license": "CC-BY-4.0",
+    "licenseFiles": [
+      "fluidaudio-diarizer-LICENSE.txt",
+      "fluidaudio-diarizer-NOTICE.md"
+    ]
+  },
+  "windows": {
+    "engine": "sherpa-onnx",
+    "files": [
+      {
+        "file": "pyannote-segmentation-3-0.onnx",
+        "size": 5992913,
+        "sha256": "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079",
+        "role": "segmentation"
+      },
+      {
+        "file": "3dspeaker-campplus-zh-en.onnx",
+        "size": 28281165,
+        "sha256": "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b",
+        "role": "embedding"
+      }
+    ],
+    "sources": [
+      "https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-segmentation-models（sherpa-onnx-pyannote-segmentation-3-0.tar.bz2 中的 model.onnx）",
+      "https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models（3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx）"
+    ],
+    "licenses": {
+      "segmentation": "MIT（pyannote-segmentation-LICENSE.txt）",
+      "embedding": "Apache-2.0（3dspeaker-campplus-LICENSE.txt）"
+    }
+  }
+}

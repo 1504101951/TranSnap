@@ -14,6 +14,51 @@ LanguageCandidates candidates(
 );
 
 void main() {
+  test('识别器无候选时按码位比较汉字和拉丁词，兼容字、扩展 A 到 I 及繁体偏好均生效', () {
+    for (final code in [
+      0x3400,
+      0x4e00,
+      0x20000,
+      0x2a700,
+      0x2b740,
+      0x2b820,
+      0x2ceb0,
+      0x30000,
+      0x31350,
+      0x2ebf0,
+      0xf900,
+      0x2f800,
+    ]) {
+      final rare = String.fromCharCode(code);
+      expect(
+        LanguageDetection.resolve(candidates([]), '$rare API', ['en']),
+        'zh-Hans',
+      );
+      expect(
+        LanguageDetection.resolve(candidates([]), rare, ['zh-TW', 'zh-CN']),
+        'zh-Hant',
+      );
+      expect(
+        LanguageDetection.resolve(candidates([]), '$rare one two', ['zh-CN']),
+        isNull,
+      );
+    }
+    for (final other in ['', '123', '！？', '😀', '\u{323B0}']) {
+      expect(
+        LanguageDetection.resolve(candidates([]), other, ['zh-CN']),
+        isNull,
+      );
+    }
+    expect(
+      LanguageDetection.resolve(
+        candidates([('pt', 0.4), ('fr', 0.3), ('it', 0.2), ('en', 0.1)]),
+        'maçã',
+        ['en'],
+      ),
+      'pt',
+    );
+  });
+
   test('首位置信度达到 0.5 直接采用；不足时依次取用户语言候选、唯一拉丁用户语言（没有拉丁用户语言时为英语）、前 3 名中第一个常用语言，都不满足时不判定', () {
     const user = ['zh-CN', 'en'];
     expect(
@@ -173,7 +218,10 @@ void main() {
     const english = [('en', 0.98), ('tr', 0.0)];
     expect(resolve('打开 GitHub 页面', english, ['zh-CN']), 'zh-Hans');
     expect(resolve('打開 GitHub 頁面', english, ['en', 'zh-TW']), 'zh-Hant');
-    expect(resolve('GIF 格式', [('nl', 0.29), ('en', 0.16)], ['zh-CN']), 'zh-Hans');
+    expect(
+      resolve('GIF 格式', [('nl', 0.29), ('en', 0.16)], ['zh-CN']),
+      'zh-Hans',
+    );
     expect(resolve('use 中文 now', english, ['zh-CN']), 'zh-Hans');
     expect(resolve('please use 中文 now', english, ['zh-CN']), 'en');
     expect(resolve('打开 GitHub 页面', english, ['en', 'fr']), 'en');

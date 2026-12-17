@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:transnap/src/common/constants/history.dart';
+import 'package:transnap/src/common/constants/speech.dart';
+import 'package:transnap/src/history/recordings/meeting.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:transnap/src/common/constants/style/appearance_modes.dart';
 import 'package:transnap/src/common/constants/protocol/method_names.dart';
@@ -81,6 +83,59 @@ void main() {
   });
   tearDown(() {
     database.close();
+  });
+
+  testWidgets('录音在截图历史之后，只在录音数据变更时刷新，翻译历史刷新不重置录音列表', (tester) async {
+    setTestWindowSize(tester, const Size(520, 640));
+    var title = '例会';
+    mockChannel(channel, (call) async {
+      if (call.method == DartEngineMethodNames.meetingList) {
+        final query = (call.arguments as Map)['query'] as String;
+        return [
+          if (title.contains(query))
+            MeetingInfo(
+              id: 'local',
+              title: title,
+              started: DateTime(2026, 12, 17, 10, 30).millisecondsSinceEpoch,
+              duration: 92000,
+              source: MeetingSource.both,
+              people: '我 / 对方',
+              status: MeetingStatus.transcribed,
+              progress: 100,
+            ).toMap(),
+        ];
+      }
+      return handleHistoryRequest(store, call);
+    });
+    await tester.pumpWidget(
+      const HistoryApp(
+        channel: channel,
+        capabilities: {
+          PlatformCapability.screenshot,
+          PlatformCapability.dictionary,
+          PlatformCapability.speech,
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getCenter(find.text('录音').first).dx,
+      greaterThan(tester.getCenter(find.text('截图历史').first).dx),
+    );
+    await tester.tap(find.text('录音').first);
+    await tester.pumpAndSettle();
+    expect(find.text('例会'), findsOneWidget);
+    expect(find.text('01:32 · 我 / 对方'), findsOneWidget);
+    expect(find.text('已转写'), findsOneWidget);
+    title = '讨论会';
+    await emitChannelCall(channel, MethodNames.historyChanged);
+    await tester.pumpAndSettle();
+    expect(find.text('例会'), findsOneWidget);
+    expect(find.text('讨论会'), findsNothing);
+    await emitChannelCall(channel, MethodNames.recordingsChanged);
+    await tester.pumpAndSettle();
+    expect(find.text('讨论会'), findsOneWidget);
+    expect(find.text('例会'), findsNothing);
   });
 
   testWidgets('平台不提供词典与截图时历史窗口只保留翻译历史，不显示分段控件', (tester) async {

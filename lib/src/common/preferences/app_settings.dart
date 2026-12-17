@@ -1,4 +1,6 @@
+import '../constants/translation/pronunciation.dart';
 import 'drawing_preferences.dart';
+import 'speech_preferences.dart';
 import '../constants/style/appearance_modes.dart';
 import '../constants/style/font_sets.dart';
 import '../constants/protocol/mcp_constants.dart';
@@ -37,6 +39,7 @@ class AppSettings {
     this.gifMaximumWidth,
     this.glassAppearance = AppearanceModes.system,
     this.glassOpacity = GlassOpacity.defaultOpacity,
+    this.pronunciation = Pronunciation.words,
     this.fontSet = FontSet.fallback,
     this.accentColor = AccentColors.system,
     this.accentForeground = AccentForegrounds.auto,
@@ -50,6 +53,7 @@ class AppSettings {
     this.defaultServiceId = ServiceConfig.builtinId,
     List<ServiceConfig>? services,
     ScreenshotToolbarPreferences? screenshotToolbar,
+    SpeechPreferences? speech,
     DrawingPreferences? drawing,
   }) : inputPrimaryLanguage = inputPrimaryLanguage ?? primaryLanguage,
        inputSecondaryLanguage = inputPrimaryLanguage == null
@@ -65,9 +69,25 @@ class AppSettings {
        stickers = stickers ?? [],
        services = services ?? [],
        screenshotToolbar = screenshotToolbar ?? ScreenshotToolbarPreferences(),
+       speech = speech ?? SpeechPreferences(),
        drawing = drawing ?? DrawingPreferences();
 
+  final SpeechPreferences speech;
   DrawingPreferences drawing;
+
+  String get speechLanguage => speech.language ?? secondaryLanguage ?? 'en';
+
+  ServiceConfig? get transcriptionService =>
+      services.where((service) => service.kind == 'openai').firstOrNull;
+
+  ServiceConfig? get summaryService {
+    final models = services.where((service) => service.isModel);
+    for (final id in [speech.summaryServiceId, defaultServiceId]) {
+      final service = models.where((entry) => entry.id == id).firstOrNull;
+      if (service != null) return service;
+    }
+    return models.firstOrNull;
+  }
 
   ScreenshotToolbarPreferences screenshotToolbar;
   String primaryLanguage;
@@ -104,6 +124,7 @@ class AppSettings {
   String glassAppearance;
   double glassOpacity;
 
+  Pronunciation pronunciation;
   FontSet fontSet;
   String accentColor;
   String accentForeground;
@@ -121,32 +142,14 @@ class AppSettings {
   String defaultServiceId;
   final List<ServiceConfig> services;
 
-  static const languages = {
-    'zh-CN': '简体中文',
-    'zh-TW': '繁體中文',
-    'en': 'English',
-    'ja': '日本語',
-    'ko': '한국어',
-    'fr': 'Français',
-    'de': 'Deutsch',
-    'es': 'Español',
-    'pt': 'Português',
-    'it': 'Italiano',
-    'ru': 'Русский',
-    'ar': 'العربية',
-    'hi': 'हिन्दी',
-    'th': 'ไทย',
-    'vi': 'Tiếng Việt',
-    'id': 'Bahasa Indonesia',
-    'nl': 'Nederlands',
-    'tr': 'Türkçe',
-  };
+  static const languages = LanguageDirection.languages;
 
   factory AppSettings.fromMap(Map<Object?, Object?> map) {
     final language = LanguageDirection.systemDefault(
       languageCode: map['systemLanguage'] as String?,
     );
     return AppSettings(
+      speech: SpeechPreferences.fromMap(map),
       screenshotToolbar: ScreenshotToolbarPreferences.fromMap(map),
       drawing: DrawingPreferences.fromMap(
         map[PreferenceKeys.screenshotDrawing] as Map?,
@@ -203,6 +206,10 @@ class AppSettings {
           map[PreferenceKeys.glassAppearance] as String? ??
           AppearanceModes.system,
       glassOpacity: (map[PreferenceKeys.glassOpacity] as num).toDouble(),
+      pronunciation: Pronunciation.values.firstWhere(
+        (item) => item.name == map[PreferenceKeys.pronunciation],
+        orElse: () => Pronunciation.words,
+      ),
       fontSet: FontSet.parse(map[PreferenceKeys.fontSet]),
       accentColor:
           map[PreferenceKeys.accentColor] as String? ?? AccentColors.system,
@@ -235,6 +242,7 @@ class AppSettings {
 
   void validate() {
     screenshotToolbar.validate();
+    speech.validate();
     for (final sticker in stickers) {
       sticker.validate();
     }
@@ -286,7 +294,13 @@ class AppSettings {
         glossary.map((entry) => entry.key).toSet().length != glossary.length) {
       throw const FormatException('术语不能为空，且同一目标语言下不能重复。');
     }
-    final shortcuts = [?shortcut, ?inputShortcut, ?screenshotShortcut];
+    final shortcuts = [
+      ?shortcut,
+      ?inputShortcut,
+      ?screenshotShortcut,
+      ?speech.captionShortcut,
+      ?speech.meetingShortcut,
+    ];
     for (final (:key, :modifiers, :label) in shortcuts) {
       if (key.isEmpty ||
           key == ShortcutKeys.escape ||
@@ -300,7 +314,7 @@ class AppSettings {
       for (final (:key, :modifiers, label: _) in shortcuts) (key, modifiers),
     };
     if (combinations.length != shortcuts.length) {
-      throw const FormatException('翻译、输入翻译与截图快捷键不能相同。');
+      throw const FormatException('各项全局快捷键不能相同。');
     }
     if (ToolbarModifiers.requiresAssignment) {
       for (final shortcut in shortcuts) {
@@ -316,6 +330,7 @@ class AppSettings {
   }
 
   Map<String, Object> toMap() => {
+    ...speech.toMap(),
     ...screenshotToolbar.toMap(),
     PreferenceKeys.screenshotDrawing: drawing.toMap(),
     PreferenceKeys.defaultServiceId: defaultServiceId,
@@ -345,6 +360,7 @@ class AppSettings {
     PreferenceKeys.gifMaximumWidth: ?gifMaximumWidth,
     PreferenceKeys.glassAppearance: glassAppearance,
     PreferenceKeys.glassOpacity: glassOpacity,
+    PreferenceKeys.pronunciation: pronunciation.name,
     PreferenceKeys.fontSet: fontSet.name,
     PreferenceKeys.accentColor: accentColor,
     PreferenceKeys.accentForeground: accentForeground,

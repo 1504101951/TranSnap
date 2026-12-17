@@ -1,4 +1,8 @@
 abstract final class ErrorCodes {
+  static const speech = 'speech';
+  static const modelDownload = 'model_download';
+  static const modelChecksum = 'model_checksum';
+  static const modelBusy = 'model_busy';
   static const fontBusy = 'font_busy';
 
   static const fontChecksum = 'font_checksum';

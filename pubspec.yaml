@@ -16,6 +16,7 @@ dependencies:
   auto_updater_winsparkle: 1.0.0
   characters: ^1.4.1
   crypto: ^3.0.7
+  pinyin: 3.3.0
   sqlite3: ^3.6.0
   motor: ^1.1.0
   flutter_animate: ^4.5.2
@@ -33,6 +34,8 @@ flutter:
   assets:
     - assets/app-icon.png
     - assets/fonts/licenses/
+    - assets/pronunciation/
+    - assets/speech/
   fonts:
     - family: TranSnap Inter
       fonts:

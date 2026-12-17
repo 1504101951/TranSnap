@@ -29,6 +29,9 @@ import '../common/widgets/glass/glass_icon_button.dart';
 import '../common/widgets/glass/native_glass.dart';
 
 import '../common/preferences/app_settings.dart';
+import '../common/preferences/speech_preferences.dart';
+import '../common/constants/speech.dart';
+import 'personalization/font_set_picker.dart';
 import 'recording/click_effect_player.dart';
 import 'translation/prompt_editor.dart';
 import 'screenshot/sticker_upload_dialog.dart';
@@ -43,6 +46,7 @@ import 'translation/service_editor.dart';
 
 part 'general/general_page.dart';
 part 'about_page.dart';
+part 'speech/speech_pages.dart';
 part 'personalization/personalization_page.dart';
 part 'translation/translation_pages.dart';
 part 'screenshot/screenshot_pages.dart';
@@ -139,6 +143,17 @@ class _SettingsPageState extends State<_SettingsPage>
           SettingsPage.toolbar: '工具栏',
         },
       ),
+    if (_has(PlatformCapability.speech))
+      (
+        title: '语音',
+        icon: LucideIcons.mic,
+        value: null,
+        children: {
+          SettingsPage.speechRecognition: '识别',
+          SettingsPage.captions: '实时字幕',
+          SettingsPage.meetings: '录音',
+        },
+      ),
     (
       title: '系统设置',
       icon: LucideIcons500.settings,
@@ -190,6 +205,11 @@ class _SettingsPageState extends State<_SettingsPage>
       capabilities: widget.capabilities,
       gifMaximumWidth: _gifMaximumWidth,
       onUnhandledCall: (call) async {
+        if (call.method == MethodNames.showSpeechSettings &&
+            _has(PlatformCapability.speech)) {
+          _openPage(SettingsPage.speechRecognition);
+          if (_contentScroll.hasClients) _contentScroll.jumpTo(0);
+        }
         if (call.method == MethodNames.showAbout) {
           _openPage(SettingsPage.about);
           if (_contentScroll.hasClients) _contentScroll.jumpTo(0);
@@ -312,6 +332,7 @@ class _SettingsPageState extends State<_SettingsPage>
     required Shortcut? shortcut,
     required void Function(AppSettings, Shortcut?) apply,
     Widget? leading,
+    bool optional = false,
   }) => [
     ShortcutRecordRow(
       title: title,
@@ -320,7 +341,7 @@ class _SettingsPageState extends State<_SettingsPage>
       disabled: _session.recordingTarget != null,
       onRecord: () => _session.recordShortcut(title, apply),
       leading: leading,
-      trailing: _has(PlatformCapability.defaultShortcuts)
+      trailing: !optional && _has(PlatformCapability.defaultShortcuts)
           ? null
           : Visibility(
               visible: shortcut != null,
@@ -445,6 +466,10 @@ class _SettingsPageState extends State<_SettingsPage>
                                 _screenshotActionsPage(settings),
                               SettingsPage.stickers => _stickersPage(settings),
                               SettingsPage.toolbar => _toolbarPage(settings),
+                              SettingsPage.speechRecognition =>
+                                _recognitionPage(settings),
+                              SettingsPage.captions => _captionsPage(settings),
+                              SettingsPage.meetings => _meetingsPage(settings),
                               SettingsPage.about => _aboutPage(settings),
                               SettingsPage.mcp => [
                                 McpSettingsPage(

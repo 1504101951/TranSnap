@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 
 import '../../common/constants/protocol/selection_gesture_types.dart';
 import '../../common/constants/translation/text_limits.dart';
+import '../../common/constants/translation/pronunciation.dart';
+import '../../common/utils/han.dart';
 import '../../common/constants/translation/text_mode.dart';
 import '../../common/preferences/service_config.dart';
 import '../../common/preferences/language_direction.dart';
@@ -16,6 +18,7 @@ import '../engine/translation_types.dart';
 class SelectionSession extends ChangeNotifier {
   SelectionSession({
     required this.provider,
+    this.pronunciation = Pronunciation.words,
     required this.detectLanguage,
     LanguageDirection? language,
     LanguageDirection? inputLanguage,
@@ -34,15 +37,16 @@ class SelectionSession extends ChangeNotifier {
   );
 
   static final _latinTerm = RegExp(
-    r"^[A-Za-z][A-Za-z'’-]*(?: [A-Za-z][A-Za-z'’-]*){0,2}$",
+    r"^\p{Script=Latin}+(?:['’-]\p{Script=Latin}+)*(?:[ \t]+\p{Script=Latin}+(?:['’-]\p{Script=Latin}+)*){0,2}$",
+    unicode: true,
   );
 
-  static final _cjkTerm = RegExp(r'^[\u4e00-\u9fff]{1,4}$');
+  Pronunciation pronunciation;
 
   static bool isDictionaryTerm(String text) {
     final term = text.trim();
-    return term.length <= 40 &&
-        (_latinTerm.hasMatch(term) || _cjkTerm.hasMatch(term));
+    return Han.term.hasMatch(term) ||
+        term.runes.length <= 40 && _latinTerm.hasMatch(term);
   }
 
   static const selectionLimit = TextLimits.translationInput;

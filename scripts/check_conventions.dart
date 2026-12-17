@@ -178,6 +178,7 @@ const _dependencies = {
   'screenshot': {'common'},
   'history': {'common'},
   'translation': {'common', 'platform', 'history'},
+  'speech': {'common', 'platform', 'history', 'translation'},
 };
 
 void _checkColors(_Lexer lexer) {

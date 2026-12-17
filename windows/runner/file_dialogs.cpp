@@ -32,6 +32,41 @@ std::optional<std::filesystem::path> Show(IFileDialog* dialog, std::string& erro
 
 }
 
+std::vector<std::filesystem::path> ChooseDocument(std::string& error) {
+  ComPtr<IFileOpenDialog> dialog;
+  const COMDLG_FILTERSPEC filters[] = {
+      {L"PDF 或多张图片", L"*.pdf;*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.heic;*.webp;*.tif;*.tiff;*.avif"}};
+  if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
+                              IID_PPV_ARGS(&dialog))) ||
+      FAILED(dialog->SetOptions(FOS_ALLOWMULTISELECT | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST)) ||
+      FAILED(dialog->SetFileTypes(1, filters))) {
+    error = "无法打开文件对话框。";
+    return {};
+  }
+  dialog->SetTitle(L"翻译文档");
+  const auto shown = dialog->Show(GetActiveWindow());
+  if (shown == HRESULT_FROM_WIN32(ERROR_CANCELLED)) return {};
+  ComPtr<IShellItemArray> selection;
+  DWORD count = 0;
+  if (FAILED(shown) || FAILED(dialog->GetResults(&selection)) || FAILED(selection->GetCount(&count))) {
+    error = "无法读取选择的文件。";
+    return {};
+  }
+  std::vector<std::filesystem::path> files;
+  for (DWORD index = 0; index < count; ++index) {
+    ComPtr<IShellItem> item;
+    PWSTR path = nullptr;
+    if (FAILED(selection->GetItemAt(index, &item)) ||
+        FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
+      error = "无法读取选择的文件路径。";
+      return {};
+    }
+    files.emplace_back(path);
+    CoTaskMemFree(path);
+  }
+  return files;
+}
+
 std::optional<std::filesystem::path> ChooseImage(std::string& error) {
   ComPtr<IFileOpenDialog> dialog;
   if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
@@ -99,11 +134,14 @@ std::optional<std::filesystem::path> ChooseSaveLocation(
     return std::nullopt;
   }
   std::wstring name = Utf16FromUtf8(suggested_name);
-  bool json = std::filesystem::path(name).extension() == L".json";
-  const COMDLG_FILTERSPEC filters[] = {
-      json ? COMDLG_FILTERSPEC{L"JSON", L"*.json"} : COMDLG_FILTERSPEC{L"CSV", L"*.csv"}};
-  dialog->SetFileTypes(1, filters);
-  dialog->SetDefaultExtension(json ? L"json" : L"csv");
+  const auto extension = std::filesystem::path(name).extension();
+  COMDLG_FILTERSPEC filter{L"CSV", L"*.csv"};
+  if (extension == L".json") filter = {L"JSON", L"*.json"};
+  if (extension == L".md") filter = {L"Markdown", L"*.md"};
+  if (extension == L".txt") filter = {L"纯文本", L"*.txt"};
+  if (extension == L".m4a") filter = {L"M4A", L"*.m4a"};
+  dialog->SetFileTypes(1, &filter);
+  dialog->SetDefaultExtension(filter.pszSpec + 2);
   dialog->SetFileName(name.c_str());
   return Show(dialog.Get(), error);
 }

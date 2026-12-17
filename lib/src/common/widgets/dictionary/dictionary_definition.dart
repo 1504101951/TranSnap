@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../constants/style/app_colors.dart';
 import '../glass/native_glass.dart';
+import '../../utils/han.dart';
 
 enum DefinitionLineKind { headword, partOfSpeech, sense, example, plain }
 
@@ -37,8 +38,6 @@ final _section = RegExp(
   r'^(PHRASAL VERBS|PHRASES|IDIOMS|DERIVATIVES)\s+(.+)$',
   dotAll: true,
 );
-
-final _cjk = RegExp('[㐀-鿿]');
 
 List<DefinitionLine> parseDefinition(String definition) {
   final text = definition.trim();
@@ -76,7 +75,7 @@ List<DefinitionLine> parseDefinition(String definition) {
           when RegExp(r'^[A-Z]\. [a-z]').hasMatch(segment) ||
               (header != null &&
                   index == 0 &&
-                  !_cjk.hasMatch(segment) &&
+                  !Han.character.hasMatch(segment) &&
                   segment.split(' ').length <= 3) =>
         DefinitionLineKind.partOfSpeech,
       _ => DefinitionLineKind.plain,
@@ -93,7 +92,8 @@ const _toned = 'āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜńňǹḿ';
 const _pinyinWord = "[a-zA-Zü'’-]*[$_toned][a-zA-Zü'’$_toned-]*";
 
 final _pinyin = RegExp(
-  '(?<=[㐀-鿿）…])\\s+($_pinyinWord…?(?:[,，]?\\s+(?:$_pinyinWord|de|le|zhe|zi)(?![a-z])…?)*)',
+  '(?<=[${Han.ranges}）…])\\s+($_pinyinWord…?(?:[,，]?\\s+(?:$_pinyinWord|de|le|zhe|zi)(?![a-z])…?)*)',
+  unicode: true,
 );
 
 class DefinitionSense {
