@@ -505,7 +505,9 @@ void main() {
       '操作',
       '贴纸',
       '工具栏',
+      '系统设置',
       'MCP',
+      '关于',
     ]) {
       expect(settingsSidebarRow(label), findsOneWidget);
     }

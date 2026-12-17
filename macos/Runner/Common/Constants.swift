@@ -302,6 +302,7 @@ enum AppConstants {
     static let recordShortcutMethod = "recordShortcut"
     static let redoPressedMethod = "redoPressed"
     static let refreshSettingsMethod = "refreshSettings"
+    static let showAboutMethod = "showAbout"
     static let settingsWindowStateMethod = "settingsWindowState"
     static let requestScreenAccessMethod = "requestScreenAccess"
     static let retainOverlayMethod = "retainOverlay"

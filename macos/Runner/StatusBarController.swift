@@ -309,7 +309,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     @objc private func stopCapture() { bridge?.capture.stop() }
 
-    @objc private func checkForUpdates() {
+    @objc func checkForUpdates() {
         bridge?.requestApplication(AppConstants.checkForUpdatesMethod) { value in
             if let error = value as? FlutterError {
                 AlertPresenter.present(title: "无法检查更新", info: error.message ?? error.code)

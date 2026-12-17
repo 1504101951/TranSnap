@@ -1,9 +1,11 @@
 import CryptoKit
 import Foundation
 
+let encoded = ProcessInfo.processInfo.environment["SPARKLE_ED_PRIVATE_KEY"]
+unsetenv("SPARKLE_ED_PRIVATE_KEY")
 let plist = try Data(contentsOf: URL(fileURLWithPath: "macos/Runner/Info.plist"))
 let settings = try PropertyListSerialization.propertyList(from: plist, format: nil) as? [String: Any]
-guard let encoded = ProcessInfo.processInfo.environment["SPARKLE_ED_PRIVATE_KEY"],
+guard let encoded,
       let seed = Data(base64Encoded: encoded), seed.count == 32,
       let key = try? Curve25519.Signing.PrivateKey(rawRepresentation: seed),
       key.publicKey.rawRepresentation.base64EncodedString() == settings?["SUPublicEDKey"] as? String else {
@@ -11,8 +13,6 @@ guard let encoded = ProcessInfo.processInfo.environment["SPARKLE_ED_PRIVATE_KEY"
     exit(1)
 }
 
-for path in CommandLine.arguments.dropFirst() {
-    let archive = try Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe)
-    let signature = try key.signature(for: archive)
-    print(signature.base64EncodedString())
-}
+let archive = try Data(contentsOf: URL(fileURLWithPath: "dist/TranSnap.zip"), options: .mappedIfSafe)
+let signature = try key.signature(for: archive)
+print(signature.base64EncodedString())

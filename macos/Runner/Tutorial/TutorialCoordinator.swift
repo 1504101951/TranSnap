@@ -153,7 +153,7 @@ final class TutorialCoordinator: NSObject {
         window?.shutdown()
     }
 
-    @objc private func openTutorial() {
+    func openTutorial() {
         window?.show()
     }
 

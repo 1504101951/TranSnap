@@ -1845,6 +1845,21 @@ class RunnerTests: XCTestCase {
 
 final class WindowStartupTests: XCTestCase {
     @MainActor
+    func testMainMenuUsesSimplifiedChineseAndSettingsShortcut() throws {
+        XCTAssertEqual(Bundle.main.preferredLocalizations.first, "zh-Hans")
+        let menu = try XCTUnwrap(NSApp.mainMenu)
+        let application = try XCTUnwrap(menu.items.first?.submenu)
+        XCTAssertEqual(application.items.prefix(2).map(\.title), ["关于 TranSnap", "检查更新…"])
+        let settings = try XCTUnwrap(application.item(withTitle: "设置…"))
+        XCTAssertEqual(settings.keyEquivalent, ",")
+        XCTAssertEqual(settings.keyEquivalentModifierMask, .command)
+        for title in ["编辑", "显示", "窗口", "帮助"] {
+            XCTAssertNotNil(menu.item(withTitle: title)?.submenu)
+        }
+        XCTAssertNotNil(menu.item(withTitle: "帮助")?.submenu?.item(withTitle: "TranSnap 使用教程"))
+    }
+
+    @MainActor
     func testEngineOutlivesShutdownUntilScheduledFramesExpire() async {
         weak var released: FlutterEngine?
         autoreleasepool {

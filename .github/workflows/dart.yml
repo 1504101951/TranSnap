@@ -1,0 +1,57 @@
+name: Dart
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'lib/**'
+      - 'test/**'
+      - 'assets/**'
+      - 'shaders/**'
+      - 'pubspec*'
+      - 'scripts/**'
+      - 'analysis_options.yaml'
+      - '!**/*.md'
+      - '.github/**'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+      - run: flutter pub get
+      - run: dart run scripts/check_conventions.dart
+      - run: flutter analyze --no-pub
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+      - run: flutter pub get
+      - shell: bash
+        run: |
+          git ls-files -z 'test/*_test.dart' ':!test/settings/mcp_platforms_test.dart' ':!test/settings/mcp_windows_test.dart' |
+            xargs -0 flutter test --no-pub --total-shards 3 --shard-index ${{ matrix.shard }}

@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/media/app-icon.png" width="128" height="128" alt="TranSnap"></p>
+<p align="center"><img src="assets/app-icon.png" width="128" height="128" alt="TranSnap"></p>
 
 # TranSnap
 
@@ -56,11 +56,11 @@ xattr -dr com.apple.quarantine /Applications/TranSnap.app
 
 ### In-App Updates
 
-Open **Settings → General** to see the installed version, toggle automatic checks, or select **Check for Updates**. You can also check from the macOS menu bar or Windows tray. By default, TranSnap checks GitHub at startup and every 24 hours. Turn automatic checks off to check only on request.
+Open **Settings → System Settings → About** to see the installed version, toggle automatic checks, or select **Check for Updates**. You can also check from the macOS menu bar or Windows tray. By default, TranSnap checks GitHub at startup and every 24 hours. Turn automatic checks off to check only on request.
 
 Select Update to download, verify, install, and restart. Finish any capture and save or discard recordings and scrolling screenshots first. Windows blocks installation while a capture or result is pending. On macOS, handle pending work yourself before updating.
 
-The release workflow signs the ZIP and installer with Ed25519 and publishes the signatures in the [macOS feed](https://github.com/1504101951/TranSnap/releases/latest/download/appcast-macos.xml) and [Windows feed](https://github.com/1504101951/TranSnap/releases/latest/download/appcast-windows.xml). The Mac app also uses the fixed `TranSnap Local Signing` certificate.
+Each platform independently publishes its package and SHA-256 checksum to the versioned release. The fixed `appcast` release carries the Ed25519 signatures in the [macOS feed](https://github.com/1504101951/TranSnap/releases/download/appcast/appcast-macos.xml) and [Windows feed](https://github.com/1504101951/TranSnap/releases/download/appcast/appcast-windows.xml). The Mac app also uses the fixed `TranSnap Local Signing` certificate.
 
 ### Default Shortcuts
 
@@ -193,7 +193,7 @@ Where no UI elements are exposed, such as a canvas, the model clicks and drags b
 | `act` | Use `click`, `type_text`, `press_key`, or `scroll` to interact with the UI. |
 | `drag` | Drag between endpoints or draw curves and multiple strokes along an SVG path. |
 
-**Settings → MCP → Allow computer control** has three modes.
+**Settings → System Settings → MCP → Allow computer control** has three modes.
 
 - **Off (default)** allows discovery, capture, OCR, and accessibility queries. App launches, quits, and input actions are blocked.
 - **Ask** prompts once per app per session before opening, quitting, or controlling it. The prompt expires after 30 seconds.
@@ -203,7 +203,7 @@ Captures and queries filter excluded and sensitive apps. Core system apps are pr
 
 Setup:
 
-1. Choose the control mode in **Settings → MCP**. On macOS, capture, OCR, and UI inspection require Screen Recording or Accessibility permission.
+1. Choose the control mode in **Settings → System Settings → MCP**. On macOS, capture, OCR, and UI inspection require Screen Recording or Accessibility permission.
 2. Click **复制客户端配置** (copy client config), or click **安装** (install) for your client on the **接入平台** (platforms) card. Claude Code, Codex, and Grok register through their CLIs. Claude Desktop and Pi Agent use `mcpServers.transnap` in `claude_desktop_config.json` and `~/.pi/agent/mcp.json`, respectively. DeepSeek Harness uses `$DSH_HOME/cordis.patch.yml`, under `~/.dsh/` by default. File-based installs back up existing configs as `.bak`.
 3. If the page shows **路径已变化** (path changed) after you move the app, click **重新安装** (reinstall) to refresh the config.
 4. For clients that support Agent Skills, copy the repository’s `skills/transnap/` folder into the client’s skills directory. In Pi Agent, you can also run `pi --skill ./skills/transnap` from the repository root. With MCP connected, invoke the `transnap` skill and ask, for example, “Draw a circle on the current canvas and show me the result.” For coordinate mapping and multi-stroke examples, see the [TranSnap skill](skills/transnap/SKILL.md).
@@ -217,7 +217,7 @@ See the [Windows guide](docs/windows.md) for x64 builds, testing, and Inno Setup
 ### Requirements
 - macOS 26.0+ (SDK 26+) on an Apple silicon Mac
 - Xcode 27+ & Command Line Tools
-- Flutter SDK 3.50.3 (Dart `^3.14.3`)
+- Flutter SDK (macOS 3.50.3 / Windows 3.52.0-0.1.pre beta) (Dart `^3.14.3`)
 - A `TranSnap Local Signing` certificate in your login keychain (see [macOS Guide](docs/macos.md))
 
 ```bash

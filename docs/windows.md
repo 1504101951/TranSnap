@@ -11,9 +11,9 @@ Windows x64 版本**待真机验收**。最低系统为 Windows 10 2004（build 
 
 ### 应用内更新
 
-1. 在托盘或「设置 → 通用」点击「检查更新」。通用页显示三段版本号。「自动检查更新」默认开启，启动时及每 86400 秒检查 [appcast-windows.xml](https://github.com/1504101951/TranSnap/releases/latest/download/appcast-windows.xml)。主 Dart 引擎负责定时，关闭时取消计时器，间隔为 0，仅手动检查。WinSparkle 的定时检查单独禁用，因为它会将小于 3600 秒的间隔提高到 3600 秒。
+1. 在托盘或「设置 → 系统设置 → 关于」点击「检查更新」。关于页显示版本号与构建号。「自动检查更新」默认开启，启动时及每 86400 秒检查 [appcast-windows.xml](https://github.com/1504101951/TranSnap/releases/download/appcast/appcast-windows.xml)。主 Dart 引擎负责定时，关闭时取消计时器，间隔为 0，仅手动检查。WinSparkle 的定时检查单独禁用，因为它会将小于 3600 秒的间隔提高到 3600 秒。
 2. `win_sparkle_set_app_build_version` 使用 `FLUTTER_VERSION_BUILD`，对应 `pubspec.yaml` 中 `+` 后的正整数。每次发布都要递增。WinSparkle 只提示 `sparkle:version` 更高的版本，`sparkle:shortVersionString` 用于展示。
-3. 用户确认后下载对应标签下的 `TranSnap-Setup.exe`。WinSparkle 以 `Runner.rc` 中类型为 `EDDSA` 的 `EdDSAPub` 资源校验 `sparkle:edSignature`。签名由 [macOS 发布任务](macos.md#应用内更新) 使用仓库密钥 `SPARKLE_ED_PRIVATE_KEY` 生成。应用内验签与 Windows Authenticode 相互独立。
+3. 用户确认后下载对应标签下的 `TranSnap-Setup.exe`。WinSparkle 以 `Runner.rc` 中类型为 `EDDSA` 的 `EdDSAPub` 资源校验 `sparkle:edSignature`。Windows 发布任务通过 `scripts/windows-sign-update.mjs` 使用 Node.js 内置的 Ed25519 签名。脚本从环境变量 `SPARKLE_ED_PRIVATE_KEY` 读取 Base64 编码的 32 字节种子，核对派生公钥与 `EdDSAPub` 后签名安装程序。私钥不落盘，签名后清除环境变量。应用内验签与 Windows Authenticode 相互独立。
 4. `win_sparkle_set_can_shutdown_callback` 在启动安装程序前向主线程查询退出流程使用的 `CaptureController::Pending()`。活动采集、未处理结果或查询失败都会阻止安装，WinSparkle 提示处理未保存内容。处理后可重试。清单通过 `sparkle:installerArguments` 传入上述静默参数，安装程序请求实例退出，`[Run]` 使用 `nowait`，静默安装也会启动应用。
 5. 发行目录须包含 `WinSparkle.dll` 和 `auto_updater_winsparkle_plugin.dll`。打包脚本检查两者存在且为 x64。
 
@@ -44,10 +44,13 @@ Windows x64 版本**待真机验收**。最低系统为 Windows 10 2004（build 
 
 ## 4. 本机构建
 
-在 Windows x64 上安装 Flutter 3.50.3、Visual Studio 的「使用 C++ 的桌面开发」工作负载、Windows SDK 和 PowerShell 7。打包使用 [Inno Setup](https://jrsoftware.org/isdl.php) 7.1.1 x64。以下命令从仓库根目录运行。将最后一条命令的编译器路径替换为本机位置。
+Windows 的多窗口使用多个 Flutter 引擎。[上游崩溃记录](https://github.com/flutter/flutter/issues/197347)指出 ANGLE 在多引擎并发渲染时可能访问无效内存。[ANGLE 修复](https://github.com/flutter/flutter/issues/197238)尚未回移到 Flutter 3.50.x。仅 Windows 构建、冒烟、安装冒烟和发布暂时固定使用包含修复的 Flutter 3.52.0-0.1.pre（beta）。Flutter 3.52 稳定版发布后，复测外观切换、多窗口、MCP 和安装冒烟，通过后切回稳定版。
+
+在 Windows x64 上安装上述 Flutter SDK、Visual Studio 的「使用 C++ 的桌面开发」工作负载、Windows SDK 和 PowerShell 7。打包使用 [Inno Setup](https://jrsoftware.org/isdl.php) 7.1.1 x64。以下命令从仓库根目录运行。将最后一条命令的编译器路径替换为本机位置。
 
 ```powershell
 flutter pub get
+dart run scripts/check_conventions.dart
 flutter analyze
 flutter test
 flutter build windows --release
@@ -61,6 +64,10 @@ ctest --test-dir build/native-tests -C Release --output-on-failure
 
 ## 5. CI 与验收
 
-`.github/workflows/windows.yml` 在推送 main、手动触发和发布工作流调用时构建、跑 Dart 和原生测试、打包并上传产物。`windows-mcp-smoke.ps1` 检查协议及主程序运行和退出时的连接结果。桌面冒烟和覆盖安装测试会操作窗口、进程、用户数据和注册表，只在无既有安装的干净测试账户中执行。`release.yml` 等待 Windows 工作流成功，核对哈希后将安装程序、对应校验文件和 Mac 包发布到同一个版本。
+`.github/workflows/dart.yml` 在 Ubuntu 上执行约定检查、静态分析和三片共享测试。`.github/workflows/windows.yml` 在 Windows 上单独运行 `mcp_windows_test.dart`。推送到 `main` 时跳过仅改文档、录制工具或 macOS 专用文件的变更，新推送取消同分支旧运行。手动触发和发布调用独立执行。原生作业构建 Release、运行 C++ 测试、打包并上传产物。`windows-mcp-smoke.ps1` 检查协议及主程序运行和退出时的连接结果。桌面冒烟和覆盖安装测试会操作窗口、进程、用户数据和注册表，只在无既有安装的干净测试账户中执行。
+
+推送 `v*` 标签时，`release.yml` 的 Windows 分支校验标签与 `pubspec.yaml` 版本，复用 Windows 构建、原生测试、打包与冒烟结果。发布时不重复运行 Dart 测试。Windows 作业核对哈希、签名并通过 `scripts/generate_appcasts.dart` 生成清单，将安装程序与校验文件上传至标记为 latest 的版本 Release，再覆盖固定发布 `appcast` 中的 `appcast-windows.xml`。两端独立发布，互不等待。
+
+冒烟测试前为 `TranSnap.exe` 启用 WER 完整转储。失败时，`scripts/windows-analyze-dumps.ps1` 用 Windows SDK 的 x64 CDB、微软符号服务器和本次引擎对应的 `flutter_windows.dll.pdb` 分析转储。`TranSnap-windows-smoke-<提交 SHA>` 产物的 `dumps/` 目录包含转储和同名日志。完整转储含进程内存，仅使用测试数据。
 
 实测重点包括混合缩放多屏、点按与拖动、OCR 语言包、录制遮挡与最小化、视频方向和时长、自动滚动到底、实时盖层、客户端路径、授权中断、带未保存结果的覆盖安装及两种卸载选择。自动化通过后仍需 Windows 设备验收。

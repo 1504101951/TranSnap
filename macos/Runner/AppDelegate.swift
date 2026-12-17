@@ -101,6 +101,22 @@ class AppDelegate: FlutterAppDelegate {
         bridge.mcp.start(path: MCPSocket.defaultURL.path)
     }
 
+    @IBAction func showAbout(_ sender: Any?) {
+        settingsWindow.show(then: AppConstants.showAboutMethod)
+    }
+
+    @IBAction func showSettings(_ sender: Any?) {
+        settingsWindow.show()
+    }
+
+    @IBAction func checkForUpdates(_ sender: Any?) {
+        StatusBarController.shared.checkForUpdates()
+    }
+
+    @IBAction func showTutorial(_ sender: Any?) {
+        tutorial?.openTutorial()
+    }
+
     override func applicationDidBecomeActive(_ notification: Notification) {
         permissionWizard.refresh()
     }

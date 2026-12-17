@@ -148,6 +148,7 @@ abstract final class MethodNames {
   static const redoPressed = 'redoPressed';
 
   static const refreshSettings = 'refreshSettings';
+  static const showAbout = 'showAbout';
   static const settingsWindowState = 'settingsWindowState';
 
   static const requestScreenAccess = 'requestScreenAccess';

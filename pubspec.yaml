@@ -31,6 +31,7 @@ flutter:
   shaders:
     - shaders/optical_prism.frag
   assets:
+    - assets/app-icon.png
     - assets/fonts/licenses/
   fonts:
     - family: TranSnap Inter

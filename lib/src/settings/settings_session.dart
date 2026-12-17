@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../common/constants/project_links.dart';
 import '../common/constants/protocol/method_names.dart';
 import '../common/constants/protocol/platform_capabilities.dart';
 import '../common/constants/protocol/shortcut_keys.dart';
@@ -29,6 +28,7 @@ enum SettingsPage {
   stickers,
   toolbar,
   mcp,
+  about,
 }
 
 typedef ServiceDraft = ({
@@ -171,11 +171,11 @@ class SettingsSession extends ChangeNotifier {
     }
   }
 
-  Future<void> openRepository() async {
+  Future<void> openLink(String url) async {
     bool? opened;
     try {
       opened = await channel.invokeMethod<bool>(MethodNames.openLink, {
-        'url': ProjectLinks.repository,
+        'url': url,
       });
     } on PlatformException catch (_) {}
     if (opened == true || _disposed) return;
@@ -290,9 +290,10 @@ class SettingsSession extends ChangeNotifier {
     _autosave = AutosaveRules.cleared(_autosave);
     _changed();
     try {
-      await channel.invokeMethod<void>(DartEngineMethodNames.setHistoryRecording, {
-        'enabled': enabled,
-      });
+      await channel.invokeMethod<void>(
+        DartEngineMethodNames.setHistoryRecording,
+        {'enabled': enabled},
+      );
       _historyRecording = enabled;
     } on PlatformException catch (error) {
       _autosave = AutosaveRules.report(_autosave, error.message ?? '无法保存记录设置');

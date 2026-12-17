@@ -4,27 +4,43 @@ on:
   push:
     branches:
       - main
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!**/*.md'
+      - '!tool/demo/**'
+      - '!macos/**'
+      - '!scripts/install.sh'
+      - '!scripts/package-and-install-macos.sh'
+      - '!scripts/sign_updates.swift'
+      - '.github/**'
   workflow_dispatch:
   workflow_call:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.ref_type == 'branch' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
+
 jobs:
-  build:
+  native:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
+      - if: github.event_name == 'push' && github.ref_type == 'tag'
+        shell: bash
+        run: bash scripts/verify-release-tag.sh
       - uses: subosito/flutter-action@v2
         with:
-          channel: stable
-          flutter-version: 3.50.3
+          channel: beta
+          flutter-version: 3.52.0-0.1.pre
           cache: true
       - run: flutter pub get
-      - run: dart run scripts/check_conventions.dart
-      - run: flutter analyze
-      - run: flutter test
-      - run: flutter build windows --release
+      - if: github.event_name != 'push' || github.ref_type != 'tag'
+        run: flutter test --no-pub test/settings/mcp_windows_test.dart
+      - run: flutter build windows --release --no-pub
       - run: cmake -S windows/test -B build/native-tests
       - run: cmake --build build/native-tests --config Release
       - run: ctest --test-dir build/native-tests -C Release --output-on-failure
@@ -54,6 +70,15 @@ jobs:
           name: TranSnap-windows-x64-${{ github.sha }}
           path: build/windows/x64/runner/Release
           if-no-files-found: error
+      - name: Enable TranSnap crash dumps
+        id: dumps
+        shell: pwsh
+        run: |
+          $folder = New-Item -ItemType Directory -Force build/smoke/dumps
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\TranSnap.exe'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpFolder -PropertyType ExpandString -Value $folder.FullName -Force
+          New-ItemProperty -Path $key -Name DumpType -PropertyType DWord -Value 2 -Force
       - shell: pwsh
         run: |
           $app = (Get-Item build/windows/x64/runner/Release/TranSnap.exe).FullName
@@ -67,6 +92,10 @@ jobs:
           Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error', 'Windows Error Reporting' } -MaxEvents 20 -ErrorAction SilentlyContinue |
             Where-Object { $_.Message -match 'TranSnap' } |
             ForEach-Object { Write-Host "$($_.TimeCreated) $($_.ProviderName) $($_.Id)"; Write-Host $_.Message }
+      - name: Analyze TranSnap crash dumps
+        if: failure() && steps.dumps.outcome == 'success'
+        shell: pwsh
+        run: ./scripts/windows-analyze-dumps.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

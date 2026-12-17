@@ -17,7 +17,7 @@ String appcast({
     throw const FormatException('更新包为空或 Ed25519 签名格式错误');
   }
   final name = release[1];
-  final file = windows ? 'TranSnap-Setup.exe' : 'TranSnap.zip';
+  final file = _archiveName(windows);
   final url = '${ProjectLinks.repository}/releases/download/v$name/$file';
   const silent =
       ' sparkle:installerArguments="/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-"';
@@ -36,23 +36,26 @@ String appcast({
 ''';
 }
 
+String _archiveName(bool windows) =>
+    windows ? 'TranSnap-Setup.exe' : 'TranSnap.zip';
+
 void main(List<String> arguments) {
-  final [version, signatures] = arguments;
-  final [macSignature, windowsSignature] = signatures.split('\n');
-  for (final windows in [false, true]) {
-    final feed = windows
-        ? ProjectLinks.windowsAppcast
-        : ProjectLinks.macOSAppcast;
-    final archive = File(
-      windows ? 'dist/TranSnap-Setup.exe' : 'dist/TranSnap.zip',
-    );
-    File('dist/$feed').writeAsStringSync(
-      appcast(
-        version: version,
-        windows: windows,
-        length: archive.lengthSync(),
-        signature: windows ? windowsSignature : macSignature,
-      ),
-    );
-  }
+  final [platform, version, signature] = arguments;
+  final windows = switch (platform) {
+    'macos' => false,
+    'windows' => true,
+    _ => throw ArgumentError.value(platform, 'platform'),
+  };
+  final feed = windows
+      ? ProjectLinks.windowsAppcast
+      : ProjectLinks.macOSAppcast;
+  final archive = File('dist/${_archiveName(windows)}');
+  File('dist/$feed').writeAsStringSync(
+    appcast(
+      version: version,
+      windows: windows,
+      length: archive.lengthSync(),
+      signature: signature,
+    ),
+  );
 }

@@ -64,25 +64,6 @@ extension _GeneralPage on _SettingsPageState {
           ),
       ],
     ),
-    NativeGlassGroup(
-      children: [
-        NativeGlassSwitchTile(
-          title: '自动检查更新',
-          value: settings.automaticUpdates,
-          onChanged: (v) => _session.edit(() => settings.automaticUpdates = v),
-        ),
-        NativeGlassSettingRow(
-          title: '当前版本',
-          caption: _session.status[SystemStatusKeys.appVersion] as String?,
-          child: GlassButton.text(
-            onPressed: _session.checkingUpdates
-                ? null
-                : _session.checkForUpdates,
-            child: Text(_session.checkingUpdates ? '正在检查…' : '检查更新'),
-          ),
-        ),
-      ],
-    ),
   ];
 
   Widget _permissionState({

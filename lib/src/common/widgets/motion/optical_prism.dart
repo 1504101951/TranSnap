@@ -156,27 +156,24 @@ class _OpticalPrismShaderPainter extends CustomPainter {
     final shader = program.fragmentShader();
     final cool = MotionMetrics.prismCoolTint;
     final warm = MotionMetrics.prismWarmTint;
+    shader.getUniformVec2('uSize').set(size.width, size.height);
+    shader.getUniformFloat('uAngle').set(angle);
+    shader.getUniformFloat('uSweep').set(sweep);
+    shader.getUniformFloat('uRadius').set(radius);
+    shader.getUniformFloat('uStroke').set(MotionMetrics.prismStrokeWidth);
+    shader.getUniformFloat('uIsDark').set(isDark ? 1.0 : 0.0);
+    shader.getUniformVec3('uCoolTint').set(cool.r, cool.g, cool.b);
+    shader.getUniformVec3('uWarmTint').set(warm.r, warm.g, warm.b);
     shader
-      ..setFloat(0, size.width)
-      ..setFloat(1, size.height)
-      ..setFloat(2, angle)
-      ..setFloat(3, sweep)
-      ..setFloat(4, radius)
-      ..setFloat(5, MotionMetrics.prismStrokeWidth)
-      ..setFloat(6, isDark ? 1.0 : 0.0)
-      ..setFloat(7, cool.r)
-      ..setFloat(8, cool.g)
-      ..setFloat(9, cool.b)
-      ..setFloat(10, warm.r)
-      ..setFloat(11, warm.g)
-      ..setFloat(12, warm.b)
-      ..setFloat(
-        13,
-        isDark
-            ? MotionMetrics.prismDarkPeakOpacity
-            : MotionMetrics.prismLightPeakOpacity,
-      )
-      ..setFloat(14, MotionMetrics.prismDispersionOpacity);
+        .getUniformFloat('uPeakAlpha')
+        .set(
+          isDark
+              ? MotionMetrics.prismDarkPeakOpacity
+              : MotionMetrics.prismLightPeakOpacity,
+        );
+    shader
+        .getUniformFloat('uDispersionAlpha')
+        .set(MotionMetrics.prismDispersionOpacity);
     canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
   }
 

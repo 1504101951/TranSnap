@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import '../common/widgets/icon/line_icon.dart';
+import '../common/constants/project_links.dart';
 import '../common/constants/style/app_colors.dart';
 import '../common/constants/style/glass_metrics.dart';
 import '../common/constants/translation/system_translation.dart';
@@ -14,6 +15,8 @@ import '../common/constants/screenshot/screenshot_enums.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_weights.dart'
+    show LucideIcons500;
 import 'package:flutter/services.dart';
 import 'package:motor/motor.dart';
 
@@ -39,6 +42,7 @@ import 'settings_session.dart';
 import 'translation/service_editor.dart';
 
 part 'general/general_page.dart';
+part 'about_page.dart';
 part 'personalization/personalization_page.dart';
 part 'translation/translation_pages.dart';
 part 'screenshot/screenshot_pages.dart';
@@ -135,13 +139,15 @@ class _SettingsPageState extends State<_SettingsPage>
           SettingsPage.toolbar: '工具栏',
         },
       ),
-    if (_has(PlatformCapability.mcp))
-      (
-        title: 'MCP',
-        icon: LucideIcons.network,
-        value: SettingsPage.mcp,
-        children: {},
-      ),
+    (
+      title: '系统设置',
+      icon: LucideIcons500.settings,
+      value: null,
+      children: {
+        if (_has(PlatformCapability.mcp)) SettingsPage.mcp: 'MCP',
+        SettingsPage.about: '关于',
+      },
+    ),
   ];
 
   String _pageTitle(SettingsPage page) {
@@ -183,6 +189,12 @@ class _SettingsPageState extends State<_SettingsPage>
       channel: const MethodChannel(ChannelNames.settings),
       capabilities: widget.capabilities,
       gifMaximumWidth: _gifMaximumWidth,
+      onUnhandledCall: (call) async {
+        if (call.method == MethodNames.showAbout) {
+          _openPage(SettingsPage.about);
+          if (_contentScroll.hasClients) _contentScroll.jumpTo(0);
+        }
+      },
       windowScrollOffset: () {
         if (!mounted || ModalRoute.of(context)?.isCurrent != true) return null;
         return _contentScroll.hasClients ? _contentScroll.offset : 0;
@@ -364,7 +376,7 @@ class _SettingsPageState extends State<_SettingsPage>
               (
                 label: '在 GitHub 点星',
                 icon: LucideIcons.star,
-                onPressed: _session.openRepository,
+                onPressed: () => _session.openLink(ProjectLinks.repository),
               ),
             ],
           ),
@@ -433,6 +445,7 @@ class _SettingsPageState extends State<_SettingsPage>
                                 _screenshotActionsPage(settings),
                               SettingsPage.stickers => _stickersPage(settings),
                               SettingsPage.toolbar => _toolbarPage(settings),
+                              SettingsPage.about => _aboutPage(settings),
                               SettingsPage.mcp => [
                                 McpSettingsPage(
                                   previewFrameRate:

@@ -510,11 +510,13 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             NotificationCenter.default.post(name: AppConstants.appearanceChangedNotification, object: nil)
             result(nil)
         case AppConstants.systemStatusMethod:
+            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as! String
+            let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as! String
             result([
                 "accessibility": AccessibilitySelection.isTrusted(prompt: false),
                 "loginNeedsApproval": SMAppService.mainApp.status == .requiresApproval,
                 "screenAccess": ScreenCaptureService.isAuthorized(),
-                "appVersion": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+                "appVersion": "\(version)+\(build)",
                 "systemLanguage": Locale.preferredLanguages.first ?? "en",
             ])
         case AppConstants.permissionWizardStatusMethod:

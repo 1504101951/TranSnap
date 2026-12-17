@@ -25,7 +25,7 @@ TRANSNAP_SIGN_IDENTITY='Developer ID Application: YOUR NAME (TEAMID)' ./scripts/
 
 ### 发布 Release
 
-推送 `v*` 附注标签后，`.github/workflows/release.yml` 在 CI 中打包并创建 Release：
+推送 `v*` 附注标签后，`.github/workflows/release.yml` 并行启动 macOS 和 Windows 发布。macOS 使用 Flutter 3.50.3，独立构建、签名和上传，Windows 失败不影响 macOS 发布：
 
 ```bash
 git tag -a v1.0.6 -m "发布说明" && git push origin v1.0.6
@@ -42,15 +42,15 @@ base64 -i ~/TranSnap-signing.p12 | gh secret set MACOS_SIGNING_P12
 gh secret set MACOS_SIGNING_P12_PASSWORD
 ```
 
-3. Release 标题为版本号，说明取自标签附注。CI 核对两端 SHA-256，上传 `TranSnap.zip`、`SHA256SUMS.txt`、`TranSnap-Setup.exe`、`TranSnap-Setup.exe.sha256` 及两份更新清单。
+3. 版本 Release 标题为版本号，说明取自标签附注，标记为 latest。macOS 校验并上传 `TranSnap.zip` 与 `SHA256SUMS.txt`。Windows 独立上传安装程序及其校验文件。各平台只覆盖固定发布 `appcast` 内自己的清单，`appcast` 不标记为 latest。
 4. 用户通过 `scripts/install.sh` 在线安装或更新最新 Release，用法见 README「安装与运行」。
 
 ### 应用内更新
 
-1. 「设置 → 通用」显示当前版本和「自动检查更新」。主 Dart 引擎默认在启动及每隔 86400 秒发起一次后台检查。关闭后取消计时器，间隔为 0。菜单栏和设置页均可手动「检查更新」。Sparkle 内置调度和自动下载关闭，附属窗口不安排检查。
-2. `auto_updater_sparkle` 使用 Sparkle 2.10.1 读取 [appcast-macos.xml](https://github.com/1504101951/TranSnap/releases/latest/download/appcast-macos.xml)。用户确认后下载指定标签的 ZIP，解压前根据 `SUPublicEDKey` 验证签名。安装前请先处理采集及录屏、长截图结果。插件没有开放可否决安装的 delegate，退出时的丢弃确认无法保证在安装前阻止更新。
+1. 「设置 → 系统设置 → 关于」显示当前版本和「自动检查更新」。主 Dart 引擎默认在启动及每隔 86400 秒发起一次后台检查。关闭后取消计时器，间隔为 0。菜单栏、应用菜单和关于页均可手动检查更新。「关于 TranSnap」直达关于页，「设置…」（⌘,）打开设置窗口，「帮助 → TranSnap 使用教程」打开教程。Sparkle 内置调度和自动下载关闭，附属窗口不安排检查。
+2. `auto_updater_sparkle` 使用 Sparkle 2.10.1 读取 [appcast-macos.xml](https://github.com/1504101951/TranSnap/releases/download/appcast/appcast-macos.xml)。用户确认后下载指定标签的 ZIP，解压前根据 `SUPublicEDKey` 验证签名。安装前请先处理采集及录屏、长截图结果。插件没有开放可否决安装的 delegate，退出时的丢弃确认无法保证在安装前阻止更新。
 3. 发布版本采用 `主.次.修订+构建号`。三段版本用于标签、`CFBundleShortVersionString` 和 `sparkle:shortVersionString`。正整数构建号用于 `CFBundleVersion` 和 `sparkle:version`，每次发布需递增，跨主版本也不重置。两端仅接受更高构建号。
-4. 在 macOS 发布任务中，`scripts/sign_updates.swift` 从环境变量 `SPARKLE_ED_PRIVATE_KEY` 读取 Base64 编码的 32 字节 Ed25519 种子，核对派生公钥与 `Info.plist` 后用 CryptoKit 签名两个文件。私钥不落盘，签名后清除环境变量。`scripts/generate_appcasts.dart` 将签名、文件字节数及固定标签下载地址写入各自清单。
+4. 在 macOS 发布任务中，`scripts/sign_updates.swift` 从环境变量 `SPARKLE_ED_PRIVATE_KEY` 读取 Base64 编码的 32 字节 Ed25519 种子，核对派生公钥与 `Info.plist` 后用 CryptoKit 签名 `dist/TranSnap.zip`。私钥不落盘，签名后清除环境变量。`scripts/generate_appcasts.dart` 将签名、文件字节数及固定标签下载地址写入 `appcast-macos.xml`。
 5. 打包时先签 Sparkle 的 XPC 服务、Autoupdate 和 Updater.app，再签 framework 和主应用。[Sparkle 的一致性检查](https://github.com/sparkle-project/Sparkle/blob/2.10.1/Autoupdate/SUCodeSigningVerifier.m#L26-L77) 读取旧应用的指定要求，再校验新版所有架构。固定自签名的要求包含 Bundle ID 与叶证书指纹，须保留同一张证书和私钥。仅证书名称相同不足以匹配。
 
 ### 允许保留的工具提示
@@ -120,15 +120,15 @@ security find-identity -v -p codesigning
 ## 四、本地 MCP 配置与排查
 
 - **helper 固定位置**：`/Applications/TranSnap.app/Contents/MacOS/transnap-mcp`（签名标识符为 `com.coolyang.transnap.mcp`）。
-- **客户端集成**：在「设置 → MCP → 接入平台」安装客户端配置。「允许操控电脑」提供关闭、确认后允许和完全允许三档。
+- **客户端集成**：在「设置 → 系统设置 → MCP → 接入平台」安装客户端配置。「允许操控电脑」提供关闭、确认后允许和完全允许三档。
 - **使用前提与常见排查**：
   1. 外部客户端调用 MCP 工具时，**TranSnap 主应用必须处于运行状态**；未运行时将收到显式启动提示。
-  2. 如果你曾手动挪动 App 安装位置，请回到「设置 → MCP」重新点击一次安装以更新 helper 路径。
+  2. 如果你曾手动挪动 App 安装位置，请回到「设置 → 系统设置 → MCP」重新点击一次安装以更新 helper 路径。
   3. 脚本清理并覆盖 `/Applications/TranSnap.app` 时若之前未关闭应用导致权限列表卡滞，可在终端用 `tccutil` 或在系统设置重新勾选一次权限。
 
 ## 五、自动检查
 
-推送到 `origin/main` 或手动触发时，由 `.github/workflows/macos.yml`（`xcode-27` 运行器）执行依赖安装、静态分析、Dart 测试、Debug 构建与原生单测（输出出现 `warning:` 即失败）。
+`.github/workflows/dart.yml` 在 Ubuntu 上并行执行约定检查与静态分析作业、三片共享测试。`.github/workflows/macos.yml` 在 `xcode-27` 上运行 `mcp_platforms_test.dart` 和原生构建测试。推送到 `main` 时跳过仅改文档、录制工具或 Windows 专用文件的变更，新推送取消同分支旧运行。手动运行独立执行。原生作业生成 Flutter 配置后由 Xcode 构建并测试，构建输出出现 `warning:` 即失败。
 
 - 会显示窗口的原生用例只在设置 `TEST_RUNNER_TRANSNAP_WINDOW_TESTS=1` 时运行，依赖屏幕录制授权的用例在未授权时跳过。
 - GitHub 虚拟机运行器中 `RecognizeDocumentsRequest` 会抛出 `unknownError`，工作流临时跳过 `RunnerTests/testScreenCaptureOcrReadsDrawnText`、`RunnerTests/testScreenCaptureOcrLocatesEmbeddedWordSegment`、`MCPTests/testImageReplyScalesPngAndReturnsMarkdown` 三个用例，文字识别改动以本地原生测试为准；运行器镜像更新后去掉跳过参数手动验证，通过后一并删除跳过参数与本条说明。
@@ -139,11 +139,16 @@ security find-identity -v -p codesigning
 本地运行与 CI 相同的原生单测：
 
 ```bash
+flutter pub get
+flutter build macos --config-only --debug --no-pub
 xcodebuild build-for-testing -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS,arch=arm64' -derivedDataPath build/xctest
 ```
 
 ```bash
-xcodebuild test-without-building -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS,arch=arm64' -derivedDataPath build/xctest
+xcodebuild test-without-building -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS,arch=arm64' -derivedDataPath build/xctest \
+  -skip-testing:RunnerTests/RunnerTests/testScreenCaptureOcrReadsDrawnText \
+  -skip-testing:RunnerTests/RunnerTests/testScreenCaptureOcrLocatesEmbeddedWordSegment \
+  -skip-testing:RunnerTests/MCPTests/testImageReplyScalesPngAndReturnsMarkdown
 ```
 
 1. 按「`build-for-testing` → `test-without-building` → `./scripts/package-and-install-macos.sh`」的顺序执行：打包脚本会清理 `build/` 下的应用副本，先打包会让测试找不到被测 App。

@@ -728,9 +728,8 @@ bool PlatformBridge::HandleLocal(const Call& call, Result& result) {
     }
     result->Success();
   } else if (method == protocol::kSystemStatus) {
-    const std::string version = FLUTTER_VERSION;
     result->Success(EncodableValue(EncodableMap{
-        {EncodableValue(protocol::kAppVersionKey), EncodableValue(version.substr(0, version.find('+')))},
+        {EncodableValue(protocol::kAppVersionKey), EncodableValue(FLUTTER_VERSION)},
         {EncodableValue(protocol::kLoginNeedsApprovalKey), EncodableValue(false)},
     }));
   } else {

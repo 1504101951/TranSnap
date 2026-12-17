@@ -9,22 +9,17 @@ permissions:
   contents: write
 
 jobs:
-  windows:
+  windows-build:
     uses: ./.github/workflows/windows.yml
     permissions:
       contents: read
-  release:
-    needs: windows
+
+  macos:
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v5
       - run: git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
-      - run: |
-          version="$(sed -n 's/^version: \([^+]*\).*/\1/p' pubspec.yaml)"
-          if [[ "v$version" != "$GITHUB_REF_NAME" ]]; then
-            echo "::error::标签 $GITHUB_REF_NAME 与 pubspec.yaml 版本 $version 不一致"
-            exit 1
-          fi
+      - run: bash scripts/verify-release-tag.sh
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -47,24 +42,49 @@ jobs:
           sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/signing.pem"
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
       - run: ./scripts/package-and-install-macos.sh --package-only
+      - run: cd dist && shasum -a 256 -c SHA256SUMS.txt
+      - run: swiftc scripts/sign_updates.swift -o "$RUNNER_TEMP/sign-update"
+      - name: Sign macOS update and generate appcast
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          signature="$("$RUNNER_TEMP/sign-update")"
+          unset SPARKLE_ED_PRIVATE_KEY
+          dart scripts/generate_appcasts.dart macos "$VERSION" "$signature"
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/publish-release.sh macos
+      - if: always()
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+
+  windows:
+    needs: windows-build
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - run: git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+      - run: bash scripts/verify-release-tag.sh
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: beta
+          flutter-version: 3.52.0-0.1.pre
+          cache: true
+      - run: flutter pub get
       - uses: actions/download-artifact@v5
         with:
           name: TranSnap-windows-installer-${{ github.sha }}
           path: dist
-      - name: Verify release archives
-        run: |
-          (cd dist && shasum -a 256 -c SHA256SUMS.txt TranSnap-Setup.exe.sha256)
-      - name: Sign updates and generate appcasts
+      - run: cd dist && sha256sum -c TranSnap-Setup.exe.sha256
+      - name: Sign Windows update and generate appcast
         env:
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
         run: |
-          signatures="$(swift scripts/sign_updates.swift dist/TranSnap.zip dist/TranSnap-Setup.exe)"
+          signature="$(node scripts/windows-sign-update.mjs)"
           unset SPARKLE_ED_PRIVATE_KEY
-          version="$(sed -n 's/^version: //p' pubspec.yaml)"
-          dart scripts/generate_appcasts.dart "$version" "$signatures"
+          dart scripts/generate_appcasts.dart windows "$VERSION" "$signature"
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" dist/TranSnap.zip dist/SHA256SUMS.txt dist/TranSnap-Setup.exe dist/TranSnap-Setup.exe.sha256 dist/appcast-macos.xml dist/appcast-windows.xml --title "${GITHUB_REF_NAME#v}" --notes-from-tag --verify-tag
-      - if: always()
-        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+        run: bash scripts/publish-release.sh windows

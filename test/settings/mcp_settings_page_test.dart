@@ -126,8 +126,17 @@ void main() {
     matching: find.text(text),
   );
 
-  testWidgets('MCP 是侧边栏的一级子页，保存与导出子页不包含 MCP 内容', (tester) async {
+  testWidgets('系统设置分组依次包含 MCP、关于，保存与导出子页不包含 MCP 内容', (tester) async {
     await open(tester, section: '保存与导出');
+    final system = tester
+        .widget<NativeGlassSidebar<SettingsPage>>(
+          find.byKey(const ValueKey('settings-sidebar')),
+        )
+        .sections
+        .last;
+    expect(system.title, '系统设置');
+    expect(system.value, isNull);
+    expect(system.children.keys, [SettingsPage.mcp, SettingsPage.about]);
     expect(find.text('允许操控电脑'), findsNothing);
 
     await openSettingsPage(tester, 'MCP');
@@ -159,7 +168,9 @@ void main() {
       await open(tester, saved: saved, storedFrameRate: stored);
       final segments = find.byType(NativeGlassSegments<int>);
       expect(tester.widget<NativeGlassSegments<int>>(segments).value, expected);
-      await tester.tap(find.descendant(of: segments, matching: find.text('30')));
+      await tester.tap(
+        find.descendant(of: segments, matching: find.text('30')),
+      );
       await tester.pumpAndSettle();
       expect(saved.single[PreferenceKeys.mcpPreviewFrameRate], 30);
     });

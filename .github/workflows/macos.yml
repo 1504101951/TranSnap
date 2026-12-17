@@ -4,10 +4,23 @@ on:
   push:
     branches:
       - main
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!**/*.md'
+      - '!tool/demo/**'
+      - '!windows/**'
+      - '!scripts/windows-*'
+      - '!scripts/package-windows.ps1'
+      - '.github/**'
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.ref_type == 'branch' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
+
 jobs:
-  build:
+  native:
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v5
@@ -17,10 +30,8 @@ jobs:
           flutter-version: 3.50.3
           cache: true
       - run: flutter pub get
-      - run: dart run scripts/check_conventions.dart
-      - run: flutter analyze
-      - run: flutter test
-      - run: flutter build macos --debug
+      - run: flutter test --no-pub test/settings/mcp_platforms_test.dart
+      - run: flutter build macos --config-only --debug --no-pub
       - shell: bash
         run: |
           xcodebuild build-for-testing -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS,arch=arm64' -derivedDataPath build/xctest 2>&1 | tee build/build-for-testing.log

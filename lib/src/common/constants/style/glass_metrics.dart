@@ -33,6 +33,7 @@ abstract final class GlassMetrics {
   static const appearanceSegmentWidth = 76.0;
   static const segmentTrackPadding = 2.0;
   static const segmentHeight = 24.0;
+  static const aboutIconSize = 64.0;
   static const sidebarWidth = 200.0;
   static const sidebarPadding = 12.0;
   static const sidebarSectionHeight = 32.0;
