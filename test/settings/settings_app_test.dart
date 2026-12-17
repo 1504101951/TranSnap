@@ -166,6 +166,38 @@ void main() {
     );
   });
 
+  testWidgets('全局翻译占用 ⌘= 时只在对应组第 12 格显示用途', (tester) async {
+    const channel = MethodChannel(ChannelNames.settings);
+    mockChannel(channel, (call) async {
+      if (call.method == DartEngineMethodNames.checkSystemTranslation) {
+        return languagePackInstalledStatus;
+      }
+      if (call.method == MethodNames.systemStatus) return {'accessibility': true};
+      if (call.method == MethodNames.getSettings) {
+        return {
+          ...defaultSettingsSnapshot,
+          PreferenceKeys.shortcut: {
+            'key': 'Equal',
+            'modifiers': ['meta'],
+            'label': '=',
+          },
+        };
+      }
+      return null;
+    });
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
+    await tester.pumpAndSettle();
+    await openSettingsPage(tester, '工具栏');
+    final purpose = find.byTooltip('已用于全局翻译');
+    expect(purpose, findsOneWidget);
+    expect(find.descendant(
+      of: find.byKey(const ValueKey('toolbar-slot-0-11')),
+      matching: purpose,
+    ), findsOneWidget);
+  });
+
   testWidgets('录制数字组合后显示真实快捷键，取消保留当前组合', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
     var cancel = false;
@@ -561,7 +593,7 @@ void main() {
     await openSettingsPage(tester, '工具栏');
     expect(find.byType(Dialog), findsNothing);
     expect(
-      find.byKey(const ValueKey('toolbar-cell-screenshot-tool-text')),
+      find.byKey(const ValueKey('toolbar-favorite-cell-screenshot-tool-text')),
       findsOneWidget,
     );
     expect(find.text('增大字号'), findsNothing);

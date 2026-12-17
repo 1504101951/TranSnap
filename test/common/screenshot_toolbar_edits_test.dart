@@ -3,10 +3,7 @@ import 'package:transnap/src/common/constants/screenshot/toolbar_grid.dart';
 import 'package:transnap/src/common/preferences/screenshot_toolbar_edits.dart';
 import 'package:transnap/src/common/preferences/screenshot_toolbar_preferences.dart';
 
-List<String?> row(List<String?> ids) => [
-  for (var slot = 0; slot < ToolbarGrid.slots; slot++)
-    ids.elementAtOrNull(slot),
-];
+import '../support/toolbar.dart';
 
 ScreenshotToolbarPreferences grid({
   Map<String, List<String>> children = const {},
@@ -14,11 +11,11 @@ ScreenshotToolbarPreferences grid({
   Set<String> hidden = const {},
 }) => ScreenshotToolbarPreferences(
   columns: [
-    ToolbarColumn(ToolbarModifiers.allowed[0], row(['a', 'b'])),
-    ToolbarColumn(ToolbarModifiers.allowed[1], row(['p'])),
+    ToolbarColumn(ToolbarModifiers.allowed[0], toolbarRow(['a', 'b'])),
+    ToolbarColumn(ToolbarModifiers.allowed[1], toolbarRow(['p'])),
   ],
   children: children,
-  favorites: favorites,
+  favorites: toolbarRow(favorites),
   hidden: hidden,
 );
 
@@ -76,7 +73,7 @@ void main() {
     ]);
   });
 
-  test('常用组：子级拖到已占用位置被拒绝，拖到空位追加到末尾', () {
+  test('常用组：子级拖到已占用位置被拒绝，拖到空位保留目标格位', () {
     final value = grid(
       children: {
         'p': ['c'],
@@ -85,9 +82,9 @@ void main() {
     );
     expect(ToolbarEdits.placeFavorite(value, 'c', 0), isNull);
     final added = ToolbarEdits.placeFavorite(value, 'c', 3)!;
-    expect(added.favorites, ['f', 'c']);
+    expect(added.favorites.take(4), ['f', null, null, 'c']);
     expect(added.children.containsKey('p'), isFalse);
-    expect(ToolbarEdits.moveFavorite(value, 'f', 1), isNull);
+    expect(ToolbarEdits.moveFavorite(value, 'f', -1), isNull);
   });
 
   test('首个可用格位返回第一个空白格子', () {
@@ -116,7 +113,7 @@ void main() {
     expect(
       ToolbarEdits.columnHidden(
         partial,
-        ToolbarColumn(ToolbarModifiers.allowed[0], row([])),
+        ToolbarColumn(ToolbarModifiers.allowed[0], toolbarRow([])),
       ),
       isFalse,
     );

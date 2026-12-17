@@ -246,6 +246,8 @@ void main() {
     await pumpFrames(tester, 4);
     expect(find.text('第 5 / 8 步'), findsOneWidget);
     expect(find.byType(ScreenshotToolbarEditor), findsOneWidget);
+    expect(find.byKey(const ValueKey('toolbar-favorite-11')), findsOneWidget);
+    expect(find.byKey(const ValueKey('toolbar-slot-1-11')), findsOneWidget);
     expect(
       tester
           .widget<FilledButton>(find.widgetWithText(FilledButton, '下一步'))

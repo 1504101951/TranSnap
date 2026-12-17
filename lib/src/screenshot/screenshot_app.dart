@@ -225,8 +225,9 @@ class _ScreenshotAppState extends State<ScreenshotApp> {
       _session.confirm();
       return KeyEventResult.handled;
     }
-    if (event.logicalKey == LogicalKeyboardKey.tab) {
-      _session.toolbarTab();
+    if (event.logicalKey == LogicalKeyboardKey.tab &&
+        ToolbarModifiers.pressed() == 0) {
+      _session.toggleToolbarExpanded();
       return KeyEventResult.handled;
     }
     final redo =

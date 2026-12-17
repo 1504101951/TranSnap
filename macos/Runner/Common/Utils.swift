@@ -123,14 +123,6 @@ enum AppPreferences {
             for key in [codeKey, modifiersKey, labelKey] { preferences.removeValue(forKey: key) }
             changed = true
         }
-        if let columns = preferences[AppConstants.screenshotToolbarColumnsKey] as? [[String: Any]],
-           columns.contains(where: { $0["modifiers"] is Int }) {
-            preferences[AppConstants.screenshotToolbarColumnsKey] = columns.map { column in
-                guard let bits = column["modifiers"] as? Int else { return column }
-                return column.merging(["modifiers": ShortcutNames.names(bits: bits)]) { _, new in new }
-            }
-            changed = true
-        }
         return changed ? preferences : nil
     }
 }

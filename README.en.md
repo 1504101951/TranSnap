@@ -104,7 +104,7 @@ Select text in an input and press the input shortcut. The translation replaces i
 
 ![Capture & annotate](docs/media/feature-screenshot-annotation.gif)
 
-Select a region and press `2` for shapes, arrows, and numbered markers. Press `Tab` twice for the full toolbar. Click ✕ to cancel or ✓ to confirm.
+Select a region and press `2` for shapes, arrows, and numbered markers. When a modifier group has visible tools, press `Tab` once to switch toolbars. Click ✕ to cancel or ✓ to confirm.
 
 </td>
 <td width="50%" valign="top">
@@ -153,7 +153,7 @@ Record a region with click effects, trim it in the result window, then save MP4 
 
 ### 2. Screen Capture, Editing & Live Translation
 - **Region Capture & Annotation**: Interactive cropping, outlined or filled rectangles and circles, arrows, numbered markers, pens/highlighter/mosaic, rich text, color picker, ruler, custom stickers, and gradient beautification. Pin captures to your desktop or run local **Vision OCR** and barcode/QR decoding.
-- **Favorites & Full Toolbar**: Every capture opens a favorites toolbar of up to 6 tools on plain keys `1–6`. Double-click the drag handle or press `Tab` twice to show the full toolbar, where the remaining tools sit in modifier-key groups (`⌘` and `⌥` by default); each tool has exactly one shortcut. Arrange tools, nested trays, and modifier groups in **Settings**.
+- **Favorites & Full Toolbar** Each capture opens with Favorites. Each group has 12 slots mapped to the physical number-row keys `1–9`, `0`, `-`, and `=`. The first 11 favorites run from Capture to Save, leaving `=` empty. Empty slots and hidden tools take up no space. Other tools keep their assigned keys. Drag tools and edit submenus and modifier groups in **Settings → Screenshot → Toolbar**. The default macOS groups (`⌘` and `⌥`) start empty. When a modifier group has visible tools, press `Tab` once or double-click the drag handle to expand or collapse the full toolbar.
 - **Screen Recording & Export**: Record regions, windows, or entire apps with countdown timers, trim clips in a unified 52pt result window, and export to **MP4**, **GIF**, or **APNG**. **WebM** export is available on macOS only.
 - **Scrolling Capture & Image Tools**: Stitch long pages manually or with accessibility auto-scrolling, and stitch, split, or pixel-diff images in Screenshot History.
 - **Live Region Translation**: Continuously OCR and render real-time translated overlays above an active region or window, skipping recognition while the picture stays the same.

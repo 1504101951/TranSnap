@@ -13,6 +13,7 @@ import 'package:flutter/rendering.dart';
 import 'package:transnap/src/common/constants/screenshot/screenshot_actions.dart';
 import 'package:transnap/src/common/widgets/icon/line_icon.dart';
 import 'package:transnap/src/common/preferences/screenshot_toolbar_preferences.dart';
+import 'package:transnap/src/common/preferences/screenshot_toolbar_edits.dart';
 import 'package:transnap/src/common/constants/screenshot/toolbar_grid.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,6 +28,7 @@ import 'package:transnap/src/screenshot/editor/native_cursor.dart';
 import 'package:transnap/src/screenshot/editor/screenshot_editor_layout.dart';
 
 import '../support/capture_pixels.dart';
+import '../support/toolbar.dart';
 import '../support/mock_channel.dart';
 import '../support/window_harness.dart';
 
@@ -708,11 +710,17 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('工具栏按组排列：隐藏工具留空位，整组隐藏不显示，组左侧标注组合（#141）', (tester) async {
+  testWidgets('工具栏按组排列：隐藏与空格紧排，角标仍用原格位，整组隐藏不显示（#141）', (tester) async {
     final png = await tester.runAsync(_image);
     final capture = await tester.runAsync(() => capturePixels(png!));
-    final defaults = ScreenshotToolbarPreferences();
+    final defaults = groupedToolbar();
     final preferences = defaults.copyWith(
+      columns: [
+        defaults.columns.first,
+        defaults.columns.last
+            .withSlot(2, null)
+            .withSlot(11, ScreenshotActions.save),
+      ],
       hidden: {
         defaults.columns[1].slots[1]!,
         ...defaults.columns[0].slots.whereType<String>(),
@@ -739,13 +747,23 @@ void main() {
     await awaitCaptureSource(tester);
     await tester.pumpAndSettle();
     await showFullToolbar(tester);
-    final first = defaults.columns[1].slots[0]!;
-    final third = defaults.columns[1].slots[2]!;
+    final first = ScreenshotActions.beautify;
+    final last = ScreenshotActions.save;
     expect(
-      tester.getTopLeft(find.byKey(Key(third))).dx -
+      tester.getTopLeft(find.byKey(Key(last))).dx -
           tester.getTopLeft(find.byKey(Key(first))).dx,
-      72,
+      36,
     );
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.pumpAndSettle();
+    final group = find.byKey(const Key('screenshot-grid-group-1'));
+    expect(
+      find.descendant(of: group, matching: find.text('=')),
+      findsOneWidget,
+    );
+    expect(find.descendant(of: group, matching: find.text('2')), findsNothing);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('screenshot-grid-group-1')), findsOneWidget);
     expect(find.byKey(const Key('screenshot-grid-group-0')), findsNothing);
     expect(
@@ -766,7 +784,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.byKey(Key('toolbar-badge-$third')), findsNothing);
+    expect(find.byKey(Key('toolbar-badge-$last')), findsNothing);
   });
 
   testWidgets('工具栏每行两个分区块并带修饰键提示，三级托盘对齐唤起按钮，放不下时每行一块（#141、#67）', (
@@ -787,7 +805,7 @@ void main() {
           'cropWidth': 120,
           'cropHeight': 60,
           'canCaptureMedia': true,
-          ...ScreenshotToolbarPreferences().toMap(),
+          ...groupedToolbar().toMap(),
         };
       }
       return null;
@@ -966,18 +984,18 @@ void main() {
     );
     expect(
       find.descendant(
-        of: find.byKey(const Key('screenshot-grid-group-1')),
+        of: find.byKey(const Key('screenshot-favorites-group')),
         matching: find.byKey(const Key(ScreenshotActions.beautify)),
       ),
       findsOneWidget,
     );
     final horizontal =
         tester
-            .widget<Flex>(find.byKey(const Key('screenshot-grid-group-1')))
+            .widget<Flex>(find.byKey(const Key('screenshot-favorites-group')))
             .direction ==
         Axis.horizontal;
     final parentGroupRect = tester.getRect(
-      find.byKey(const Key('screenshot-grid-group-1')),
+      find.byKey(const Key('screenshot-favorites-group')),
     );
     final childrenRect = tester.getRect(children);
     expect(
@@ -1079,7 +1097,7 @@ void main() {
       find.ancestor(of: attrGroup, matching: find.byType(LiquidSplit)),
       findsOneWidget,
     );
-    final gridGroup0 = find.byKey(const Key('screenshot-grid-group-0'));
+    final gridGroup0 = find.byKey(const Key('screenshot-favorites-group'));
     final horizontal =
         tester.widget<Flex>(gridGroup0).direction == Axis.horizontal;
     final rectGroupRect = tester.getRect(gridGroup0);
@@ -1264,15 +1282,11 @@ void main() {
       findsOneWidget,
     );
 
-    final columns = [
-      for (final column in ScreenshotToolbarPreferences().columns)
-        ToolbarColumn(column.modifiers, [
-          for (final slot in column.slots)
-            slot == ScreenshotActions.text ? null : slot,
-        ]),
-    ];
     final prefs = ScreenshotToolbarPreferences(
-      columns: columns,
+      favorites: [
+        for (final id in ScreenshotActions.defaultFavorites)
+          id == ScreenshotActions.text ? null : id,
+      ],
       children: {
         ...ScreenshotActions.defaultChildren,
         ScreenshotActions.rect: const [ScreenshotActions.text],
@@ -1309,7 +1323,7 @@ void main() {
       find.byKey(const Key('screenshot-attributes-group-0')),
     );
     final customGrid0 = tester.getRect(
-      find.byKey(const Key('screenshot-grid-group-0')),
+      find.byKey(const Key('screenshot-favorites-group')),
     );
     expect(childRect.top, attrRect.top);
     expect(customGrid0.top, lessThan(childRect.top));
@@ -1334,23 +1348,22 @@ void main() {
     ];
     final preferences = ScreenshotToolbarPreferences(
       columns: [
-        ToolbarColumn(ShortcutModifiers.meta, [
-          ScreenshotActions.text,
-          ...rest.sublist(0, 5),
-        ]),
-        ToolbarColumn(ShortcutModifiers.alt, [
-          rest[5],
-          ScreenshotActions.crop,
-          ...rest.sublist(6, 10),
-        ]),
-        ToolbarColumn(ShortcutModifiers.control, [
-          ...rest.skip(10),
-          ...List<String?>.filled(ToolbarGrid.slots - (rest.length - 10), null),
-        ]),
+        ToolbarColumn(
+          ShortcutModifiers.meta,
+          toolbarRow([ScreenshotActions.text, ...rest.sublist(0, 5)]),
+        ),
+        ToolbarColumn(
+          ShortcutModifiers.alt,
+          toolbarRow([rest[5], ScreenshotActions.crop, ...rest.sublist(6, 10)]),
+        ),
+        ToolbarColumn(
+          ShortcutModifiers.control,
+          toolbarRow(rest.skip(10).toList()),
+        ),
       ],
       children: const {},
       hidden: {ScreenshotActions.text},
-      favorites: const [],
+      favorites: toolbarRow([]),
     );
     const channel = MethodChannel('test/toolbar-config');
     final messenger =
@@ -1410,6 +1423,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    await nativeSlot('tool-test', ShortcutModifiers.meta, 13);
     await nativeSlot('stale', ShortcutModifiers.meta, 1);
     expect(find.byKey(const Key(ScreenshotActions.sizeUp)), findsNothing);
     await nativeSlot('tool-test', ShortcutModifiers.meta, 1);
@@ -1432,6 +1446,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsOneWidget);
     expect(find.byKey(const Key(ScreenshotActions.sizeUp)), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('screenshot-grid-group-0')), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
     await tester.enterText(find.byType(TextField), '保留草稿');
     await messenger.handlePlatformMessage(
       channel.name,
@@ -1653,7 +1671,7 @@ void main() {
       );
       expect(
         tester
-            .widget<Flex>(find.byKey(const Key('screenshot-grid-group-0')))
+            .widget<Flex>(find.byKey(const Key('screenshot-favorites-group')))
             .direction,
         Axis.vertical,
       );
@@ -1921,7 +1939,11 @@ void main() {
   });
 
   testWidgets('拖动第一个修饰键提示区域可临时整体移动截图工具栏，调整选区后重置位置', (tester) async {
-    await _pumpSelectedCrop(tester, 'test/toolbar-drag-handle');
+    await _pumpSelectedCrop(
+      tester,
+      'test/toolbar-drag-handle',
+      toolbar: groupedToolbar(),
+    );
     await showFullToolbar(tester);
     final handle = find.byKey(const Key('toolbar-drag-handle'));
     expect(handle, findsOneWidget);
@@ -1977,24 +1999,25 @@ void main() {
   });
 
   testWidgets(
-    '唤起时只显示常用工具栏，展开后常用块仍在首位接修饰键分组，双击拖动区域或连按两次 Tab 切换，带修饰键的键位直接展开（#1、#67）',
+    '唤起时只显示常用工具栏，展开后常用块仍在首位接修饰键分组，双击拖动区域或按 Tab 切换，带修饰键的键位直接展开（#1、#67）',
     (tester) async {
       final channel = (await _pumpSelectedCrop(
         tester,
         'test/toolbar-favorites',
+        toolbar: groupedToolbar(),
       )).channel;
       final favorites = find.byKey(const Key('screenshot-favorites-group'));
       final fullGroup = find.byKey(const Key('screenshot-grid-group-0'));
       expect(favorites, findsOneWidget);
       expect(fullGroup, findsNothing);
-      for (final id in ScreenshotActions.defaultFavorites) {
+      for (final id in groupedToolbar().favorites.nonNulls) {
         expect(
           find.descendant(of: favorites, matching: find.byKey(Key(id))),
           findsOneWidget,
         );
       }
       expect(find.byKey(const Key(ScreenshotActions.text)), findsNothing);
-      expect(find.byTooltip('拖动移动工具栏，双击图标或连按两次 Tab 展开完整工具栏'), findsOneWidget);
+      expect(find.byTooltip('拖动移动工具栏，双击图标或按 Tab 展开完整工具栏'), findsOneWidget);
 
       final handle = find.byKey(const Key('toolbar-drag-handle'));
       expect(find.byKey(const Key('toolbar-drag-grip')), findsNothing);
@@ -2020,7 +2043,7 @@ void main() {
         lessThan(tester.getRect(fullGroup).left),
       );
       expect(find.byKey(const Key(ScreenshotActions.text)), findsOneWidget);
-      expect(find.byTooltip('拖动移动工具栏，双击图标或连按两次 Tab 收起为常用工具栏'), findsOneWidget);
+      expect(find.byTooltip('拖动移动工具栏，双击图标或按 Tab 收起为常用工具栏'), findsOneWidget);
 
       Future<void> nativeTab() => emitChannelCall(
         channel,
@@ -2029,8 +2052,11 @@ void main() {
       );
       await nativeTab();
       await tester.pumpAndSettle();
+      expect(fullGroup, findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
       expect(fullGroup, findsOneWidget);
-      await nativeTab();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pumpAndSettle();
       expect(favorites, findsOneWidget);
       expect(fullGroup, findsNothing);
@@ -2060,6 +2086,113 @@ void main() {
       );
     },
   );
+
+  testWidgets('两组与确认块宽 696，含两侧边距刚好放下时并排，少 1pt 则换行', (tester) async {
+    final all = ScreenshotActions.composable.keys.toList();
+    final toolbar = ScreenshotToolbarPreferences(
+      favorites: all.take(12).toList(),
+      columns: [
+        ToolbarColumn(
+          ShortcutModifiers.meta,
+          toolbarRow(all.skip(12).toList()),
+        ),
+      ],
+      children: const {},
+    );
+    await _pumpSelectedCrop(tester, 'test/wide-toolbar', toolbar: toolbar);
+    tester.view.physicalSize = const Size(712, 740);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    final favorite = find.byKey(const Key(ToolbarLayout.favoritesKey));
+    final other = find.byKey(const Key('screenshot-grid-group-0'));
+    expect(tester.getRect(favorite).top, tester.getRect(other).top);
+    expect(
+      tester.getSize(find.byKey(const Key('screenshot-toolbar'))).width,
+      696,
+    );
+    tester.view.physicalSize = const Size(711, 740);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(favorite).bottom,
+      lessThan(tester.getRect(other).top),
+    );
+  });
+
+  testWidgets('数字行减号和等号按物理键触发常用与分组工具，小键盘等号不触发', (tester) async {
+    final toolbar = ToolbarEdits.placeInSlot(
+      ToolbarEdits.placeFavorite(
+        ScreenshotToolbarPreferences(),
+        ScreenshotActions.text,
+        10,
+      )!,
+      ScreenshotActions.brush,
+      (column: 0, slot: 11),
+    )!;
+    await _pumpSelectedCrop(tester, 'test/physical-toolbar', toolbar: toolbar);
+    await tester.sendKeyEvent(
+      LogicalKeyboardKey.keyA,
+      physicalKey: PhysicalKeyboardKey.minus,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key(ScreenshotActions.sizeUp)), findsOneWidget);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(
+      LogicalKeyboardKey.equal,
+      physicalKey: PhysicalKeyboardKey.numpadEqual,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('screenshot-grid-group-0')), findsNothing);
+    await tester.sendKeyEvent(
+      LogicalKeyboardKey.keyB,
+      physicalKey: PhysicalKeyboardKey.equal,
+    );
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('screenshot-grid-group-0')), findsOneWidget);
+    expect(
+      find.byKey(const Key('${ScreenshotActions.brushPrefix}solid')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('空组或全部隐藏时按 Tab 和双击都保持常用状态，重新配置后单按生效', (tester) async {
+    final channel = (await _pumpSelectedCrop(
+      tester,
+      'test/empty-toolbar',
+    )).channel;
+    const hint = '拖动移动工具栏，双击图标或按 Tab 展开完整工具栏';
+    final grouped = groupedToolbar();
+    for (final toolbar in [
+      ScreenshotToolbarPreferences(),
+      grouped.copyWith(
+        hidden: {
+          for (final column in grouped.columns) ...column.slots.nonNulls,
+        },
+      ),
+    ]) {
+      await emitChannelCall(
+        channel,
+        MethodNames.screenshotToolbarChanged,
+        toolbar.toMap(),
+      );
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip(hint), findsOneWidget);
+      await showFullToolbar(tester);
+      expect(find.byTooltip(hint), findsOneWidget);
+    }
+    await emitChannelCall(
+      channel,
+      MethodNames.screenshotToolbarChanged,
+      grouped.toMap(),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('screenshot-grid-group-0')), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('screenshot-grid-group-0')), findsOneWidget);
+  });
 
   testWidgets('再点已选工具或再按它的键位回到光标；新截图时第一次点「截图」只展开子菜单，之后再点才回到光标；工具栏不再有光标按钮（#1）', (
     tester,
@@ -2106,9 +2239,7 @@ void main() {
     await tester.tap(arrow);
     await tester.pumpAndSettle();
     expect(selected(ScreenshotActions.text), isTrue);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit7);
     await tester.pumpAndSettle();
     expect(selected(ScreenshotActions.text), isFalse);
     expect(
@@ -2129,7 +2260,11 @@ void main() {
   testWidgets(
     '液态分裂：展开时分区块从常用块位置分裂出来并带透明度过渡，结束落位；收起时常用块滑回居中与分组残影汇合同时进行；重新排版不重播（#67）',
     (tester) async {
-      await _pumpSelectedCrop(tester, 'test/toolbar-liquid-split');
+      await _pumpSelectedCrop(
+        tester,
+        'test/toolbar-liquid-split',
+        toolbar: groupedToolbar(),
+      );
       final favorites = find.byKey(const Key('screenshot-favorites-group'));
       final group = find.byKey(const Key('screenshot-grid-group-0'));
       double opacity() => tester
@@ -2191,7 +2326,11 @@ void main() {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-    await _pumpSelectedCrop(tester, 'test/toolbar-liquid-reduced');
+    await _pumpSelectedCrop(
+      tester,
+      'test/toolbar-liquid-reduced',
+      toolbar: groupedToolbar(),
+    );
     final handle = find.byKey(const Key('toolbar-drag-handle'));
     final group = find.byKey(const Key('screenshot-grid-group-0'));
     await tester.tap(handle);
@@ -2262,7 +2401,11 @@ Future<
     Map<String, Object?> snapshot,
   })
 >
-_pumpSelectedCrop(WidgetTester tester, String name) async {
+_pumpSelectedCrop(
+  WidgetTester tester,
+  String name, {
+  ScreenshotToolbarPreferences? toolbar,
+}) async {
   tester.view.physicalSize = const Size(960, 740);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -2275,6 +2418,7 @@ _pumpSelectedCrop(WidgetTester tester, String name) async {
   final calls = <MethodCall>[];
   final snapshot = <String, Object?>{
     'id': 'crop',
+    ...?toolbar?.toMap(),
     ...capture!,
     'width': 960,
     'height': 740,

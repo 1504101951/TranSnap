@@ -117,7 +117,7 @@ enum AppConstants {
     static let screenshotShapeModesKey = "screenshotShapeModes"
     static let screenshotToolbarFavoritesKey = "screenshotToolbarQuickTools"
     static let screenshotToolbarTabMethod = "screenshotToolbarTab"
-    static let screenshotToolbarSlotKeyCodes: [UInt16] = [18, 19, 20, 21, 23, 22]
+    static let screenshotToolbarSlotKeyCodes: [UInt16] = [18, 19, 20, 21, 23, 22, 26, 28, 25, 29, 27, 24]
     static let screenshotToolbarChangedMethod = "screenshotToolbarChanged"
     static let screenshotToolbarSlotMethod = "screenshotToolbarSlot"
     static let appearanceSystem = "system"
@@ -807,10 +807,6 @@ enum ShortcutNames {
 
     static func names(flags: NSEvent.ModifierFlags) -> [String] {
         AppConstants.shortcutModifierNames.filter { flags.contains($0.flag) }.map(\.name)
-    }
-
-    static func names(bits: Int) -> [String] {
-        AppConstants.shortcutModifierNames.filter { bits & $0.bit != 0 }.map(\.name)
     }
 
     static func flags(_ names: [String]) -> NSEvent.ModifierFlags {

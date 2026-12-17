@@ -509,6 +509,7 @@ extension _TutorialSteps on _TutorialPageState {
           onChanged: (value) =>
               _session.edit(() => settings.screenshotToolbar = value),
           systemSlots: _session.systemShortcutSlots,
+          globalSlots: _session.globalShortcutSlots,
         ),
       ],
     ),

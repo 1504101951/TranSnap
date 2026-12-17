@@ -4,7 +4,7 @@ import '../../common/constants/screenshot/screenshot_actions.dart';
 import '../../common/constants/screenshot/toolbar_grid.dart';
 import '../../common/preferences/screenshot_toolbar_preferences.dart';
 
-typedef ToolbarCells = ({String key, List<String?> cells, int? modifiers});
+typedef ToolbarCells = ({String key, List<String> cells, int? modifiers});
 
 typedef ToolbarLine = ({
   List<ToolbarCells> groups,
@@ -34,21 +34,35 @@ abstract final class ToolbarLayout {
   static const attributesPrefix = 'screenshot-attributes-group-';
   static const closingPrefix = 'screenshot-closing-group-';
 
-  static ToolbarCells favorites(ScreenshotToolbarPreferences toolbar) =>
-      (key: favoritesKey, cells: <String?>[...toolbar.favorites], modifiers: 0);
-
-  static List<ToolbarCells> grid(ScreenshotToolbarPreferences toolbar) => [
-    for (final (index, column) in toolbar.columns.indexed)
-      if (column.modifiers != 0)
-        (
-          key: '$gridPrefix$index',
-          cells: [
-            for (final id in column.slots)
-              id == null || toolbar.hidden.contains(id) ? null : id,
-          ],
-          modifiers: column.modifiers,
-        ),
+  static List<String> _visible(
+    ScreenshotToolbarPreferences toolbar,
+    List<String?> slots,
+  ) => [
+    for (final id in slots.nonNulls)
+      if (!toolbar.hidden.contains(id)) id,
   ];
+
+  static ToolbarCells favorites(ScreenshotToolbarPreferences toolbar) => (
+    key: favoritesKey,
+    cells: _visible(toolbar, toolbar.favorites),
+    modifiers: 0,
+  );
+
+  static List<ToolbarCells> grid(ScreenshotToolbarPreferences toolbar) {
+    final groups = <ToolbarCells>[];
+    for (final (index, column) in toolbar.columns.indexed) {
+      if (column.modifiers == 0) continue;
+      final cells = _visible(toolbar, column.slots);
+      if (cells.isNotEmpty) {
+        groups.add((
+          key: '$gridPrefix$index',
+          cells: cells,
+          modifiers: column.modifiers,
+        ));
+      }
+    }
+    return groups;
+  }
 
   static List<ToolbarLine> lines({
     required ScreenshotToolbarPreferences toolbar,
@@ -82,26 +96,14 @@ abstract final class ToolbarLayout {
     ];
     final inserted = <ToolbarCells>[
       for (final (index, cells) in chunk(children).indexed)
-        (
-          key: '$childrenPrefix$index',
-          cells: <String?>[...cells],
-          modifiers: null,
-        ),
+        (key: '$childrenPrefix$index', cells: cells, modifiers: null),
       for (final (index, cells) in chunk(attributes).indexed)
-        (
-          key: '$attributesPrefix$index',
-          cells: <String?>[...cells],
-          modifiers: null,
-        ),
+        (key: '$attributesPrefix$index', cells: cells, modifiers: null),
     ];
     final groups = <ToolbarCells>[];
     int? anchorGroup;
     int? closingGroup;
     for (final source in [favorites(toolbar), if (expanded) ...grid(toolbar)]) {
-      if (source.key != favoritesKey &&
-          source.cells.every((id) => id == null)) {
-        continue;
-      }
       if (anchorGroup == null && source.cells.contains(anchor)) {
         anchorGroup = groups.length;
       }
@@ -140,11 +142,7 @@ abstract final class ToolbarLayout {
       (extra[at] ??= []).addAll(
         pair([
           for (final (index, cells) in chunk(leaving).indexed)
-            (
-              key: '$closingPrefix$index',
-              cells: <String?>[...cells],
-              modifiers: null,
-            ),
+            (key: '$closingPrefix$index', cells: cells, modifiers: null),
         ], anchor: closing.parent),
       );
     }
@@ -195,7 +193,6 @@ abstract final class ToolbarLayout {
         final step = size + ToolbarGrid.buttonGap;
         final head = tray ? 0.0 : ToolbarGrid.blockPadding + _hintRun(group);
         for (final (slot, id) in group.cells.indexed) {
-          if (id == null) continue;
           centers[id] = start + head + slot * step + size / 2;
         }
         start += tray
@@ -252,9 +249,11 @@ abstract final class ToolbarLayout {
       count * ToolbarGrid.trayButton +
       math.max(0, count - 1) * ToolbarGrid.buttonGap;
 
-  static double _hintRun(ToolbarCells group) => group.modifiers == null
-      ? 0
-      : ToolbarGrid.hintExtent + ToolbarGrid.buttonGap;
+  static double _hintRun(ToolbarCells group) {
+    if (group.modifiers == null) return 0;
+    return ToolbarGrid.hintExtent +
+        (group.cells.isEmpty ? 0 : ToolbarGrid.buttonGap);
+  }
 
   static double _blockLength(ToolbarCells group) =>
       ToolbarGrid.blockPadding * 2 +

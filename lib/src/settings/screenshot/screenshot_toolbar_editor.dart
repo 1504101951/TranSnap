@@ -19,19 +19,22 @@ class ScreenshotToolbarEditor extends StatefulWidget {
     required this.value,
     required this.onChanged,
     this.systemSlots = const {},
+    this.globalSlots = const {},
   });
   final ScreenshotToolbarPreferences value;
   final ValueChanged<ScreenshotToolbarPreferences> onChanged;
 
-  final Set<({int modifiers, int digit})> systemSlots;
+  final Set<ToolbarShortcut> systemSlots;
+  final Map<ToolbarShortcut, String> globalSlots;
 
-  static const cellWidth = 64.0;
-  static const cellHeight = 64.0;
+  static const cellWidth = 40.0;
+  static const cellHeight = 40.0;
+  static const headerHeight = 64.0;
   static const cellGap = 4.0;
   static const headerWidth = 72.0;
   static const headerGap = 8.0;
   static const rowGap = 8.0;
-  static const gridWidth =
+  static final gridWidth =
       headerWidth +
       headerGap +
       ToolbarGrid.slots * cellWidth +
@@ -40,8 +43,8 @@ class ScreenshotToolbarEditor extends StatefulWidget {
   static const headerRowHeight = 20.0;
   static const labelFont = 11.0;
   static const noteFont = 11.0;
-  static const eyeIcon = 14.0;
-  static const eyeHit = GlassMetrics.minTouchTarget;
+  static const eyeIcon = 12.0;
+  static const eyeHit = 16.0;
 
   static const childRowHeight = 40.0;
 
@@ -69,6 +72,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
   String? _error;
 
   String? _selected;
+  String? _hovered;
 
   final Map<String, FocusNode> _handles = {};
 
@@ -187,19 +191,17 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
         child: Row(
           spacing: ScreenshotToolbarEditor.cellGap,
           children: [
-            for (var digit = 1; digit <= ToolbarGrid.slots; digit++)
+            for (final key in ToolbarGrid.keys)
               Expanded(
                 child: SizedBox(
                   height: ScreenshotToolbarEditor.headerRowHeight,
                   child: Center(
                     child: Text(
-                      '$digit',
+                      key.label,
                       style: TextStyle(
                         fontSize: ScreenshotToolbarEditor.labelFont,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.onSurfaceTertiary(
-                          Theme.of(context).brightness == Brightness.dark,
-                        ),
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ),
@@ -250,136 +252,13 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
                 spacing: ScreenshotToolbarEditor.cellGap,
                 children: [
                   for (var index = 0; index < ToolbarGrid.slots; index++)
-                    Expanded(
-                      child: _favoriteCell(
-                        context,
-                        index,
-                        _value.favorites.elementAtOrNull(index),
-                      ),
-                    ),
+                    Expanded(child: _cell(index)),
                 ],
               ),
             ),
           ],
         ),
       ],
-    );
-  }
-
-  Widget _favoriteCell(BuildContext context, int index, String? id) {
-    final colors = Theme.of(context).colorScheme;
-    final cellColors = ScreenshotToolbarEditor.cellColors(context);
-    return DragTarget<String>(
-      key: ValueKey('toolbar-favorite-$index'),
-      onWillAcceptWithDetails: (details) =>
-          ToolbarEdits.placeFavorite(_value, details.data, index) != null,
-      onAcceptWithDetails: (details) {
-        final next = ToolbarEdits.placeFavorite(_value, details.data, index);
-        if (next != null) _submit(next);
-      },
-      builder: (context, candidates, rejected) {
-        final side = candidates.isNotEmpty
-            ? BorderSide(
-                color: NativeGlassTheme.accentOf(context),
-                width: ScreenshotToolbarEditor.targetBorder,
-              )
-            : id == null
-            ? BorderSide.none
-            : id == _selected
-            ? BorderSide(
-                color: NativeGlassTheme.accentOf(context),
-                width: ScreenshotToolbarEditor.targetBorder,
-              )
-            : BorderSide(
-                color: cellColors.line,
-                width: ScreenshotToolbarEditor.hairline,
-              );
-        final box = Container(
-          height: ScreenshotToolbarEditor.cellHeight,
-          decoration: ShapeDecoration(
-            color: id == null ? null : cellColors.fill,
-            shape: RoundedSuperellipseBorder(
-              borderRadius: BorderRadius.circular(
-                ScreenshotToolbarEditor.cellRadius,
-              ),
-              side: side,
-            ),
-          ),
-          child: id == null
-              ? CustomPaint(
-                  painter: _DashedBorder(colors.outlineVariant),
-                  child: const SizedBox.expand(),
-                )
-              : Column(
-                  key: ValueKey('toolbar-favorite-cell-$id'),
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    ScreenshotActionIcon(id, size: GlassMetrics.icon),
-                    Text(
-                      ScreenshotActions.labels[id]!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: ScreenshotToolbarEditor.labelFont,
-                      ),
-                    ),
-                  ],
-                ),
-        );
-        if (id == null) return box;
-        final label = ScreenshotActions.labels[id]!;
-        final hostsChildren = ScreenshotActions.composable[id]!.hostsChildren;
-        void toggleChildren() =>
-            setState(() => _selected = _selected == id ? null : id);
-        return Semantics(
-          label: '常用 ${index + 1}：$label',
-          child: Focus(
-            onKeyEvent: (node, event) {
-              if (event is! KeyDownEvent) return KeyEventResult.ignored;
-              final action = switch (event.logicalKey) {
-                LogicalKeyboardKey.arrowLeft => () => _submitIfChanged(
-                  ToolbarEdits.moveFavorite(_value, id, -1),
-                ),
-                LogicalKeyboardKey.arrowRight => () => _submitIfChanged(
-                  ToolbarEdits.moveFavorite(_value, id, 1),
-                ),
-                LogicalKeyboardKey.enter ||
-                LogicalKeyboardKey.space when hostsChildren => toggleChildren,
-                _ => null,
-              };
-              if (action == null) return KeyEventResult.ignored;
-              action();
-              return KeyEventResult.handled;
-            },
-            child: AppTooltip(
-              message: '拖到下方格位即移出常用并获得该格快捷键；聚焦后用左右方向键调整顺序',
-              child: MouseRegion(
-                cursor: SystemMouseCursors.grab,
-                child: Draggable<String>(
-                  key: ValueKey('drag-favorite-$id'),
-                  data: id,
-                  feedback: Material(
-                    color: Colors.transparent,
-                    child: Opacity(
-                      opacity: ScreenshotToolbarEditor.draggingOpacity,
-                      child: ScreenshotActionIcon(id, size: 24),
-                    ),
-                  ),
-                  childWhenDragging: Opacity(
-                    opacity: ScreenshotToolbarEditor.draggingOpacity,
-                    child: box,
-                  ),
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: hostsChildren ? toggleChildren : null,
-                    child: box,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 
@@ -428,7 +307,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
             child: NativeGlassBanner(message: _error!),
           ),
         ConstrainedBox(
-          constraints: const BoxConstraints(
+          constraints: BoxConstraints(
             maxWidth: ScreenshotToolbarEditor.gridWidth,
           ),
           child: _favorites(context),
@@ -436,7 +315,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
         const SizedBox(height: ScreenshotToolbarEditor.rowGap),
         ConstrainedBox(
           key: const ValueKey('toolbar-grid'),
-          constraints: const BoxConstraints(
+          constraints: BoxConstraints(
             maxWidth: ScreenshotToolbarEditor.gridWidth,
           ),
           child: Column(
@@ -534,7 +413,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
     );
     final header = SizedBox(
       width: ScreenshotToolbarEditor.headerWidth,
-      height: ScreenshotToolbarEditor.cellHeight,
+      height: ScreenshotToolbarEditor.headerHeight,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -652,15 +531,8 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
           child: Row(
             spacing: ScreenshotToolbarEditor.cellGap,
             children: [
-              for (final (slot, id) in column.slots.indexed)
-                Expanded(
-                  child: _cell(
-                    context,
-                    (column: index, slot: slot),
-                    column.modifiers,
-                    id,
-                  ),
-                ),
+              for (var slot = 0; slot < ToolbarGrid.slots; slot++)
+                Expanded(child: _cell(slot, column: index)),
             ],
           ),
         ),
@@ -668,22 +540,26 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
     );
   }
 
-  Widget _cell(
-    BuildContext context,
-    ToolbarSlotRef at,
-    int modifiers,
-    String? id,
-  ) {
-    final slot = (modifiers: modifiers, digit: at.slot + 1);
+  Widget _cell(int index, {int? column}) {
+    final group = column == null ? null : _value.columns[column];
+    final id = (group?.slots ?? _value.favorites)[index];
+    final slot = (modifiers: group?.modifiers ?? 0, digit: index + 1);
     final systemConflict = id != null && widget.systemSlots.contains(slot);
+    final purpose = widget.globalSlots[slot];
+    ScreenshotToolbarPreferences? place(String action) => column == null
+        ? ToolbarEdits.placeFavorite(_value, action, index)
+        : ToolbarEdits.placeInSlot(_value, action, (
+            column: column,
+            slot: index,
+          ));
     return DragTarget<String>(
-      key: ValueKey('toolbar-slot-${at.column}-${at.slot}'),
-      onWillAcceptWithDetails: (details) =>
-          ToolbarEdits.placeInSlot(_value, details.data, at) != null,
-      onAcceptWithDetails: (details) {
-        final next = ToolbarEdits.placeInSlot(_value, details.data, at);
-        if (next != null) _submit(next);
-      },
+      key: ValueKey(
+        column == null
+            ? 'toolbar-favorite-$index'
+            : 'toolbar-slot-$column-$index',
+      ),
+      onWillAcceptWithDetails: (details) => place(details.data) != null,
+      onAcceptWithDetails: (details) => _submitIfChanged(place(details.data)),
       builder: (context, candidates, rejected) {
         final colors = Theme.of(context).colorScheme;
         final shape = RoundedSuperellipseBorder(
@@ -715,103 +591,128 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
         final content = id == null
             ? CustomPaint(
                 painter: _DashedBorder(colors.outlineVariant),
-                child: const SizedBox.expand(),
+                child: SizedBox.expand(
+                  child: purpose == null
+                      ? null
+                      : AppTooltip(
+                          message: '已用于$purpose',
+                          child: Center(
+                            child: LineIcon(
+                              LucideIcons.link,
+                              size: 14,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                ),
               )
-            : _toolCell(context, id, conflict: systemConflict);
-        return Container(
+            : _toolCell(
+                context,
+                id,
+                favorite: column == null,
+                conflict: systemConflict,
+                purpose: purpose,
+              );
+        return SizedBox(
           height: ScreenshotToolbarEditor.cellHeight,
-          decoration: ShapeDecoration(
-            shape: shape,
-            color: id == null
-                ? null
-                : ScreenshotToolbarEditor.cellColors(context).fill,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              shape: shape,
+              color: id == null
+                  ? null
+                  : ScreenshotToolbarEditor.cellColors(context).fill,
+            ),
+            child: content,
           ),
-          child: content,
         );
       },
     );
   }
 
-  Widget _toolCell(BuildContext context, String id, {required bool conflict}) {
+  Widget _toolCell(
+    BuildContext context,
+    String id, {
+    required bool favorite,
+    required bool conflict,
+    required String? purpose,
+  }) {
     final label = ScreenshotActions.labels[id]!;
     final visible = !_value.hidden.contains(id);
-    final colors = Theme.of(context).colorScheme;
-    final body = Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        ScreenshotActionIcon(
-          id,
-          size: GlassMetrics.icon,
-          color: visible ? null : colors.onSurfaceVariant,
-        ),
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: ScreenshotToolbarEditor.labelFont,
-            color: visible ? null : colors.onSurfaceVariant,
-          ),
-        ),
-        if (conflict)
-          Text(
-            '系统优先',
-            key: ValueKey('toolbar-conflict-$id'),
-            maxLines: 1,
-            style: TextStyle(
-              fontSize: ScreenshotToolbarEditor.noteFont,
-              color: ScreenshotToolbarEditor.conflictColor(context),
-            ),
-          ),
-      ],
-    );
-    final cell = GestureDetector(
-      key: ValueKey('toolbar-cell-$id'),
-      behavior: HitTestBehavior.opaque,
-      onTap: ScreenshotActions.composable[id]!.hostsChildren
-          ? () => setState(() => _selected = _selected == id ? null : id)
-          : null,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: body,
-            ),
-          ),
-          Positioned(
-            top: 0,
-            right: 0,
-            child: _eye(
-              id,
-              label,
-              visible,
-              size: ScreenshotToolbarEditor.eyeIcon,
-              hit: ScreenshotToolbarEditor.eyeHit,
-            ),
-          ),
-        ],
-      ),
-    );
-    final draggable = _handle(
+    final hostsChildren = ScreenshotActions.composable[id]!.hostsChildren;
+    void toggleChildren() =>
+        setState(() => _selected = _selected == id ? null : id);
+    void move(int delta) {
+      if (favorite) {
+        _submitIfChanged(ToolbarEdits.moveFavorite(_value, id, delta));
+        _focusLater(id);
+      } else {
+        _moveByKey(id, 0, delta);
+      }
+    }
+
+    return _handle(
       context,
       id,
       label,
+      favorite: favorite,
+      tooltip: [
+        label,
+        if (conflict) '系统优先',
+        if (purpose != null) '已用于$purpose',
+      ].join(' · '),
       onKey: (logical) => switch (logical) {
-        LogicalKeyboardKey.arrowUp => () => _moveByKey(id, -1, 0),
-        LogicalKeyboardKey.arrowDown => () => _moveByKey(id, 1, 0),
-        LogicalKeyboardKey.arrowLeft => () => _moveByKey(id, 0, -1),
-        LogicalKeyboardKey.arrowRight => () => _moveByKey(id, 0, 1),
-        LogicalKeyboardKey.enter || LogicalKeyboardKey.space
-            when ScreenshotActions.composable[id]!.hostsChildren =>
-          () => setState(() => _selected = _selected == id ? null : id),
+        LogicalKeyboardKey.arrowUp when !favorite => () => _moveByKey(
+          id,
+          -1,
+          0,
+        ),
+        LogicalKeyboardKey.arrowDown when !favorite => () => _moveByKey(
+          id,
+          1,
+          0,
+        ),
+        LogicalKeyboardKey.arrowLeft => () => move(-1),
+        LogicalKeyboardKey.arrowRight => () => move(1),
+        LogicalKeyboardKey.enter ||
+        LogicalKeyboardKey.space when hostsChildren => toggleChildren,
         _ => null,
       },
-      child: cell,
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = id),
+        onExit: (_) {
+          if (_hovered == id) setState(() => _hovered = null);
+        },
+        child: GestureDetector(
+          key: ValueKey(
+            favorite ? 'toolbar-favorite-cell-$id' : 'toolbar-cell-$id',
+          ),
+          behavior: HitTestBehavior.opaque,
+          onTap: hostsChildren ? toggleChildren : null,
+          child: Stack(
+            children: [
+              Center(
+                child: Opacity(
+                  opacity: visible ? 1 : 0.4,
+                  child: ScreenshotActionIcon(id, size: GlassMetrics.icon),
+                ),
+              ),
+              if (!visible || _hovered == id)
+                Positioned(
+                  top: 2,
+                  right: 2,
+                  child: _eye(
+                    id,
+                    label,
+                    visible,
+                    size: ScreenshotToolbarEditor.eyeIcon,
+                    hit: ScreenshotToolbarEditor.eyeHit,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
-    return conflict
-        ? AppTooltip(message: '与系统快捷键冲突，系统优先', child: draggable)
-        : draggable;
   }
 
   Widget _shapeModes() => ReorderableListView.builder(
@@ -1029,6 +930,8 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
     String label, {
     required VoidCallback? Function(LogicalKeyboardKey key) onKey,
     Widget? child,
+    bool favorite = false,
+    String? tooltip,
   }) {
     final handle = Builder(
       builder: (context) {
@@ -1036,7 +939,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
         return Container(
           width: child == null ? GlassMetrics.hitSize : null,
           height: child == null ? GlassMetrics.hitSize : null,
-          decoration: ShapeDecoration(
+          foregroundDecoration: ShapeDecoration(
             shape: RoundedSuperellipseBorder(
               borderRadius: BorderRadius.circular(
                 ScreenshotToolbarEditor.cellRadius,
@@ -1059,7 +962,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
       },
     );
     return Semantics(
-      label: '移动 $label',
+      label: favorite ? '常用 ${_value.shortcutLabel(id)}：$label' : '移动 $label',
       onIncrease: onKey(LogicalKeyboardKey.arrowDown),
       onDecrease: onKey(LogicalKeyboardKey.arrowUp),
       child: Focus(
@@ -1073,13 +976,13 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
         },
         child: Builder(
           builder: (context) => AppTooltip(
-            message: '拖到格位获得该格快捷键；聚焦后用方向键移动 $label',
+            message: tooltip ?? '拖到格位获得该格快捷键；聚焦后用方向键移动 $label',
             child: Listener(
               onPointerDown: (_) => Focus.of(context).requestFocus(),
               child: MouseRegion(
                 cursor: SystemMouseCursors.grab,
                 child: Draggable<String>(
-                  key: ValueKey('drag-$id'),
+                  key: ValueKey(favorite ? 'drag-favorite-$id' : 'drag-$id'),
                   data: id,
                   feedback: Material(
                     color: Colors.transparent,
@@ -1117,6 +1020,9 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
         constraints: BoxConstraints.tightFor(width: hit, height: hit),
         padding: EdgeInsets.zero,
         style: IconButton.styleFrom(
+          tapTargetSize: hit == ScreenshotToolbarEditor.eyeHit
+              ? MaterialTapTargetSize.shrinkWrap
+              : null,
           backgroundColor: Colors.transparent,
           shadowColor: Colors.transparent,
           foregroundColor: visible

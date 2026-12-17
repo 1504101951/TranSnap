@@ -84,8 +84,6 @@ class ScreenshotSession extends ChangeNotifier {
     textController.addListener(_fitEditingText);
   }
 
-  static const _toolbarTabInterval = Duration(milliseconds: 300);
-
   final MethodChannel channel;
   final TextEditingController textController;
   final ScreenshotViewHooks hooks;
@@ -119,7 +117,6 @@ class ScreenshotSession extends ChangeNotifier {
   bool _childrenRevealed = false;
   bool _toolbarExpanded = false;
   bool _toolbarLifted = false;
-  DateTime? _lastToolbarTab;
   ToolbarTrays _trays = (closing: null, open: null, lastActiveId: null);
   int _heldModifiers = 0;
   ScreenshotToolbarPreferences _toolbar = ScreenshotToolbarPreferences();

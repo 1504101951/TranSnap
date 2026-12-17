@@ -33,7 +33,7 @@ extension _ScreenshotToolbar on _ScreenshotAppState {
       String id, {
       bool compact = false,
       bool raised = false,
-      int? digit,
+      String? keyLabel,
     }) {
       final selected =
           id == _session.activeId ||
@@ -133,13 +133,13 @@ extension _ScreenshotToolbar on _ScreenshotAppState {
               enabled: actions[id] != null,
               child: iconButton,
             ),
-            if (raised && digit != null)
+            if (raised && keyLabel != null)
               Positioned(
                 top: 2,
                 right: 2,
                 child: IgnorePointer(
                   child: Text(
-                    '$digit',
+                    keyLabel,
                     style: TextStyle(
                       fontSize: 9,
                       height: 1,
@@ -232,10 +232,8 @@ extension _ScreenshotToolbar on _ScreenshotAppState {
       final raised =
           group.modifiers != null && group.modifiers == _session.heldModifiers;
       final cells = [
-        for (final (slot, id) in group.cells.indexed)
-          if (id == null)
-            SizedBox(width: size, height: size)
-          else if (id == ToolbarLayout.busyCell)
+        for (final id in group.cells)
+          if (id == ToolbarLayout.busyCell)
             BusyRing(
               key: const Key(ToolbarLayout.busyCell),
               active: true,
@@ -247,7 +245,9 @@ extension _ScreenshotToolbar on _ScreenshotAppState {
               id,
               compact: compact,
               raised: raised,
-              digit: group.modifiers == null ? null : slot + 1,
+              keyLabel: raised
+                  ? _session.toolbar.shortcutLabel(id, includeModifiers: false)
+                  : null,
             ),
       ];
       final isClosing = group.key.startsWith(ToolbarLayout.closingPrefix);
@@ -352,8 +352,8 @@ extension _ScreenshotToolbar on _ScreenshotAppState {
           ? ToolbarDragHandle(
               key: ValueKey('toolbar-drag-handle-${_session.capture['id']}'),
               tooltip: _session.toolbarExpanded
-                  ? '拖动移动工具栏，双击图标或连按两次 Tab 收起为常用工具栏'
-                  : '拖动移动工具栏，双击图标或连按两次 Tab 展开完整工具栏',
+                  ? '拖动移动工具栏，双击图标或按 Tab 收起为常用工具栏'
+                  : '拖动移动工具栏，双击图标或按 Tab 展开完整工具栏',
               lifted: _session.toolbarLifted,
               extent: axis == Axis.horizontal
                   ? const Size(ToolbarGrid.hintExtent, ToolbarGrid.buttonSize)
@@ -379,7 +379,7 @@ extension _ScreenshotToolbar on _ScreenshotAppState {
             direction: axis,
             mainAxisSize: MainAxisSize.min,
             spacing: ToolbarGrid.buttonGap,
-            children: [hintControl, row],
+            children: [hintControl, if (cells.isNotEmpty) row],
           ),
         ),
       );

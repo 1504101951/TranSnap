@@ -732,7 +732,7 @@ void main() {
         find.descendant(of: children, matching: find.byTooltip('滚动长截图')),
         findsOneWidget,
       );
-      final first = find.byKey(const Key('screenshot-grid-group-0'));
+      final first = find.byKey(const Key('screenshot-favorites-group'));
       final horizontal =
           tester.widget<Flex>(first).direction == Axis.horizontal;
       expect(
@@ -1351,7 +1351,7 @@ void main() {
       children: {
         ScreenshotActions.brush: [ScreenshotActions.scrolling],
       },
-      favorites: const [],
+      favorites: List.filled(ToolbarGrid.slots, null),
     );
     mockChannel(selectionChannel, (call) async {
       if (call.method == MethodNames.getScreenshot) {

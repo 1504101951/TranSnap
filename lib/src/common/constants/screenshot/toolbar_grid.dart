@@ -26,7 +26,7 @@ abstract final class ToolbarModifiers {
       modifierTokens(modifiers).join(requiresAssignment ? '+' : '');
 
   static String shortcutLabel(int modifiers, int digit) =>
-      '${label(modifiers)}${requiresAssignment ? '+' : ''}$digit';
+      '${label(modifiers)}${requiresAssignment ? '+' : ''}${ToolbarGrid.keys[digit - 1].label}';
 
   static int get held =>
       pressed() &
@@ -50,8 +50,10 @@ abstract final class ToolbarModifiers {
       (HardwareKeyboard.instance.isMetaPressed ? ShortcutModifiers.meta : 0);
 }
 
+typedef ToolbarShortcut = ({int modifiers, int digit});
+
 abstract final class ToolbarGrid {
-  static const slots = 6;
+  static int get slots => keys.length;
   static const maxColumns = 8;
 
   static const groupsPerLine = 2;
@@ -84,17 +86,23 @@ abstract final class ToolbarGrid {
       ? const [0, 0]
       : const [ShortcutModifiers.meta, ShortcutModifiers.alt];
 
-  static const digitKeys = [
-    'Digit1',
-    'Digit2',
-    'Digit3',
-    'Digit4',
-    'Digit5',
-    'Digit6',
+  static const keys = [
+    (code: 'Digit1', physical: PhysicalKeyboardKey.digit1, label: '1'),
+    (code: 'Digit2', physical: PhysicalKeyboardKey.digit2, label: '2'),
+    (code: 'Digit3', physical: PhysicalKeyboardKey.digit3, label: '3'),
+    (code: 'Digit4', physical: PhysicalKeyboardKey.digit4, label: '4'),
+    (code: 'Digit5', physical: PhysicalKeyboardKey.digit5, label: '5'),
+    (code: 'Digit6', physical: PhysicalKeyboardKey.digit6, label: '6'),
+    (code: 'Digit7', physical: PhysicalKeyboardKey.digit7, label: '7'),
+    (code: 'Digit8', physical: PhysicalKeyboardKey.digit8, label: '8'),
+    (code: 'Digit9', physical: PhysicalKeyboardKey.digit9, label: '9'),
+    (code: 'Digit0', physical: PhysicalKeyboardKey.digit0, label: '0'),
+    (code: 'Minus', physical: PhysicalKeyboardKey.minus, label: '-'),
+    (code: 'Equal', physical: PhysicalKeyboardKey.equal, label: '='),
   ];
 
-  static ({int modifiers, int digit})? slotOf(String key, int modifiers) {
-    final index = digitKeys.indexOf(key);
+  static ToolbarShortcut? slotOf(String key, int modifiers) {
+    final index = keys.indexWhere((entry) => entry.code == key);
     if (index < 0 ||
         (!ToolbarModifiers.requiresAssignment &&
             modifiers & ShortcutModifiers.shift != 0)) {
@@ -104,11 +112,6 @@ abstract final class ToolbarGrid {
   }
 
   static final digits = {
-    PhysicalKeyboardKey.digit1: 1,
-    PhysicalKeyboardKey.digit2: 2,
-    PhysicalKeyboardKey.digit3: 3,
-    PhysicalKeyboardKey.digit4: 4,
-    PhysicalKeyboardKey.digit5: 5,
-    PhysicalKeyboardKey.digit6: 6,
+    for (final (index, key) in keys.indexed) key.physical: index + 1,
   };
 }

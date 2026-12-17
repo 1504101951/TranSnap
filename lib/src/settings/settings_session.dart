@@ -81,7 +81,7 @@ class SettingsSession extends ChangeNotifier {
   bool _savingHistoryRecording = false;
   bool? _screenshotHistoryRecording;
   bool _savingScreenshotHistoryRecording = false;
-  Set<({int modifiers, int digit})> _systemShortcutSlots = const {};
+  Set<ToolbarShortcut> _systemShortcutSlots = const {};
   bool _inputLanguages = false;
   String? _stickerDirectory;
   String? _systemLanguage;
@@ -98,8 +98,20 @@ class SettingsSession extends ChangeNotifier {
   bool? get screenshotHistoryRecording => _screenshotHistoryRecording;
   bool get savingScreenshotHistoryRecording =>
       _savingScreenshotHistoryRecording;
-  Set<({int modifiers, int digit})> get systemShortcutSlots =>
-      _systemShortcutSlots;
+  Set<ToolbarShortcut> get systemShortcutSlots => _systemShortcutSlots;
+  Map<ToolbarShortcut, String> get globalShortcutSlots {
+    final settings = _settings!;
+    return {
+      for (final (shortcut, purpose) in [
+        (settings.shortcut, '全局翻译'),
+        (settings.inputShortcut, '输入翻译'),
+        (settings.screenshotShortcut, '区域截图'),
+      ])
+        if (shortcut != null)
+          ?ToolbarGrid.slotOf(shortcut.key, shortcut.modifiers): purpose,
+    };
+  }
+
   bool get inputLanguages => _inputLanguages;
   String? get stickerDirectory => _stickerDirectory;
   String get systemLanguage =>

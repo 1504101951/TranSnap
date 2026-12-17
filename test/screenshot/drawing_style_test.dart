@@ -441,7 +441,7 @@ void main() {
       tester
           .getRect(find.byKey(const Key('screenshot-attributes-group-0')))
           .top,
-      tester.getRect(find.byKey(const Key('screenshot-grid-group-0'))).bottom +
+      tester.getRect(find.byKey(const Key('screenshot-favorites-group'))).bottom +
           ToolbarGrid.blockPadding +
           ToolbarGrid.lineGap +
           ToolbarGrid.trayPadding,

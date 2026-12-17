@@ -474,12 +474,21 @@ class RunnerTests: XCTestCase {
         XCTAssertNil(controller.filterScreenshotEvent(one))
         XCTAssertNil(controller.filterScreenshotEvent(two))
         let seven = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 26, keyDown: true))
-        XCTAssertTrue(controller.filterScreenshotEvent(seven) === seven)
+        XCTAssertNil(controller.filterScreenshotEvent(seven))
+        let equal = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 24, keyDown: true))
+        XCTAssertNil(controller.filterScreenshotEvent(equal))
+        let keypadEqual = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 81, keyDown: true))
+        XCTAssertTrue(controller.filterScreenshotEvent(keypadEqual) === keypadEqual)
+        let tab = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: AppConstants.tabKeyCode, keyDown: true))
+        tab.flags = []
+        XCTAssertNil(controller.filterScreenshotEvent(tab))
         let shifted = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 18, keyDown: true))
         shifted.flags = .maskShift
         XCTAssertTrue(controller.filterScreenshotEvent(shifted) === shifted)
         controller.handle(FlutterMethodCall(methodName: AppConstants.screenshotTextInputMethod, arguments: ["id": "shortcut", "active": true])) { _ in }
         XCTAssertTrue(controller.filterScreenshotEvent(one) === one)
+        XCTAssertTrue(controller.filterScreenshotEvent(equal) === equal)
+        XCTAssertTrue(controller.filterScreenshotEvent(tab) === tab)
         controller.handle(FlutterMethodCall(methodName: AppConstants.screenshotTextInputMethod, arguments: ["id": "shortcut", "active": false])) { _ in }
         controller.handle(FlutterMethodCall(methodName: AppConstants.screenshotTextInputMethod, arguments: ["id": "stale", "active": true])) { _ in }
         XCTAssertNil(controller.filterScreenshotEvent(two))
@@ -1486,7 +1495,6 @@ class RunnerTests: XCTestCase {
             "shortcutKeyCode": 17, "shortcutModifiers": 6144, "shortcutLabel": "T",
             "inputShortcutKeyCode": 52, "inputShortcutModifiers": 256, "inputShortcutLabel": "?",
             "screenshotShortcutKeyCode": 18, "screenshotShortcutModifiers": 768, "screenshotShortcutLabel": "1",
-            AppConstants.screenshotToolbarColumnsKey: [["modifiers": 8, "slots": ["crop"]], ["modifiers": 3, "slots": [""]]],
             AppConstants.automaticKey: false,
         ]
         let normalized = try XCTUnwrap(AppPreferences.normalizedShortcuts(legacy))
@@ -1495,8 +1503,6 @@ class RunnerTests: XCTestCase {
         XCTAssertNil(normalized[AppConstants.inputShortcutKey])
         XCTAssertEqual(normalized[AppConstants.screenshotShortcutKey] as? NSDictionary,
                        ["key": "Digit1", "modifiers": ["shift", "meta"], "label": "1"] as NSDictionary)
-        XCTAssertEqual((normalized[AppConstants.screenshotToolbarColumnsKey] as? [[String: Any]])?.map { $0["modifiers"] as? [String] },
-                       [["meta"], ["control", "alt"]])
         XCTAssertEqual(normalized[AppConstants.automaticKey] as? Bool, false)
         XCTAssertTrue(normalized.keys.allSatisfy { !$0.hasSuffix("KeyCode") && !$0.hasSuffix("Label") && !$0.hasSuffix("Modifiers") })
         XCTAssertNil(AppPreferences.normalizedShortcuts(normalized))
@@ -2095,9 +2101,15 @@ final class WindowStartupTests: XCTestCase {
                 for: SelectionMonitor.HotKeyBinding(keyCode: 19, modifiers: UInt32(cmdKey | shiftKey))
             )
         )
+        for (index, code) in [26, 28, 25, 29, 27, 24].enumerated() {
+            let slot = ScreenshotWindowController.toolbarSlot(
+                for: SelectionMonitor.HotKeyBinding(keyCode: UInt32(code), modifiers: UInt32(cmdKey))
+            )
+            XCTAssertEqual(slot?.digit, index + 7)
+        }
         XCTAssertNil(
             ScreenshotWindowController.toolbarSlot(
-                for: SelectionMonitor.HotKeyBinding(keyCode: 26, modifiers: UInt32(cmdKey))
+                for: SelectionMonitor.HotKeyBinding(keyCode: 81, modifiers: UInt32(cmdKey))
             )
         )
     }

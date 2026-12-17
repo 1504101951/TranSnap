@@ -12,6 +12,7 @@ import 'package:transnap/src/common/constants/screenshot/emoji_catalog.dart';
 import 'package:transnap/src/common/constants/screenshot/screenshot_actions.dart';
 import 'package:transnap/src/common/widgets/motion/app_motion.dart';
 import 'package:transnap/src/common/preferences/screenshot_toolbar_preferences.dart';
+import 'package:transnap/src/common/preferences/screenshot_toolbar_edits.dart';
 import 'package:transnap/src/common/constants/protocol/preference_keys.dart';
 import 'package:transnap/src/common/widgets/glass/native_glass.dart';
 import 'package:transnap/src/common/constants/screenshot/screenshot_enums.dart';
@@ -346,6 +347,11 @@ void main() {
         case MethodNames.getScreenshot:
           return {
             'id': 'imported-image',
+            ...ToolbarEdits.placeFavorite(
+              ScreenshotToolbarPreferences(),
+              ScreenshotActions.brush,
+              11,
+            )!.toMap(),
             ...capture!,
             'capturedAt': 1788662400000,
             'imageScale': 1.0,
@@ -398,6 +404,18 @@ void main() {
       expect(find.byKey(key), findsOneWidget);
     }
     expect(find.byKey(const Key('opened-image-upward-tray')), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit7);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key(ScreenshotActions.sizeUp)), findsOneWidget);
+    await tester.sendKeyEvent(
+      LogicalKeyboardKey.keyA,
+      physicalKey: PhysicalKeyboardKey.equal,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('${ScreenshotActions.brushPrefix}solid')),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(const Key(ScreenshotActions.rect)));
     await tester.pumpAndSettle();
     final upwardTray = find.byKey(const Key('opened-image-upward-tray'));
@@ -449,22 +467,11 @@ void main() {
           ...capture!,
           'width': 8,
           'height': 8,
-          ...(() {
-            final base = ScreenshotToolbarPreferences();
-            return base.copyWith(
-              hidden: hidden,
-              favorites: [
-                ScreenshotActions.crop,
-                ScreenshotActions.record,
-                ScreenshotActions.ocrTranslate,
-                ScreenshotActions.pin,
-              ],
-              columns: [
-                base.columns[0],
-                base.columns[1].withSlot(5, ScreenshotActions.ocrCopy),
-              ],
-            );
-          })().toMap(),
+          ...ToolbarEdits.placeInSlot(
+            ScreenshotToolbarPreferences(hidden: hidden),
+            ScreenshotActions.ocrCopy,
+            (column: 1, slot: 5),
+          )!.toMap(),
         };
       }
       if (call.method == MethodNames.recognizeText) return pending.future;

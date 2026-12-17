@@ -21,10 +21,12 @@ extension ScreenshotSessionLoad on ScreenshotSession {
       case MethodNames.screenshotToolbarSlot:
         final args = call.arguments as Map;
         if (!_acceptsKey(args['id'])) return;
-        runToolbarSlot(args['modifiers'] as int, args['digit'] as int);
+        final digit = args['digit'] as int;
+        if (digit < 1 || digit > ToolbarGrid.slots) return;
+        runToolbarSlot(args['modifiers'] as int, digit);
       case MethodNames.screenshotToolbarTab:
         if (!_acceptsKey((call.arguments as Map)['id'])) return;
-        toolbarTab();
+        toggleToolbarExpanded();
       case MethodNames.deleteScreenshotSelection:
         if (!_acceptsKey((call.arguments as Map)['id'])) return;
         deleteSelection();
@@ -57,6 +59,9 @@ extension ScreenshotSessionLoad on ScreenshotSession {
 
   void _readToolbarPreferences(Map<Object?, Object?> map) {
     _toolbar = ScreenshotToolbarPreferences.fromMap(map);
+    if (_toolbarExpanded && ToolbarLayout.grid(_toolbar).isEmpty) {
+      _toolbarExpanded = false;
+    }
     _highlightedActions = {
       for (final item
           in map[PreferenceKeys.screenshotToolbarHighlighted] as List? ?? [])
@@ -104,18 +109,6 @@ extension ScreenshotSessionLoad on ScreenshotSession {
     _changed();
   }
 
-  void toolbarTab() {
-    final now = DateTime.now();
-    final last = _lastToolbarTab;
-    if (last != null &&
-        now.difference(last) <= ScreenshotSession._toolbarTabInterval) {
-      _lastToolbarTab = null;
-      toggleToolbarExpanded();
-    } else {
-      _lastToolbarTab = now;
-    }
-  }
-
   Future<void> _nativeEscape() async {
     if (collapseExpandedRow()) return;
     if (_dialogOpen) {
@@ -152,7 +145,6 @@ extension ScreenshotSessionLoad on ScreenshotSession {
     _childrenRevealed = false;
     _toolbarExpanded = false;
     hooks.resetToolbarMotion();
-    _lastToolbarTab = null;
     _liveTranslation = false;
     _toolbarLifted = false;
     _beautify = null;

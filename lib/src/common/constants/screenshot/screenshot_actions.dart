@@ -8,15 +8,12 @@ abstract final class ScreenshotActions {
   static const palette = 'screenshot-color-picker';
   static const width = 'screenshot-stroke-width';
   static const confirm = 'screenshot-confirm';
-  static const removed = {arrow, step, copy, close};
   static const cursor = 'screenshot-tool-cursor';
   static const crop = 'screenshot-tool-crop';
   static const record = 'screenshot-record';
   static const live = 'screenshot-live';
   static const scrolling = 'screenshot-scrolling';
   static const rect = 'screenshot-tool-rect';
-  static const arrow = 'screenshot-tool-arrow';
-  static const step = 'screenshot-tool-step';
   static const text = 'screenshot-tool-text';
   static const brush = 'screenshot-tool-brush';
   static const eyedropper = 'screenshot-tool-eyedropper';
@@ -59,11 +56,12 @@ abstract final class ScreenshotActions {
     ocrCopy,
     ocrTranslate,
     pin,
-  ];
-
-  static const defaultGroups = [
-    [text, brush],
-    [beautify, ratio, save],
+    text,
+    brush,
+    beautify,
+    ratio,
+    save,
+    null,
   ];
 
   static const defaultChildren = <String, List<String>>{

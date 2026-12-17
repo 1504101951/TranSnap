@@ -1005,12 +1005,13 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
         }
         guard event.type == .keyDown else { return false }
         if textInputActive && event.keyCode != AppConstants.escapeKeyCode { return false }
+        if [AppConstants.returnKeyCode, AppConstants.keypadEnterKeyCode, AppConstants.tabKeyCode].contains(event.keyCode),
+           let input = window?.firstResponder as? NSTextInputClient, input.hasMarkedText() {
+            return false
+        }
         if [AppConstants.returnKeyCode, AppConstants.keypadEnterKeyCode].contains(event.keyCode),
            event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
            let id = captureId {
-            if let input = window?.firstResponder as? NSTextInputClient, input.hasMarkedText() {
-                return false
-            }
             if !event.isARepeat {
                 channel?.invokeMethod(AppConstants.confirmScreenshotMethod, arguments: ["id": id])
             }

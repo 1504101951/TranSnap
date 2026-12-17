@@ -39,11 +39,7 @@ abstract final class ToolbarEdits {
     if (from != null) {
       columns[from.column] = columns[from.column].withSlot(from.slot, occupant);
     } else if (favorite >= 0) {
-      if (occupant == null) {
-        favorites.removeAt(favorite);
-      } else {
-        favorites[favorite] = occupant;
-      }
+      favorites[favorite] = occupant;
     } else {
       final siblings = children[parent]!;
       final index = siblings.indexOf(id);
@@ -73,11 +69,12 @@ abstract final class ToolbarEdits {
     final children = _childrenCopy(value);
     final favorites = [...value.favorites];
     final from = slotOf(value, id);
+    final favorite = favorites.indexOf(id);
     var position = index;
     if (from != null) {
       columns[from.column] = columns[from.column].withSlot(from.slot, null);
-    } else if (favorites.contains(id)) {
-      favorites.remove(id);
+    } else if (favorite >= 0) {
+      favorites[favorite] = null;
     } else {
       final previousParent = value.parentOf(id);
       final siblings = children[previousParent]!;
@@ -178,34 +175,21 @@ abstract final class ToolbarEdits {
     final favorites = [...value.favorites];
     final columns = [...value.columns];
     final children = _childrenCopy(value);
-    final occupant = favorites.elementAtOrNull(index);
+    final occupant = favorites[index];
     if (occupant == id) return null;
     final from = favorites.indexOf(id);
     final slot = slotOf(value, id);
     final parent = value.parentOf(id);
     if (from >= 0) {
-      if (index >= favorites.length) {
-        favorites
-          ..removeAt(from)
-          ..add(id);
-      } else {
-        favorites[from] = occupant;
-        favorites[index] = id;
-      }
-      return value.copyWith(favorites: favorites);
-    }
-    if (slot != null) {
+      favorites[from] = occupant;
+    } else if (slot != null) {
       columns[slot.column] = columns[slot.column].withSlot(slot.slot, occupant);
     } else if (parent != null) {
       if (occupant != null) return null;
       final siblings = children[parent]!..remove(id);
       if (siblings.isEmpty) children.remove(parent);
     }
-    if (index >= favorites.length) {
-      favorites.add(id);
-    } else {
-      favorites[index] = id;
-    }
+    favorites[index] = id;
     return value.copyWith(
       columns: columns,
       children: children,

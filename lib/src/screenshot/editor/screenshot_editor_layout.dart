@@ -38,11 +38,11 @@ class ScreenshotEditorLayout {
     final selection = mapRectToFitted(crop, image, canvas);
     final horizontalLength = math.max(
       0.0,
-      math.min(toolbarLength.clamp(48.0, 640.0), safe.width - margin * 2),
+      math.min(math.max(48.0, toolbarLength), safe.width - margin * 2),
     );
     final verticalLength = math.max(
       0.0,
-      math.min(toolbarLength.clamp(48.0, 640.0), safe.height - margin * 2),
+      math.min(math.max(48.0, toolbarLength), safe.height - margin * 2),
     );
     final spanX = math.min(centerLength ?? toolbarLength, horizontalLength);
     final spanY = math.min(centerLength ?? toolbarLength, verticalLength);

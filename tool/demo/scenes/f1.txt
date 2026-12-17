@@ -9,7 +9,7 @@ drag 334 264 1086 568
 pause 0.6
 key 20
 pause 0.8
-click 785 636
+click 734 636
 pause 1
 click 520 330 3
 pause 0.9

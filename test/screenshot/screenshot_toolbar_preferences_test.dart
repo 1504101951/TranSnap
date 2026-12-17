@@ -15,12 +15,14 @@ import 'package:transnap/src/common/widgets/glass/native_glass.dart';
 import 'package:transnap/src/settings/screenshot/screenshot_toolbar_editor.dart';
 import 'package:transnap/src/common/preferences/screenshot_toolbar_preferences.dart';
 
+import '../support/toolbar.dart';
+
 void main() {
   const cmd = ShortcutModifiers.meta;
   const opt = ShortcutModifiers.alt;
   const ctrl = ShortcutModifiers.control;
 
-  test('默认常用 6 个占无修饰 1–6，其余 5 个一级工具分为 ⌘、⌥ 两组，不含光标，每个工具只有一个键位', () {
+  test('常用组默认 11 个工具，等号留空，两个修饰键组各 12 个空格', () {
     final value = ScreenshotToolbarPreferences();
     expect(value.favorites, [
       ScreenshotActions.crop,
@@ -29,24 +31,17 @@ void main() {
       ScreenshotActions.ocrCopy,
       ScreenshotActions.ocrTranslate,
       ScreenshotActions.pin,
-    ]);
-    expect(value.columns.map((c) => c.modifiers), [cmd, opt]);
-    expect(value.columns[0].slots, [
       ScreenshotActions.text,
       ScreenshotActions.brush,
-      null,
-      null,
-      null,
-      null,
-    ]);
-    expect(value.columns[1].slots, [
       ScreenshotActions.beautify,
       ScreenshotActions.ratio,
       ScreenshotActions.save,
       null,
-      null,
-      null,
     ]);
+    expect(value.columns.map((c) => c.modifiers), [cmd, opt]);
+    for (final column in value.columns) {
+      expect(column.slots, List<String?>.filled(12, null));
+    }
     expect(
       ScreenshotActions.composable.containsKey(ScreenshotActions.cursor),
       isFalse,
@@ -55,47 +50,53 @@ void main() {
     expect(grid.toSet().intersection(value.favorites.toSet()), isEmpty);
     expect(value.shortcutLabel(ScreenshotActions.crop), '1');
     expect(value.shortcutLabel(ScreenshotActions.pin), '6');
-    expect(value.shortcutLabel(ScreenshotActions.text), '⌘1');
-    expect(value.shortcutLabel(ScreenshotActions.beautify), '⌥1');
+    expect(value.shortcutLabel(ScreenshotActions.text), '7');
+    expect(value.shortcutLabel(ScreenshotActions.beautify), '9');
     expect(value.shortcutLabel(ScreenshotActions.close), isNull);
     expect(value.shortcutLabel(ScreenshotActions.scrolling), isNull);
     expect(value.actionAt(0, 2), ScreenshotActions.rect);
     expect(value.actionAt(0, 6), ScreenshotActions.pin);
-    expect(value.actionAt(opt, 1), ScreenshotActions.beautify);
+    expect(value.shortcutLabel(ScreenshotActions.ratio), '0');
+    expect(value.shortcutLabel(ScreenshotActions.save), '-');
+    expect(value.actionAt(0, 12), isNull);
     expect(value.actionAt(opt, 6), isNull);
     expect(value.actionAt(ctrl, 1), isNull);
   });
 
   test('网格、子级、隐藏与常用往返保存；空格存为空字符串', () {
-    final base = ScreenshotToolbarPreferences();
+    final base = groupedToolbar();
     final value = base.copyWith(
       hidden: {ScreenshotActions.save},
-      favorites: [ScreenshotActions.text, ScreenshotActions.crop],
+      favorites: toolbarRow([ScreenshotActions.text, ScreenshotActions.crop]),
       columns: [
-        ToolbarColumn(cmd, [
-          ScreenshotActions.rect,
-          null,
-          null,
-          ScreenshotActions.brush,
-          ScreenshotActions.record,
-          null,
-        ]),
-        ToolbarColumn(opt, [
-          ScreenshotActions.beautify,
-          ScreenshotActions.ratio,
-          ScreenshotActions.save,
-          null,
-          null,
-          ScreenshotActions.pin,
-        ]),
-        ToolbarColumn(ctrl, [
-          ScreenshotActions.ocrCopy,
-          ScreenshotActions.ocrTranslate,
-          null,
-          null,
-          null,
-          null,
-        ]),
+        ToolbarColumn(
+          cmd,
+          toolbarRow([
+            ScreenshotActions.rect,
+            null,
+            null,
+            ScreenshotActions.brush,
+            ScreenshotActions.record,
+          ]),
+        ),
+        ToolbarColumn(
+          opt,
+          toolbarRow([
+            ScreenshotActions.beautify,
+            ScreenshotActions.ratio,
+            ScreenshotActions.save,
+            null,
+            null,
+            ScreenshotActions.pin,
+          ]),
+        ),
+        ToolbarColumn(
+          ctrl,
+          toolbarRow([
+            ScreenshotActions.ocrCopy,
+            ScreenshotActions.ocrTranslate,
+          ]),
+        ),
       ],
     );
     expect(value.validate, returnsNormally);
@@ -120,10 +121,7 @@ void main() {
     expect(restored.columns.map((c) => c.modifiers), [cmd, opt, ctrl]);
     expect(restored.children, value.children);
     expect(restored.hidden, {ScreenshotActions.save});
-    expect(restored.favorites, [
-      ScreenshotActions.text,
-      ScreenshotActions.crop,
-    ]);
+    expect(restored.favorites, value.favorites);
   });
 
   test('没有网格的旧结构整体重置为默认网格，不迁移旧顺序与快捷键', () {
@@ -154,73 +152,29 @@ void main() {
     expect(restored.favorites, defaults.favorites);
   });
 
-  test('旧工具清空后保留常用与分组键位，孤立子级回到默认父级或首个可用空格', () {
-    final old = ScreenshotToolbarPreferences(
-      favorites: [
-        ScreenshotActions.arrow,
-        ScreenshotActions.rect,
-        ScreenshotActions.record,
-        ScreenshotActions.ocrCopy,
-        ScreenshotActions.ocrTranslate,
-        ScreenshotActions.pin,
-      ],
-      columns: [
-        ToolbarColumn(cmd, [
-          ScreenshotActions.step,
-          ScreenshotActions.copy,
-          ScreenshotActions.close,
-          null,
-          ScreenshotActions.brush,
-          null,
-        ]),
-        ToolbarColumn(opt, [
-          ScreenshotActions.beautify,
-          ScreenshotActions.ratio,
-          ScreenshotActions.save,
-          null,
-          null,
-          null,
-        ]),
-      ],
-      children: {
-        ScreenshotActions.rect: [ScreenshotActions.crop],
-        ScreenshotActions.arrow: [
-          ScreenshotActions.sticker,
-          ScreenshotActions.scrolling,
-          ScreenshotActions.text,
-        ],
-        ScreenshotActions.crop: [],
-        ScreenshotActions.step: [
-          ScreenshotActions.ruler,
-          ScreenshotActions.eyedropper,
-        ],
-      },
-      hidden: {ScreenshotActions.step, ScreenshotActions.save},
+  test('任意一组格数不等于 12 时重置整张网格，保留独立的图形模式配置', () {
+    final value = groupedToolbar().copyWith(
+      hidden: {ScreenshotActions.text},
+      hiddenShapes: {ShapeVariant.circle},
     );
-    final migrated = ScreenshotToolbarPreferences.fromMap(old.toMap());
-    expect(migrated.favorites.take(2), [null, ScreenshotActions.rect]);
-    expect(migrated.columns[0].slots, [
-      null,
-      null,
-      null,
-      ScreenshotActions.scrolling,
-      ScreenshotActions.brush,
-      ScreenshotActions.text,
-    ]);
-    expect(migrated.columns[1].slots.skip(3), [
-      ScreenshotActions.ruler,
-      ScreenshotActions.eyedropper,
-      null,
-    ]);
-    expect(migrated.children[ScreenshotActions.beautify], [
-      ScreenshotActions.sticker,
-    ]);
-    expect(migrated.children[ScreenshotActions.rect], [ScreenshotActions.crop]);
-    expect(migrated.hidden, {ScreenshotActions.save});
-    expect(
-      ScreenshotToolbarPreferences.fromMap(migrated.toMap()).toMap(),
-      migrated.toMap(),
-    );
+    for (final size in [6, 11, 13]) {
+      for (final favorite in [true, false]) {
+        final map = value.toMap();
+        final slots = List.filled(size, '');
+        if (favorite) {
+          map[PreferenceKeys.screenshotToolbarFavorites] = slots;
+        } else {
+          (map[PreferenceKeys.screenshotToolbarColumns] as List).last['slots'] =
+              slots;
+        }
+        final restored = ScreenshotToolbarPreferences.fromMap(map);
+        expect(
+          restored.toMap(),
+          ScreenshotToolbarPreferences(hiddenShapes: {ShapeVariant.circle})
+              .toMap(),
+        );
+      }
+    }
   });
 
   test('图形按保存顺序显示，隐藏当前模式回到首个可见模式，禁止全部隐藏', () {
@@ -255,51 +209,7 @@ void main() {
     );
   });
 
-  test('已保存网格缺少的功能：默认父级是一级时挂回，否则放进第一个空格，满了新增一列', () {
-    final full = ScreenshotToolbarPreferences();
-    final topLevel = full.topLevel;
-    final withoutSave = [
-      for (final column in full.columns)
-        ToolbarColumn(column.modifiers, [
-          for (final slot in column.slots)
-            slot == ScreenshotActions.save ? null : slot,
-        ]).toMap(),
-    ];
-    final restored = ScreenshotToolbarPreferences.fromMap({
-      PreferenceKeys.screenshotToolbarColumns: withoutSave,
-      PreferenceKeys.screenshotToolbarFavorites: full.favorites,
-      PreferenceKeys.screenshotToolbarChildren: {
-        ScreenshotActions.crop: [
-          ScreenshotActions.eyedropper,
-          ScreenshotActions.ruler,
-        ],
-        ScreenshotActions.beautify: [ScreenshotActions.sticker],
-      },
-    });
-    expect(
-      restored.children[ScreenshotActions.crop],
-      contains(ScreenshotActions.scrolling),
-    );
-    expect(restored.shortcutLabel(ScreenshotActions.save), '⌘3');
-
-    final six = topLevel.take(6).toList();
-    final packed = ScreenshotToolbarPreferences.fromMap({
-      PreferenceKeys.screenshotToolbarColumns: [
-        ToolbarColumn(cmd, six).toMap(),
-      ],
-      PreferenceKeys.screenshotToolbarFavorites: const <String>[],
-      PreferenceKeys.screenshotToolbarChildren:
-          ScreenshotActions.defaultChildren,
-    });
-    expect(packed.favorites, isEmpty);
-    expect(packed.columns.map((c) => c.modifiers), [cmd, opt]);
-    expect(
-      packed.columns[1].slots.whereType<String>().toSet(),
-      topLevel.skip(6).toSet(),
-    );
-  });
-
-  test('校验：组合只能是 ⌘⌥⌃ 的组合、不能无修饰、不含 ⇧、各列不重复，每列 6 格，最多 8 列；常用最多 5 个一级工具', () {
+  test('校验修饰键组合、重复分组、每组 12 格和最多 8 组', () {
     final base = ScreenshotToolbarPreferences();
     ScreenshotToolbarPreferences withModifiers(List<int> modifiers) =>
         base.copyWith(
@@ -349,7 +259,7 @@ void main() {
       throwsFormatException,
     );
     for (final favorites in [
-      [...base.favorites, ScreenshotActions.arrow],
+      [...base.favorites, ScreenshotActions.close],
       [ScreenshotActions.crop, ScreenshotActions.crop],
       [ScreenshotActions.scrolling],
     ]) {
@@ -366,7 +276,7 @@ void main() {
     final duplicate = base.copyWith(
       columns: [
         base.columns[0],
-        base.columns[1].withSlot(5, ScreenshotActions.arrow),
+        base.columns[1].withSlot(5, ScreenshotActions.close),
       ],
     );
     expect(duplicate.validate, throwsFormatException);
@@ -390,13 +300,23 @@ void main() {
     );
   });
 
-  test('全局快捷键与系统快捷键按数字行键名换算为格位，带 ⇧ 或 1–6 以外的键不落在网格', () {
+  test('全局快捷键与系统快捷键按数字行键名换算为格位，带 ⇧ 或数字行 12 键以外的键不落在网格', () {
     expect(ToolbarGrid.slotOf('Digit1', cmd), (modifiers: cmd, digit: 1));
     expect(ToolbarGrid.slotOf('Digit6', ctrl | opt), (
       modifiers: ctrl | opt,
       digit: 6,
     ));
-    expect(ToolbarGrid.slotOf('Digit7', cmd), isNull);
+    for (final (index, code) in [
+      'Digit7',
+      'Digit8',
+      'Digit9',
+      'Digit0',
+      'Minus',
+      'Equal',
+    ].indexed) {
+      expect(ToolbarGrid.slotOf(code, cmd), (modifiers: cmd, digit: index + 7));
+    }
+    expect(ToolbarGrid.slotOf('NumpadEqual', cmd), isNull);
     expect(ToolbarGrid.slotOf('KeyA', cmd), isNull);
     expect(ToolbarGrid.slotOf('Digit1', cmd | ShortcutModifiers.shift), isNull);
   });
@@ -404,6 +324,7 @@ void main() {
   test('全局快捷键允许与截图工具栏格位重复且不影响校验', () {
     AppSettings withTranslate(String key, int modifiers) => AppSettings(
       primaryLanguage: 'zh-CN',
+      screenshotToolbar: groupedToolbar(),
       shortcut: (key: key, modifiers: modifiers, label: 'x'),
     );
     expect(withTranslate('Digit1', cmd).validate, returnsNormally);
@@ -416,7 +337,7 @@ void main() {
     tearDown(() => debugDefaultTargetPlatformOverride = null);
 
     test('未设置的组保留工具位置，常用格位独立生效', () {
-      final value = ToolbarEdits.addColumn(ScreenshotToolbarPreferences());
+      final value = ToolbarEdits.addColumn(groupedToolbar());
       final loaded = ScreenshotToolbarPreferences.fromMap(value.toMap());
       expect(loaded.columns.map((column) => column.modifiers), [0, 0, 0]);
       expect(loaded.columns.first.slots.first, ScreenshotActions.text);
@@ -428,11 +349,7 @@ void main() {
 
     test('自选 Windows 组合可包含 Shift，重复组合和已用格位的全局快捷键拒绝保存', () {
       const mask = ctrl | ShortcutModifiers.shift;
-      final value = ToolbarEdits.withModifiers(
-        ScreenshotToolbarPreferences(),
-        0,
-        mask,
-      );
+      final value = ToolbarEdits.withModifiers(groupedToolbar(), 0, mask);
       final loaded = ScreenshotToolbarPreferences.fromMap(value.toMap());
       expect(loaded.shortcutLabel(ScreenshotActions.text), 'Ctrl+Shift+1');
       expect(loaded.actionAt(mask, 1), ScreenshotActions.text);
@@ -450,6 +367,22 @@ void main() {
         screenshotShortcut: (key: 'Digit1', modifiers: mask, label: '1'),
       );
       expect(settings.validate, throwsFormatException);
+      settings.screenshotToolbar = ToolbarEdits.placeInSlot(
+        loaded,
+        ScreenshotActions.text,
+        (column: 0, slot: 11),
+      )!;
+      settings.screenshotShortcut = (key: 'Equal', modifiers: mask, label: '=');
+      expect(
+        settings.validate,
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            contains('Ctrl+Shift+='),
+          ),
+        ),
+      );
       settings.screenshotShortcut = (
         key: 'Digit6',
         modifiers: mask,
@@ -463,7 +396,8 @@ void main() {
     Future<ScreenshotToolbarPreferences Function()> pumpEditor(
       WidgetTester tester,
       ScreenshotToolbarPreferences value, {
-      Set<({int modifiers, int digit})> systemSlots = const {},
+      Set<ToolbarShortcut> systemSlots = const {},
+      Map<ToolbarShortcut, String> globalSlots = const {},
     }) async {
       tester.view.physicalSize = const Size(900, 1200);
       tester.view.devicePixelRatio = 1;
@@ -479,6 +413,7 @@ void main() {
                 value: value,
                 onChanged: (next) => saved = next,
                 systemSlots: systemSlots,
+                globalSlots: globalSlots,
               ),
             ),
           ),
@@ -486,6 +421,15 @@ void main() {
       );
       await tester.pumpAndSettle();
       return () => saved;
+    }
+
+    Future<TestGesture> hover(WidgetTester tester, String id) async {
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(find.byKey(ValueKey('drag-$id'))));
+      await tester.pumpAndSettle();
+      return mouse;
     }
 
     Future<void> drag(WidgetTester tester, String id, Finder target) async {
@@ -503,7 +447,7 @@ void main() {
     testWidgets('Windows 多个未设置分组可分别设置和清除，不丢失工具', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       try {
-        final saved = await pumpEditor(tester, ScreenshotToolbarPreferences());
+        final saved = await pumpEditor(tester, groupedToolbar());
         expect(find.text('未设置'), findsNWidgets(2));
         final first = find.byKey(const ValueKey('toolbar-modifiers-0'));
         await tester.tap(first);
@@ -522,55 +466,43 @@ void main() {
       }
     });
 
-    testWidgets('空格位支持自由拖入；与系统快捷键相同的格子标红说明系统优先', (tester) async {
+    testWidgets('全局占用空格显示用途，拖入第 12 格后提示工具名称、系统优先与用途', (tester) async {
       final saved = await pumpEditor(
         tester,
-        ScreenshotToolbarPreferences(),
-        systemSlots: {(modifiers: cmd, digit: 1)},
+        groupedToolbar(),
+        systemSlots: {(modifiers: opt, digit: 12)},
+        globalSlots: {(modifiers: opt, digit: 12): '输入翻译'},
       );
+      expect(find.byTooltip('已用于输入翻译'), findsOneWidget);
       await drag(
         tester,
         ScreenshotActions.save,
-        find.byKey(const ValueKey('toolbar-slot-1-5')),
+        find.byKey(const ValueKey('toolbar-slot-1-11')),
       );
-      expect(saved().shortcutLabel(ScreenshotActions.save), '⌥6');
-      expect(
-        tester
-            .widget<Text>(
-              find.byKey(
-                const ValueKey('toolbar-conflict-${ScreenshotActions.text}'),
-              ),
-            )
-            .data,
-        '系统优先',
-      );
-      expect(
-        find.byKey(
-          const ValueKey('toolbar-conflict-${ScreenshotActions.brush}'),
-        ),
-        findsNothing,
-      );
+      expect(saved().shortcutLabel(ScreenshotActions.save), '⌥=');
+      expect(find.byTooltip('保存 · 系统优先 · 已用于输入翻译'), findsOneWidget);
+      expect(find.text('系统优先'), findsNothing);
     });
 
     testWidgets('没有选中工具时空格位只画虚线，不显示选中描边（#67）', (tester) async {
-      await pumpEditor(tester, ScreenshotToolbarPreferences());
-      final box = tester.widget<Container>(
+      await pumpEditor(tester, groupedToolbar());
+      final box = tester.widget<DecoratedBox>(
         find
             .descendant(
               of: find.byKey(const ValueKey('toolbar-slot-0-5')),
-              matching: find.byType(Container),
+              matching: find.byType(DecoratedBox),
             )
             .first,
       );
       final shape =
-          (box.decoration! as ShapeDecoration).shape
+          (box.decoration as ShapeDecoration).shape
               as RoundedSuperellipseBorder;
       expect(shape.side, BorderSide.none);
       expect(shape.borderRadius, BorderRadius.circular(9));
     });
 
     testWidgets('拖动组头手柄调整组顺序，组合与格位随组移动、快捷键不变；方向键上下移动组', (tester) async {
-      final saved = await pumpEditor(tester, ScreenshotToolbarPreferences());
+      final saved = await pumpEditor(tester, groupedToolbar());
       await drag(
         tester,
         'column-1',
@@ -591,15 +523,15 @@ void main() {
       expect(saved().shortcutLabel(ScreenshotActions.beautify), '⌥1');
     });
 
-    testWidgets('表头标出 1–6；拖到有工具的格子交换，拖到空格留下原位空格', (tester) async {
-      final saved = await pumpEditor(tester, ScreenshotToolbarPreferences());
+    testWidgets('表头标出 1–9、0、-、=；拖到有工具的格子交换，拖到空格留下原位空格', (tester) async {
+      final saved = await pumpEditor(tester, groupedToolbar());
       final digits = find.descendant(
         of: find.byKey(const ValueKey('toolbar-digits')),
         matching: find.byType(Text),
       );
       expect(
         [for (final text in tester.widgetList<Text>(digits)) text.data],
-        ['1', '2', '3', '4', '5', '6'],
+        ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='],
       );
       expect(
         tester.getCenter(digits.first).dx,
@@ -623,7 +555,7 @@ void main() {
     });
 
     testWidgets('添加组用第一个未使用的组合，只有空组可删除，组合下拉不含其他组已用的组合', (tester) async {
-      final saved = await pumpEditor(tester, ScreenshotToolbarPreferences());
+      final saved = await pumpEditor(tester, groupedToolbar());
       expect(
         find.byKey(const ValueKey('toolbar-remove-column-0')),
         findsNothing,
@@ -642,7 +574,7 @@ void main() {
     });
 
     testWidgets('点按可承载子级的工具显示子级列表；格位工具拖入成为子级，子级拖出到格位成为一级', (tester) async {
-      final saved = await pumpEditor(tester, ScreenshotToolbarPreferences());
+      final saved = await pumpEditor(tester, groupedToolbar());
       await tester.tap(
         find.byKey(
           const ValueKey('toolbar-favorite-cell-${ScreenshotActions.crop}'),
@@ -686,7 +618,8 @@ void main() {
     });
 
     testWidgets('隐藏保留格位与键位；方向键与相邻格交换', (tester) async {
-      final saved = await pumpEditor(tester, ScreenshotToolbarPreferences());
+      final saved = await pumpEditor(tester, groupedToolbar());
+      await hover(tester, ScreenshotActions.text);
       await tester.tap(
         find.byKey(const ValueKey('visibility-${ScreenshotActions.text}')),
       );
@@ -708,12 +641,13 @@ void main() {
     });
 
     testWidgets('组头眼睛一次隐藏整组，全部隐藏时一次全部显示；格子按内容宽等分不横向滚动', (tester) async {
-      final saved = await pumpEditor(tester, ScreenshotToolbarPreferences());
-      final column = ScreenshotToolbarPreferences().columns[1];
+      final saved = await pumpEditor(tester, groupedToolbar());
+      final column = groupedToolbar().columns[1];
       final ids = column.slots.nonNulls.toSet();
       final first = ids.first;
-      final label = ScreenshotToolbarPreferences().shortcutLabel(first);
+      final label = groupedToolbar().shortcutLabel(first);
       if (!saved().hidden.contains(first)) {
+        await hover(tester, first);
         await tester.tap(find.byKey(ValueKey('visibility-$first')));
         await tester.pumpAndSettle();
       }
@@ -726,6 +660,11 @@ void main() {
       expect(saved().hidden.intersection(ids), isEmpty);
 
       final grid = find.byKey(const ValueKey('toolbar-grid'));
+      expect(tester.getSize(grid).width, 604);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('toolbar-favorite-11'))),
+        const Size.square(40),
+      );
       expect(
         tester.getSize(find.byKey(const ValueKey('toolbar-slot-0-0'))).width,
         ScreenshotToolbarEditor.cellWidth,
@@ -734,7 +673,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester.getSize(find.byKey(const ValueKey('toolbar-slot-0-0'))).width,
-        50,
+        23,
       );
       expect(
         find.descendant(of: grid, matching: find.byType(Scrollable)),
@@ -744,7 +683,7 @@ void main() {
     });
 
     testWidgets('方向键移动工具与切换组修饰键可自由生效（#144）', (tester) async {
-      final base = ScreenshotToolbarPreferences();
+      final base = groupedToolbar();
       final customColumns = [
         ToolbarColumn(cmd, [
           ScreenshotActions.text,
@@ -774,7 +713,7 @@ void main() {
     });
 
     testWidgets('Enter/Space 展开子级面板、键盘按钮移出与移入子级工作正常（#144）', (tester) async {
-      final saved = await pumpEditor(tester, ScreenshotToolbarPreferences());
+      final saved = await pumpEditor(tester, groupedToolbar());
 
       Focus.of(
         tester.element(
@@ -841,7 +780,7 @@ void main() {
         find.byKey(const ValueKey('toolbar-reset-default')),
       );
       expect(resetButton().onPressed, isNull);
-
+      await hover(tester, 'favorite-${ScreenshotActions.text}');
       await tester.tap(
         find.byKey(const ValueKey('visibility-${ScreenshotActions.text}')),
       );
@@ -862,96 +801,103 @@ void main() {
       expect(resetButton().onPressed, isNull);
     });
 
-    testWidgets('眼睛按钮命中区至少 24pt 且系统冲突文本使用高对比配色（#144）', (tester) async {
-      await pumpEditor(
-        tester,
-        ScreenshotToolbarPreferences(),
-        systemSlots: {(modifiers: cmd, digit: 1)},
-      );
-      final eyeSize = tester.getSize(
-        find.byKey(const ValueKey('visibility-${ScreenshotActions.text}')),
-      );
-      expect(eyeSize.width, greaterThanOrEqualTo(24));
-      expect(eyeSize.height, greaterThanOrEqualTo(24));
-
-      final conflictText = find.byKey(
-        const ValueKey('toolbar-conflict-${ScreenshotActions.text}'),
-      );
-      final element = tester.element(conflictText);
+    testWidgets('可见工具悬停显示 16pt 眼睛命中区，隐藏后移出仍显示', (tester) async {
+      await pumpEditor(tester, ScreenshotToolbarPreferences());
+      const id = ScreenshotActions.text;
+      final eye = find.byKey(const ValueKey('visibility-$id'));
+      expect(eye, findsNothing);
+      final mouse = await hover(tester, 'favorite-$id');
+      expect(tester.getSize(eye), const Size.square(16));
+      final cell = find.byKey(const ValueKey('toolbar-favorite-cell-$id'));
       expect(
-        tester.widget<Text>(conflictText).style!.color,
-        ScreenshotToolbarEditor.conflictColor(element),
+        tester.getTopRight(eye) - tester.getTopRight(cell),
+        const Offset(-2, 2),
       );
-    });
-    testWidgets('常用组：表头 1–6，与网格之间拖动为移动且工具只占一个键位，常用之间交换，拖到别处不变，方向键调整顺序（#1）', (
-      tester,
-    ) async {
-      final saved = await pumpEditor(tester, ScreenshotToolbarPreferences());
-      final digits = find.descendant(
-        of: find.byKey(const ValueKey('toolbar-favorite-digits')),
-        matching: find.byType(Text),
-      );
+      await tester.tap(eye);
+      await mouse.moveTo(Offset.zero);
+      await tester.pumpAndSettle();
+      expect(eye, findsOneWidget);
       expect(
-        [for (final text in tester.widgetList<Text>(digits)) text.data],
-        ['1', '2', '3', '4', '5', '6'],
-      );
-      for (final (index, id) in ScreenshotActions.defaultFavorites.indexed) {
-        expect(
-          find.descendant(
-            of: find.byKey(ValueKey('toolbar-favorite-$index')),
-            matching: find.byKey(ValueKey('toolbar-favorite-cell-$id')),
-          ),
-          findsOneWidget,
-        );
-      }
-
-      await drag(
-        tester,
-        ScreenshotActions.text,
-        find.byKey(const ValueKey('toolbar-favorite-5')),
-      );
-      expect(saved().favorites.last, ScreenshotActions.text);
-      expect(saved().shortcutLabel(ScreenshotActions.text), '6');
-      expect(saved().shortcutLabel(ScreenshotActions.pin), '⌘1');
-
-      await drag(
-        tester,
-        'favorite-${ScreenshotActions.text}',
-        find.byKey(const ValueKey('toolbar-favorite-0')),
-      );
-      expect(saved().favorites.first, ScreenshotActions.text);
-      expect(saved().favorites.last, ScreenshotActions.crop);
-
-      await drag(
-        tester,
-        'favorite-${ScreenshotActions.record}',
-        find.byKey(const ValueKey('toolbar-slot-1-5')),
-      );
-      expect(saved().favorites, isNot(contains(ScreenshotActions.record)));
-      expect(saved().shortcutLabel(ScreenshotActions.record), '⌥6');
-      final afterMove = saved().favorites;
-
-      await drag(
-        tester,
-        'favorite-${ScreenshotActions.ocrCopy}',
-        find.byKey(const ValueKey('toolbar-favorite-digits')),
-      );
-      expect(saved().favorites, afterMove);
-
-      Focus.of(
-        tester.element(
-          find.byKey(
-            const ValueKey('toolbar-favorite-cell-${ScreenshotActions.crop}'),
+        find.descendant(
+          of: cell,
+          matching: find.byWidgetPredicate(
+            (w) => w is Opacity && w.opacity == 0.4,
           ),
         ),
-      ).requestFocus();
-      await tester.pump();
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
-      await tester.pumpAndSettle();
-      expect(
-        saved().favorites.indexOf(ScreenshotActions.crop),
-        afterMove.indexOf(ScreenshotActions.crop) - 1,
+        findsOneWidget,
       );
     });
+
+    testWidgets(
+      '常用组：表头 1–9、0、-、=，与网格之间拖动为移动且工具只占一个键位，常用之间交换，拖到别处不变，方向键调整顺序（#1）',
+      (tester) async {
+        final saved = await pumpEditor(tester, groupedToolbar());
+        final digits = find.descendant(
+          of: find.byKey(const ValueKey('toolbar-favorite-digits')),
+          matching: find.byType(Text),
+        );
+        expect(
+          [for (final text in tester.widgetList<Text>(digits)) text.data],
+          ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='],
+        );
+        for (final (index, id) in saved().favorites.nonNulls.indexed) {
+          expect(
+            find.descendant(
+              of: find.byKey(ValueKey('toolbar-favorite-$index')),
+              matching: find.byKey(ValueKey('toolbar-favorite-cell-$id')),
+            ),
+            findsOneWidget,
+          );
+        }
+
+        await drag(
+          tester,
+          ScreenshotActions.text,
+          find.byKey(const ValueKey('toolbar-favorite-5')),
+        );
+        expect(saved().favorites[5], ScreenshotActions.text);
+        expect(saved().shortcutLabel(ScreenshotActions.text), '6');
+        expect(saved().shortcutLabel(ScreenshotActions.pin), '⌘1');
+
+        await drag(
+          tester,
+          'favorite-${ScreenshotActions.text}',
+          find.byKey(const ValueKey('toolbar-favorite-0')),
+        );
+        expect(saved().favorites.first, ScreenshotActions.text);
+        expect(saved().favorites[5], ScreenshotActions.crop);
+
+        await drag(
+          tester,
+          'favorite-${ScreenshotActions.record}',
+          find.byKey(const ValueKey('toolbar-slot-1-5')),
+        );
+        expect(saved().favorites, isNot(contains(ScreenshotActions.record)));
+        expect(saved().shortcutLabel(ScreenshotActions.record), '⌥6');
+        final afterMove = saved().favorites;
+
+        await drag(
+          tester,
+          'favorite-${ScreenshotActions.ocrCopy}',
+          find.byKey(const ValueKey('toolbar-favorite-digits')),
+        );
+        expect(saved().favorites, afterMove);
+
+        Focus.of(
+          tester.element(
+            find.byKey(
+              const ValueKey('toolbar-favorite-cell-${ScreenshotActions.crop}'),
+            ),
+          ),
+        ).requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+        await tester.pumpAndSettle();
+        expect(
+          saved().favorites.indexOf(ScreenshotActions.crop),
+          afterMove.indexOf(ScreenshotActions.crop) - 1,
+        );
+      },
+    );
   });
 }

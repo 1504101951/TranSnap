@@ -107,7 +107,8 @@ extension ScreenshotSessionToolbar on ScreenshotSession {
   void toggleToolbarExpanded() => _setToolbarExpanded(!_toolbarExpanded);
 
   void _setToolbarExpanded(bool expand) {
-    if (expand == _toolbarExpanded) return;
+    if (expand == _toolbarExpanded || isOpenedImage) return;
+    if (expand && ToolbarLayout.grid(_toolbar).isEmpty) return;
     hooks.prepareToolbarMotion(expand);
     _toolbarExpanded = expand;
     _changed();

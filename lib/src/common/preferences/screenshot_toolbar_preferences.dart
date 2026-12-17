@@ -22,7 +22,7 @@ class ToolbarColumn {
     'slots': [for (final slot in slots) slot ?? ''],
   };
 
-  factory ToolbarColumn.unused(List<ToolbarColumn> columns, {String? first}) {
+  factory ToolbarColumn.unused(List<ToolbarColumn> columns) {
     final used = {for (final column in columns) column.modifiers};
     return ToolbarColumn(
       ToolbarModifiers.requiresAssignment
@@ -30,7 +30,7 @@ class ToolbarColumn {
           : ToolbarModifiers.allowed.firstWhere(
               (value) => !used.contains(value),
             ),
-      [first, ...List<String?>.filled(ToolbarGrid.slots - 1, null)],
+      List.filled(ToolbarGrid.slots, null),
     );
   }
 
@@ -61,11 +61,8 @@ class ScreenshotToolbarPreferences {
        hidden = Set.unmodifiable(hidden ?? const {});
 
   static List<ToolbarColumn> get _defaultColumns => [
-    for (final (index, modifiers) in ToolbarGrid.defaultModifiers.indexed)
-      ToolbarColumn(modifiers, [
-        for (var slot = 0; slot < ToolbarGrid.slots; slot++)
-          ScreenshotActions.defaultGroups[index].elementAtOrNull(slot),
-      ]),
+    for (final modifiers in ToolbarGrid.defaultModifiers)
+      ToolbarColumn(modifiers, List.filled(ToolbarGrid.slots, null)),
   ];
 
   final List<ToolbarColumn> columns;
@@ -96,22 +93,23 @@ class ScreenshotToolbarPreferences {
     return null;
   }
 
-  String? shortcutLabel(String id) {
+  String? shortcutLabel(String id, {bool includeModifiers = true}) {
     final favorite = favorites.indexOf(id);
-    if (favorite >= 0) return '${favorite + 1}';
+    if (favorite >= 0) return ToolbarGrid.keys[favorite].label;
     for (final column in columns) {
       final index = column.slots.indexOf(id);
       if (index >= 0) {
-        return column.modifiers == 0
-            ? null
-            : ToolbarModifiers.shortcutLabel(column.modifiers, index + 1);
+        if (column.modifiers == 0) return null;
+        return includeModifiers
+            ? ToolbarModifiers.shortcutLabel(column.modifiers, index + 1)
+            : ToolbarGrid.keys[index].label;
       }
     }
     return null;
   }
 
   String? actionAt(int modifiers, int digit) {
-    if (modifiers == 0) return favorites.elementAtOrNull(digit - 1);
+    if (modifiers == 0) return favorites[digit - 1];
     final column = columns.where((c) => c.modifiers == modifiers).firstOrNull;
     return column?.slots[digit - 1];
   }
@@ -143,89 +141,38 @@ class ScreenshotToolbarPreferences {
         if (item['visible'] == false)
           ShapeVariant.values.byName(item['mode'] as String),
     };
-    if (stored == null) {
+    final favorites = map[PreferenceKeys.screenshotToolbarFavorites] as List?;
+    if (stored == null ||
+        stored.isEmpty ||
+        favorites?.length != ToolbarGrid.slots ||
+        stored.any(
+          (item) => (item['slots'] as List?)?.length != ToolbarGrid.slots,
+        )) {
       return ScreenshotToolbarPreferences(
         shapeOrder: order,
         hiddenShapes: hiddenShapes,
       )..validate();
     }
-    final columns = [
-      for (final item in stored)
-        ToolbarColumn.fromMap(Map<Object?, Object?>.from(item as Map)),
-    ];
-    final children = {
-      for (final entry
-          in ((map[PreferenceKeys.screenshotToolbarChildren] as Map?) ?? {})
-              .entries)
-        entry.key as String: (entry.value as List).cast<String>().toList(),
-    };
-    final favorites = (map[PreferenceKeys.screenshotToolbarFavorites] as List?)
-        ?.cast<String>()
-        .toList();
-    final removed = ScreenshotActions.removed;
-    final orphaned = <String>[
-      for (final parent in children.keys.toList())
-        if (removed.contains(parent)) ...children.remove(parent)!,
-    ];
-    for (final list in children.values) {
-      list.removeWhere(removed.contains);
-    }
-    final placed = {
-      ...?favorites,
-      for (final column in columns) ...column.slots.whereType<String>(),
-      for (final list in children.values) ...list,
-    };
-    for (final id in {
-      ...ScreenshotActions.composable.keys.where(
-        (id) => !orphaned.contains(id),
-      ),
-      ...orphaned.where(ScreenshotActions.composable.containsKey),
-    }) {
-      if (placed.contains(id)) continue;
-      final parent = ScreenshotActions.defaultChildren.entries
-          .where((entry) => entry.value.contains(id))
-          .map((entry) => entry.key)
-          .firstOrNull;
-      if (parent != null &&
-          !children.values.any((list) => list.contains(parent))) {
-        (children[parent] ??= []).add(id);
-      } else {
-        _placeInFirstEmpty(columns, id);
-      }
-      placed.add(id);
-    }
-    final result = ScreenshotToolbarPreferences(
+    return ScreenshotToolbarPreferences(
       columns: [
-        for (final column in columns)
-          ToolbarColumn(column.modifiers, [
-            for (final id in column.slots) removed.contains(id) ? null : id,
-          ]),
+        for (final item in stored)
+          ToolbarColumn.fromMap(Map<Object?, Object?>.from(item as Map)),
       ],
-      children: children,
+      children: {
+        for (final entry
+            in ((map[PreferenceKeys.screenshotToolbarChildren] as Map?) ?? {})
+                .entries)
+          entry.key as String: (entry.value as List).cast<String>(),
+      },
       shapeOrder: order,
       hiddenShapes: hiddenShapes,
       hidden: (map[PreferenceKeys.screenshotToolbarHidden] as List?)
           ?.cast<String>()
-          .where((id) => !removed.contains(id))
           .toSet(),
       favorites: [
-        for (final id in favorites ?? const <String>[])
-          id.isEmpty || removed.contains(id) ? null : id,
+        for (final id in favorites!.cast<String>()) id.isEmpty ? null : id,
       ],
-    );
-    result.validate();
-    return result;
-  }
-
-  static void _placeInFirstEmpty(List<ToolbarColumn> columns, String id) {
-    for (final (index, column) in columns.indexed) {
-      final empty = column.slots.indexOf(null);
-      if (empty >= 0) {
-        columns[index] = column.withSlot(empty, id);
-        return;
-      }
-    }
-    columns.add(ToolbarColumn.unused(columns, first: id));
+    )..validate();
   }
 
   Map<String, Object> toMap() => {
@@ -267,8 +214,9 @@ class ScreenshotToolbarPreferences {
     if (modifiers.toSet().length != modifiers.length) {
       throw const FormatException('每一列的组合键不能重复。');
     }
-    if (columns.any((column) => column.slots.length != ToolbarGrid.slots)) {
-      throw const FormatException('每一列必须正好有 6 格。');
+    if (favorites.length != ToolbarGrid.slots ||
+        columns.any((column) => column.slots.length != ToolbarGrid.slots)) {
+      throw FormatException('每组必须正好有 ${ToolbarGrid.slots} 格。');
     }
     final topLevel = this.topLevel;
     final all = [...topLevel, for (final list in children.values) ...list];
@@ -285,9 +233,6 @@ class ScreenshotToolbarPreferences {
     }
     if (hidden.any((id) => !ScreenshotActions.composable.containsKey(id))) {
       throw const FormatException('只能隐藏可拼接的截图功能。');
-    }
-    if (favorites.length > ToolbarGrid.slots) {
-      throw const FormatException('常用工具最多 6 个。');
     }
   }
 }
