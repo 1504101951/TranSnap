@@ -166,11 +166,17 @@ abstract final class LanguageDetection {
     return result.unchangedScripts.contains(script) ? 'zh-$script' : chosen;
   }
 
-  static bool _missedChinese(String text, List<LanguageCandidate> ranked) =>
-      !ranked.any((candidate) => _cjk.contains(_base(candidate.code))) &&
-      Han.character.hasMatch(text) &&
-      Han.character.allMatches(text).length >=
-          _latinWord.allMatches(text).length;
+  static bool _missedChinese(String text, List<LanguageCandidate> ranked) {
+    if (ranked.any((candidate) => _cjk.contains(_base(candidate.code)))) {
+      return false;
+    }
+    final characters = Han.character.allMatches(text).iterator;
+    if (!characters.moveNext()) return false;
+    for (final _ in _latinWord.allMatches(text).skip(1)) {
+      if (!characters.moveNext()) return false;
+    }
+    return true;
+  }
 
   static String? _latinFallback(String text, List<String> preferred) {
     if (text.codeUnits.any((unit) => unit > 0x7F) ||

@@ -25,8 +25,10 @@ case "${args[1]}" in
        echo "${args[2]}: command $(cat "$store")" ;;
   list) if [ -f "$store" ]; then echo "[{\"name\":\"transnap\",\"command\":\"$(cat "$store")\"}]"; else echo "[]"; fi ;;
   add) if [ "$cli" = claude ] && [ -f "$store" ]; then echo "MCP server ${args[2]} already exists" >&2; exit 1; fi
+       if [ "$cli" = claude ]; then printf '{"mcpServers":{"transnap":{"command":"%s"}}}' "${args[3]}" > .claude.json; fi
        printf '%s' "${args[3]}" > "$store" ;;
   remove) [ -f "$store" ] || { echo "No MCP server named \"${args[2]}\"" >&2; exit 1; }
+          if [ "$cli" = claude ]; then printf '{}' > .claude.json; fi
           rm "$store" ;;
 esac
 ''';
@@ -92,8 +94,14 @@ esac
       await mcp.install(target);
       expect(await mcp.detect(target), McpInstallState.installed);
 
-      File('${bin.path}/$cli.registered')
-          .writeAsStringSync('/Old/TranSnap.app/Contents/MacOS/transnap-mcp');
+      const moved = '/Old/TranSnap.app/Contents/MacOS/transnap-mcp';
+      if (id == 'claude-code') {
+        File(
+          '${home.path}/.claude.json',
+        ).writeAsStringSync('{"mcpServers":{"transnap":{"command":"$moved"}}}');
+      } else {
+        File('${bin.path}/$cli.registered').writeAsStringSync(moved);
+      }
       expect(await mcp.detect(target), McpInstallState.pathChanged);
 
       await mcp.remove(target);
@@ -110,6 +118,35 @@ esac
       );
     });
   }
+
+  test('Claude Code 只识别用户范围的命令，项目配置和同名前缀不会冒充本机登记', () async {
+    installCli('claude');
+    final mcp = service();
+    final client = platform('claude-code');
+    final file = File('${home.path}/.claude.json');
+    file.writeAsStringSync(
+      '{"projects":{"dir":{"mcpServers":{"transnap":{"command":"$helper"}}}}}',
+    );
+    expect(await mcp.detect(client), McpInstallState.notInstalled);
+    file.writeAsStringSync(
+      '{"mcpServers":{"transnap":{"command":"$helper.old"}}}',
+    );
+    expect(await mcp.detect(client), McpInstallState.pathChanged);
+    file.writeAsStringSync('{"mcpServers":[]}');
+    await expectLater(mcp.detect(client), throwsA(isA<McpPlatformException>()));
+    expect(file.readAsStringSync(), '{"mcpServers":[]}');
+  });
+
+  test('客户端命令异常退出显示检测失败，修复后可重新读取登记状态', () async {
+    installCli('codex');
+    final cli = File('${bin.path}/codex');
+    final mcp = service();
+    final client = platform('codex');
+    cli.writeAsStringSync('#!/bin/sh\nexit 2\n');
+    await expectLater(mcp.detect(client), throwsA(isA<McpPlatformException>()));
+    cli.writeAsStringSync(fakeCli);
+    expect(await mcp.detect(client), McpInstallState.notInstalled);
+  });
 
   test('命令式平台找不到 CLI 时安装报未检测到', () async {
     await expectLater(

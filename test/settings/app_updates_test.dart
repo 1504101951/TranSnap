@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:transnap/src/common/constants/project_links.dart';
 import 'package:transnap/src/common/constants/protocol/channel_names.dart';
 import 'package:transnap/src/common/constants/protocol/method_names.dart';
+import 'package:transnap/src/common/constants/protocol/platform_capabilities.dart';
 import 'package:transnap/src/common/preferences/app_settings.dart';
 import 'package:transnap/src/common/widgets/glass/native_glass.dart';
 import 'package:transnap/src/platform/app_updates.dart';
@@ -13,6 +14,7 @@ import 'package:transnap/src/settings/settings_app.dart';
 
 import '../support/mock_channel.dart';
 import '../support/settings_pages.dart';
+import '../support/window_harness.dart';
 
 void main() {
   test('缺省启动每日检查，手动关闭保存后重启为零间隔，重新开启恢复 86400 秒', () {
@@ -66,7 +68,44 @@ void main() {
     expect(find.text('版本 1.0.8（28）'), findsOneWidget);
   });
 
-  testWidgets('无 MCP 时系统设置仅有关于，版本和更新从通用移入关于，检查中禁用并在结束后恢复', (tester) async {
+  testWidgets('小窗口从菜单进入关于后选中项可见，许可入口和其他链接同列且可用', (tester) async {
+    setTestWindowSize(tester, const Size(760, 480));
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    const channel = MethodChannel(ChannelNames.settings);
+    mockChannel(
+      channel,
+      (call) async => switch (call.method) {
+        MethodNames.getSettings => defaultSettingsSnapshot,
+        MethodNames.systemStatus => <String, Object>{},
+        _ => null,
+      },
+    );
+    await tester.pumpWidget(
+      SettingsApp(capabilities: PlatformCapability.values.toSet()),
+    );
+    await tester.pumpAndSettle();
+    expect(settingsSidebarRow('权限与启动').hitTestable(), findsOneWidget);
+    await emitChannelCall(channel, MethodNames.showAbout);
+    await tester.pumpAndSettle();
+    expect(settingsSidebarRow('关于').hitTestable(), findsOneWidget);
+    const labels = ['GitHub 主页', '问题反馈', '开源许可', '语音与注音开源许可'];
+    final entry = find.text(labels.last);
+    await tester.ensureVisible(entry);
+    await tester.pumpAndSettle();
+    expect({
+      for (final label in labels) tester.getTopLeft(find.text(label)).dx,
+    }, hasLength(1));
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('SenseVoiceSmall'), findsOneWidget);
+    expect(find.text('无法读取许可文件。'), findsNothing);
+    await tester.tap(find.text('关闭'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('SenseVoiceSmall'), findsNothing);
+  });
+
+  testWidgets('关于页在通用分组中独立展示版本和更新，检查中禁用并在结束后恢复', (tester) async {
     final pending = Completer<void>();
     mockChannel(const MethodChannel(ChannelNames.settings), (call) async {
       switch (call.method) {
@@ -81,7 +120,8 @@ void main() {
     });
     await tester.pumpWidget(const SettingsApp(capabilities: {}));
     await tester.pumpAndSettle();
-    expect(settingsSidebarRow('系统设置'), findsOneWidget);
+    expect(settingsSidebarRow('系统设置'), findsNothing);
+    expect(settingsSidebarRow('通用'), findsOneWidget);
     expect(settingsSidebarRow('MCP'), findsNothing);
     expect(find.text('登录时启动'), findsOneWidget);
     expect(find.textContaining('1.2.3'), findsNothing);

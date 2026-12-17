@@ -83,6 +83,29 @@ void main() {
     expect(await service().detect(client), McpInstallState.missing);
   });
 
+  test('Claude Code 使用 CLAUDE_CONFIG_DIR，用户级登记支持带中文的 Windows 路径', () async {
+    File('${temporary.path}/npm & cli/claude.cmd').createSync(recursive: true);
+    final dir = environment['CLAUDE_CONFIG_DIR'] =
+        '${temporary.path}/claude config';
+    final file = File('$dir/.claude.json')..createSync(recursive: true);
+    file.writeAsStringSync(
+      jsonEncode({
+        'mcpServers': {
+          'transnap': {'command': helper.toUpperCase().replaceAll(r'\', '/')},
+        },
+      }),
+    );
+    expect(
+      await service().detect(platform('claude-code')),
+      McpInstallState.installed,
+    );
+    file.writeAsStringSync('{}');
+    expect(
+      await service().detect(platform('claude-code')),
+      McpInstallState.notInstalled,
+    );
+  });
+
   test('缺少 APPDATA 时明确失败，不写入相对路径', () async {
     environment.remove('APPDATA');
     await expectLater(
@@ -125,6 +148,7 @@ void main() {
         r'''@echo off
 if "%2"=="remove" (
   if exist registered del registered
+  if exist .claude.json del .claude.json
   exit /b 0
 )
 if "%2"=="add" goto register
@@ -134,10 +158,15 @@ echo {"name":"transnap","command":"%value:\=\\%"}
 exit /b 0
 :register
 if not "%~2"=="" (
-  shift
+  shift /1
   goto register
 )
 <nul set /p "p=%~1">registered
+if /i "%~n0"=="claude" goto claude
+exit /b 0
+:claude
+set "pathValue=%~1"
+echo {"mcpServers":{"transnap":{"command":"%pathValue:\=\\%"}}}>.claude.json
 exit /b 0
 '''
             .replaceAll('\n', '\r\n'),

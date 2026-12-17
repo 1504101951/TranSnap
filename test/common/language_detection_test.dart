@@ -223,6 +223,9 @@ void main() {
       'zh-Hans',
     );
     expect(resolve('use 中文 now', english, ['zh-CN']), 'zh-Hans');
+    expect(resolve('one 𰻞 two', english, ['zh-CN']), 'en');
+    expect(resolve('one 𰻞 two 汉', english, ['zh-CN']), 'zh-Hans');
+    expect(resolve('𰻞', english, ['zh-CN']), 'zh-Hans');
     expect(resolve('please use 中文 now', english, ['zh-CN']), 'en');
     expect(resolve('打开 GitHub 页面', english, ['en', 'fr']), 'en');
     expect(resolve('東京 API', [('ja', 0.9), ('en', 0.05)], ['zh-CN']), 'ja');

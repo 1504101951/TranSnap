@@ -1,7 +1,6 @@
 import 'dart:convert';
-import 'dart:io';
+import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:pinyin/pinyin.dart';
 import 'package:pinyin/data/phrase_map.dart' show maxPhraseLengthPy;
@@ -10,32 +9,57 @@ import '../../common/utils/han.dart';
 
 typedef Reading = ({int start, int end, String label});
 
-class Readings {
-  Readings(this.mandarin, this.english);
+class _ReadingTable {
+  _ReadingTable(this._data) : _bytes = Uint8List.sublistView(_data);
 
-  final Map<String, String> mandarin;
-  final Map<String, String> english;
+  final ByteData _data;
+  final Uint8List _bytes;
+
+  int _offset(int index) =>
+      _data.getUint32(index * Uint32List.bytesPerElement, Endian.little);
+
+  String? operator [](List<int> key) {
+    var low = 0;
+    var high = _offset(0) ~/ Uint32List.bytesPerElement - 1;
+    while (low < high) {
+      final mid = (low + high) ~/ 2;
+      final start = _offset(mid);
+      var i = 0;
+      while (i < key.length && _bytes[start + i] == key[i]) {
+        i++;
+      }
+      final current = _bytes[start + i];
+      final desired = i < key.length ? key[i] : 0;
+      if (current == desired) {
+        return utf8.decode(
+          Uint8List.sublistView(_bytes, start + i + 1, _offset(mid + 1)),
+        );
+      }
+      if (current < desired) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    return null;
+  }
+}
+
+class Readings {
+  Readings._(this._mandarin, this._english);
+
+  final _ReadingTable _mandarin;
+  final _ReadingTable _english;
 
   static final _words = RegExp(r"[a-zA-Z]+(?:['’][a-zA-Z]+)*");
   static final Future<Readings> shared = load();
 
   static Future<Readings> load() async {
-    final mandarin = await rootBundle.load(
-      'assets/pronunciation/mandarin.json.gz',
-    );
-    final english = await rootBundle.load(
-      'assets/pronunciation/english.json.gz',
-    );
-    return compute(_decode, (mandarin, english));
-  }
-
-  static Readings _decode((ByteData, ByteData) data) {
-    Map<String, String> table(ByteData bytes) {
-      final decoded = utf8.decode(gzip.decode(Uint8List.sublistView(bytes)));
-      return (jsonDecode(decoded) as Map).cast<String, String>();
-    }
-
-    return Readings(table(data.$1), table(data.$2));
+    final (mandarin, english) = await (
+      rootBundle.load('assets/pronunciation/mandarin.bin'),
+      rootBundle.load('assets/pronunciation/english.bin'),
+    ).wait;
+    return Readings._(_ReadingTable(mandarin), _ReadingTable(english));
   }
 
   static const _phrases = {
@@ -57,7 +81,7 @@ class Readings {
     if (base == 'en') {
       for (final word in _words.allMatches(text)) {
         final key = word[0]!.toLowerCase().replaceAll('’', "'");
-        final label = english[key];
+        final label = _english[key.codeUnits];
         if (label != null) {
           yield (start: word.start, end: word.end, label: label);
         }
@@ -96,7 +120,7 @@ class Readings {
               char,
               PinyinFormat.WITH_TONE_MARK,
             ).firstOrNull ??
-            mandarin[char];
+            _mandarin[utf8.encode(char)];
         if (syllable != null && syllable.isNotEmpty) {
           yield (start: position, end: position + char.length, label: syllable);
         }

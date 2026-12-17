@@ -70,12 +70,14 @@ void main() {
       '\u{31350}\u{2EBF0}\u{2F801}㐀',
       'café au lait',
       'a' * 40,
+      '\u{10780}' * 40,
     ]) {
       expect(SelectionSession.isDictionaryTerm(term), isTrue, reason: term);
     }
     for (final term in [
       'one two three four',
       'a' * 41,
+      '\u{10780}' * 41,
       '中华人民共和',
       '𰻞' * 5,
       'Hello, world',

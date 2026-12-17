@@ -11,6 +11,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
     private var channel: FlutterMethodChannel?
     private var pendingStartup: WindowEngine.Startup?
     private var idleRelease: DispatchWorkItem?
+    private let idleReleaseDelay: TimeInterval
     private var window: NSWindow?
     private var player: AVPlayer?
     private weak var playerView: AVPlayerView?
@@ -50,8 +51,9 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
 
     var hasPendingCapture: Bool { CapturePresentation.hasPendingCapture(discarding: discarding, phase: service.phase) }
 
-    init(screenshot: ScreenshotWindowController) {
+    init(screenshot: ScreenshotWindowController, idleReleaseDelay: TimeInterval = AppConstants.captureEngineIdleReleaseDelay) {
         self.screenshot = screenshot
+        self.idleReleaseDelay = idleReleaseDelay
         super.init()
         service.onChange = { [weak self] _ in
             guard let self else { return }
@@ -119,7 +121,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
             self.releaseEngine()
         }
         idleRelease = release
-        DispatchQueue.main.asyncAfter(deadline: .now() + AppConstants.captureEngineIdleReleaseDelay, execute: release)
+        DispatchQueue.main.asyncAfter(deadline: .now() + idleReleaseDelay, execute: release)
     }
 
     func prepare(source: [String: Any], scrolling: Bool, region: MediaCaptureService.Region?) throws {

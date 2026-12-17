@@ -15,8 +15,6 @@ import '../common/constants/screenshot/screenshot_enums.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:lucide_icons_flutter/lucide_icons_weights.dart'
-    show LucideIcons500;
 import 'package:flutter/services.dart';
 import 'package:motor/motor.dart';
 
@@ -105,27 +103,19 @@ class _SettingsPageState extends State<_SettingsPage>
   final _gifMaximumWidth = TextEditingController();
   late final ScrollController _contentScroll;
   late final SettingsSession _session;
+  final _selectedRow = GlobalKey();
+  SettingsPage? _visiblePage;
   String? _mcpHelperPath;
 
   bool _has(PlatformCapability capability) => _session.has(capability);
 
   late final List<NativeGlassSidebarSection<SettingsPage>> _sidebarSections = [
     (
-      title: '通用',
-      icon: LucideIcons.sliders,
-      value: null,
-      children: {
-        SettingsPage.general: SettingsApp.generalTitle(widget.capabilities),
-        SettingsPage.personalization: '个性化',
-      },
-    ),
-    (
       title: '翻译',
       icon: LucideIcons.languages,
       value: null,
       children: {
         SettingsPage.languages: '语言与服务',
-        SettingsPage.services: '服务列表',
         SettingsPage.shortcuts: '快捷键',
         SettingsPage.exclusions: '排除应用',
       },
@@ -155,10 +145,13 @@ class _SettingsPageState extends State<_SettingsPage>
         },
       ),
     (
-      title: '系统设置',
-      icon: LucideIcons500.settings,
+      title: '通用',
+      icon: LucideIcons.sliders,
       value: null,
       children: {
+        SettingsPage.general: SettingsApp.generalTitle(widget.capabilities),
+        SettingsPage.personalization: '个性化',
+        SettingsPage.services: '服务列表',
         if (_has(PlatformCapability.mcp)) SettingsPage.mcp: 'MCP',
         SettingsPage.about: '关于',
       },
@@ -229,7 +222,14 @@ class _SettingsPageState extends State<_SettingsPage>
   }
 
   void _rebuild() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    if (_session.settings != null && _visiblePage != _session.page) {
+      _visiblePage = _session.page;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _selectedRow.currentContext?.findRenderObject()?.showOnScreen();
+      });
+    }
+    setState(() {});
   }
 
   Future<void> _addSticker() async {
@@ -388,6 +388,7 @@ class _SettingsPageState extends State<_SettingsPage>
         children: [
           NativeGlassSidebar<SettingsPage>(
             key: const ValueKey('settings-sidebar'),
+            selectedRowKey: _selectedRow,
             value: _session.page,
             sections: _sidebarSections,
             topPadding: GlassMetrics.sidebarTopInset,

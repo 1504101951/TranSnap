@@ -135,6 +135,9 @@ void main() {
       end: 2000,
     );
     save('resume', segments: [local, remote, tail]);
+    final partial = store.list().single;
+    expect(partial.status, MeetingStatus.transcribing);
+    expect(partial.progress, 66);
     store.saveSummary('resume', text: '原总结');
     db.close();
     db = sqlite3.open('${folder.path}/history.sqlite');
@@ -163,6 +166,7 @@ void main() {
       }
       throw MissingPluginException(call.method);
     });
+    expect(store.get('resume', unfinishedOnly: true)?.segments, hasLength(3));
     await jobs.run(store.unfinished.single);
     expect(store.get('resume')!.info.status, MeetingStatus.failed);
     expect(store.get('resume')!.segments.map((part) => part.text), [
@@ -192,6 +196,7 @@ void main() {
     ]);
     expect(finished.summary, '原总结');
     expect(finished.info.status, MeetingStatus.summarized);
+    expect(store.get('resume', unfinishedOnly: true), isNull);
     expect(store.unfinished, isEmpty);
     expect(jobs.busy, isFalse);
   });

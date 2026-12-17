@@ -87,11 +87,22 @@ class SettingsSession extends ChangeNotifier {
     }
   }
 
-  Future<void> model(SpeechModel kind, ModelAction action) async {
+  Future<void> model(
+    SpeechModel kind,
+    ModelAction action, {
+    bool fromFolder = false,
+  }) async {
     try {
+      String? source;
+      if (fromFolder) {
+        source = await channel.invokeMethod<String>(
+          MethodNames.chooseDirectory,
+        );
+        if (_disposed || source == null) return;
+      }
       final installed = await channel.invokeMethod<bool>(
         DartEngineMethodNames.speechModel,
-        {'kind': kind.name, 'action': action.name},
+        {'kind': kind.name, 'action': action.name, 'source': ?source},
       );
       if (_disposed || action == ModelAction.cancel) return;
       if (action == ModelAction.install && installed != true) return;
@@ -548,7 +559,7 @@ class SettingsSession extends ChangeNotifier {
 
   Future<void> chooseScreenshotDirectory() async {
     final path = await channel.invokeMethod<String>(
-      MethodNames.chooseScreenshotDirectory,
+      MethodNames.chooseDirectory,
     );
     if (_disposed || path == null) return;
     edit(() => _settings!.screenshotSaveDirectory = path);

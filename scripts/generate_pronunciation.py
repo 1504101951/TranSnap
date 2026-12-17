@@ -1,6 +1,5 @@
-import gzip
-import json
 import re
+import struct
 import sys
 from pathlib import Path
 
@@ -36,10 +35,16 @@ def ipa(sequence):
 
 
 def write_table(name, entries):
-    destination = Path('assets/pronunciation') / (name + '.json.gz')
+    destination = Path('assets/pronunciation') / (name + '.bin')
     destination.parent.mkdir(parents=True, exist_ok=True)
-    data = json.dumps(entries, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
-    destination.write_bytes(gzip.compress(data.encode('utf-8'), mtime=0))
+    offsets = bytearray()
+    records = bytearray()
+    index_bytes = (len(entries) + 1) * 4
+    for key, pronunciation in sorted(entries.items()):
+        offsets.extend(struct.pack('<I', index_bytes + len(records)))
+        records.extend(f'{key}\0{pronunciation}'.encode('utf-8'))
+    offsets.extend(struct.pack('<I', index_bytes + len(records)))
+    destination.write_bytes(offsets + records)
     print(name, len(entries))
 
 

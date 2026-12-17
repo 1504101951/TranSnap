@@ -8,6 +8,7 @@ final class SpeechCapture: NSObject, SCStreamOutput, SCStreamDelegate {
         let recording: MeetingAudio?
         let recognize: Bool
         let caption: SystemRecognition?
+        let captionAudio: VoicePCM.Stream?
         var paused = false
         var failure: Error?
 
@@ -17,6 +18,7 @@ final class SpeechCapture: NSObject, SCStreamOutput, SCStreamDelegate {
             self.recording = recording
             self.recognize = recognize
             self.caption = caption
+            captionAudio = recording == nil && recognize ? VoicePCM.Stream(to: caption?.format ?? VoicePCM.speech) : nil
         }
     }
 
@@ -75,6 +77,7 @@ final class SpeechCapture: NSObject, SCStreamOutput, SCStreamDelegate {
             try item.recording?.setPaused(value, at: Self.now) { source, audio in
                 try self.deliver(item, source, audio)
             }
+            if value { item.captionAudio?.reset() }
             item.paused = value
         }
     }
@@ -118,12 +121,7 @@ final class SpeechCapture: NSObject, SCStreamOutput, SCStreamDelegate {
 
     private func deliver(_ item: Subscription, _ source: SoundSource, _ audio: [Float]) throws {
         guard item.recognize else { return }
-        let data = try VoicePCM.pcm16(audio)
-        if let caption = item.caption {
-            try caption.add(data)
-        } else {
-            samples?(item.id, source, data)
-        }
+        samples?(item.id, source, try VoicePCM.pcm16(audio))
     }
 
     private func writePending(_ item: Subscription, final: Bool = false) {
@@ -140,26 +138,27 @@ final class SpeechCapture: NSObject, SCStreamOutput, SCStreamDelegate {
 
     private func receive(_ buffer: AVAudioPCMBuffer, source: SoundSource, time: TimeInterval) {
         guard buffer.frameLength > 0 else { return }
-        do {
-            let format = AVAudioFormat(standardFormatWithSampleRate: VoicePCM.rate, channels: 1)!
-            let mono = try VoicePCM.convert(buffer, to: format)
-            let samples = Array(UnsafeBufferPointer(start: mono.floatChannelData![0], count: Int(mono.frameLength)))
-            let now = Self.now
-            let stamp = time.isFinite && abs(time - now) < 1 ? time : now - Double(samples.count) / VoicePCM.rate
-            for item in subscriptions.values where !item.paused && item.sources.contains(source) && item.failure == nil {
+        for item in subscriptions.values where !item.paused && item.sources.contains(source) && item.failure == nil {
+            do {
                 if let recording = item.recording {
-                    recording.append(samples, from: source, at: stamp)
-                } else {
-                    do {
-                        try deliver(item, source, samples)
-                    } catch {
-                        item.failure = error
-                        failed?(item.id, error.localizedDescription)
+                    let mono = try VoicePCM.convert(buffer, to: VoicePCM.source)
+                    let audio = Array(UnsafeBufferPointer(start: mono.floatChannelData![0], count: Int(mono.frameLength)))
+                    let now = Self.now
+                    let stamp = time.isFinite && abs(time - now) < 1 ? time : now - Double(audio.count) / VoicePCM.rate
+                    recording.append(audio, from: source, at: stamp)
+                } else if let converter = item.captionAudio {
+                    let pcm = try converter.convert(buffer)
+                    guard pcm.frameLength > 0 else { continue }
+                    if let caption = item.caption {
+                        caption.add(pcm)
+                    } else {
+                        samples?(item.id, source, VoicePCM.pcm16(pcm))
                     }
                 }
+            } catch {
+                item.failure = error
+                failed?(item.id, error.localizedDescription)
             }
-        } catch {
-            fail(source, error)
         }
     }
 

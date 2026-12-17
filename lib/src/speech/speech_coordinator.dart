@@ -329,7 +329,7 @@ class SpeechCoordinator {
       options: _meetingOptions,
       autoTranscribe: automatic,
       identifySpeakers: prefs.identifySpeakers,
-      autoSummary: prefs.autoSummary,
+      autoSummary: settings().autoSummarize,
     );
     try {
       final started = await _native.invokeMethod<int>(MethodNames.beginSpeech, {
@@ -377,6 +377,11 @@ class SpeechCoordinator {
     if (!exiting) unawaited(_completeMeeting(id, pending: pending));
   }
 
+  Future<void> _showMeeting(String id) => _native.invokeMethod<void>(
+    MethodNames.showMeeting,
+    {'id': id, 'path': store.audio(id).path},
+  );
+
   Future<bool> _command(Map args) async {
     switch (SpeechAction.values.byName(args['action'] as String)) {
       case SpeechAction.captions:
@@ -386,8 +391,9 @@ class SpeechCoordinator {
           await _startCaption();
         }
       case SpeechAction.meeting:
-        if (recording.active) {
+        if (recording.id case final id?) {
           await _endMeeting();
+          await _showMeeting(id);
         } else {
           await _beginMeeting();
         }
@@ -507,7 +513,10 @@ class SpeechCoordinator {
     final model = models[kind]!;
     switch (ModelAction.values.byName(args['action'] as String)) {
       case ModelAction.install:
-        final installed = await model.install();
+        final source = args['source'] as String?;
+        final installed = await model.install(
+          source: source == null ? null : Directory(source),
+        );
         if (installed &&
             _openingSettings &&
             _captionOpen &&
@@ -574,13 +583,7 @@ class SpeechCoordinator {
             'recognition': _selection(catalog).toMap(),
           };
         case DartEngineMethodNames.openMeeting:
-          final item = store.get(id!);
-          if (item != null) {
-            await _native.invokeMethod<void>(MethodNames.showMeeting, {
-              'id': id,
-              'path': item.path,
-            });
-          }
+          if (store.contains(id!)) await _showMeeting(id);
         case DartEngineMethodNames.meetingEdit:
           store.rename(
             id!,

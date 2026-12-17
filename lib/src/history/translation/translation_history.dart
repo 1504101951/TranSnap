@@ -75,7 +75,9 @@ CREATE TABLE IF NOT EXISTS history_meta (
       );
     }
     database.execute('''CREATE INDEX IF NOT EXISTS history_completed_order
-      ON translation_history(completed_at DESC, id DESC)''');
+      ON translation_history(completed_at DESC, id DESC);
+      CREATE INDEX IF NOT EXISTS history_source_order
+      ON translation_history(source_label, completed_at)''');
     database.execute('''
 INSERT INTO history_meta(key, value) VALUES('recording', '1')
 ON CONFLICT(key) DO NOTHING
@@ -160,10 +162,10 @@ ON CONFLICT(key) DO NOTHING;
   }
 
   int? _cutoff() {
-    if (!retentionConfirmed || retentionDays == 0) return null;
-    return _now()
-        .subtract(Duration(days: retentionDays))
-        .millisecondsSinceEpoch;
+    if (!retentionConfirmed) return null;
+    final days = retentionDays;
+    if (days == 0) return null;
+    return _now().subtract(Duration(days: days)).millisecondsSinceEpoch;
   }
 
   void _prune() {
@@ -188,8 +190,9 @@ ON CONFLICT(key) DO NOTHING;
     final cutoff = _cutoff();
     return [
       for (final row in database.select(
-        "SELECT DISTINCT COALESCE(NULLIF(source_label, ''), ?) AS source FROM translation_history"
-        '${cutoff == null ? '' : ' WHERE completed_at >= ?'} ORDER BY source COLLATE NOCASE',
+        "SELECT DISTINCT COALESCE(NULLIF(source_label, ''), ?) AS source "
+        'FROM translation_history GROUP BY source_label '
+        '${cutoff == null ? '' : 'HAVING max(completed_at) >= ? '}ORDER BY source COLLATE NOCASE',
         [unknownSource, ?cutoff],
       ))
         row['source'] as String,
@@ -277,8 +280,12 @@ ON CONFLICT(key) DO NOTHING;
       parameters.addAll([query, query]);
     }
     if (source != null && source.isNotEmpty) {
-      conditions.add("COALESCE(NULLIF(source_label, ''), ?) = ?");
-      parameters.addAll([unknownSource, source]);
+      conditions.add(
+        source == unknownSource
+            ? "(source_label IS NULL OR source_label = '' OR source_label = ?)"
+            : 'source_label = ?',
+      );
+      parameters.add(source);
     }
     if (from != null) {
       conditions.add('completed_at >= ?');

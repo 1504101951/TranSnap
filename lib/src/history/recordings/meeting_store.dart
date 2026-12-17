@@ -34,6 +34,12 @@ CREATE TABLE IF NOT EXISTS meeting_segments (
   name TEXT,
   PRIMARY KEY(meeting, start, source)
 );
+CREATE INDEX IF NOT EXISTS meeting_incomplete ON meeting_segments(meeting, error)
+WHERE text IS NULL;
+CREATE INDEX IF NOT EXISTS meeting_speaker ON meeting_segments(meeting, speaker)
+WHERE speaker IS NOT NULL;
+CREATE INDEX IF NOT EXISTS meeting_names ON meeting_segments(meeting)
+WHERE name IS NOT NULL;
 CREATE TABLE IF NOT EXISTS meeting_summaries (
   meeting TEXT PRIMARY KEY,
   summary TEXT,
@@ -188,12 +194,23 @@ UPDATE meeting_segments SET text=?, error=? WHERE meeting=? AND start=? AND sour
     String? error,
   }) {
     _write(id, () {
-      for (final entry in labels.entries) {
-        database.execute(
+      if (labels.isNotEmpty) {
+        final update = database.prepare(
           '''
 UPDATE meeting_segments SET speaker=?, name=NULL WHERE meeting=? AND start=? AND source=?''',
-          [entry.value, id, entry.key.start, entry.key.source.name],
         );
+        try {
+          for (final entry in labels.entries) {
+            update.execute([
+              entry.value,
+              id,
+              entry.key.start,
+              entry.key.source.name,
+            ]);
+          }
+        } finally {
+          update.close();
+        }
       }
       database.execute(
         'UPDATE meetings SET speakers_pending=0,speaker_error=? WHERE id=?',
@@ -241,32 +258,47 @@ ON CONFLICT(meeting) DO UPDATE SET summary=coalesce(excluded.summary,summary), e
     });
   }
 
-  List<String> get unfinished => [
-    for (final row in database.select('''
-SELECT id FROM meetings m WHERE speakers_pending OR summary_pending OR EXISTS(
+  static const _unfinished =
+      '''(m.speakers_pending OR m.summary_pending OR EXISTS(
  SELECT 1 FROM meeting_segments WHERE meeting=m.id AND text IS NULL AND error IS NULL
-) ORDER BY started'''))
+))''';
+
+  List<String> get unfinished => [
+    for (final row in database.select(
+      'SELECT id FROM meetings m WHERE $_unfinished ORDER BY started',
+    ))
       row['id'] as String,
   ];
 
   static const _select = '''
-SELECT m.*, s.summary, s.error AS summary_error, count(t.start) AS total,
- count(t.error) AS failures, count(t.text) AS completed,
- max(t.speaker) AS speakers, count(t.name) AS renamed
-FROM meetings m LEFT JOIN meeting_summaries s ON s.meeting=m.id
-LEFT JOIN meeting_segments t ON t.meeting=m.id''';
+SELECT m.*, s.summary, s.error AS summary_error,
+ EXISTS(SELECT 1 FROM meeting_segments WHERE meeting=m.id) AS has_segments,
+ (SELECT count(*) FROM meeting_segments WHERE meeting=m.id AND text IS NULL AND error IS NULL) AS pending,
+ EXISTS(SELECT 1 FROM meeting_segments WHERE meeting=m.id AND text IS NULL AND error IS NOT NULL) AS failed,
+ (SELECT max(speaker) FROM meeting_segments WHERE meeting=m.id AND speaker IS NOT NULL) AS speakers,
+ EXISTS(SELECT 1 FROM meeting_segments WHERE meeting=m.id AND name IS NOT NULL) AS renamed
+FROM meetings m LEFT JOIN meeting_summaries s ON s.meeting=m.id''';
 
   MeetingInfo _info(Row row) {
     final id = row['id'] as String;
     final source = MeetingSource.values.byName(row['source'] as String);
-    final total = row['total'] as int;
-    final completed = row['completed'] as int;
-    final failures = row['failures'] as int;
+    final hasSegments = row['has_segments'] == 1;
+    final pending = row['pending'] as int;
+    var progress = hasSegments ? 100 : 0;
+    if (pending > 0) {
+      final total =
+          database.select(
+                'SELECT count(*) AS total FROM meeting_segments WHERE meeting=?',
+                [id],
+              ).single['total']
+              as int;
+      progress = (total - pending) * 100 ~/ total;
+    }
     final speakers = row['speakers'] as int?;
     final status = switch (true) {
-      _ when total == 0 => MeetingStatus.audio,
-      _ when completed + failures < total => MeetingStatus.transcribing,
-      _ when failures > 0 => MeetingStatus.failed,
+      _ when !hasSegments => MeetingStatus.audio,
+      _ when pending > 0 => MeetingStatus.transcribing,
+      _ when row['failed'] == 1 => MeetingStatus.failed,
       _ when row['speakers_pending'] == 1 => MeetingStatus.transcribing,
       _ when row['summary_pending'] == 1 => MeetingStatus.summarizing,
       _ when row['summary_error'] != null => MeetingStatus.summaryFailed,
@@ -300,7 +332,7 @@ GROUP BY source,speaker,name ORDER BY min(start),source''',
       source: source,
       people: people,
       status: status,
-      progress: total == 0 ? 0 : (completed + failures) * 100 ~/ total,
+      progress: progress,
     );
   }
 
@@ -311,15 +343,16 @@ GROUP BY source,speaker,name ORDER BY min(start),source''',
         '''
 $_select WHERE ?='' OR instr(lower(m.title),lower(?)) OR EXISTS(
  SELECT 1 FROM meeting_segments f WHERE f.meeting=m.id AND instr(lower(f.text),lower(?))
-) GROUP BY m.id ORDER BY m.started DESC,m.id DESC''',
+) ORDER BY m.started DESC,m.id DESC''',
         [text, text, text],
       ))
         _info(row),
     ];
   }
 
-  Meeting? get(String id) {
-    final row = database.select('$_select WHERE m.id=? GROUP BY m.id', [
+  Meeting? get(String id, {bool unfinishedOnly = false}) {
+    final filter = unfinishedOnly ? ' AND $_unfinished' : '';
+    final row = database.select('$_select WHERE m.id=?$filter', [
       id,
     ]).firstOrNull;
     if (row == null) return null;

@@ -37,6 +37,42 @@ final class MeetingAudioTests: XCTestCase {
         XCTAssertEqual(saved.maxY, area.maxY)
     }
 
+    func testCaptionResamplingMatchesContinuousAudioAcrossUnevenBuffersAndSilence() throws {
+        let quiet = tone(330, length: 48000).map { $0 * 0.02 }
+        let audio = quiet + [Float](repeating: 0, count: 4800) + tone(440, length: 48000)
+        let expected = try VoicePCM.pcm16(audio)
+        let stream = VoicePCM.Stream(to: VoicePCM.speech)
+        for chunk in [480, 512, 4800] {
+            stream.reset()
+            var actual = Data()
+            for start in stride(from: 0, to: audio.count, by: chunk) {
+                let end = min(audio.count, start + chunk)
+                let pcm = try stream.convert(VoicePCM.mono(Array(audio[start..<end])))
+                actual.append(VoicePCM.pcm16(pcm))
+            }
+            XCTAssertEqual(actual.count, expected.count)
+            XCTAssertEqual(actual, expected)
+        }
+    }
+
+    func testCaptionAudioIncludesBothStereoChannelsAndResetsBetweenInputs() throws {
+        let stream = VoicePCM.Stream(to: VoicePCM.speech)
+        let stereo = AVAudioFormat(standardFormatWithSampleRate: VoicePCM.rate, channels: 2)!
+        let buffer = AVAudioPCMBuffer(pcmFormat: stereo, frameCapacity: 4800)!
+        buffer.frameLength = buffer.frameCapacity
+        let wave = tone(700, length: 4800)
+        let zero = [Float](repeating: 0, count: 4800)
+        for channel in 0...1 {
+            stream.reset()
+            buffer.floatChannelData![channel].update(from: wave, count: wave.count)
+            buffer.floatChannelData![1 - channel].update(from: zero, count: zero.count)
+            let data = try VoicePCM.pcm16(stream.convert(buffer))
+            XCTAssertEqual(try frequency(data), 700, accuracy: 20)
+        }
+        let silent = try stream.convert(VoicePCM.mono(zero))
+        XCTAssertEqual(VoicePCM.pcm16(silent), Data(count: 3200))
+    }
+
     func testStereoAACChannelOrderAndPause() throws {
         let audio = try MeetingAudio(url: url, sources: [.microphone, .system], start: 100)
         let mic = tone(400, length: 24000)

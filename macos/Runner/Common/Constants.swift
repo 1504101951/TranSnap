@@ -271,7 +271,7 @@ enum AppConstants {
     static let systemShortcutsMethod = "systemShortcuts"
     static let symbolicHotKeysDomain = "com.apple.symbolichotkeys"
     static let symbolicHotKeysKey = "AppleSymbolicHotKeys"
-    static let chooseScreenshotDirectoryMethod = "chooseScreenshotDirectory"
+    static let chooseDirectoryMethod = "chooseDirectory"
     static let closePermissionWizardMethod = "closePermissionWizard"
     static let closeScreenshotMethod = "closeScreenshot"
     static let copyScreenshotMethod = "copyScreenshot"

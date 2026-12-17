@@ -142,12 +142,11 @@ class _McpPlatformsCardState extends State<McpPlatformsCard> {
   }
 
   Future<void> _detect(McpPlatform platform) async {
-    setState(() => _states[platform.id] = McpInstallState.checking);
     McpInstallState state;
     try {
       state = await _service!.detect(platform);
     } on McpPlatformException catch (error) {
-      state = McpInstallState.notInstalled;
+      state = McpInstallState.failed;
       _errors[platform.id] = error.message;
     }
     if (mounted) setState(() => _states[platform.id] = state);
@@ -171,7 +170,10 @@ class _McpPlatformsCardState extends State<McpPlatformsCard> {
       _errors[platform.id] = error.message;
     }
     if (!mounted) return;
-    setState(() => _workingActions.remove(platform.id));
+    setState(() {
+      _workingActions.remove(platform.id);
+      _states[platform.id] = McpInstallState.checking;
+    });
     await _detect(platform);
   }
 
@@ -234,6 +236,7 @@ class _McpPlatformsCardState extends State<McpPlatformsCard> {
                           NativeGlassStatusTone.pending,
                         McpInstallState.checking =>
                           NativeGlassStatusTone.checking,
+                        McpInstallState.failed ||
                         McpInstallState.missing ||
                         McpInstallState.notInstalled =>
                           NativeGlassStatusTone.absent,
@@ -248,10 +251,26 @@ class _McpPlatformsCardState extends State<McpPlatformsCard> {
               ),
               _textButton(
                 ValueKey('mcp-install-${platform.id}'),
-                Text(registered ? '重新安装' : '安装'),
-                canInstall
-                    ? () => _perform(platform, 'install', _service!.install)
-                    : null,
+                Text(switch (state) {
+                  McpInstallState.failed => '重新检测',
+                  _ when registered => '重新安装',
+                  _ => '安装',
+                }),
+                switch (state) {
+                  McpInstallState.failed => () {
+                    setState(() {
+                      _errors.remove(platform.id);
+                      _states[platform.id] = McpInstallState.checking;
+                    });
+                    _detect(platform);
+                  },
+                  _ when canInstall => () => _perform(
+                    platform,
+                    'install',
+                    _service!.install,
+                  ),
+                  _ => null,
+                },
                 busy: workingAction == 'install',
               ),
               const SizedBox(width: GlassMetrics.actionGap),

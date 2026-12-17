@@ -92,7 +92,7 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_PATCH=${FLUTT
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_BUILD=${FLUTTER_VERSION_BUILD}")
 
 target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
-target_compile_options(${BINARY_NAME} PRIVATE /utf-8)
+target_compile_options(${BINARY_NAME} PRIVATE /utf-8 $<$<CXX_COMPILER_ID:MSVC>:/MP>)
 target_compile_features(${BINARY_NAME} PRIVATE cxx_std_20)
 
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
@@ -112,7 +112,7 @@ add_executable(transnap-mcp "mcp_main.cpp" "mcp_peer.cpp" "mcp_pipe.cpp" "mcp_rp
 apply_standard_settings(transnap-mcp)
 target_compile_definitions(transnap-mcp PRIVATE NOMINMAX "FLUTTER_VERSION=\"${FLUTTER_VERSION}\"")
 target_compile_features(transnap-mcp PRIVATE cxx_std_20)
-target_compile_options(transnap-mcp PRIVATE /utf-8)
+target_compile_options(transnap-mcp PRIVATE /utf-8 $<$<CXX_COMPILER_ID:MSVC>:/MP>)
 target_include_directories(transnap-mcp PRIVATE "${FLUTTER_MANAGED_DIR}/ephemeral/cpp_client_wrapper/include")
 target_link_libraries(transnap-mcp PRIVATE "advapi32.lib" "windowsapp.lib")
 add_dependencies(transnap-mcp flutter_assemble)

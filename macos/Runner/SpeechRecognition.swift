@@ -4,7 +4,7 @@ import Speech
 final class SystemRecognition {
     private let module: SpeechTranscriber
     private let analyzer: SpeechAnalyzer
-    private let format: AVAudioFormat
+    let format: AVAudioFormat
     private let sequence = AsyncStream<AnalyzerInput>.makeStream()
     private var reader: Task<String, Error>?
 
@@ -73,9 +73,8 @@ final class SystemRecognition {
         }
     }
 
-    func add(_ data: Data) throws {
-        let converted = try VoicePCM.convert(VoicePCM.input(data), to: format)
-        sequence.continuation.yield(AnalyzerInput(buffer: converted))
+    func add(_ buffer: AVAudioPCMBuffer) {
+        sequence.continuation.yield(AnalyzerInput(buffer: buffer))
     }
 
     func cancel() async {
@@ -88,7 +87,7 @@ final class SystemRecognition {
         let session = try await SystemRecognition(language: language, progressive: false) { _, _ in }
         do {
             try await session.start(failure: { _ in })
-            try session.add(data)
+            session.add(try VoicePCM.convert(VoicePCM.input(data), to: session.format))
             session.sequence.continuation.finish()
             try await session.analyzer.finalizeAndFinishThroughEndOfInput()
             return try await session.reader!.value

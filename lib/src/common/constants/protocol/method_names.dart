@@ -101,7 +101,7 @@ abstract final class MethodNames {
 
   static const systemShortcuts = 'systemShortcuts';
 
-  static const chooseScreenshotDirectory = 'chooseScreenshotDirectory';
+  static const chooseDirectory = 'chooseDirectory';
 
   static const closePermissionWizard = 'closePermissionWizard';
 

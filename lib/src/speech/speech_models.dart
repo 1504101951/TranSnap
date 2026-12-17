@@ -103,8 +103,10 @@ class SpeechModels {
     final client = _metadata = HttpClient()
       ..connectionTimeout = NetworkLimits.connectionTimeout;
     try {
-      final request = await client.getUrl(base.resolve('models.json'));
-      final response = await request.close().timeout(NetworkLimits.idleTimeout);
+      final response = await VerifiedDownload.open(
+        client,
+        base.resolve('models.json'),
+      );
       if (response.statusCode != HttpStatus.ok) {
         throw HttpException('HTTP ${response.statusCode}');
       }
@@ -200,10 +202,21 @@ class SpeechModels {
         item['sha256'];
   }
 
-  Future<bool> install() async {
+  Future<bool> install({Directory? source}) async {
     if (installed) return true;
     if (_transfer != null) {
       throw PlatformException(code: ErrorCodes.modelBusy, message: '模型正在下载。');
+    }
+    if (source != null) {
+      if (manifest.isEmpty) throw const FormatException('缺少模型校验信息，请先联网获取。');
+      final path = source.resolveSymbolicLinksSync();
+      for (final folder in [directory, _staging]) {
+        if (!folder.existsSync()) continue;
+        final root = folder.resolveSymbolicLinksSync();
+        if (path == root || path.startsWith('$root${Platform.pathSeparator}')) {
+          throw const FormatException('请选择模型安装目录之外的文件夹。');
+        }
+      }
     }
     final transfer = _transfer = VerifiedDownload(
       downloadError: ErrorCodes.modelDownload,
@@ -236,7 +249,22 @@ class SpeechModels {
       for (final item in _files) {
         final name = item['file'] as String;
         final file = File('${stage.path}/$name');
-        if (await _verified(file, item)) {
+        if (source != null) {
+          final original = File('${source.path}/$name');
+          if (!original.existsSync()) throw FormatException('所选文件夹缺少「$name」。');
+          if (original.lengthSync() != item['size']) {
+            throw FormatException('「$name」大小不符，请检查文件版本。');
+          }
+          await original.copy(file.path);
+          if (!await _verified(file, item)) {
+            file.deleteSync();
+            throw PlatformException(
+              code: ErrorCodes.modelChecksum,
+              message: '「$name」SHA-256 校验失败，请检查文件。',
+            );
+          }
+          advance(item['size'] as int);
+        } else if (await _verified(file, item)) {
           advance(item['size'] as int);
         } else {
           final success = await transfer.fetch(
@@ -283,6 +311,11 @@ class SpeechModels {
       if (!_complete(stage)) throw const FileSystemException('模型缺少必要文件，请重试。');
       for (final file in archives) {
         file.deleteSync();
+      }
+      for (final item in _files) {
+        final file = File('${stage.path}/${item['file']}');
+        final partial = VerifiedDownload.partialFile(file);
+        if (partial.existsSync()) partial.deleteSync();
       }
       if (_files.any((file) => file['role'] == 'asr')) {
         File('${stage.path}/models.json')

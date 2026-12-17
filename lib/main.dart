@@ -114,6 +114,7 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
     },
   );
   late final FontLibrary fonts;
+  late final SpeechCoordinator? speech;
   final updates = AppUpdates(bridge);
   final settings = SettingsController(
     initial: initial,
@@ -136,6 +137,7 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
       session.inputProvider = providerForInput(candidate, bridge);
       session.serviceChoices = () => serviceChoices(candidate, capabilities);
       live.noteSettings(candidate);
+      speech?.captions.translator.noteSettings(candidate);
       userLanguages = LanguageDetection.preferred(candidate.toMap());
       unawaited(fonts.noteSelection(candidate.fontSet));
     },
@@ -184,7 +186,7 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
     ),
   );
   const native = MethodChannel(ChannelNames.platform);
-  final speech = capabilities.contains(PlatformCapability.speech)
+  speech = capabilities.contains(PlatformCapability.speech)
       ? SpeechCoordinator(
           store: MeetingStore(
             database,

@@ -12,6 +12,7 @@ void main() {
   testWidgets('两行音标分别位于对应正文字形上方，文本只含正文', (tester) async {
     const value = 'hi\nhi';
     final boundary = GlobalKey();
+    final dictionary = await tester.runAsync(() => Readings.shared);
     await tester.pumpWidget(
       MaterialApp(
         home: Center(
@@ -26,7 +27,7 @@ void main() {
                   color: Color(0xFFFF0000),
                   decoration: TextDecoration.none,
                 ),
-                Readings({}, {'hi': '/haɪ/'}),
+                dictionary!,
                 'en',
               ).build(),
             ),

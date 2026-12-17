@@ -13,7 +13,10 @@ final class SelectionMonitor {
     var interceptHotKey: (@MainActor (GlobalHotKey) -> Bool)?
     var onRecordHotKey: (@MainActor (HotKeyBinding) -> Bool)?
     var onRouteScreenshotHotKey: (@MainActor (HotKeyBinding) -> Bool)?
-    var onScreenshotHotKey: (@MainActor () -> Void)?
+    var onScreenshotHotKey: (@MainActor (NSMenu?) -> Void)?
+    private let screenshotKeys = ScreenshotKeyRouter()
+    private weak var trackingMenu: NSMenu?
+    private var menuObservers: [NSObjectProtocol] = []
     private var pointerGeneration = 0
     private var keyGeneration = 0
     private var keyEvents: Task<Void, Never>?
@@ -67,26 +70,7 @@ final class SelectionMonitor {
                 let monitor = Unmanaged<SelectionMonitor>.fromOpaque(context).takeUnretainedValue()
                 Task { @MainActor in
                     guard let entry = monitor.hotKeys.first(where: { $0.value.id == identifier.id }) else { return }
-                    if monitor.onRecordHotKey?(entry.value.binding) == true {
-                        return
-                    }
-                    if monitor.onRouteScreenshotHotKey?(entry.value.binding) == true {
-                        return
-                    }
-                    switch entry.key {
-                    case .captions:
-                        monitor.bridge?.voice.command(.captions)
-                    case .meeting:
-                        monitor.bridge?.voice.command(.meeting)
-                    case .screenshot:
-                        monitor.onScreenshotHotKey?()
-                    case .translate:
-                        if monitor.interceptHotKey?(.translate) == true { return }
-                        monitor.capture(gesture: .hotkey)
-                    case .input:
-                        if monitor.interceptHotKey?(.input) == true { return }
-                        monitor.capture(gesture: .inputHotkey)
-                    }
+                    monitor.routeHotKey(entry.key, binding: entry.value.binding)
                 }
                 return noErr
             }, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &hotKeyHandler)
@@ -157,8 +141,62 @@ final class SelectionMonitor {
         }
     }
 
+    @MainActor
+    private func routeHotKey(_ purpose: GlobalHotKey, binding: HotKeyBinding) {
+        if onRecordHotKey?(binding) == true {
+            return
+        }
+        if onRouteScreenshotHotKey?(binding) == true {
+            return
+        }
+        switch purpose {
+        case .captions:
+            bridge?.voice.command(.captions)
+        case .meeting:
+            bridge?.voice.command(.meeting)
+        case .screenshot:
+            onScreenshotHotKey?(trackingMenu)
+        case .translate:
+            if interceptHotKey?(.translate) == true { return }
+            capture(gesture: .hotkey)
+        case .input:
+            if interceptHotKey?(.input) == true { return }
+            capture(gesture: .inputHotkey)
+        }
+    }
+
+    @MainActor
+    func handleScreenshotKey(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown,
+              let binding = hotKeys[.screenshot]?.binding,
+              binding.keyCode == UInt32(event.keyCode), !SyntheticEvent.isMarked(event) else { return false }
+        let modifiers = AppConstants.shortcutModifierNames.reduce(UInt32(0)) { value, item in
+            event.modifierFlags.contains(item.flag) ? value | item.carbon : value
+        }
+        guard modifiers == binding.modifiers else { return false }
+        if !event.isARepeat { routeHotKey(.screenshot, binding: binding) }
+        return true
+    }
+
     func start() {
         stopMonitors()
+        screenshotKeys.onKeyEvent = { [weak self] event in
+            MainActor.assumeIsolated { self?.handleScreenshotKey(event) == true }
+        }
+        screenshotKeys.install(global: false)
+        let center = NotificationCenter.default
+        menuObservers = [
+            center.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] event in
+                guard let self, let menu = event.object as? NSMenu else { return }
+                self.trackingMenu = menu
+                self.screenshotKeys.install(global: AccessibilitySelection.isTrusted(prompt: false))
+            },
+            center.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: .main) { [weak self] event in
+                guard let self, self.trackingMenu === event.object as? NSMenu else { return }
+                self.trackingMenu = nil
+                self.screenshotKeys.install(global: false)
+            },
+        ]
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), AppConstants.axMessagingTimeout)
         let mouseMask: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseUp]
         localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: mouseMask) { [weak self] event in
@@ -206,6 +244,10 @@ final class SelectionMonitor {
     }
 
     private func stopMonitors() {
+        for observer in menuObservers { NotificationCenter.default.removeObserver(observer) }
+        menuObservers.removeAll()
+        trackingMenu = nil
+        screenshotKeys.remove()
         for monitor in [localMouseMonitor, globalMouseMonitor, keyboardMonitor].compactMap({ $0 }) {
             NSEvent.removeMonitor(monitor)
         }

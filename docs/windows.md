@@ -11,7 +11,7 @@ Windows x64 版本**待真机验收**。最低系统为 Windows 10 2004（build 
 
 ### 应用内更新
 
-1. 在托盘或「设置 → 系统设置 → 关于」点击「检查更新」。关于页显示版本号与构建号。「自动检查更新」默认开启，启动时及每 86400 秒检查 [appcast-windows.xml](https://github.com/1504101951/TranSnap/releases/download/appcast/appcast-windows.xml)。主 Dart 引擎负责定时，关闭时取消计时器，间隔为 0，仅手动检查。WinSparkle 的定时检查单独禁用，因为它会将小于 3600 秒的间隔提高到 3600 秒。
+1. 在托盘或「设置 → 通用 → 关于」点击「检查更新」。关于页显示版本号与构建号。「自动检查更新」默认开启，启动时及每 86400 秒检查 [appcast-windows.xml](https://github.com/1504101951/TranSnap/releases/download/appcast/appcast-windows.xml)。主 Dart 引擎负责定时，关闭时取消计时器，间隔为 0，仅手动检查。WinSparkle 的定时检查单独禁用，因为它会将小于 3600 秒的间隔提高到 3600 秒。
 2. `win_sparkle_set_app_build_version` 使用 `FLUTTER_VERSION_BUILD`，对应 `pubspec.yaml` 中 `+` 后的正整数。每次发布都要递增。WinSparkle 只提示 `sparkle:version` 更高的版本，`sparkle:shortVersionString` 用于展示。
 3. 用户确认后下载对应标签下的 `TranSnap-Setup.exe`。WinSparkle 以 `Runner.rc` 中类型为 `EDDSA` 的 `EdDSAPub` 资源校验 `sparkle:edSignature`。Windows 发布任务通过 `scripts/windows-sign-update.mjs` 使用 Node.js 内置的 Ed25519 签名。脚本从环境变量 `SPARKLE_ED_PRIVATE_KEY` 读取 Base64 编码的 32 字节种子，核对派生公钥与 `EdDSAPub` 后签名安装程序。私钥不落盘，签名后清除环境变量。应用内验签与 Windows Authenticode 相互独立。
 4. `win_sparkle_set_can_shutdown_callback` 在启动安装程序前向主线程查询退出流程使用的 `CaptureController::Pending()`。活动采集、未处理结果或查询失败都会阻止安装，WinSparkle 提示处理未保存内容。处理后可重试。清单通过 `sparkle:installerArguments` 传入上述静默参数，安装程序请求实例退出，`[Run]` 使用 `nowait`，静默安装也会启动应用。
@@ -26,7 +26,7 @@ Windows x64 版本**待真机验收**。最低系统为 Windows 10 2004（build 
 5. 录屏按选区、显示器或应用采集，输出无音轨的 30 fps H.264 MP4。可逐帧裁剪、播放、复制文件、保存 MP4 或导出 GIF、APNG。复制的视频位于 `%TEMP%\TranSnap-Clipboard`，关闭结果窗口后仍可粘贴，下次启动清理。Windows 提供五种自绘点击特效，隐藏 macOS 系统特效与 WebM 导出。长截图支持手动滚动和自动滚动，自动模式优先用 UI Automation 的 ScrollPattern。
 6. 录制目标行可开启实时翻译，是否写入视频由实时录屏偏好决定。暂停、恢复与重新开始都会重置画面去重状态。译文盖层在截图编辑时收起，同步录制的视频包含可见译文。
 7. `%APPDATA%\TranSnap` 下的 `preferences.json`、`translation_history.sqlite`、`ScreenshotHistory`、`Fonts`、`Stickers`、`control.log` 分别保存偏好、数据库、历史图片、下载字体、贴纸与操控记录。服务凭据由 Windows 凭据管理器保存，目标为 `TranSnap/credentials/<服务标识>`。登录启动写入当前用户的 `Run` 项。导出根目录默认是用户「图片」下的「截图」，再按截图、视频、gif、apng 和本地日期分目录。
-8. 在「语音 → 识别」下载本机模型。WASAPI 系统回环、麦克风和已有录音统一使用本机 sherpa-onnx，Silero VAD 按停顿切句，SenseVoice int8 识别整句，支持中英日韩粤。选择 OpenAI 转录时会把声音上传到已配置的服务。录音位于应用数据目录下的 `Recordings`，按需下载的识别与说话人区分模型位于 `SpeechModels`。用户可在「语音」中卸载模型。
+8. 在「语音 → 识别」下载本机模型。WASAPI 系统回环、麦克风和已有录音统一使用本机 sherpa-onnx，Silero VAD 按停顿切句，SenseVoice int8 识别整句，支持中英日韩粤。选择 OpenAI 转录时会把声音上传到已配置的服务。录音位于应用数据目录下的 `Recordings`，按需下载的识别与说话人区分模型位于 `SpeechModels`。取得校验清单后可在模型菜单选择「从文件夹导入…」，使用 [models-v1](https://github.com/1504101951/TranSnap/releases/tag/models-v1) 中同一组的所有原始文件。识别需要 SenseVoice 压缩包与 Silero VAD，区分说话人需要分段与声纹两个 ONNX 文件。保留原文件名，无需解压。用户可在「语音」中卸载模型。
 9. 托盘「翻译文档…」可选 PDF 或多张图片，PDF 经 Windows.Data.Pdf 渲染后复用截图 OCR。托盘图标不接收拖放。验收时分别测试有文字层与扫描版 PDF、自然排序图片、失败页重试和部分导出。
 
 ## 3. 本地 MCP
@@ -39,7 +39,7 @@ Windows x64 版本**待真机验收**。最低系统为 Windows 10 2004（build 
 
 | 客户端 | Windows 接入位置 |
 | --- | --- |
-| Claude Code、Codex、Grok | 根据 PATH 和 PATHEXT 查找 `claude`、`codex`、`grok`，npm 的 .cmd 通过命令解释器启动 |
+| Claude Code、Codex、Grok | 根据 PATH 和 PATHEXT 查找 `claude`、`codex`、`grok`，npm 的 .cmd 通过命令解释器启动。Claude Code 检测读取用户配置目录下的 .claude.json，安装与删除通过 CLI 完成 |
 | Claude 桌面 | `%APPDATA%\Claude\claude_desktop_config.json` |
 | Pi Agent | `%USERPROFILE%\.pi\agent\mcp.json` |
 | DeepSeek Harness | `%DSH_HOME%\cordis.patch.yml`，未设置时使用 `%USERPROFILE%\.dsh\cordis.patch.yml` |
@@ -58,7 +58,7 @@ flutter test
 ./scripts/prepare-windows-speech.ps1
 flutter build windows --release
 cmake -S windows/test -B build/native-tests
-cmake --build build/native-tests --config Release
+cmake --build build/native-tests --config Release --target native_tests
 ctest --test-dir build/native-tests -C Release --output-on-failure
 ./scripts/package-windows.ps1 -Compiler 'C:\Tools\Inno Setup 7\ISCC.exe'
 ```
@@ -71,7 +71,7 @@ ctest --test-dir build/native-tests -C Release --output-on-failure
 
 `.github/workflows/dart.yml` 在 Ubuntu 上执行约定检查、静态分析和三片共享测试。`.github/workflows/windows.yml` 在 Windows 上运行 MCP、语音及文档翻译测试。推送到 `main` 时跳过仅改文档、录制工具或 macOS 专用文件的变更，新推送取消同分支旧运行。手动触发和发布调用独立执行。原生作业构建 Release、运行 C++ 测试、打包并上传产物。`windows-mcp-smoke.ps1` 检查协议及主程序运行和退出时的连接结果。桌面冒烟和覆盖安装测试会操作窗口、进程、用户数据和注册表，只在无既有安装的干净测试账户中执行。
 
-推送 `v*` 标签时，`release.yml` 的 Windows 分支校验标签与 `pubspec.yaml` 版本，复用 Windows 构建、原生测试、打包与冒烟结果。发布时不重复运行 Dart 测试。Windows 作业核对哈希、签名并通过 `scripts/generate_appcasts.dart` 生成清单，将安装程序与校验文件上传至标记为 latest 的版本 Release，再覆盖固定发布 `appcast` 中的 `appcast-windows.xml`。两端独立发布，互不等待。
+推送 `v*` 标签时，`release.yml` 的 Windows 分支校验标签与 `pubspec.yaml` 版本，复用 Windows 构建、原生测试、打包与冒烟结果。发布时不重复运行 Dart 测试。安装程序的编译、打包和冒烟测试在 Windows 上完成。独立的 Ubuntu 发布作业沿用固定的 beta 版本，核对安装包哈希、使用 Node.js 签名并通过 `scripts/generate_appcasts.dart` 生成清单，将安装程序与校验文件上传至标记为 latest 的版本 Release，再覆盖固定发布 `appcast` 中的 `appcast-windows.xml`。两端独立发布，互不等待。
 
 冒烟测试前为 `TranSnap.exe` 启用 WER 完整转储。失败时，`scripts/windows-analyze-dumps.ps1` 用 Windows SDK 的 x64 CDB、微软符号服务器和本次引擎对应的 `flutter_windows.dll.pdb` 分析转储。`TranSnap-windows-smoke-<提交 SHA>` 产物的 `dumps/` 目录包含转储和同名日志。完整转储含进程内存，仅使用测试数据。
 

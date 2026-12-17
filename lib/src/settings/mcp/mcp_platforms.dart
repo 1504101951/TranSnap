@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import '../../common/constants/protocol/mcp_constants.dart';
 
@@ -10,6 +12,7 @@ enum McpPlatformKind { command, configFile }
 enum McpInstallState {
   missing,
   checking,
+  failed,
   notInstalled,
   installed,
   pathChanged;
@@ -17,6 +20,7 @@ enum McpInstallState {
   String label(McpPlatform platform) => switch (this) {
     missing => '未检测到 ${platform.clientName}',
     checking => '检测中',
+    failed => '检测失败',
     notInstalled => '未安装',
     installed => '已安装',
     pathChanged => '路径已变化',
@@ -50,7 +54,7 @@ class CommandMcpPlatform extends McpPlatform {
   static const helperToken = '{helper}';
 
   final String executable;
-  final List<String> detectArgs;
+  final List<String>? detectArgs;
   final List<String> addArgs;
   final List<String> removeArgs;
 
@@ -112,7 +116,7 @@ const mcpPlatforms = <McpPlatform>[
     id: 'claude-code',
     name: 'Claude Code',
     executable: 'claude',
-    detectArgs: ['mcp', 'get', McpConstants.serverName],
+    detectArgs: null,
     addArgs: [
       'mcp',
       'add',
@@ -205,6 +209,10 @@ class McpPlatformService {
     _searchPath =
         searchPath ??
         (windows == null ? loginShellPath : () async => windows['PATH'] ?? '');
+    final claudeDir = home ?? environment['CLAUDE_CONFIG_DIR'];
+    _claudeConfig = File(
+      '${claudeDir == null || claudeDir.isEmpty ? profile : claudeDir}/.claude.json',
+    );
     final environmentHome = environment['DSH_HOME'];
     _dshHome =
         dshHome ??
@@ -217,18 +225,73 @@ class McpPlatformService {
   late final String home;
   final Map<String, String>? _windows;
   late final String _dshHome;
+  late final File _claudeConfig;
   late final Future<String> Function() _searchPath;
   Future<String>? _path;
+
+  static const _detectionLimit = Duration(seconds: 5);
+
+  static Future<ProcessResult> _execute(
+    String executable,
+    List<String> args, {
+    required bool detecting,
+    String? workingDirectory,
+    Map<String, String>? environment,
+  }) async {
+    try {
+      final process = await Process.start(
+        executable,
+        args,
+        workingDirectory: workingDirectory,
+        environment: environment,
+      );
+      await process.stdin.close();
+      Future<String> read(Stream<List<int>> stream) async {
+        final buffer = BytesBuilder(copy: false);
+        await stream.forEach(buffer.add);
+        final bytes = buffer.takeBytes();
+        try {
+          return utf8.decode(bytes);
+        } on FormatException {
+          return systemEncoding.decode(bytes);
+        }
+      }
+
+      final output = (
+        process.exitCode,
+        read(process.stdout),
+        read(process.stderr),
+      ).wait;
+      final (status, stdout, stderr) = detecting
+          ? await output.timeout(
+              _detectionLimit,
+              onTimeout: () {
+                process.kill(ProcessSignal.sigkill);
+                throw const McpPlatformException('接入平台检测超时，请重试。');
+              },
+            )
+          : await output;
+      return ProcessResult(process.pid, status, stdout, stderr);
+    } on ParallelWaitError {
+      throw const McpPlatformException('无法读取客户端命令的输出。');
+    } on ProcessException catch (error) {
+      throw McpPlatformException(error.message);
+    }
+  }
 
   static Future<String> loginShellPath() async {
     const marker = '__TRANSNAP_PATH__';
     final shell = Platform.environment['SHELL'] ?? '/bin/zsh';
-    final result = await Process.run(shell, [
+    final result = await _execute(shell, [
       '-ilc',
       'printf "$marker%s" "\$PATH"',
-    ]);
+    ], detecting: true);
     final output = result.stdout as String;
-    return output.substring(output.lastIndexOf(marker) + marker.length).trim();
+    final start = output.lastIndexOf(marker);
+    if (result.exitCode != 0 || start < 0) {
+      throw const McpPlatformException('无法读取登录 shell 的 PATH。');
+    }
+    return output.substring(start + marker.length).trim();
   }
 
   Future<McpInstallState> detect(McpPlatform platform) async {
@@ -236,9 +299,20 @@ class McpPlatformService {
       case CommandMcpPlatform():
         final executable = await _locate(platform.executable);
         if (executable == null) return McpInstallState.missing;
-        final result = await _run(executable, platform.detectArgs);
-        final output = '${result.stdout}';
-        if (result.exitCode != 0) return McpInstallState.notInstalled;
+        final args = platform.detectArgs;
+        if (args == null) return _detectJson(_claudeConfig);
+        final result = await _run(executable, args, detecting: true);
+        final output = result.stdout as String;
+        if (result.exitCode != 0) {
+          final message = '${result.stderr}$output'.trim();
+          if (result.exitCode == 1 &&
+              (message.isEmpty || message.contains('No MCP server named'))) {
+            return McpInstallState.notInstalled;
+          }
+          throw McpPlatformException(
+            '${platform.name} 检测失败（退出码 ${result.exitCode}）。',
+          );
+        }
         if (_windows == null
             ? output.contains(helperPath)
             : _hasWindowsCommand(output)) {
@@ -252,12 +326,7 @@ class McpPlatformService {
         if (!await _hasClient(file.parent, platform.executable)) {
           return McpInstallState.missing;
         }
-        final config = await _readJsonConfig(platform, file);
-        final entry = _servers(platform, file, config)[McpConstants.serverName];
-        if (entry == null) return McpInstallState.notInstalled;
-        return entry is Map && _sameHelper(entry[McpConstants.commandKey])
-            ? McpInstallState.installed
-            : McpInstallState.pathChanged;
+        return _detectJson(file, allowComments: platform.allowJsonComments);
       case DeepSeekHarnessMcpPlatform():
         final file = _deepSeekConfigFile;
         if (!await _hasClient(file.parent, 'dsh')) {
@@ -269,6 +338,18 @@ class McpPlatformService {
             ? McpInstallState.installed
             : McpInstallState.pathChanged;
     }
+  }
+
+  Future<McpInstallState> _detectJson(
+    File file, {
+    bool allowComments = false,
+  }) async {
+    final config = await _readJsonConfig(file, allowComments: allowComments);
+    final entry = _servers(file, config)[McpConstants.serverName];
+    if (entry == null) return McpInstallState.notInstalled;
+    return entry is Map && _sameHelper(entry[McpConstants.commandKey])
+        ? McpInstallState.installed
+        : McpInstallState.pathChanged;
   }
 
   Future<void> install(McpPlatform platform) async {
@@ -283,8 +364,11 @@ class McpPlatformService {
         ]);
       case ConfigFileMcpPlatform():
         final file = _jsonConfigFile(platform);
-        final config = await _readJsonConfig(platform, file);
-        final servers = _servers(platform, file, config);
+        final config = await _readJsonConfig(
+          file,
+          allowComments: platform.allowJsonComments,
+        );
+        final servers = _servers(file, config);
         servers[McpConstants.serverName] = {
           McpConstants.commandKey: helperPath,
           McpConstants.argsKey: <String>[],
@@ -312,8 +396,11 @@ class McpPlatformService {
         await _checked(await _requireExecutable(platform), platform.removeArgs);
       case ConfigFileMcpPlatform():
         final file = _jsonConfigFile(platform);
-        final config = await _readJsonConfig(platform, file);
-        final servers = _servers(platform, file, config);
+        final config = await _readJsonConfig(
+          file,
+          allowComments: platform.allowJsonComments,
+        );
+        final servers = _servers(file, config);
         if (platform.executable != null &&
             !servers.containsKey(McpConstants.serverName)) {
           return;
@@ -351,7 +438,14 @@ class McpPlatformService {
           : _windowsPath(command) == _windowsPath(helperPath));
 
   Future<String?> _locate(String name) async {
-    final path = await (_path ??= _searchPath());
+    final lookup = _path ??= _searchPath();
+    final String path;
+    try {
+      path = await lookup;
+    } on McpPlatformException {
+      if (identical(_path, lookup)) _path = null;
+      rethrow;
+    }
     final windows = _windows;
     final extensions = windows == null
         ? ['']
@@ -381,7 +475,11 @@ class McpPlatformService {
     return executable;
   }
 
-  Future<ProcessResult> _run(String executable, List<String> args) async {
+  Future<ProcessResult> _run(
+    String executable,
+    List<String> args, {
+    bool detecting = false,
+  }) async {
     final environment = {'PATH': await (_path ??= _searchPath())};
     final windows = _windows;
     if (windows != null &&
@@ -399,33 +497,13 @@ class McpPlatformService {
       executable = '$root\\System32\\cmd.exe';
       args = ['/d', '/v:off', '/s', '/c', command];
     }
-    try {
-      final result = await Process.run(
-        executable,
-        args,
-        workingDirectory: home,
-        environment: environment,
-        stdoutEncoding: windows == null ? systemEncoding : null,
-        stderrEncoding: windows == null ? systemEncoding : null,
-      );
-      if (windows == null) return result;
-      String decode(List<int> bytes) {
-        try {
-          return utf8.decode(bytes);
-        } on FormatException {
-          return systemEncoding.decode(bytes);
-        }
-      }
-
-      return ProcessResult(
-        result.pid,
-        result.exitCode,
-        decode(result.stdout as List<int>),
-        decode(result.stderr as List<int>),
-      );
-    } on ProcessException catch (error) {
-      throw McpPlatformException(error.message);
-    }
+    return _execute(
+      executable,
+      args,
+      detecting: detecting,
+      workingDirectory: home,
+      environment: environment,
+    );
   }
 
   Future<void> _checked(String executable, List<String> args) async {
@@ -463,14 +541,14 @@ class McpPlatformService {
   File get _deepSeekConfigFile => File('$_dshHome/cordis.patch.yml');
 
   Future<Map<String, Object?>> _readJsonConfig(
-    ConfigFileMcpPlatform platform,
-    File file,
-  ) async {
+    File file, {
+    required bool allowComments,
+  }) async {
     final source = await _readConfig(file);
     if (source == null) return {};
     try {
       final decoded = jsonDecode(
-        platform.allowJsonComments ? _stripJsonComments(source) : source,
+        allowComments ? _stripJsonComments(source) : source,
       );
       if (decoded is Map<String, Object?>) return decoded;
     } on FormatException catch (error) {
@@ -479,15 +557,10 @@ class McpPlatformService {
     throw McpPlatformException('${file.path} 顶层不是 JSON 对象');
   }
 
-  Map<String, Object?> _servers(
-    ConfigFileMcpPlatform platform,
-    File file,
-    Map<String, Object?> config,
-  ) {
+  Map<String, Object?> _servers(File file, Map<String, Object?> config) {
     final servers = config[McpConstants.serversKey];
     if (servers is Map<String, Object?>) return servers;
-    if (platform.allowJsonComments &&
-        config.containsKey(McpConstants.serversKey)) {
+    if (config.containsKey(McpConstants.serversKey)) {
       throw McpPlatformException(
         '${file.path} 的 ${McpConstants.serversKey} 不是 JSON 对象',
       );

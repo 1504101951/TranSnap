@@ -450,10 +450,10 @@ class _TranslationOverlayState extends State<TranslationOverlay>
           readings,
           translated ? widget.session.outputLanguage : snap.detectedLanguage,
         );
-    final sources = [
+    late final sources = [
       for (final pair in pairs) annotated(pair.source, sourceStyle, false),
     ];
-    final results = [
+    late final results = [
       for (final pair in pairs) annotated(pair.translation, resultStyle, true),
     ];
     Widget resultBody(List<double>? heights) => skeleton

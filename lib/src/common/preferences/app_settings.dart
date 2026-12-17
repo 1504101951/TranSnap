@@ -80,8 +80,13 @@ class AppSettings {
   ServiceConfig? get transcriptionService =>
       services.where((service) => service.kind == 'openai').firstOrNull;
 
+  Iterable<ServiceConfig> get modelServices =>
+      services.where((service) => service.isModel);
+
+  bool get autoSummarize => speech.autoSummary && summaryService != null;
+
   ServiceConfig? get summaryService {
-    final models = services.where((service) => service.isModel);
+    final models = modelServices;
     for (final id in [speech.summaryServiceId, defaultServiceId]) {
       final service = models.where((entry) => entry.id == id).firstOrNull;
       if (service != null) return service;

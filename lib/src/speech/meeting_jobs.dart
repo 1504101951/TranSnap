@@ -159,18 +159,20 @@ class MeetingJobs {
     if (closing) return;
     if (!_active.add(id)) throw const FormatException('该录音正在处理中。');
     try {
-      var meeting = store.get(id);
+      final requested =
+          replacement != null || retry != null || speakers || summary;
+      var meeting = store.get(id, unfinishedOnly: !requested);
       if (meeting == null) return;
       if (replacement != null) {
         final segments = await _scan(meeting, replacement);
         if (!_current(id)) return;
-        final prefs = settings().speech;
+        final current = settings();
         store.transcribe(
           id,
           replacement,
           segments,
-          identifySpeakers: prefs.identifySpeakers,
-          autoSummary: prefs.autoSummary,
+          identifySpeakers: current.speech.identifySpeakers,
+          autoSummary: current.autoSummarize,
         );
       }
       if (retry != null) {
@@ -181,7 +183,7 @@ class MeetingJobs {
       }
       if (speakers) store.requestSpeakers(id);
       if (summary) store.requestSummary(id);
-      meeting = store.get(id)!;
+      if (requested) meeting = store.get(id)!;
       for (final segment in meeting.segments.where((item) => item.pending)) {
         if (!_current(id)) return;
         TranscriptSegment output;
@@ -199,11 +201,14 @@ class MeetingJobs {
         }
         if (_current(id)) store.updateSegment(id, output);
       }
-      if (!_current(id)) return;
+      if (!_current(id) ||
+          (!meeting.speakersPending && !meeting.summaryPending)) {
+        return;
+      }
       meeting = store.get(id)!;
       if (!meeting.hasFailures && meeting.speakersPending) {
         await _speakers(meeting);
-        if (!_current(id)) return;
+        if (!_current(id) || !meeting.summaryPending) return;
         meeting = store.get(id)!;
       }
       if (meeting.summaryPending && (summary || !meeting.hasFailures)) {

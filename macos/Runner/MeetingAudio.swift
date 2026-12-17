@@ -10,6 +10,7 @@ struct SpeechProblem: LocalizedError {
 enum VoicePCM {
     static let rate = Double(AppConstants.meetingRate)
     static let speechRate = Double(AppConstants.speechRate)
+    static let source = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1)!
     static let speech = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: speechRate,
                                       channels: 1, interleaved: false)!
 
@@ -30,19 +31,56 @@ enum VoicePCM {
         return buffer
     }
 
-    static func convert(_ input: AVAudioPCMBuffer, to format: AVAudioFormat) throws -> AVAudioPCMBuffer {
-        if input.format == format { return input }
-        let count = ceil(Double(input.frameLength) * format.sampleRate / input.format.sampleRate)
-        guard count > 0, let converter = AVAudioConverter(from: input.format, to: format),
-              let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)) else {
+    final class Stream {
+        private let output: AVAudioFormat
+        private var converter: AVAudioConverter?
+
+        init(to output: AVAudioFormat) { self.output = output }
+
+        func convert(_ input: AVAudioPCMBuffer) throws -> AVAudioPCMBuffer {
+            if input.format == output {
+                converter = nil
+                return input
+            }
+            if let converter, converter.inputFormat == input.format {
+                return try VoicePCM.convert(input, through: converter, streaming: true)
+            }
+            let next = try VoicePCM.converter(from: input.format, to: output)
+            converter = next
+            return try VoicePCM.convert(input, through: next, streaming: true)
+        }
+
+        func reset() { converter?.reset() }
+    }
+
+    private static func converter(from input: AVAudioFormat, to output: AVAudioFormat) throws -> AVAudioConverter {
+        guard let converter = AVAudioConverter(from: input, to: output) else {
             throw SpeechProblem("无法转换音频格式。")
         }
         converter.primeMethod = .none
+        if input.channelCount > output.channelCount { converter.downmix = true }
+        return converter
+    }
+
+    static func convert(_ input: AVAudioPCMBuffer, to format: AVAudioFormat) throws -> AVAudioPCMBuffer {
+        if input.format == format { return input }
+        return try convert(input, through: converter(from: input.format, to: format), streaming: false)
+    }
+
+    private static func convert(_ input: AVAudioPCMBuffer, through converter: AVAudioConverter, streaming: Bool) throws -> AVAudioPCMBuffer {
+        let format = converter.outputFormat
+        let count = ceil(Double(input.frameLength) * format.sampleRate / input.format.sampleRate)
+        guard count > 0, let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)) else {
+            throw SpeechProblem("无法转换音频格式。")
+        }
         var supplied = false
         var error: NSError?
         let status = converter.convert(to: output, error: &error) { _, next in
-            next.pointee = supplied ? .endOfStream : .haveData
-            if supplied { return nil }
+            if supplied {
+                next.pointee = streaming ? .noDataNow : .endOfStream
+                return nil
+            }
+            next.pointee = .haveData
             supplied = true
             return input
         }
@@ -53,8 +91,11 @@ enum VoicePCM {
 
     static func pcm16(_ samples: [Float]) throws -> Data {
         guard !samples.isEmpty else { return Data() }
-        let buffer = try convert(mono(samples), to: speech)
-        return Data(bytes: buffer.int16ChannelData![0], count: Int(buffer.frameLength) * 2)
+        return try pcm16(convert(mono(samples), to: speech))
+    }
+
+    static func pcm16(_ buffer: AVAudioPCMBuffer) -> Data {
+        Data(bytes: buffer.int16ChannelData![0], count: Int(buffer.frameLength) * 2)
     }
 
     static func channel(_ url: URL, channel: Int, offset: Int, count: Int) throws -> [Float] {

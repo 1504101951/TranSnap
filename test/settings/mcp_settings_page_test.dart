@@ -30,12 +30,16 @@ class _FakeMcpService extends McpPlatformService {
   };
 
   final failures = <String, String>{};
+  final detectionFailures = <String, String>{};
 
   final pendingInstalls = <String, Completer<void>>{};
 
   @override
-  Future<McpInstallState> detect(McpPlatform platform) async =>
-      states[platform.id] ?? McpInstallState.notInstalled;
+  Future<McpInstallState> detect(McpPlatform platform) async {
+    final error = detectionFailures[platform.id];
+    if (error != null) throw McpPlatformException(error);
+    return states[platform.id] ?? McpInstallState.notInstalled;
+  }
 
   @override
   Future<void> install(McpPlatform platform) async {
@@ -126,17 +130,23 @@ void main() {
     matching: find.text(text),
   );
 
-  testWidgets('系统设置分组依次包含 MCP、关于，保存与导出子页不包含 MCP 内容', (tester) async {
+  testWidgets('通用分组最后展示，包含服务列表、MCP 和关于，保存与导出子页独立', (tester) async {
     await open(tester, section: '保存与导出');
-    final system = tester
+    final general = tester
         .widget<NativeGlassSidebar<SettingsPage>>(
           find.byKey(const ValueKey('settings-sidebar')),
         )
         .sections
         .last;
-    expect(system.title, '系统设置');
-    expect(system.value, isNull);
-    expect(system.children.keys, [SettingsPage.mcp, SettingsPage.about]);
+    expect(general.title, '通用');
+    expect(general.value, isNull);
+    expect(general.children.keys, [
+      SettingsPage.general,
+      SettingsPage.personalization,
+      SettingsPage.services,
+      SettingsPage.mcp,
+      SettingsPage.about,
+    ]);
     expect(find.text('允许操控电脑'), findsNothing);
 
     await openSettingsPage(tester, 'MCP');
@@ -296,6 +306,20 @@ void main() {
     expect(rowText('codex', '路径已变化'), findsOneWidget);
     expect(rowText('codex', '重新安装'), findsOneWidget);
     expect(enabled(tester, 'mcp-remove-codex'), isTrue);
+  });
+
+  testWidgets('检测失败可单独重试，其他平台仍有各自状态', (tester) async {
+    final service = _FakeMcpService(helperPath)
+      ..detectionFailures['claude-code'] = 'JSON 格式错误';
+    await open(tester, service: service);
+    expect(rowText('claude-code', '检测失败'), findsOneWidget);
+    expect(rowText('codex', '路径已变化'), findsOneWidget);
+    expect(enabled(tester, 'mcp-remove-claude-code'), isFalse);
+    service.detectionFailures.clear();
+    await tester.tap(find.text('重新检测'));
+    await tester.pumpAndSettle();
+    expect(rowText('claude-code', '未安装'), findsOneWidget);
+    expect(find.text('JSON 格式错误'), findsNothing);
   });
 
   testWidgets('安装后重新检测；配置文件式平台提示重启；失败原文显示在行下方', (tester) async {

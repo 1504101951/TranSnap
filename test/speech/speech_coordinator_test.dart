@@ -26,6 +26,7 @@ void main() {
   late AppSettings settings;
   var accept = false;
   late Completer<String> interrupted;
+  Map? detail;
   Future<Object?> command(SpeechAction action) => voice.handle(
     MethodCall(MethodNames.speechCommand, {'action': action.name}),
   );
@@ -52,6 +53,7 @@ void main() {
     );
     accept = false;
     interrupted = Completer<String>();
+    detail = null;
     mockChannel(const MethodChannel(ChannelNames.platform), (call) async {
       final args = call.arguments as Map;
       switch (call.method) {
@@ -65,6 +67,11 @@ void main() {
           return DateTime(2026, 12, 17, 14, 15).millisecondsSinceEpoch;
         case MethodNames.endSpeech:
           return 1500;
+        case MethodNames.showMeeting:
+          detail = await voice.handle(
+            MethodCall(DartEngineMethodNames.meetingView, {'id': args['id']}),
+          ) as Map?;
+          return null;
         default:
           return null;
       }
@@ -102,8 +109,56 @@ void main() {
     expect(voice.recording.active, isFalse);
     expect(store.audio(id).readAsBytesSync(), [1, 3, 5]);
     expect(store.get(id)!.info.status, MeetingStatus.audio);
+    expect(detail, isNull);
     expect((await caption())['error'], SpeechDefaults.needsModel);
     await command(SpeechAction.captions);
+  });
+
+  test('暂停和继续保留同一段录音，主动停止后详情可以立即读取已保存文件', () async {
+    settings.speech.autoTranscribe = false;
+    accept = true;
+    await command(SpeechAction.meeting);
+    final id = voice.recording.id!;
+    await command(SpeechAction.pauseMeeting);
+    expect(voice.recording.paused, isTrue);
+    expect(detail, isNull);
+    await command(SpeechAction.pauseMeeting);
+    expect(voice.recording.id, id);
+    expect(voice.recording.paused, isFalse);
+    await command(SpeechAction.meeting);
+    expect(detail?['path'], store.audio(id).path);
+    expect(File(detail!['path'] as String).readAsBytesSync(), [1, 3, 5]);
+    expect(store.list().single.id, id);
+  });
+
+  test('停止时录音文件为空，提示未录到音频，不打开空白详情', () async {
+    settings.speech.autoTranscribe = false;
+    accept = true;
+    await command(SpeechAction.meeting);
+    store.temporary(voice.recording.id!).writeAsBytesSync([]);
+    await expectLater(
+      command(SpeechAction.meeting),
+      throwsA(
+        isA<PlatformException>().having(
+          (error) => error.message,
+          'message',
+          contains('没有录到音频'),
+        ),
+      ),
+    );
+    expect(detail, isNull);
+    expect(voice.recording.active, isFalse);
+    expect(store.list(), isEmpty);
+    expect(store.directory.listSync(), isEmpty);
+  });
+
+  test('放弃录音不展示详情或保留文件', () async {
+    settings.speech.autoTranscribe = false;
+    accept = true;
+    await command(SpeechAction.meeting);
+    await command(SpeechAction.discardMeeting);
+    expect(detail, isNull);
+    expect(store.directory.listSync(), isEmpty);
   });
 
   test('录音暂停时取消退出保留现场，确认退出后保存并停止后台任务', () async {
@@ -120,6 +175,7 @@ void main() {
     expect(await command(SpeechAction.exit), isTrue);
     expect(voice.recording.active, isFalse);
     expect(voice.jobs.closing, isTrue);
+    expect(detail, isNull);
     expect(store.list().single.duration, 1500);
   });
 }

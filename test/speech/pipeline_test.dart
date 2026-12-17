@@ -162,6 +162,19 @@ void main() {
     const value = '第一行\n1234567𠀀e\u0301超长行\n末尾';
     final sections = summarySections(value, limit: 8);
     expect(sections.first, '第一行\n');
+    expect(summarySections('一\n二\n3456789\n末行', limit: 4), [
+      '一\n二\n',
+      '3456',
+      '789\n',
+      '末行',
+    ]);
+    expect(summarySections('abcd𠀀e\u0301fg', limit: 4), [
+      'abcd',
+      '𠀀e\u0301',
+      'fg',
+    ]);
+    expect(summarySections('abc👩‍💻de', limit: 5), ['abc', '👩‍💻', 'de']);
+    expect(() => summarySections('e\u0301', limit: 1), throwsFormatException);
     expect(sections.join(), value);
     expect(sections.every((s) => s.length <= 8), isTrue);
     expect(sections.any((s) => s.contains('𠀀e\u0301')), isTrue);
@@ -230,6 +243,8 @@ void main() {
           } else {
             final output = prompt.contains('会议')
                 ? '## 要点\n${content['target_language']}'
+                : content['target_language'] == 'en'
+                ? '[1] Chinese'
                 : '[1] 你好';
             request.response.headers.contentType = ContentType(
               'text',
@@ -275,7 +290,68 @@ void main() {
       expect(text, '## 要点\nzh-CN');
     });
 
-    test('字幕只翻译定稿，已是主要语言时保留原文，失败可查看原因，关闭即清空', () async {
+    test('双语字幕按主次语言双向翻译，后续临时结果不会顶掉已定稿的原译文', () async {
+      final captions = CaptionSession(
+        LiveRegionSession(
+          providerFor: (settings) => providerForSettings(settings, credentials),
+          detectLanguage: (text) async => text.contains('中文') ? 'zh-CN' : 'en',
+          clock: SystemLiveRegionClock(),
+        ),
+        () {},
+      )..start(settings);
+      final translating = captions.accept('中文', finalized: true);
+      await captions.accept('he', finalized: false);
+      await translating;
+      await captions.accept('hel', finalized: false);
+      expect(captions.original, '中文');
+      expect(captions.translation, 'Chinese');
+      await captions.accept('hello', finalized: true);
+      expect(captions.original, 'hello');
+      expect(captions.translation, '你好');
+      expect(captions.transcript, '中文\nChinese\n\nhello\n你好');
+      captions.close();
+    });
+
+    test('切换来源时迟到的译文只归入原句，暂停期间不接收新句，关闭后不回填', () async {
+      final waiting = Completer<void>();
+      final release = Completer<void>();
+      final captions = CaptionSession(
+        LiveRegionSession(
+          providerFor: (settings) => providerForSettings(settings, credentials),
+          detectLanguage: (text) async {
+            if (!waiting.isCompleted) {
+              waiting.complete();
+              await release.future;
+            }
+            return text.contains('中文') ? 'zh-CN' : 'en';
+          },
+          clock: SystemLiveRegionClock(),
+        ),
+        () {},
+      )..start(settings);
+      final oldSource = captions.accept('hello', finalized: true);
+      await waiting.future;
+      captions.clearLine();
+      await captions.accept('中文临时结果', finalized: false);
+      release.complete();
+      await oldSource;
+      expect(captions.original, '中文临时结果');
+      expect(captions.translation, isEmpty);
+      expect(captions.transcript, 'hello\n你好');
+      captions.paused = true;
+      await captions.accept('跳过', finalized: true);
+      expect(captions.transcript, 'hello\n你好');
+      captions.paused = false;
+      final late = captions.accept('中文', finalized: true);
+      captions.close();
+      await late;
+      expect(captions.transcript, isEmpty);
+      expect(captions.original, isEmpty);
+      expect(captions.translation, isEmpty);
+    });
+
+    test('字幕只翻译定稿，未设次要语言时同语种保留原文，失败可查看原因，关闭即清空', () async {
+      settings.secondaryLanguage = null;
       final captions = CaptionSession(
         LiveRegionSession(
           providerFor: (settings) => providerForSettings(settings, credentials),

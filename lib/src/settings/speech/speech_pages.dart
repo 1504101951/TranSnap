@@ -49,9 +49,32 @@ extension _SpeechPages on _SettingsPageState {
       icon: icon,
       caption: caption,
       value: selected,
-      entries: model == SpeechModel.local
-          ? [item, alternative]
-          : [alternative, item],
+      entries: [
+        if (model == SpeechModel.local) ...[
+          item,
+          alternative,
+        ] else ...[
+          alternative,
+          item,
+        ],
+        if (!installed && bytes > 0 && progress == null) ...[
+          DownloadChoice(
+            id: 'import',
+            label: '从文件夹导入…',
+            detail: '选择包含原始 ZIP 或 ONNX 文件的文件夹',
+            onSelect: () =>
+                _session.model(model, ModelAction.install, fromFolder: true),
+          ),
+          DownloadChoice(
+            id: 'release',
+            label: '在浏览器中下载',
+            detail: 'GitHub · ${SpeechDefaults.modelRelease}',
+            onSelect: () => _session.openLink(
+              '${ProjectLinks.repository}/releases/tag/${SpeechDefaults.modelRelease}',
+            ),
+          ),
+        ],
+      ],
       download: progress == null
           ? null
           : (
@@ -80,18 +103,18 @@ extension _SpeechPages on _SettingsPageState {
         speech.language = capabilities.language(engine, speech.language!);
       }
     });
+    final service = settings.transcriptionService;
+    final destination = service == null
+        ? SpeechDefaults.noOpenAI
+        : '声音会上传至「${service.displayName}」，需支持 OpenAI 音频转录接口';
     final caption = speech.engine == SpeechEngine.openAI
-        ? '声音会上传到该服务'
+        ? destination
         : capabilities.unavailable(speech.engine);
     final openAI = DownloadChoice(
       id: SpeechEngine.openAI.name,
       label: capabilities.label(SpeechEngine.openAI),
-      detail: settings.transcriptionService == null
-          ? SpeechDefaults.noOpenAI
-          : '声音会上传到该服务',
-      onSelect: settings.transcriptionService == null
-          ? null
-          : () => select(SpeechEngine.openAI),
+      detail: destination,
+      onSelect: service == null ? null : () => select(SpeechEngine.openAI),
     );
     return [
       NativeGlassGroup(
@@ -193,6 +216,17 @@ extension _SpeechPages on _SettingsPageState {
           onChanged: (mode) =>
               _session.edit(() => settings.speech.captionMode = mode),
         ),
+        if (settings.speech.captionMode != CaptionMode.original)
+          _language(
+            '次要语言（全局）',
+            settings.secondaryLanguage ?? '',
+            (value) =>
+                settings.secondaryLanguage = value.isEmpty ? null : value,
+            optional: true,
+            caption: settings.secondaryLanguage == null
+                ? '未设置时，主要语言只显示原文'
+                : '主要语言的字幕译为次要语言，与全局翻译共用',
+          ),
       ],
     ),
   ];
@@ -272,29 +306,35 @@ extension _SpeechPages on _SettingsPageState {
           NativeGlassSwitchTile(
             title: '转写完成后自动总结',
             leading: const NativeGlassRowIcon(icon: LucideIcons.sparkles),
-            value: speech.autoSummary,
+            value: settings.autoSummarize,
             subtitle: service == null
                 ? SpeechDefaults.noModel
                 : '转写文字会发送给所选模型服务',
-            onChanged: service == null && !speech.autoSummary
+            onChanged: service == null
                 ? null
                 : (value) => _session.edit(() => speech.autoSummary = value),
           ),
-          NativeGlassDropdown<String>(
-            label: '总结服务',
-            leading: const NativeGlassRowIcon(icon: LucideIcons.bot),
-            value: service?.id ?? '',
-            items: {
-              if (service == null) '': '未配置',
-              for (final entry in settings.services.where(
-                (item) => item.isModel,
-              ))
-                entry.id: entry.displayName,
-            },
-            onChanged: service == null
-                ? null
-                : (id) => _session.edit(() => speech.summaryServiceId = id),
-          ),
+          if (service == null)
+            NativeGlassSettingRow(
+              title: '总结服务',
+              leading: const NativeGlassRowIcon(icon: LucideIcons.bot),
+              child: GlassButton.text(
+                onPressed: () => _openPage(SettingsPage.services),
+                child: const Text('管理服务'),
+              ),
+            )
+          else
+            NativeGlassDropdown<String>(
+              label: '总结服务',
+              leading: const NativeGlassRowIcon(icon: LucideIcons.bot),
+              value: service.id,
+              items: {
+                for (final entry in settings.modelServices)
+                  entry.id: entry.displayName,
+              },
+              onChanged: (id) =>
+                  _session.edit(() => speech.summaryServiceId = id),
+            ),
           NativeGlassSettingRow(
             title: '总结提示词',
             leading: const NativeGlassRowIcon(icon: LucideIcons.messageSquare),

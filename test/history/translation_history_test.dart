@@ -232,6 +232,40 @@ INSERT INTO pinned SELECT id FROM translation_history;
     expect(store.sources(), ['Safari', '未记录来源']);
   });
 
+  test('来源筛选合并空值，按每个来源最后一条记录判断保留边界', () {
+    final database = sqlite3.openInMemory();
+    addTearDown(database.close);
+    var now = DateTime.utc(2026, 11, 3);
+    final store = TranslationHistoryStore(database, now: () => now);
+    final start = now.millisecondsSinceEpoch;
+    for (final (label, offset) in [
+      ('旧来源', 0),
+      ('仍可见', 0),
+      ('仍可见', 1),
+      ('', 1),
+      (null, 1),
+      (TranslationHistoryStore.unknownSource, 1),
+    ]) {
+      store.insert(
+        sourceText: 'test',
+        translatedText: '文字',
+        detectedLanguage: 'en',
+        targetLanguage: 'zh',
+        providerId: 'test',
+        completedAt: start + offset,
+        sourceLabel: label,
+      );
+    }
+    now = now.add(const Duration(days: 30, milliseconds: 1));
+    expect(store.sources(), ['仍可见', TranslationHistoryStore.unknownSource]);
+    expect(store.page(source: '仍可见').single.completedAt, start + 1);
+    expect(
+      store.page(source: TranslationHistoryStore.unknownSource),
+      hasLength(3),
+    );
+    expect(store.page(source: '旧来源'), isEmpty);
+  });
+
   test('首次默认期限等待确认，确认事务仅清理翻译历史且边界包含', () {
     final database = sqlite3.openInMemory();
     addTearDown(database.close);

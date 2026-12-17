@@ -382,7 +382,9 @@ class RunnerTests: XCTestCase {
         let bridge = MacPlatformBridge.register(with: Messenger(), overlay: OverlayPanelController(),
                                                 selectionMonitor: SelectionMonitor())
         let screenshot = bridge.screenshot
-        let capture = bridge.capture
+        let delay: TimeInterval = 0.1
+        let capture = CaptureWindowController(screenshot: screenshot, idleReleaseDelay: delay)
+        bridge.capture = capture
         defer { bridge.screenshot.shutdown() }
         let image = try ImageFixtures.solid(width: 80, height: 60, color: .blue)
         screenshot.seedCaptureForTesting(image: image, id: "preview", width: 80, height: 60)
@@ -404,7 +406,6 @@ class RunnerTests: XCTestCase {
         XCTAssertFalse(panel.isVisible)
         preview(false)
         preview(true)
-        let delay = AppConstants.captureEngineIdleReleaseDelay
         try await Task.sleep(for: .seconds(delay + 0.5))
         XCTAssertNotNil(panel.contentViewController)
         preview(false)
@@ -939,6 +940,46 @@ class RunnerTests: XCTestCase {
         try monitor.configure(automatic: true, excludedApps: [], shortcuts: hotKeys(16, 11, 3))
         XCTAssertThrowsError(try monitor.configure(automatic: false, excludedApps: [], shortcuts: hotKeys(9, 11, 3)))
         XCTAssertTrue(monitor.automatic)
+    }
+
+    @MainActor
+    func testScreenshotShortcutWhileEditingAndTrackingMenus() throws {
+        let monitor = SelectionMonitor()
+        try monitor.configure(automatic: false, excludedApps: [], shortcuts: hotKeys(7, 6, 3))
+        monitor.start()
+        let flags: NSEvent.ModifierFlags = [.control, .option, .shift, .command]
+        func key(_ code: UInt16, _ modifiers: NSEvent.ModifierFlags, repeatKey: Bool = false) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
+                windowNumber: 0, context: nil, characters: "F", charactersIgnoringModifiers: "f",
+                isARepeat: repeatKey, keyCode: code
+            ))
+        }
+
+        XCTAssertFalse(try monitor.handleScreenshotKey(key(7, flags)))
+        XCTAssertFalse(try monitor.handleScreenshotKey(key(3, flags.subtracting(.shift))))
+        let menu = NSMenu()
+        var state = "idle"
+        monitor.onScreenshotHotKey = { state = $0 === menu ? "freeze menu" : "freeze window" }
+        let event = try key(3, flags.union(.capsLock))
+        let synthetic = try XCTUnwrap(event.cgEvent?.copy())
+        SyntheticEvent.mark(synthetic)
+        XCTAssertFalse(try monitor.handleScreenshotKey(XCTUnwrap(NSEvent(cgEvent: synthetic))))
+        XCTAssertEqual(state, "idle")
+        XCTAssertTrue(monitor.handleScreenshotKey(event))
+        XCTAssertEqual(state, "freeze window")
+        NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+        XCTAssertTrue(monitor.handleScreenshotKey(event))
+        XCTAssertEqual(state, "freeze menu")
+        NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
+        XCTAssertTrue(try monitor.handleScreenshotKey(key(3, flags, repeatKey: true)))
+        XCTAssertEqual(state, "freeze menu")
+        monitor.onRecordHotKey = { _ in state = "shortcut recorded"; return true }
+        XCTAssertTrue(monitor.handleScreenshotKey(event))
+        XCTAssertEqual(state, "shortcut recorded")
+        monitor.onRecordHotKey = nil
+        XCTAssertTrue(monitor.handleScreenshotKey(event))
+        XCTAssertEqual(state, "freeze window")
     }
 
     @MainActor

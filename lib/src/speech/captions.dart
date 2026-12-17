@@ -13,7 +13,7 @@ class CaptionSession {
   final _history = <String>[];
   Future<void> _queue = Future.value();
   int _generation = 0;
-  int _current = 0;
+  int? _current;
   String original = '';
   String translation = '';
   String? failure;
@@ -32,10 +32,7 @@ class CaptionSession {
   void start(AppSettings settings) {
     close();
     mode = settings.speech.captionMode;
-    translator.start(
-      AppSettings.fromMap(settings.toMap())..secondaryLanguage = null,
-      ++_generation,
-    );
+    translator.start(AppSettings.fromMap(settings.toMap()), ++_generation);
   }
 
   void close() {
@@ -47,7 +44,7 @@ class CaptionSession {
   }
 
   void clearLine() {
-    ++_current;
+    _current = null;
     original = '';
     translation = '';
     failure = null;
@@ -56,27 +53,37 @@ class CaptionSession {
   Future<void> accept(String value, {required bool finalized}) {
     final text = value.trim();
     if (text.isEmpty || paused) return Future.value();
+    if (!finalized && _current != null && mode != CaptionMode.original) {
+      return Future.value();
+    }
+    if (!finalized && text == original) return Future.value();
     clearLine();
     original = text;
+    final index = _history.length;
+    if (finalized) {
+      _current = index;
+      _history.add(text);
+    }
     publish();
     if (!finalized) return Future.value();
     final generation = _generation;
-    final line = _current;
-    final index = _history.length;
-    _history.add(text);
     return _queue = _queue.then((_) async {
       if (generation != _generation) return;
       try {
         final result = (await translator.translateParagraphs([text])).single;
-        if (generation != _generation || result == text) return;
+        if (generation != _generation) return;
+        if (result == text) {
+          if (_current == index) _current = null;
+          return;
+        }
         _history[index] = '$text\n$result';
-        if (_current == line) translation = result;
+        if (_current == index) translation = result;
       } catch (error) {
-        if (generation == _generation && _current == line) {
+        if (generation == _generation && _current == index) {
           failure = speechError(error);
         }
       } finally {
-        if (generation == _generation && _current == line) publish();
+        if (generation == _generation && _current == index) publish();
       }
     });
   }

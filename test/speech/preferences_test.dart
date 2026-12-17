@@ -24,11 +24,16 @@ void main() {
       {'en-US': '英语'},
       hasOpenAI: settings.transcriptionService != null,
     );
+    settings.speech.autoSummary = true;
     expect(settings.summaryService, isNull);
+    expect(settings.autoSummarize, isFalse);
     expect(capabilities().engines, {SpeechEngine.system});
     settings.services.add(service('anthropic'));
     expect(settings.summaryService?.id, 'anthropic');
     expect(capabilities().engines.contains(SpeechEngine.openAI), isFalse);
+    expect(settings.autoSummarize, isTrue);
+    settings.services.removeLast();
+    expect(settings.autoSummarize, isFalse);
     settings.services.add(service('openai'));
     expect(capabilities().engines.contains(SpeechEngine.openAI), isTrue);
   });

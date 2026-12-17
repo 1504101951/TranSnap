@@ -115,31 +115,45 @@ extension _AboutPage on _SettingsPageState {
         ],
       ),
       NativeGlassGroup(
+        dividerIndent:
+            GlassMetrics.space8 +
+            GlassMetrics.rowIconSize +
+            GlassMetrics.rowIconGap,
         children: [
-          for (final (label, url) in const [
-            ('GitHub 主页', ProjectLinks.repository),
-            ('问题反馈', ProjectLinks.issues),
-            ('开源许可', ProjectLinks.license),
+          for (final (icon, label, url) in const [
+            (LucideIcons.globe, 'GitHub 主页', ProjectLinks.repository),
+            (LucideIcons.messageCircle, '问题反馈', ProjectLinks.issues),
+            (LucideIcons.scale, '开源许可', ProjectLinks.license),
+            (LucideIcons.bookOpen, '语音与注音开源许可', null),
           ])
             NativeGlassButtonFeedback(
               enabled: true,
               radius: GlassMetrics.controlRadius,
+              inset: const EdgeInsets.symmetric(vertical: GlassMetrics.space4),
               child: TextButton(
-                onPressed: () => _session.openLink(url),
+                onPressed: url == null
+                    ? _showLicenses
+                    : () => _session.openLink(url),
                 style: TextButton.styleFrom(
-                  padding: EdgeInsets.zero,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: GlassMetrics.space8,
+                  ),
                   minimumSize: const Size.fromHeight(GlassMetrics.rowHeight),
                   foregroundColor: colors.onSurface,
                 ),
                 child: Row(
                   children: [
+                    NativeGlassRowIcon(icon: icon),
+                    const SizedBox(width: GlassMetrics.rowIconGap),
                     Expanded(child: Text(label)),
                     if (url == ProjectLinks.license) ...[
                       GlassText.caption('Apache License 2.0', color: secondary),
                       const SizedBox(width: GlassMetrics.space8),
                     ],
                     LineIcon(
-                      LucideIcons.externalLink,
+                      url == null
+                          ? LucideIcons.chevronRight
+                          : LucideIcons.externalLink,
                       size: GlassMetrics.icon,
                       color: secondary,
                     ),
@@ -147,13 +161,6 @@ extension _AboutPage on _SettingsPageState {
                 ),
               ),
             ),
-          NativeGlassSettingRow(
-            title: '语音与注音开源许可',
-            child: GlassButton.text(
-              onPressed: _showLicenses,
-              child: const Text('查看'),
-            ),
-          ),
         ],
       ),
     ];

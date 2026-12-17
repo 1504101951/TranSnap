@@ -2,6 +2,8 @@ import 'package:transnap/src/common/constants/style/app_colors.dart';
 import 'package:transnap/src/common/constants/protocol/selection_gesture_types.dart';
 import 'package:transnap/src/common/constants/protocol/method_names.dart';
 import 'package:transnap/src/common/constants/translation/text_mode.dart';
+import 'package:transnap/src/common/constants/translation/pronunciation.dart';
+import 'package:transnap/src/translation/language/readings.dart';
 import 'package:transnap/src/common/constants/style/appearance_modes.dart';
 import 'package:transnap/src/common/constants/style/glass_metrics.dart';
 import 'package:transnap/src/common/constants/protocol/bridge_event_types.dart';
@@ -43,6 +45,50 @@ class _Provider implements TranslationProvider {
 }
 
 void main() {
+  testWidgets('截图翻译的标题、正文与译文按 Markdown 排版，并保留注音', (tester) async {
+    setTestWindowSize(tester, const Size(720, 420));
+    final session = SelectionSession(
+      provider: _Provider(),
+      detectLanguage: (_) async => 'en',
+      pronunciation: Pronunciation.all,
+      language: const LanguageDirection(primaryCode: 'zh-CN'),
+    );
+    addTearDown(session.dispose);
+    session.begin(
+      sessionId: 'reading-card',
+      captureId: 'capture',
+      text: '# Hello\n\nGood morning',
+    );
+    Widget card() => MaterialApp(
+      home: TranslationOverlay(
+        session: session,
+        onActivate: session.activate,
+        onDismiss: session.dismiss,
+        onDrag: () {},
+        onMode: session.switchMode,
+        onService: session.switchService,
+        onLanguages: (_, _) {},
+        onSwapLanguages: session.swapLanguages,
+        onSpeak: (_) {},
+        onAddVocabulary: () {},
+      ),
+    );
+    await tester.pumpWidget(card());
+    await session.activate();
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => Readings.shared);
+    await tester.pumpAndSettle();
+    for (final text in ['Hello', 'Good morning', '你好']) {
+      expect(find.text(text, findRichText: true), findsOneWidget);
+    }
+    final body = find.text('Good morning', findRichText: true);
+    final annotated = tester.getSize(body).height;
+    session.pronunciation = Pronunciation.off;
+    await tester.pumpWidget(card());
+    await tester.pumpAndSettle();
+    expect(tester.getSize(body).height, lessThan(annotated));
+  });
+
   testWidgets('加载与结果保留至显式关闭，自动新选区不替换，热键可替换', (tester) async {
     const methods = MethodChannel('test/retained-overlay/methods');
     const events = EventChannel('test/retained-overlay/events');

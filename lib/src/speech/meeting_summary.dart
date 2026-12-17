@@ -13,14 +13,15 @@ List<String> summarySections(
 }) {
   final sections = <String>[];
   var offset = 0;
+  var nextLine = text.indexOf('\n');
   while (text.length - offset > limit) {
-    var end = text.lastIndexOf('\n', offset + limit - 1) + 1;
-    if (end <= offset) {
-      end = offset;
-      for (final grapheme in text.substring(offset).characters) {
-        if (end + grapheme.length > offset + limit) break;
-        end += grapheme.length;
-      }
+    final boundary = offset + limit;
+    final int end;
+    if (nextLine >= 0 && nextLine < boundary) {
+      end = text.lastIndexOf('\n', boundary - 1) + 1;
+      nextLine = text.indexOf('\n', end);
+    } else {
+      end = CharacterRange.at(text, boundary).stringBeforeLength;
       if (end == offset) throw const FormatException('单个字符超出总结长度限制。');
     }
     sections.add(text.substring(offset, end));

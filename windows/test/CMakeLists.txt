@@ -71,7 +71,7 @@ add_executable(native_tests
 target_include_directories(native_tests PRIVATE "${RUNNER_DIR}" "${WRAPPER_DIR}")
 target_compile_definitions(native_tests PRIVATE NOMINMAX UNICODE _UNICODE)
 target_compile_features(native_tests PRIVATE cxx_std_20)
-target_compile_options(native_tests PRIVATE /W4 /WX /utf-8)
+target_compile_options(native_tests PRIVATE /W4 /WX /utf-8 $<$<CXX_COMPILER_ID:MSVC>:/MP>)
 target_link_libraries(native_tests PRIVATE GTest::gtest_main elscore.lib windowsapp.lib windowscodecs.lib
   mf.lib mfplat.lib mfreadwrite.lib mfuuid.lib)
 

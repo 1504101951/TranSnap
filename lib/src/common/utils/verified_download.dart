@@ -21,6 +21,29 @@ class VerifiedDownload {
     _client?.close(force: true);
   }
 
+  static File partialFile(File destination) => File('${destination.path}.part');
+
+  static Future<HttpClientResponse> open(
+    HttpClient client,
+    Uri url, {
+    int offset = 0,
+  }) async {
+    Future<HttpClientResponse> send() async {
+      final request = await client.getUrl(url);
+      if (offset > 0) {
+        request.headers.set(HttpHeaders.rangeHeader, 'bytes=$offset-');
+      }
+      return request.close().timeout(NetworkLimits.idleTimeout);
+    }
+
+    try {
+      return await send();
+    } on HandshakeException catch (error) {
+      if (error.osError != null) rethrow;
+      return send();
+    }
+  }
+
   Future<bool> fetch({
     required Uri url,
     required File destination,
@@ -30,7 +53,7 @@ class VerifiedDownload {
     bool resume = false,
   }) async {
     if (_cancelled) return false;
-    final part = File('${destination.path}.part');
+    final part = partialFile(destination);
     final name = destination.uri.pathSegments.last;
     final client = _client = HttpClient()
       ..connectionTimeout = NetworkLimits.connectionTimeout;
@@ -40,14 +63,10 @@ class VerifiedDownload {
     );
     var count = 0;
     try {
-      final request = await client.getUrl(url);
       if (resume && part.existsSync() && part.lengthSync() < bytes) {
         count = part.lengthSync();
-        if (count > 0) {
-          request.headers.set(HttpHeaders.rangeHeader, 'bytes=$count-');
-        }
       }
-      final response = await request.close().timeout(NetworkLimits.idleTimeout);
+      final response = await open(client, url, offset: count);
       if (response.statusCode == HttpStatus.ok) {
         count = 0;
       } else if (count > 0 &&
@@ -91,9 +110,15 @@ class VerifiedDownload {
       throw PlatformException(code: downloadError, message: '「$name」下载超时，可重试。');
     } on IOException catch (error) {
       if (_cancelled) return false;
+      final reason = switch (error) {
+        HandshakeException() => 'TLS 握手失败，请检查网络或代理设置',
+        SocketException() => '无法连接到下载服务器，请检查网络',
+        HttpException(:final message) => message,
+        _ => error.toString(),
+      };
       throw PlatformException(
         code: downloadError,
-        message: '「$name」下载失败（$error），可重试。',
+        message: '「$name」下载失败（$reason），可重试。',
       );
     } finally {
       client.close(force: true);

@@ -65,17 +65,17 @@
 
 ### 3. 声音采集与录音存储
 
-主引擎的 `SpeechCoordinator` 协调字幕与录音。每个声音来源只采集一次，按订阅分别暂停与结束。macOS 用 ScreenCaptureKit 和 AVAudioEngine 取音，系统识别由 SpeechAnalyzer 处理。Windows 用 WASAPI 麦克风与回环输入，实时和已保存的音频均转为 16 kHz 单声道 PCM，由 sherpa-onnx 的 Silero VAD 切句、SenseVoice int8 逐句识别。OpenAI 转录由 Dart 使用已配置的服务地址与系统凭据提交 WAV。
+主引擎的 `SpeechCoordinator` 协调字幕与录音。每个声音来源只采集一次，按订阅分别暂停与结束。macOS 用 ScreenCaptureKit 和 AVAudioEngine 取音，实时识别按输入格式持续转换为 SpeechAnalyzer 接受的格式，保留跨音频块的重采样状态。Windows 用 WASAPI 麦克风与回环输入，实时和已保存的音频均转为 16 kHz 单声道 PCM，由 sherpa-onnx 的 Silero VAD 切句、SenseVoice int8 逐句识别。OpenAI 转录取服务列表中首个 openai 类型服务的地址和凭据，按 multipart/form-data 向其 /audio/transcriptions 提交 WAV、语音模型和语言。默认模型 gpt-transcribe 使用 languages[]，其他模型使用 language。
 
-`RecordingSession` 保存计时与分段状态。应用数据目录的 `Recordings` 保存 48 kHz AAC 的 M4A 文件，双声道左麦克风、右系统声音，单路录音为单声道。`MeetingStore` 先落盘，再在同一 SQLite 事务写入 `meetings`、`meeting_segments`，失败清理新文件。`MeetingJobs` 按时间段和声道续转，`meeting_summaries` 独立保存总结。`recordingsChanged` 只通知录音相关界面。
+`RecordingSession` 保存计时与分段状态。应用数据目录的 `Recordings` 保存 48 kHz AAC 的 M4A 文件，双声道左麦克风、右系统声音，单路录音为单声道。`MeetingStore` 先落盘，再在同一 SQLite 事务写入 `meetings`、`meeting_segments`，失败清理新文件。`MeetingJobs` 按时间段和声道续转，`meeting_summaries` 独立保存总结。`recordingsChanged` 只通知录音相关界面。手动停止成功后按录音 ID 打开详情，后台转写独立推进。总结服务按所选 ID、默认服务 ID、服务列表顺序，从可生成总结的模型服务中选取。无可用服务时保留自动总结偏好，录音和重新转写均不安排新总结。后台处理只读取仍有待办的录音，手动重试、重做和查看详情可读取已完成的录音。
 
-说话人区分按录音和声道独立运行。macOS 使用 FluidAudio，Windows 使用 sherpa-onnx。Dart 按重叠时长匹配，按首次发言顺序编号。`SpeechModels` 依据 `models-v1` 的 `models.json` 校验下载大小和 SHA-256，和界面字体共用 `VerifiedDownload`。模型保存在 `SpeechModels` 目录内。
+说话人区分按录音和声道独立运行。macOS 使用 FluidAudio，Windows 使用 sherpa-onnx。Dart 按重叠时长匹配，按首次发言顺序编号。`SpeechModels` 依据 `models-v1` 的 `models.json` 校验下载大小和 SHA-256，和界面字体共用 `VerifiedDownload`。本地导入通过相同清单校验，保留源文件，只激活完整的一组模型。模型保存在 `SpeechModels` 目录内。
 
 ### 4. 文档翻译与注音
 
-macOS 从 PDFKit 取文字层，无文字层时渲染后识别。Windows 用 Windows.Data.Pdf 渲染。两端复用截图 OCR，将表格拆为行。`DocumentSession` 按页处理，`DocumentTranslator` 和 `CaptionSession` 分别使用独立的 `LiveRegionSession`，沿用分段语言判断、术语表、批次间隔和并发上限。目标为主要语言，字幕和文档翻译都不写入翻译历史。
+macOS 从 PDFKit 取文字层，无文字层时渲染后识别。Windows 用 Windows.Data.Pdf 渲染。两端复用截图 OCR，将表格拆为行。`DocumentSession` 按页处理，`DocumentTranslator` 和 `CaptionSession` 分别使用独立的 `LiveRegionSession`，沿用分段语言判断、术语表、批次间隔和并发上限。文档的目标为主要语言。字幕按全局语向翻译定稿句，原文与主要语言相同时改用已设置的次要语言，未设置则保留原文。双语模式把译文与对应定稿句一起显示，下一句的临时结果不会覆盖这对字幕。字幕和文档翻译都不写入翻译历史。
 
-`common/utils/han.dart` 集中定义汉字范围。`Readings` 按需加载读音表，`ReadingText` 在正文上方绘制标注。使用 Python 3.10 以上运行 `python3 scripts/generate_pronunciation.py Unihan_Readings.txt cmudict.dict` 可重新生成 `assets/pronunciation` 内的两张表。数据源为 Unicode 17.0 Unihan 的 `kMandarin` 和 CMU 发音词典。
+`common/utils/han.dart` 集中定义汉字范围。`Readings` 按需加载读音表。表中记录按 UTF-8 键排序，首段是小端 32 位记录偏移（含末尾偏移），每条记录用零字节分隔键和读音。查找时二分定位，只解码命中的读音。`ReadingText` 在正文上方绘制标注。使用 Python 3.10 以上运行 `python3 scripts/generate_pronunciation.py Unihan_Readings.txt cmudict.dict` 可重新生成 `assets/pronunciation` 内的两张表。数据源为 Unicode 17.0 Unihan 的 `kMandarin` 和 CMU 发音词典。
 
 ### 5. 两端共享的长截图规则
 

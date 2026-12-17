@@ -137,6 +137,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('SenseVoice · 中英日韩粤'), findsOneWidget);
     expect(find.text('下载 约 165 MB'), findsOneWidget);
+    expect(find.text('从文件夹导入…'), findsOneWidget);
+    expect(find.text('在浏览器中下载'), findsOneWidget);
     expect(find.text(SpeechDefaults.noOpenAI), findsOneWidget);
     await tester.tap(find.text('OpenAI 转录'));
     await tester.pumpAndSettle();
@@ -155,6 +157,11 @@ void main() {
     });
     await tester.pumpAndSettle();
     expect(find.text(SpeechDefaults.needsModel), findsNothing);
+    await tester.tap(find.text('本机语音识别'));
+    await tester.pumpAndSettle();
+    expect(find.text('从文件夹导入…'), findsNothing);
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
     await openSettingsPage(tester, '录音');
     expect(find.text('转写完成后自动总结'), findsOneWidget);
     expect(find.text('打开录音文件夹'), findsOneWidget);

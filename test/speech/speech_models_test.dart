@@ -95,6 +95,71 @@ void main() {
     expect(directory.listSync(), isEmpty);
   });
 
+  test('离线导入要求完整且匹配的原始文件，失败和卸载都保留源目录', () async {
+    payloads['seg.onnx'] = [1, 2, 3, 4];
+    payloads['embed.onnx'] = [5, 6, 7, 8];
+    final library = models();
+    await server.close(force: true);
+    final partial = File('${directory.path}/models.part/seg.onnx.part')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync([1, 2]);
+    final source = directory.createTempSync('source');
+    final first = File('${source.path}/seg.onnx')
+      ..writeAsBytesSync(payloads['seg.onnx']!);
+    final second = File('${source.path}/embed.onnx');
+    await expectLater(library.install(source: source), throwsFormatException);
+    second.writeAsBytesSync([5, 6]);
+    await expectLater(library.install(source: source), throwsFormatException);
+    second.writeAsBytesSync([5, 6, 7, 0]);
+    await expectLater(
+      library.install(source: source),
+      throwsA(
+        isA<PlatformException>().having(
+          (error) => error.code,
+          'code',
+          ErrorCodes.modelChecksum,
+        ),
+      ),
+    );
+    expect(library.installed, isFalse);
+    expect(second.readAsBytesSync(), [5, 6, 7, 0]);
+    expect(partial.readAsBytesSync(), [1, 2]);
+    second.writeAsBytesSync(payloads['embed.onnx']!);
+    expect(await library.install(source: source), isTrue);
+    expect(library.installed, isTrue);
+    expect(
+      File('${library.directory.path}/seg.onnx.part').existsSync(),
+      isFalse,
+    );
+    library.uninstall();
+    expect(first.readAsBytesSync(), payloads['seg.onnx']);
+    expect(second.readAsBytesSync(), payloads['embed.onnx']);
+  });
+
+  test('连接断开时提示 TLS 握手失败，续传文件不因握手中断丢失', () async {
+    final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(socket.close);
+    socket.listen((client) => client.listen((_) => client.destroy()));
+    base = Uri.parse('https://127.0.0.1:${socket.port}/');
+    payloads['audio.onnx'] = [2, 4, 6, 8];
+    final library = models();
+    final partial = File('${directory.path}/models.part/audio.onnx.part')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync([2, 4]);
+    await expectLater(
+      library.install(),
+      throwsA(
+        isA<PlatformException>().having(
+          (error) => error.message,
+          'message',
+          contains('TLS 握手失败'),
+        ),
+      ),
+    );
+    expect(library.installed, isFalse);
+    expect(partial.readAsBytesSync(), [2, 4]);
+  });
+
   test('已保存半份文件时，从缺少的字节继续，并校验合并结果', () async {
     rangeOnly = true;
     payloads['audio.onnx'] = [2, 4, 6, 8];
@@ -141,6 +206,10 @@ void main() {
       publish: () {},
     );
     expect(library.state['needsManifest'], isTrue);
+    await expectLater(
+      library.install(source: directory),
+      throwsFormatException,
+    );
     await expectLater(library.install(), throwsFormatException);
     expect(library.installed, isFalse);
     final bad = {
@@ -267,5 +336,10 @@ void main() {
     final complete = await package('model.zip');
     expect(await complete.install(), isTrue);
     expect(complete.installed, isTrue);
+    complete.uninstall();
+    await server.close(force: true);
+    expect(await complete.install(source: directory), isTrue);
+    expect(complete.installed, isTrue);
+    expect(File('${directory.path}/model.zip').existsSync(), isTrue);
   }, skip: !Platform.isMacOS);
 }

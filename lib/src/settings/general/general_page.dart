@@ -1,6 +1,44 @@
 part of '../settings_app.dart';
 
 extension _GeneralPage on _SettingsPageState {
+  List<Widget> _servicesPage(AppSettings settings) => [
+    NativeGlassGroup(
+      dividerIndent: 0,
+      children: [
+        if (settings.services.isEmpty)
+          GlassEmptyState(
+            icon: LucideIcons.server,
+            title: '还没有自定义服务',
+            prefix: _has(PlatformCapability.appleTranslation)
+                ? '默认使用${ServiceConfig.builtinName}或${ServiceConfig.systemName}'
+                : '默认使用${ServiceConfig.builtinName}',
+          ),
+        for (final service in settings.services)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(service.displayName),
+            subtitle: Text(
+              '${ServiceConfig.kinds[service.kind]}${service.isModel ? ' · ${service.model}' : ''}',
+            ),
+            trailing: GlassIconActions(
+              children: [
+                GlassIconButton(
+                  tooltip: '编辑 ${service.displayName}',
+                  icon: const LineIcon(LucideIcons.pencil),
+                  onPressed: () => _editService(service),
+                ),
+                GlassIconButton(
+                  tooltip: '删除 ${service.displayName}',
+                  onPressed: () => _confirmDeleteService(service),
+                  icon: const LineIcon(LucideIcons.trash2),
+                ),
+              ],
+            ),
+          ),
+      ],
+    ),
+  ];
+
   List<Widget> _generalPage(AppSettings settings) => [
     if (_has(PlatformCapability.permissions) ||
         _has(PlatformCapability.appleTranslation))

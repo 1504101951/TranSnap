@@ -67,9 +67,9 @@ bool HandleImageCommand(const PlatformBridge::Call& call, PlatformBridge::Result
                method == protocol::kCompareScreenshots) {
       channel_work::Run(std::move(result), protocol::kCaptureFailedError,
                         [method, args]() { return Compose(method, args); }, channel_work::Success);
-    } else if (method == protocol::kChooseScreenshotDirectory || method == protocol::kImportStickerImage) {
+    } else if (method == protocol::kChooseDirectory || method == protocol::kImportStickerImage) {
       std::string error;
-      const bool directory = method == protocol::kChooseScreenshotDirectory;
+      const bool directory = method == protocol::kChooseDirectory;
       auto path = directory ? file_dialogs::ChooseDirectory(error) : file_dialogs::ChooseImage(error);
       if (!error.empty()) throw std::runtime_error(error);
       if (!path) {

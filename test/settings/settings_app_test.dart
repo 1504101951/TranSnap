@@ -172,7 +172,9 @@ void main() {
       if (call.method == DartEngineMethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
-      if (call.method == MethodNames.systemStatus) return {'accessibility': true};
+      if (call.method == MethodNames.systemStatus) {
+        return {'accessibility': true};
+      }
       if (call.method == MethodNames.getSettings) {
         return {
           ...defaultSettingsSnapshot,
@@ -192,10 +194,13 @@ void main() {
     await openSettingsPage(tester, '工具栏');
     final purpose = find.byTooltip('已用于全局翻译');
     expect(purpose, findsOneWidget);
-    expect(find.descendant(
-      of: find.byKey(const ValueKey('toolbar-slot-0-11')),
-      matching: purpose,
-    ), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('toolbar-slot-0-11')),
+        matching: purpose,
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('录制数字组合后显示真实快捷键，取消保留当前组合', (tester) async {
@@ -503,7 +508,7 @@ void main() {
         final draft = Map<String, Object?>.from(call.arguments as Map);
         return {...draft, 'revision': (draft['revision'] as int) + 1};
       }
-      if (call.method == MethodNames.chooseScreenshotDirectory) {
+      if (call.method == MethodNames.chooseDirectory) {
         return '/tmp/chosen';
       }
       return null;
@@ -535,7 +540,6 @@ void main() {
       '操作',
       '贴纸',
       '工具栏',
-      '系统设置',
       'MCP',
       '关于',
     ]) {
@@ -1218,6 +1222,109 @@ void main() {
     expect(find.byTooltip('编辑 OpenAI'), findsOneWidget);
     expect(find.textContaining('系统翻译'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('录音可直接管理服务，总结只列出共享的模型服务，刷新后按 ID 保留选择', (tester) async {
+    const channel = MethodChannel(ChannelNames.settings);
+    setTestWindowSize(tester, const Size(800, 740));
+    var state = <String, Object?>{...defaultSettingsSnapshot};
+    mockChannel(channel, (call) async {
+      switch (call.method) {
+        case MethodNames.systemStatus:
+          return <String, Object>{};
+        case MethodNames.getSettings:
+          return state;
+        case DartEngineMethodNames.saveSettings:
+          state = {
+            ...Map<String, Object?>.from(call.arguments as Map),
+            'revision': (state['revision'] as int) + 1,
+          };
+          return state;
+      }
+      return null;
+    });
+    await tester.pumpWidget(
+      const SettingsApp(capabilities: {PlatformCapability.speech}),
+    );
+    await tester.pumpAndSettle();
+    await openSettingsPage(tester, '录音');
+    await tester.tap(find.text('管理服务'));
+    await tester.pumpAndSettle();
+    expect(find.text('添加服务'), findsOneWidget);
+    expect(find.text('还没有自定义服务'), findsOneWidget);
+
+    Future<void> changeServices(String name) async {
+      state = {
+        ...state,
+        PreferenceKeys.services: [
+          for (final (kind, label) in [
+            ('google', '翻译专用'),
+            ('openai', '会议模型'),
+            ('anthropic', name),
+          ])
+            ServiceConfig(
+              id: kind,
+              kind: kind,
+              name: label,
+              baseUrl: ServiceConfig.endpoints[kind]!,
+              model: 'test-model',
+            ).toMap(),
+        ],
+      };
+      await emitChannelCall(channel, MethodNames.refreshSettings);
+      await tester.pumpAndSettle();
+    }
+
+    await changeServices('备用模型');
+    expect(find.text('翻译专用'), findsOneWidget);
+    await openSettingsPage(tester, '录音');
+    await tester.tap(find.text('会议模型'));
+    await tester.pumpAndSettle();
+    expect(find.text('翻译专用'), findsNothing);
+    await tester.tap(find.text('备用模型'));
+    await tester.pumpAndSettle();
+    expect(state[PreferenceKeys.summaryServiceId], 'anthropic');
+    await changeServices('改名后的模型');
+    expect(find.text('改名后的模型'), findsOneWidget);
+    expect(find.text('备用模型'), findsNothing);
+  });
+
+  testWidgets('从字幕设置选定主要语言的译文语言后全局翻译同步生效', (tester) async {
+    setTestWindowSize(tester, const Size(800, 700));
+    var state = <String, Object?>{
+      ...defaultSettingsSnapshot,
+      PreferenceKeys.primaryLanguage: 'zh-CN',
+      PreferenceKeys.speechLanguage: 'zh-CN',
+    };
+    mockChannel(const MethodChannel(ChannelNames.settings), (call) async {
+      switch (call.method) {
+        case MethodNames.getSettings:
+          return state;
+        case MethodNames.systemStatus:
+          return <String, Object>{};
+        case DartEngineMethodNames.saveSettings:
+          state = {
+            ...Map<String, Object?>.from(call.arguments as Map),
+            'revision': (state['revision'] as int) + 1,
+          };
+          return state;
+      }
+      return null;
+    });
+    await tester.pumpWidget(
+      const SettingsApp(capabilities: {PlatformCapability.speech}),
+    );
+    await tester.pumpAndSettle();
+    await openSettingsPage(tester, '实时字幕');
+    expect(find.text('未设置时，主要语言只显示原文'), findsOneWidget);
+    await tester.tap(find.text('不设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, 'English'));
+    await tester.pumpAndSettle();
+    expect(state[PreferenceKeys.secondaryLanguage], 'en');
+    expect(state[PreferenceKeys.speechLanguage], 'zh-CN');
+    await openSettingsPage(tester, '语言与服务');
+    expect(find.text('English'), findsOneWidget);
   });
 
   testWidgets('通用子页显示语言包状态：查询中为检查中，成功显示说明，失败显示异常说明', (tester) async {

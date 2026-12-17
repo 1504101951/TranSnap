@@ -46,7 +46,8 @@ class SelectionSession extends ChangeNotifier {
   static bool isDictionaryTerm(String text) {
     final term = text.trim();
     return Han.term.hasMatch(term) ||
-        term.runes.length <= 40 && _latinTerm.hasMatch(term);
+        (term.length <= 40 || term.runes.skip(40).isEmpty) &&
+            _latinTerm.hasMatch(term);
   }
 
   static const selectionLimit = TextLimits.translationInput;

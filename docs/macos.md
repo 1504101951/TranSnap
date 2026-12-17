@@ -2,7 +2,7 @@
 
 ## 一、一键打包与安装
 
-首次构建需解析 Swift 包 FluidAudio 0.14.8。说话人区分模型由用户在「设置 → 语音 → 录音」按需下载。语音识别使用 SpeechAnalyzer，缺少语音模型时由系统的 AssetInventory 安装。采集系统声音需要屏幕录制权限，采集麦克风时单独申请麦克风权限。
+首次构建需解析 Swift 包 FluidAudio 0.14.8。说话人区分模型由用户在「设置 → 语音 → 录音」按需下载。下载失败时，可从 [models-v1](https://github.com/1504101951/TranSnap/releases/tag/models-v1) 保存 `fluidaudio-offline-diarizer.zip`，在「说话人区分 → 从文件夹导入…」中选择它所在的目录。保留原文件名，无需解压。语音识别使用 SpeechAnalyzer，缺少语音模型时由系统的 AssetInventory 安装。采集系统声音需要屏幕录制权限，采集麦克风时单独申请麦克风权限。
 
 项目提供固定签名的一键构建脚本：
 
@@ -23,7 +23,7 @@ TRANSNAP_SIGN_IDENTITY='Developer ID Application: YOUR NAME (TEAMID)' ./scripts/
 
 4. **只构建 Apple 芯片**：项目级 `macos/Runner/Configs/Debug.xcconfig` 与 `Release.xcconfig` 设置 `EXCLUDED_ARCHS = x86_64`，App、MCP helper 与测试目标都只包含 arm64，不支持 Intel Mac。
 5. **签名前移除原签名**：Flutter 构建产物自带签名，脚本对每个库、Framework、helper 与 App 先移除原签名再用固定身份签名。
-6. **只打包不安装**：`./scripts/package-and-install-macos.sh --package-only` 只执行 Release 构建、签名、验签并生成 `dist/TranSnap.zip` 与 `dist/SHA256SUMS.txt`，不结束 TranSnap、不清理本机其他副本、不安装。CI 发布使用该模式。
+6. **只打包不安装**：`./scripts/package-and-install-macos.sh --package-only` 只执行 Release 构建、签名、验签并生成 `dist/TranSnap.zip` 与 `dist/SHA256SUMS.txt`，不结束 TranSnap、不清理本机其他副本、不安装。CI 发布使用该模式。\n7. 本机默认签名打包会核对工具链、签名身份、工程配置、源码、资源与已解析依赖。配置一致时由 Xcode 按输入增量构建。仅当全部输入、归档与校验文件都符合上次的记录时，直接解包并重新核验签名身份和应用标识。删除 `build/macos/local-package.sha256` 可强制走 Flutter 构建。CI 和 Developer ID 签名每次都走 Flutter 构建。
 
 ### 发布 Release
 
@@ -49,7 +49,7 @@ gh secret set MACOS_SIGNING_P12_PASSWORD
 
 ### 应用内更新
 
-1. 「设置 → 系统设置 → 关于」显示当前版本和「自动检查更新」。主 Dart 引擎默认在启动及每隔 86400 秒发起一次后台检查。关闭后取消计时器，间隔为 0。菜单栏、应用菜单和关于页均可手动检查更新。「关于 TranSnap」直达关于页，「设置…」（⌘,）打开设置窗口，「帮助 → TranSnap 使用教程」打开教程。Sparkle 内置调度和自动下载关闭，附属窗口不安排检查。
+1. 「设置 → 通用 → 关于」显示当前版本和「自动检查更新」。主 Dart 引擎默认在启动及每隔 86400 秒发起一次后台检查。关闭后取消计时器，间隔为 0。菜单栏、应用菜单和关于页均可手动检查更新。「关于 TranSnap」直达关于页，「设置…」（⌘,）打开设置窗口，「帮助 → TranSnap 使用教程」打开教程。Sparkle 内置调度和自动下载关闭，附属窗口不安排检查。
 2. `auto_updater_sparkle` 使用 Sparkle 2.10.1 读取 [appcast-macos.xml](https://github.com/1504101951/TranSnap/releases/download/appcast/appcast-macos.xml)。用户确认后下载指定标签的 ZIP，解压前根据 `SUPublicEDKey` 验证签名。安装前请先处理采集及录屏、长截图结果。插件没有开放可否决安装的 delegate，退出时的丢弃确认无法保证在安装前阻止更新。
 3. 发布版本采用 `主.次.修订+构建号`。三段版本用于标签、`CFBundleShortVersionString` 和 `sparkle:shortVersionString`。正整数构建号用于 `CFBundleVersion` 和 `sparkle:version`，每次发布需递增，跨主版本也不重置。两端仅接受更高构建号。
 4. 在 macOS 发布任务中，`scripts/sign_updates.swift` 从环境变量 `SPARKLE_ED_PRIVATE_KEY` 读取 Base64 编码的 32 字节 Ed25519 种子，核对派生公钥与 `Info.plist` 后用 CryptoKit 签名 `dist/TranSnap.zip`。私钥不落盘，签名后清除环境变量。`scripts/generate_appcasts.dart` 将签名、文件字节数及固定标签下载地址写入 `appcast-macos.xml`。
@@ -122,10 +122,10 @@ security find-identity -v -p codesigning
 ## 四、本地 MCP 配置与排查
 
 - **helper 固定位置**：`/Applications/TranSnap.app/Contents/MacOS/transnap-mcp`（签名标识符为 `com.coolyang.transnap.mcp`）。
-- **客户端集成**：在「设置 → 系统设置 → MCP → 接入平台」安装客户端配置。「允许操控电脑」提供关闭、确认后允许和完全允许三档。
+- **客户端集成**：在「设置 → 通用 → MCP → 接入平台」安装客户端配置。Claude Code 的检测读取用户级 MCP 登记，不连接服务端。各行独立刷新，检测失败可单独重试。「允许操控电脑」提供关闭、确认后允许和完全允许三档。
 - **使用前提与常见排查**：
   1. 外部客户端调用 MCP 工具时，**TranSnap 主应用必须处于运行状态**；未运行时将收到显式启动提示。
-  2. 如果你曾手动挪动 App 安装位置，请回到「设置 → 系统设置 → MCP」重新点击一次安装以更新 helper 路径。
+  2. 如果你曾手动挪动 App 安装位置，请回到「设置 → 通用 → MCP」重新点击一次安装以更新 helper 路径。
   3. 脚本清理并覆盖 `/Applications/TranSnap.app` 时若之前未关闭应用导致权限列表卡滞，可在终端用 `tccutil` 或在系统设置重新勾选一次权限。
 
 ## 五、自动检查
@@ -143,11 +143,11 @@ security find-identity -v -p codesigning
 ```bash
 flutter pub get
 flutter build macos --config-only --debug --no-pub
-xcodebuild build-for-testing -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS,arch=arm64' -derivedDataPath build/xctest
+xcodebuild build-for-testing -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS,arch=arm64' -derivedDataPath build/xctest -clonedSourcePackagesDirPath "$PWD/build/macos/SourcePackages" -skipPackageUpdates -onlyUsePackageVersionsFromResolvedFile
 ```
 
 ```bash
-xcodebuild test-without-building -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS,arch=arm64' -derivedDataPath build/xctest \
+xcodebuild test-without-building -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS,arch=arm64' -derivedDataPath build/xctest -clonedSourcePackagesDirPath "$PWD/build/macos/SourcePackages" -skipPackageUpdates -onlyUsePackageVersionsFromResolvedFile \
   -skip-testing:RunnerTests/RunnerTests/testScreenCaptureOcrReadsDrawnText \
   -skip-testing:RunnerTests/RunnerTests/testScreenCaptureOcrLocatesEmbeddedWordSegment \
   -skip-testing:RunnerTests/MCPTests/testImageReplyScalesPngAndReturnsMarkdown

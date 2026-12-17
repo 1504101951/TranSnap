@@ -100,8 +100,8 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
         selectionMonitor.onRouteScreenshotHotKey = { [weak self] binding in
             self?.screenshot.handleGlobalHotKey(binding) == true
         }
-        selectionMonitor.onScreenshotHotKey = { [weak self] in
-            self?.screenshot.capture()
+        selectionMonitor.onScreenshotHotKey = { [weak self] menu in
+            self?.screenshot.capture(tracking: menu)
         }
     }
 
@@ -305,7 +305,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
                 MainActor.assumeIsolated { StatusBarController.shared.showSettings?() }
             }
             result(nil)
-        case AppConstants.chooseScreenshotDirectoryMethod:
+        case AppConstants.chooseDirectoryMethod:
             let panel = NSOpenPanel()
             panel.canChooseDirectories = true
             panel.canChooseFiles = false

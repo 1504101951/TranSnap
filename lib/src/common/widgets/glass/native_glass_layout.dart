@@ -369,11 +369,13 @@ class NativeGlassSidebar<T> extends StatelessWidget {
     required this.sections,
     required this.onChanged,
     this.footers = const [],
+    this.selectedRowKey,
     this.topPadding = GlassMetrics.sidebarPadding,
   });
   final T value;
   final List<NativeGlassSidebarSection<T>> sections;
   final List<NativeGlassSidebarFooter> footers;
+  final Key? selectedRowKey;
   final ValueChanged<T> onChanged;
   final double topPadding;
 
@@ -606,6 +608,7 @@ class NativeGlassSidebar<T> extends StatelessWidget {
       );
     }
     return Padding(
+      key: selected ? selectedRowKey : null,
       padding: const EdgeInsets.symmetric(
         horizontal: GlassMetrics.sidebarPadding,
       ),

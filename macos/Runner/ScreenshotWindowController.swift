@@ -258,7 +258,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
         window?.makeKeyAndOrderFront(nil)
     }
 
-    func capture(_ target: ScreenshotTarget = .pointerDisplay) {
+    func capture(_ target: ScreenshotTarget = .pointerDisplay, tracking menu: NSMenu? = nil) {
         MainActor.assumeIsolated { bridge?.capture.cancelCountdown() }
         guard !capturing, window?.attachedSheet == nil else { return }
         captureId = nil
@@ -286,6 +286,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
                 self.captureId = nil
                 self.initialCrop = nil
                 self.message = AppConstants.screenRecordingRequiredMessage
+                menu?.cancelTrackingWithoutAnimation()
                 ScreenCaptureService.openScreenRecordingSettings()
                 self.show(compact: true)
                 return
@@ -294,6 +295,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
                 let showsCursor = AppPreferencesSnapshot.current.screenshotIncludesCursor
                 let frame = try await ScreenCaptureService.captureActiveDisplay(displayID: target.displayID, showsCursor: showsCursor)
                 try Task.checkCancellation()
+                menu?.cancelTrackingWithoutAnimation()
                 let selection = target.selection(in: frame)
                 self.selectedDisplayID = frame.displayID
                 self.selectedScale = frame.scale
@@ -317,6 +319,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
                 self.captureId = nil
                 self.initialCrop = nil
                 self.message = error.localizedDescription
+                menu?.cancelTrackingWithoutAnimation()
                 self.show(compact: true)
             }
         }
@@ -1086,7 +1089,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
     }
 
     private func installScreenshotKeys() {
-        keyRouter.install(frozenScreen: displaysFrozenScreen)
+        keyRouter.install(global: displaysFrozenScreen)
     }
 
     private func removeScreenshotKeys() {

@@ -63,9 +63,9 @@ list_app_candidates() {
     "$HOME/.Trash"
     "$HOME/Library/Developer/Xcode/DerivedData"
     /private/tmp
-    /tmp
     /var/folders
   )
+  [[ /tmp -ef /private/tmp ]] || roots+=(/tmp)
   for root in "${roots[@]}"; do
     [[ -d "$root" ]] || continue
     find "$root" \( -iname 'TranSnap.app' -o -iname 'TranSnap *.app' \) -prune -print 2>/dev/null || true
@@ -263,7 +263,39 @@ replace_installed_app() {
   installing=0
 }
 
-cd "$(dirname "$0")/.."
+project_inputs() {
+  {
+    printf '%s\0' pubspec.yaml pubspec.lock scripts/package-and-install-macos.sh
+    find -s lib assets shaders macos \( -name xcuserdata -o -path "$ephemeral" -o -name .DS_Store \) -prune -o -type f -print0
+  } | xargs -0 shasum -a 256 | shasum -a 256
+}
+
+flutter_configuration() {
+  {
+    printf '%s\n' "$PWD" "$PATH" "${PUB_CACHE:-}" "${DEVELOPER_DIR:-}" "${SDKROOT:-}" "${TOOLCHAINS:-}"
+    printf '%s\n' "$certificate" "${FLUTTER_ROOT:-}" "${DART_DEFINES:-}" "${MACOSX_DEPLOYMENT_TARGET:-}"
+    printf '%s\n' "${FLUTTER_TARGET:-}" "${FLUTTER_BUILD_NAME:-}" "${FLUTTER_BUILD_NUMBER:-}" "${EXTRA_GEN_SNAPSHOT_OPTIONS:-}"
+    xcode-select -p || return 1
+    command -v flutter || return 1
+    flutter --no-version-check --version --machine || return 1
+    xcodebuild -version || return 1
+    shasum -a 256 pubspec.yaml pubspec.lock .dart_tool/package_config.json .flutter-plugins-dependencies \
+      macos/Runner.xcodeproj/project.pbxproj macos/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme \
+      macos/Runner/Configs/*.xcconfig macos/Flutter/*.xcconfig \
+      macos/Runner.xcworkspace/xcshareddata/swiftpm/Package.resolved \
+      "$ephemeral/Flutter-Generated.xcconfig" "$ephemeral/flutter_export_environment.sh" \
+      "$ephemeral/flutter_native_integration.env" "$ephemeral/Packages/FlutterGeneratedPluginSwiftPackage/Package.swift"
+  } | shasum -a 256
+}
+
+resolved_inputs() {
+  {
+    find -s build/macos/SourcePackages/{checkouts,artifacts} -name .git -prune -o -type f -print0 || return 1
+    awk '!/\/DOES_NOT_EXIST_RERUN_FOR_WILDCARD[[:digit:]]+$/ {printf "%s%c", $0, 0}' "$ephemeral/FlutterInputs.xcfilelist"
+  } | xargs -0 shasum -a 256 | shasum -a 256
+}
+
+cd -P "$(dirname "$0")/.."
 case "${1:-}" in
   "") ;;
   --package-only) package_only=1 ;;
@@ -277,8 +309,9 @@ if [[ "$identity" == "-" ]]; then
   exit 1
 fi
 identities="$(security find-identity -v -p codesigning)"
-if ! /usr/bin/grep -Fq "\"$identity\"" <<< "$identities"; then
-  echo "未找到有效代码签名身份：$identity。请在钥匙串中完成证书和私钥配置。" >&2
+certificate="$(awk -v name="\"$identity\"" 'index($0, name) { print $2 }' <<< "$identities")"
+if [[ ! "$certificate" =~ ^[[:xdigit:]]{40}$ ]]; then
+  echo "无法唯一确定有效代码签名身份：$identity。请在钥匙串中完成证书和私钥配置。" >&2
   exit 1
 fi
 
@@ -298,57 +331,98 @@ if [[ -e "$built_app" ]]; then
 fi
 
 mkdir -p dist
-package_stage="$(mktemp -d dist/package.XXXXXX)"
-flutter build macos --release
-ditto "$built_app" "$package_stage/TranSnap.app"
-sign_flags=(--force --sign "$identity")
-if [[ "$identity" == "Developer ID Application:"* ]]; then
-  sign_flags+=(--options runtime --timestamp)
-else
-  sign_flags+=(--timestamp=none)
+ephemeral=macos/Flutter/ephemeral
+receipt=build/macos/local-package.sha256
+sources=""
+build_mode=flutter
+if [[ -z "${CI:-}${XCODE_XCCONFIG_FILE:-}${FLUTTER_ENGINE:-}" && "$identity" == "TranSnap Local Signing" &&
+      -f pubspec.lock && ! -e pubspec_overrides.yaml ]] &&
+   ! grep -q 'source: path' pubspec.lock &&
+   [[ -z "$(find lib assets shaders macos -path "$ephemeral" -prune -o -type l -print -quit)" ]]; then
+  sources="$(project_inputs)"
 fi
-resign() {
-  local target="$1"
-  shift
-  if codesign -d "$target" >/dev/null 2>&1; then
-    codesign --remove-signature "$target"
+if [[ -n "$sources" && -s "$receipt" && -s .dart_tool/package_config.json && -s .flutter-plugins-dependencies &&
+      -s "$ephemeral/FlutterInputs.xcfilelist" && -s "$ephemeral/FlutterOutputs.xcfilelist" ]] &&
+   configuration="$(flutter_configuration)" && [[ "$configuration" == "$(sed -n '1p' "$receipt")" ]]; then
+  build_mode=xcode
+  if [[ "$sources" == "$(sed -n '2p' "$receipt")" && -f "$archive" && -f dist/SHA256SUMS.txt ]] &&
+     dependencies="$(resolved_inputs)" && [[ "$dependencies" == "$(sed -n '3p' "$receipt")" ]] &&
+     checksum="$(cd dist && shasum -a 256 TranSnap.zip)" &&
+     [[ "$checksum" == "$(sed -n '4p' "$receipt")" && "$checksum" == "$(<dist/SHA256SUMS.txt)" ]]; then
+    build_mode=archive
   fi
-  codesign "${sign_flags[@]}" "$@" "$target"
-}
-while IFS= read -r -d '' library; do
-  resign "$library"
-done < <(find "$package_stage/TranSnap.app/Contents" -type f -name '*.dylib' -print0)
-sparkle="$package_stage/TranSnap.app/Contents/Frameworks/Sparkle.framework/Versions/Current"
-for service in "$sparkle"/XPCServices/*.xpc; do
-  resign "$service"
-done
-resign "$sparkle/Autoupdate"
-resign "$sparkle/Updater.app"
-for framework in "$package_stage/TranSnap.app/Contents/Frameworks/"*.framework; do
-  resign "$framework"
-done
-resign "$package_stage/TranSnap.app/Contents/MacOS/transnap-mcp" --identifier "$bundle_id.mcp"
-resign "$package_stage/TranSnap.app" --entitlements macos/Runner/Release.entitlements
-codesign --verify --deep --strict "$package_stage/TranSnap.app"
-requirement="$(codesign -d -r- "$package_stage/TranSnap.app" 2>&1)"
-printf '%s\n' "$requirement"
-if /usr/bin/grep -q 'designated.*cdhash' <<< "$requirement"; then
-  echo "签名身份仍绑定cdhash，拒绝发布。" >&2
-  exit 1
 fi
-ditto -c -k --sequesterRsrc --keepParent "$package_stage/TranSnap.app" "$package_stage/TranSnap.zip"
-mv -f "$package_stage/TranSnap.zip" "$archive"
-(cd dist && shasum -a 256 TranSnap.zip > SHA256SUMS.txt)
-echo "Archive: $PWD/$archive"
-[[ "$package_only" == 0 ]] || exit 0
+
+if [[ "$build_mode" != archive ]]; then
+  package_stage="$(mktemp -d dist/package.XXXXXX)"
+  if [[ "$build_mode" == xcode ]]; then
+    xcodebuild -quiet -workspace "$PWD/macos/Runner.xcworkspace" -scheme Runner -configuration Release \
+      -destination 'generic/platform=macOS' -derivedDataPath "$PWD/build/macos" \
+      -clonedSourcePackagesDirPath "$PWD/build/macos/SourcePackages" -skipPackageUpdates -onlyUsePackageVersionsFromResolvedFile \
+      OBJROOT="$PWD/build/macos/Build/Intermediates.noindex" SYMROOT="$PWD/build/macos/Build/Products" \
+      COMPILER_INDEX_STORE_ENABLE=NO EXCLUDED_ARCHS=x86_64
+  else
+    flutter build macos --release
+  fi
+  ditto "$built_app" "$package_stage/TranSnap.app"
+  sign_flags=(--force --sign "$identity")
+  if [[ "$identity" == "Developer ID Application:"* ]]; then
+    sign_flags+=(--options runtime --timestamp)
+  else
+    sign_flags+=(--timestamp=none)
+  fi
+  resign() {
+    local target="$1"
+    shift
+    if codesign -d "$target" >/dev/null 2>&1; then
+      codesign --remove-signature "$target"
+    fi
+    codesign "${sign_flags[@]}" "$@" "$target"
+  }
+  while IFS= read -r -d '' library; do
+    resign "$library"
+  done < <(find "$package_stage/TranSnap.app/Contents" -type f -name '*.dylib' -print0)
+  sparkle="$package_stage/TranSnap.app/Contents/Frameworks/Sparkle.framework/Versions/Current"
+  for service in "$sparkle"/XPCServices/*.xpc; do
+    resign "$service"
+  done
+  resign "$sparkle/Autoupdate"
+  resign "$sparkle/Updater.app"
+  for framework in "$package_stage/TranSnap.app/Contents/Frameworks/"*.framework; do
+    resign "$framework"
+  done
+  resign "$package_stage/TranSnap.app/Contents/MacOS/transnap-mcp" --identifier "$bundle_id.mcp"
+  resign "$package_stage/TranSnap.app" --entitlements macos/Runner/Release.entitlements
+  codesign --verify --deep --strict "$package_stage/TranSnap.app"
+  requirement="$(codesign -d -r- "$package_stage/TranSnap.app" 2>&1)"
+  printf '%s\n' "$requirement"
+  if /usr/bin/grep -q 'designated.*cdhash' <<< "$requirement"; then
+    echo "签名身份仍绑定cdhash，拒绝发布。" >&2
+    exit 1
+  fi
+  ditto -c -k --zlibCompressionLevel 5 --sequesterRsrc --keepParent "$package_stage/TranSnap.app" "$package_stage/TranSnap.zip"
+  mv -f "$package_stage/TranSnap.zip" "$archive"
+  (cd dist && shasum -a 256 TranSnap.zip > SHA256SUMS.txt)
+  if [[ -n "$sources" && "$sources" == "$(project_inputs)" ]] &&
+     configuration="$(flutter_configuration)" && dependencies="$(resolved_inputs)"; then
+    printf '%s\n' "$configuration" "$sources" "$dependencies" "$(<dist/SHA256SUMS.txt)" > "$package_stage/receipt"
+    mv -f "$package_stage/receipt" "$receipt"
+  fi
+  echo "Archive: $PWD/$archive"
+  [[ "$package_only" == 0 ]] || exit 0
+fi
 
 install_stage="$(mktemp -d "${TMPDIR:-/tmp}/transnap-install.XXXXXX")"
 ditto -x -k "$archive" "$install_stage"
-codesign --verify --deep --strict "$install_stage/TranSnap.app"
+codesign --verify --deep --strict -R="identifier \"$bundle_id\" and certificate leaf = H\"$certificate\"" "$install_stage/TranSnap.app"
 [[ "$(bundle_id_of "$install_stage/TranSnap.app")" == "$bundle_id" ]] || {
   echo "归档包含其他应用，停止安装。" >&2
   exit 1
 }
+if [[ "$build_mode" == archive ]]; then
+  echo "构建输入未变，已重新验签：$PWD/$archive"
+  [[ "$package_only" == 0 ]] || exit 0
+fi
 
 quit_running_apps
 replace_installed_app
