@@ -310,24 +310,11 @@ class SpeechModels {
             File('${stage.path}/${item['file']}'),
       ];
       for (final file in archives) {
-        final result = Platform.isWindows
-            ? await Process.run(
-                '${Platform.environment['SystemRoot']}/System32/tar.exe',
-                [
-                  '-xf',
-                  file.path,
-                  '-C',
-                  stage.path,
-                  'model.int8.onnx',
-                  'tokens.txt',
-                ],
-              )
-            : await Process.run('/usr/bin/ditto', [
-                '-x',
-                '-k',
-                file.path,
-                stage.path,
-              ]);
+        final (executable, arguments) = SpeechDefaults.extractModelCommand(
+          file.path,
+          stage.path,
+        );
+        final result = await Process.run(executable, arguments);
         if (result.exitCode != 0) {
           throw FileSystemException('模型解压失败。${result.stderr}');
         }

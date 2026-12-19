@@ -257,8 +257,8 @@ class _DownloadPickerState extends State<DownloadPicker> {
                           fontFamilyFallback: set.font == null
                               ? null
                               : [set.font!.nameTitleFamily],
-                          fontSize: 13,
-                          height: 18 / 13,
+                          fontSize: GlassMetrics.bodyFont,
+                          height: 18 / GlassMetrics.bodyFont,
                           fontWeight: FontWeight.w500,
                         ),
                       ),

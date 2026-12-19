@@ -38,7 +38,7 @@ extension ScreenshotSessionExport on ScreenshotSession {
     String? saved;
     try {
       final render = Stopwatch()..start();
-      final nativeEncoding = defaultTargetPlatform == TargetPlatform.macOS;
+      final nativeEncoding = ScreenshotDefaults.encodesExportNatively;
       final image = await document.render(
         format: nativeEncoding
             ? ui.ImageByteFormat.rawRgba
@@ -201,11 +201,14 @@ extension ScreenshotSessionExport on ScreenshotSession {
     unawaited(channel.invokeMethod<void>(MethodNames.prewarmTranslation));
     try {
       final origin = document.cropRect.topLeft;
+      final watch = Stopwatch()..start();
       final bytes = await document.renderPng();
+      unawaited(_perfMark('screenshot-ocr-render', watch));
       final blocks = await channel.invokeListMethod<Object?>(
         MethodNames.recognizeBlocks,
         {'id': id, 'bytes': bytes},
       );
+      unawaited(_perfMark('screenshot-ocr-blocks-ready', watch));
       if (!_isCurrent(id)) return;
       _ocrOverlays = [];
       if (blocks!.isEmpty) {
@@ -239,11 +242,14 @@ extension ScreenshotSessionExport on ScreenshotSession {
     _setFeedback(null);
     _changed();
     try {
+      final watch = Stopwatch()..start();
       final bytes = await document.renderPng();
+      unawaited(_perfMark('screenshot-ocr-render', watch));
       final result = (await channel.invokeMapMethod<String, Object?>(
         MethodNames.recognizeText,
         {'id': id, 'bytes': bytes},
       ))!;
+      unawaited(_perfMark('screenshot-ocr-text-ready', watch));
       if (!_isCurrent(id)) return;
       final text = result['text'] as String;
       final codes = result['codes'] as List;

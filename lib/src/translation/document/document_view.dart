@@ -81,7 +81,7 @@ class _DocumentViewState extends State<DocumentView> {
       final page = widget.pages[widget.index];
       final error = widget.images.error ?? page.error;
       final labelStyle = TextStyle(
-        fontSize: 12,
+        fontSize: GlassMetrics.captionFont,
         fontWeight: FontWeight.w600,
         color: AppColors.onSurfaceTertiary(dark),
       );

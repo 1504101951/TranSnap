@@ -19,6 +19,20 @@ abstract final class ShortcutModifiers {
     meta: 'meta',
   };
 
+  static const _symbols = {control: '⌃', alt: '⌥', shift: '⇧', meta: '⌘'};
+
+  static const _windowsNames = {
+    control: 'Ctrl',
+    alt: 'Alt',
+    shift: 'Shift',
+    meta: 'Win',
+  };
+
+  static Map<int, String> get displayNames =>
+      defaultTargetPlatform == TargetPlatform.windows
+      ? _windowsNames
+      : _symbols;
+
   static final _bits = {
     for (final MapEntry(:key, :value) in names.entries) value: key,
   };

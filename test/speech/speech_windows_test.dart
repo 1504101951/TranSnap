@@ -187,13 +187,48 @@ void main() {
     expect(captions.original, 'クけ');
   });
 
-  testWidgets('暂停期间不切句、不接收结果，关闭后计时器和已截前缀不带入新会话', (tester) async {
+  testWidgets('暂停中定稿只翻译暂停前的末句，继续后新段从第一个词开始', (tester) async {
+    final captions = _captions(() {});
+    await captions.accept('one two three four', finalized: false);
+    await tester.pump(const Duration(seconds: 5));
+    await captions.accept('one two three four five', finalized: false);
+    expect(captions.original, 'five');
+    captions.paused = true;
+    await captions.accept('one two three four five six', finalized: false);
+    await tester.pump(const Duration(seconds: 10));
+    expect(captions.original, 'five');
+    expect(captions.transcript, 'one two three four\n译one two three four');
+    await captions.accept('one two three four five six!', finalized: true);
+    expect(captions.paused, isTrue);
+    expect(captions.translation, '译five');
+    await captions.accept('ignored', finalized: true);
+    captions.paused = false;
+    await captions.accept('alpha beta gamma delta epsilon', finalized: true);
+    expect(
+      captions.transcript,
+      'one two three four\n译one two three four\n\nfive\n译five\n\n'
+      'alpha beta gamma delta epsilon\n译alpha beta gamma delta epsilon',
+    );
+  });
+
+  testWidgets('暂停时没有草稿，收到定稿只清零断点，不追加字幕', (tester) async {
+    final captions = _captions(() {});
+    await captions.accept('one two', finalized: false);
+    await tester.pump(const Duration(seconds: 5));
+    captions.paused = true;
+    await captions.accept('one two three', finalized: true);
+    captions.paused = false;
+    await captions.accept('new line', finalized: true);
+    expect(captions.transcript, 'one two\n译one two\n\nnew line\n译new line');
+  });
+
+  testWidgets('暂停期间未定稿不切句，继续后重新计时，关闭后不带入新会话', (tester) async {
     final captions = _captions(() {});
     await captions.accept('first', finalized: true);
     await captions.accept('👩‍💻hello', finalized: false);
     await tester.pump(const Duration(seconds: 4));
     captions.paused = true;
-    await captions.accept('ignored', finalized: true);
+    await captions.accept('ignored', finalized: false);
     await tester.pump(const Duration(seconds: 10));
     expect(captions.transcript, 'first\n译first');
     captions.paused = false;
@@ -361,7 +396,7 @@ void main() {
     mockChannel(
       channel,
       (call) async => switch (call.method) {
-        MethodNames.getSettings => {
+        DartEngineMethodNames.getSettings => {
           ...defaultSettingsSnapshot,
           PreferenceKeys.speechEngine: 'local',
         },

@@ -316,7 +316,7 @@ void main() {
       captions.close();
     });
 
-    test('切换来源时迟到的译文只归入原句，暂停期间不接收新句，关闭后不回填', () async {
+    test('切换来源后译文归入原句，暂停时仅定稿已显示的原文，关闭后不回填', () async {
       final waiting = Completer<void>();
       final release = Completer<void>();
       final captions = CaptionSession(
@@ -344,7 +344,9 @@ void main() {
       expect(captions.transcript, 'hello\n你好');
       captions.paused = true;
       await captions.accept('跳过', finalized: true);
-      expect(captions.transcript, 'hello\n你好');
+      expect(captions.original, '中文临时结果');
+      expect(captions.translation, 'Chinese');
+      expect(captions.transcript, 'hello\n你好\n\n中文临时结果\nChinese');
       captions.paused = false;
       final late = captions.accept('中文', finalized: true);
       captions.close();

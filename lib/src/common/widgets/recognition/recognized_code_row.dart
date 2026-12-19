@@ -52,7 +52,7 @@ class RecognizedCodeRow extends StatelessWidget {
                 Text(
                   kind,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: GlassMetrics.captionFont,
                     fontWeight: FontWeight.w600,
                     color: colors.onSurfaceVariant,
                   ),

@@ -162,15 +162,18 @@ class _MeetingPageState extends State<_MeetingPage> {
               children: [
                 Text(
                   item.title,
-                  style: const TextStyle(fontSize: 14, height: 20 / 14),
+                  style: const TextStyle(
+                    fontSize: GlassMetrics.itemFont,
+                    height: 20 / GlassMetrics.itemFont,
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 Text(
                   '${meetingTime(item.duration)} · ${item.people}',
                   style: TextStyle(
-                    fontSize: 12,
-                    height: 17 / 12,
+                    fontSize: GlassMetrics.captionFont,
+                    height: 17 / GlassMetrics.captionFont,
                     color: detail,
                   ),
                   maxLines: 1,
@@ -185,7 +188,10 @@ class _MeetingPageState extends State<_MeetingPage> {
             children: [
               Text(
                 timeText(DateTime.fromMillisecondsSinceEpoch(item.started)),
-                style: TextStyle(fontSize: 11, color: detail),
+                style: TextStyle(
+                  fontSize: GlassMetrics.microFont,
+                  color: detail,
+                ),
               ),
               const SizedBox(height: 2),
               Stack(

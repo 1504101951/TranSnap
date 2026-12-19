@@ -114,7 +114,7 @@ void main() {
       if (call.method == MethodNames.systemStatus) {
         return {'accessibility': true};
       }
-      if (call.method == MethodNames.getSettings) {
+      if (call.method == DartEngineMethodNames.getSettings) {
         return <String, Object?>{
           ...defaultSettingsSnapshot,
           MethodNames.credentialIds: <String>[],

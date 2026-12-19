@@ -143,6 +143,7 @@ extension ScreenshotSessionStyle on ScreenshotSession {
 
   Object? beginStickerPanel() {
     _dialogOpen = true;
+    _notifyTextInput(true);
     return _capture['id'];
   }
 
@@ -152,6 +153,7 @@ extension ScreenshotSessionStyle on ScreenshotSession {
   ) async {
     _dialogOpen = false;
     if (!_isCurrent(captureId)) return;
+    _notifyTextInput(_textInputOpen);
     switch (choice) {
       case PickedSticker(:final entry):
         await _placeSticker(

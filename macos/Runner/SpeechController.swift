@@ -188,9 +188,7 @@ final class SpeechController {
                 result(await SystemRecognition.catalog())
             case AppConstants.requestMicrophoneAccessMethod:
                 let granted = await AVCaptureDevice.requestAccess(for: .audio)
-                if !granted, let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
-                    NSWorkspace.shared.open(url)
-                }
+                if !granted { NSWorkspace.shared.open(AppConstants.microphoneSettingsURL) }
                 result(granted)
             case AppConstants.beginSpeechMethod:
                 result(try await begin(args))

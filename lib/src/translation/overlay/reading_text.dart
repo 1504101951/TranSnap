@@ -4,6 +4,7 @@ import 'dart:ui' show BoxHeightStyle;
 import 'package:material_ui/material_ui.dart';
 
 import '../../common/constants/style/app_colors.dart';
+import '../../common/constants/style/glass_metrics.dart';
 import '../language/readings.dart';
 
 class ReadingText {
@@ -19,7 +20,7 @@ class ReadingText {
         color: AppColors.onSurfaceTertiary(
           Theme.of(context).brightness == Brightness.dark,
         ),
-        fontSize: 10,
+        fontSize: GlassMetrics.readingFont,
         fontWeight: FontWeight.normal,
         height: 1,
       ),

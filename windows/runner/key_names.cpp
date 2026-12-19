@@ -6,10 +6,10 @@ namespace key_names {
 namespace {
 
 constexpr std::pair<unsigned, const char*> kKeys[] = {
-    {0x01, "Escape"}, {0x02, "Digit1"}, {0x03, "Digit2"}, {0x04, "Digit3"},
+    {0x01, "Escape"}, {kDigit1, "Digit1"}, {0x03, "Digit2"}, {0x04, "Digit3"},
     {0x05, "Digit4"}, {0x06, "Digit5"}, {0x07, "Digit6"}, {0x08, "Digit7"},
     {0x09, "Digit8"}, {0x0A, "Digit9"}, {0x0B, "Digit0"}, {0x0C, "Minus"},
-    {0x0D, "Equal"}, {0x0E, "Backspace"}, {0x0F, "Tab"}, {0x10, "KeyQ"},
+    {kEqual, "Equal"}, {0x0E, "Backspace"}, {0x0F, "Tab"}, {0x10, "KeyQ"},
     {0x11, "KeyW"}, {0x12, "KeyE"}, {0x13, "KeyR"}, {0x14, "KeyT"},
     {0x15, "KeyY"}, {0x16, "KeyU"}, {0x17, "KeyI"}, {0x18, "KeyO"},
     {0x19, "KeyP"}, {0x1A, "BracketLeft"}, {0x1B, "BracketRight"}, {0x1C, "Enter"},

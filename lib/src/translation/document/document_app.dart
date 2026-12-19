@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../common/constants/protocol/channel_names.dart';
 import '../../common/constants/protocol/method_names.dart';
+import '../../common/constants/style/glass_metrics.dart';
 import '../../common/constants/translation/document.dart';
 import '../../common/widgets/glass/native_glass.dart';
 import '../../common/widgets/icon/line_icon.dart';
@@ -216,7 +217,7 @@ class _DocumentWindowState extends State<_DocumentWindow> {
                           Text(
                             _name,
                             style: const TextStyle(
-                              fontSize: 13,
+                              fontSize: GlassMetrics.bodyFont,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -316,7 +317,7 @@ class _DocumentWindowState extends State<_DocumentWindow> {
                   Text(
                     '第 ${index + 1} / ${pages.length} 页',
                     style: const TextStyle(
-                      fontSize: 13,
+                      fontSize: GlassMetrics.bodyFont,
                       fontFeatures: [FontFeature.tabularFigures()],
                     ),
                   ),

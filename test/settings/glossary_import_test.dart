@@ -16,12 +16,12 @@ import 'package:transnap/src/common/preferences/app_settings.dart';
 import 'package:transnap/src/settings/translation/glossary_editor.dart';
 import 'package:transnap/src/settings/settings_app.dart';
 
-import '../../support/settings_pages.dart';
+import '../support/settings_pages.dart';
 
 import 'package:transnap/src/common/preferences/glossary.dart';
 import 'package:transnap/src/common/preferences/glossary_file.dart';
 
-import '../../support/mock_channel.dart';
+import '../support/mock_channel.dart';
 
 Future<void> openPreview(
   WidgetTester tester, {
@@ -162,7 +162,7 @@ void main() {
       if (call.method == MethodNames.systemStatus) {
         return {'accessibility': true};
       }
-      if (call.method == MethodNames.getSettings) return saved;
+      if (call.method == DartEngineMethodNames.getSettings) return saved;
       if (call.method == MethodNames.openGlossaryFile) {
         return {
           'name': '术语.csv',
@@ -234,7 +234,7 @@ void main() {
       if (call.method == MethodNames.systemStatus) {
         return {'accessibility': true};
       }
-      if (call.method == MethodNames.getSettings) return saved;
+      if (call.method == DartEngineMethodNames.getSettings) return saved;
       if (call.method == MethodNames.openGlossaryFile) {
         return {
           'name': '术语.csv',

@@ -9,6 +9,7 @@ import '../common/constants/protocol/method_names.dart';
 import '../common/constants/protocol/payload_keys.dart';
 import '../common/constants/protocol/platform_capabilities.dart';
 import '../common/constants/speech.dart';
+import '../common/constants/style/glass_metrics.dart';
 import '../common/constants/style/app_colors.dart';
 import '../common/preferences/speech_preferences.dart';
 import '../common/widgets/glass/glass_empty_state.dart';
@@ -258,7 +259,7 @@ class _MeetingWindowState extends State<_MeetingWindow> {
   Widget _player(Meeting item) {
     final colors = Theme.of(context).colorScheme;
     final style = TextStyle(
-      fontSize: 12,
+      fontSize: GlassMetrics.captionFont,
       color: colors.onSurfaceVariant,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
@@ -543,7 +544,7 @@ class _SegmentState extends State<_Segment> {
                   child: Text(
                     item.time,
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: GlassMetrics.captionFont,
                       color: widget.active ? accent : muted,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
@@ -593,7 +594,7 @@ class _SegmentState extends State<_Segment> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: 12,
+                                    fontSize: GlassMetrics.captionFont,
                                     fontWeight: FontWeight.w600,
                                     color: colors.onSurfaceVariant,
                                   ),
@@ -619,8 +620,8 @@ class _SegmentState extends State<_Segment> {
                       Text(
                         item.text ?? '转写中…',
                         style: TextStyle(
-                          fontSize: 14,
-                          height: 22 / 14,
+                          fontSize: GlassMetrics.itemFont,
+                          height: 22 / GlassMetrics.itemFont,
                           color: colors.onSurface,
                         ),
                       ),

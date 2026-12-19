@@ -1,40 +1,74 @@
 # 智能体工作规范
 
-## 规格与 Issue 跟踪
+## 规格
 
-GitHub Issues 是唯一规格源（[功能与交互 #1](https://github.com/1504101951/TranSnap/issues/1)、[视觉基础 #67](https://github.com/1504101951/TranSnap/issues/67)、[组件 #172](https://github.com/1504101951/TranSnap/issues/172)、[功能界面样式 #154](https://github.com/1504101951/TranSnap/issues/154)、[架构约束 #68](https://github.com/1504101951/TranSnap/issues/68)、[性能与资源 #173](https://github.com/1504101951/TranSnap/issues/173)），操作与本地副本处置见 [Issue 跟踪规则](docs/agents/issue-tracker.md)。
+GitHub Issues 是唯一规格源，通过 `gh` CLI 操作，筛选时请求结构化 JSON。
 
-- 实施已批准需求前先按 [Issue 跟踪规则](docs/agents/issue-tracker.md)「规格正文」改写受影响的规格条目；设计、实现、重构或审查界面前读取对应规格与当前功能 Issue。
-- 界面尺寸、圆角、配色、命中区、调色盘、线宽与图形模式必须明确并以 Issue 为准，不得擅自偏离或将待确认参数视为已批准值。
-- 液态玻璃设计规则的来源见 `#67`「来源与改编说明」，许可证原文见 [liquid-glass-source-license.txt](docs/agents/liquid-glass-source-license.txt)。
-- 智能体不得关闭 Issue，仅通过评论与中文标签记录进度与验收结果；用户指出未完成时标待实现或待验收并记录未完成项，不将已关闭状态视为验收通过。
+| 规格 | 负责内容 |
+| --- | --- |
+| [功能与交互 #1](https://github.com/1504101951/TranSnap/issues/1) | 能力边界、交互、状态流转、数据保留与功能验收 |
+| [视觉基础 #67](https://github.com/1504101951/TranSnap/issues/67) | 材料、配色、透明度、字体角色、动效、平台外观与应用图标 |
+| [组件 #172](https://github.com/1504101951/TranSnap/issues/172) | 通用组件的尺寸、圆角、间距、命中区与状态 |
+| [功能界面样式 #154](https://github.com/1504101951/TranSnap/issues/154) | 各功能窗口、浮层、工具栏与设置页的数值 |
+| [架构约束 #68](https://github.com/1504101951/TranSnap/issues/68) | 程序检查不了的架构决定及其原因 |
+| [性能与资源 #173](https://github.com/1504101951/TranSnap/issues/173) | 常驻开销、资源回收、流畅度预算与性能测量 |
 
-## 领域术语
+- 已确认的需求先改写受影响的规格条目，再开发。设计、实现、重构或审查界面前读取对应规格与当前功能 Issue。
+- 界面尺寸、圆角、配色、命中区、调色盘、线宽与图形模式以 Issue 为准，不得擅自偏离，也不得把待确认参数当作已批准值。
+- 规格不保留本地副本。未关闭 Issue 中已确认的细节不适合写在 Issue 内时，才单独保留本地规格，并注明关联 Issue、会话标记与保留范围。
+- 液态玻璃设计规则的来源见 #67「来源与改编说明」，许可证原文见 [liquid-glass-source-license.txt](docs/agents/liquid-glass-source-license.txt)。
 
-本仓库采用单一领域上下文，术语以 [领域术语表](docs/glossary.md) 为准，代码与文档保持一致；定义冲突时先向用户确认。
+规格正文的写法：
 
-## 代码约定
+- 只写当前的行为、数值与约束，按功能领域组织。需求变化时改写对应条目，不在末尾追加以工单、批次或日期命名的小节。
+- 不写确认日期、会话标记、工单编号，也不写“原为……现改为……”一类历史措辞。
+- 旧配置迁移、过渡期行为等一次性规则写在执行工单，工单完成后不进入规格正文。
+- 修订来源记在执行工单的评论中，写明改了哪份规格的哪些条目。修订前的正文由 Issue 编辑记录保留。
+- 能由约定检查或测试判断的规则写成代码，规格不逐条展开。
 
-通道名、方法名、UserDefaults 键与共享枚举只在 `common/constants` 定义，共享工具放 `common/utils`；细则见 [代码约定](docs/agents/coding-conventions.md)。
+## 工单
 
-`tool/demo/` 是 README 功能动图（`docs/media/feature-*.gif`）的录制工具，应用代码不引用它，但它需要长期保留：不得当作未使用代码删除或精简掉其中的脚本、场景与示例文档；修改它依赖的界面文案、快捷键、窗口标题或 MCP 工具时同步更新，用法见 [录制工具说明](tool/demo/README.md)。
+- 创建前先搜索同一来源和同一会话的已有 Issue，避免重复。工单注明来源规格，功能工单挂到 #1 下。拉取请求不承担需求分拣。
+- 智能体不得关闭 Issue，只用评论与中文标签记录进度。「待验收」不表示用户已确认完成。用户指出未完成时，评论记录未完成项并标「待实现」，不把已关闭视为验收通过。
+- 「可开发」表示已具备实施条件。含未定数值的工单标「待澄清」，列出具体参数后才能实施相关部分。
+- 标签：规格、规格：功能交互（#1）、规格：样式（#67、#172、#154）、规格：架构（#68、#173）、功能、缺陷、文档、待实现、待验收、可开发、待澄清、无障碍、重复、无效、不予处理、适合新手、需要协助、优先级0–优先级3。
 
-## 注释
+## 代码
 
-不写、不维护任何代码注释（含 `///`、行内与块注释、测试与脚本说明），意图由命名、测试名称和规格 Issue 表达；新增或修改代码遇到残留注释直接删除。仅保留脚本首行 shebang 与 PowerShell `#Requires`；第三方或工具生成文件（如 `macos/Flutter/GeneratedPluginRegistrant.swift`、`macos/Runner/Configs/*.xcconfig`、`windows/runner/resource.h`）不在此列。
+- 术语以 [领域术语表](docs/glossary.md) 为准，定义冲突时先向用户确认。涉及领域判断的工作开始前先读。
+- 支持 macOS 26 及以上、Windows 10 2004 及以上。未经授权不增加旧系统兼容分支。
+- 通道名、方法名、偏好键、错误码、共享枚举、外观模式和通知名称集中定义：Dart 在 `lib/src/common/constants/`，Swift 在 `macos/Runner/Common/Constants.swift`，C++ 在 `windows/runner/protocol.h`，每端只定义本端使用的值。只在 Dart 引擎之间收发的方法名放 `DartEngineMethodNames`，原生导出给 Dart 的符号名放 `NativeSymbols`，其余放 `MethodNames`、`ChannelNames`。测试涉及真实通道和方法时也引用常量。只用一次的私有文案可留在模块内。
+- 两处及以上使用的工具函数放公共目录：`lib/src/common/utils/` 或 `macos/Runner/Common/Utils.swift`。
+- 输入框、焦点和动画控制器由界面创建与释放。窗口状态的归属见 #68「模块与状态」。
+- 不写、不维护任何代码注释（含 `///`、行内与块注释、测试与脚本说明），意图由命名、测试名称和规格表达。遇到残留注释直接删除。只保留脚本首行 shebang 与 PowerShell `#Requires`。第三方或工具生成文件不在此列。
+- `tool/demo/` 是 README 功能动图的录制工具，应用代码不引用它，但须长期保留，不得当作未使用代码删除或精简。修改它依赖的界面文案、快捷键、窗口标题或 MCP 工具时同步更新，用法见 [录制工具说明](tool/demo/README.md)。
+
+## 测试
+
+- 业务规则测试写在 Dart，Swift 与 C++ 测试只覆盖平台桥，不增加其他测试框架。`test/` 的目录与 `lib/src/` 对应。
+- 断言输出和状态，不断言内部调用次数。
+- 真实翻译服务的测试须由凭据显式启用，默认不运行。
+- 来源应用类问题须沿真实采集路径验证到历史卡片，不能只手工填写名称。
+
+## 交付前检查
+
+```bash
+dart run scripts/check_conventions.dart
+```
+
+约定检查无输出即通过，报错会写明规则和改法，规则只在脚本中维护。它查不出两种平台判断：先把平台存进变量再比较，以及 `Theme.of(context).platform`。字重也不检查。遇到这些仍按规则处理：平台判断只写在 `common/constants`、`common/preferences` 与 `platform`，字重从主题取得。
+
+新增 Dart 包、着色器或原生库须经用户批准，Dart 包、着色器与 Swift 包批准后登记到脚本的许可清单。
+
+交付前不得留下警告：约定检查无输出；`flutter analyze` 无 issue；`xcodebuild build-for-testing` 输出无 `warning:`；打包脚本的标准错误只允许出现 [macOS 构建说明](docs/macos.md)「允许保留的工具提示」中登记的条目。警告从源头修改，禁止用 `// ignore`、`@preconcurrency`、`nonisolated(unsafe)`、`#pragma warning` 压制或丢弃输出。确实无法消除的工具提示登记到该表，写明来源与保留原因。
+
+禁止使用 computer-use。界面视觉验收由用户完成，自动化通过不等同于用户验收。
 
 ## 并行会话
 
-使用智能体框架完整会话 ID 隔离临时产物，并以 `<框架名>-Thread` 标记 Issue 输出，规则见 [会话隔离规范](docs/agents/session.md)。
-
-## 约定检查
-
-`dart run scripts/check_conventions.dart` 检查注释、警告压制、三端协议常量、颜色字面量与模块依赖方向，两条流水线都会运行；规则与检查范围见 [代码约定](docs/agents/coding-conventions.md)「约定检查」。
-
-## 零警告
-
-交付前不得留下警告：约定检查无输出；`flutter analyze` 无 issue；`xcodebuild build-for-testing` 输出无 `warning:`（含 Swift 并发警告）；`./scripts/package-and-install-macos.sh` 标准错误只允许出现 [macOS 构建说明](docs/macos.md)「允许保留的工具提示」中登记的条目。发现警告须从源头修改代码或配置，禁止用 `// ignore`、`@preconcurrency`、`nonisolated(unsafe)`、`#pragma warning` 压制或整段重定向丢弃输出；确实无法消除的工具提示登记到该表并写明来源与保留原因。
-
-## 验收方式
-
-禁止使用 computer-use。界面视觉验收由用户完成；智能体负责代码检查、自动化测试、构建与签名核验，不把自动化通过等同于用户验收。
+- 使用智能体框架提供的完整会话 ID（如 Codex 的 `CODEX_THREAD_ID`、Claude Code 的会话 ID）。拿不到时生成一次 `YYYYMMDD-HHmmss-<6位随机十六进制>`，整个会话复用。
+- 会话私有产物使用 `<主题>.<会话ID>` 或 `<会话ID>/` 目录。
+- 工单、报告与 Issue 评论写上 `<框架名>-Thread: <会话ID>`，规格正文不写。框架名为实际运行的框架，如 `Codex-Thread`、`Claude-Thread`，不借用其他框架的名称。
+- 以明确的来源规格或工单为准，不按分支或话题猜测。
+- 写共享文件前立即重读，发现并发修改冲突就停止。两个进行中的会话不得在同一工作区修改或提交。
+- 构建和原生测试结束后，核对 bundle 身份和正在运行的路径，再删除本次会话生成的 App 包以及 Release 构建路径中的 App 包。保留 `/Applications/TranSnap.app` 和 `dist/TranSnap.zip`，不删除源码、偏好、整个构建目录或正在运行的 App。

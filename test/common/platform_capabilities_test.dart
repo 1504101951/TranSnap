@@ -53,7 +53,7 @@ void main() {
     const channel = MethodChannel(ChannelNames.settings);
     mockChannel(channel, (call) async {
       if (call.method == MethodNames.systemStatus) return <String, Object>{};
-      if (call.method == MethodNames.getSettings) {
+      if (call.method == DartEngineMethodNames.getSettings) {
         return {
           ...AppSettings(
             primaryLanguage: 'zh-CN',

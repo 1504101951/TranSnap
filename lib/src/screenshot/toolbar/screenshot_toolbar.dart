@@ -141,7 +141,7 @@ extension _ScreenshotToolbar on _ScreenshotAppState {
                   child: Text(
                     keyLabel,
                     style: TextStyle(
-                      fontSize: 9,
+                      fontSize: GlassMetrics.badgeFont,
                       height: 1,
                       fontWeight: FontWeight.w700,
                       color: selected ? onAccent : colors.onSurfaceVariant,

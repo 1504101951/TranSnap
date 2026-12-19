@@ -1,3 +1,5 @@
+import 'dart:io';
+
 abstract final class McpConstants {
   static const defaultPreviewFrameRate = 10;
   static const previewFrameRates = {5: '5', 10: '10', 15: '15', 30: '30'};
@@ -6,6 +8,9 @@ abstract final class McpConstants {
       value is int && previewFrameRates.containsKey(value)
       ? value
       : defaultPreviewFrameRate;
+
+  static Map<String, String>? get windowsEnvironment =>
+      Platform.isWindows ? Platform.environment : null;
 
   static const serverName = 'transnap';
   static const serversKey = 'mcpServers';

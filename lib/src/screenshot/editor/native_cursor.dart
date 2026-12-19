@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../../common/constants/protocol/method_names.dart';
+import '../../common/constants/screenshot/screenshot_enums.dart';
 
 class NativeCursor extends MouseCursor {
   NativeCursor.resize(String direction, {required this.channel})
@@ -53,7 +54,7 @@ class _NativeCursorSession extends MouseCursorSession {
 
   @override
   void dispose() {
-    if (defaultTargetPlatform != TargetPlatform.windows) return;
+    if (!ScreenshotDefaults.clearsBrushCursorOnDispose) return;
     final native = cursor as NativeCursor;
     unawaited(
       native.channel.invokeMethod<void>(MethodNames.setBrushCursor, {

@@ -19,6 +19,7 @@ abstract final class AppColors {
   static const tooltipLight = Color(0xFFE5E5EA);
   static const charcoal = Color(0xFF2C2C2E);
   static const scrim = Color(0x99000000);
+  static const pointerShadow = Color(0x8A000000);
   static const iconFallback = Color(0xFF000000);
   static const rotateHandle = Color(0xFFFFFFFF);
   static const floatingShadow = Color(0x33000000);

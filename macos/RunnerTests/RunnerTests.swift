@@ -19,6 +19,10 @@ enum WindowTests {
     }
 }
 
+private final class RejectingPasteboard: NSPasteboard {
+    override func writeObjects(_ objects: [any NSPasteboardWriting]) -> Bool { false }
+}
+
 class RunnerTests: XCTestCase {
     @MainActor
     func testSharedFontSnapshotTracksRegistrationConflictAndReinstall() throws {
@@ -1418,6 +1422,8 @@ class RunnerTests: XCTestCase {
 
     @MainActor
     func testScreenCaptureOcrReadsDrawnText() async throws {
+        let ready = await ScreenCaptureService.prewarmTextRecognition()
+        XCTAssertTrue(ready)
         let image = NSImage(size: NSSize(width: 200, height: 60))
         image.lockFocus()
         NSColor.white.setFill()
@@ -1831,6 +1837,34 @@ class RunnerTests: XCTestCase {
         let file = URL(fileURLWithPath: try XCTUnwrap(saved as? String))
         XCTAssertTrue(file.path.hasPrefix(root.path + "/"))
         XCTAssertEqual(try Data(contentsOf: file), try XCTUnwrap(board.data(forType: .png)))
+    }
+
+    @MainActor
+    func testSaveAndCopyKeepsTheSavedFileWhenTheClipboardRejectsTheImage() async throws {
+        let board = RejectingPasteboard.withUniqueName()
+        object_setClass(board, RejectingPasteboard.self)
+        let controller = ScreenshotWindowController(pasteboard: board)
+        let defaults = AppPreferences.store
+        let key = AppConstants.screenshotSaveDirectoryKey
+        let previous = defaults.object(forKey: key)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer {
+            controller.shutdown()
+            board.releaseGlobally()
+            defaults.set(previous, forKey: key)
+            try? FileManager.default.removeItem(at: root)
+        }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defaults.set(root.path, forKey: key)
+        controller.seedCaptureForTesting(image: try ImageFixtures.solid(width: 2, height: 2, color: .blue), id: "shot")
+        let response = await exportScreenshot(controller, method: AppConstants.saveScreenshotMethod, arguments: [
+            "id": "shot", "name": "截图.png", "copy": true,
+            AppConstants.screenshotRGBAKey: FlutterStandardTypedData(bytes: Data([23, 45, 67, 255])),
+            AppConstants.screenshotWidthKey: 1, AppConstants.screenshotHeightKey: 1,
+        ])
+        XCTAssertEqual((response as? FlutterError)?.code, AppConstants.copyFailedError)
+        let names = try FileManager.default.subpathsOfDirectory(atPath: root.path)
+        XCTAssertEqual(names.filter { $0.hasSuffix(".png") }.count, 1)
     }
 
     @MainActor

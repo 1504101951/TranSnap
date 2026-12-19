@@ -27,7 +27,9 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     const channel = MethodChannel(ChannelNames.settings);
     mockChannel(channel, (call) async {
-      if (call.method == MethodNames.getSettings) return defaultSettingsSnapshot;
+      if (call.method == DartEngineMethodNames.getSettings) {
+        return defaultSettingsSnapshot;
+      }
       if (call.method == DartEngineMethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
@@ -244,7 +246,7 @@ void main() {
       if (call.method == DartEngineMethodNames.checkSystemTranslation) {
         return languagePackInstalledStatus;
       }
-      if (call.method == MethodNames.getSettings) {
+      if (call.method == DartEngineMethodNames.getSettings) {
         return {
           ...defaultSettingsSnapshot,
           'services': [

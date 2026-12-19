@@ -27,7 +27,7 @@ void main() {
     addTearDown(width.dispose);
     mockChannel(channel, (call) async {
       switch (call.method) {
-        case MethodNames.getSettings:
+        case DartEngineMethodNames.getSettings:
           return {
             ...defaultSettingsSnapshot,
             MethodNames.credentialIds: ['saved'],
@@ -82,7 +82,7 @@ void main() {
       if (call.method == MethodNames.systemStatus) {
         return {'accessibility': true};
       }
-      if (call.method == MethodNames.getSettings) return saved;
+      if (call.method == DartEngineMethodNames.getSettings) return saved;
       if (call.method == DartEngineMethodNames.saveSettings) {
         final draft = Map<String, Object?>.from(call.arguments as Map)
           ..remove('credentials');
@@ -129,7 +129,7 @@ void main() {
       if (call.method == MethodNames.systemStatus) {
         return {'accessibility': true};
       }
-      if (call.method == MethodNames.getSettings) return saved;
+      if (call.method == DartEngineMethodNames.getSettings) return saved;
       if (call.method == DartEngineMethodNames.saveSettings) {
         final draft = Map<String, Object?>.from(call.arguments as Map)
           ..remove('credentials');
@@ -198,7 +198,7 @@ void main() {
         }
         return {'accessibility': true};
       }
-      if (call.method == MethodNames.getSettings) return {...saved};
+      if (call.method == DartEngineMethodNames.getSettings) return {...saved};
       if (call.method == DartEngineMethodNames.saveSettings) {
         final draft = Map<String, Object?>.from(call.arguments as Map)
           ..remove('credentials');

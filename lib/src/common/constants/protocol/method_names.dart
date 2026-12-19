@@ -129,8 +129,6 @@ abstract final class MethodNames {
 
   static const getScreenshot = 'getScreenshot';
 
-  static const getSettings = 'getSettings';
-
   static const hideOverlay = 'hideOverlay';
 
   static const hideOverlayTooltip = 'hideOverlayTooltip';
@@ -291,6 +289,7 @@ abstract final class DartEngineMethodNames {
   static const selectFontSet = 'selectFontSet';
   static const historyPage = 'historyPage';
   static const historyRecording = 'historyRecording';
+  static const getSettings = 'getSettings';
   static const saveSettings = 'saveSettings';
   static const setHistoryRecording = 'setHistoryRecording';
   static const historySources = 'historySources';

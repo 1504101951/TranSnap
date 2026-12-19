@@ -84,7 +84,7 @@ class _RecordingPulseIconState extends State<RecordingPulseIcon>
             child: Text(
               '$seconds',
               style: TextStyle(
-                fontSize: 9,
+                fontSize: GlassMetrics.badgeFont,
                 fontWeight: FontWeight.w700,
                 height: 1,
                 color: colors.primary,

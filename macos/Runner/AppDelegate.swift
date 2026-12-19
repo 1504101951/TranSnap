@@ -3,6 +3,22 @@ import FlutterMacOS
 
 @main
 class AppDelegate: FlutterAppDelegate {
+    static func main() {
+        if CommandLine.arguments.dropFirst().elementsEqual(["--prepare-ocr"]) {
+            let start = ContinuousClock.now
+            DispatchQueue.global().asyncAfter(deadline: .now() + 60) {
+                PerformanceLog.record("ocr-prewarm-timeout", since: start)
+                exit(EXIT_FAILURE)
+            }
+            Task.detached(priority: .utility) {
+                let ready = await ScreenCaptureService.prewarmTextRecognition()
+                exit(ready ? EXIT_SUCCESS : EXIT_FAILURE)
+            }
+            dispatchMain()
+        }
+        _ = NSApplicationMain(CommandLine.argc, CommandLine.unsafeArgv)
+    }
+
     private let settingsWindow = AuxiliaryWindowController.settings()
     private var tutorial: TutorialCoordinator?
     private let permissionWizard = AuxiliaryWindowController(
@@ -42,6 +58,9 @@ class AppDelegate: FlutterAppDelegate {
     override func applicationDidFinishLaunching(_ notification: Notification) {
         let launchStart = ContinuousClock.now
         defer { PerformanceLog.record("launch-finish", since: launchStart) }
+        if !AppPreferences.isTestHost {
+            Task.detached(priority: .utility) { await ScreenCaptureService.prewarmTextRecognition() }
+        }
         AppPreferences.normalizeShortcuts()
         let flutter = FlutterViewController()
         flutterViewController = flutter
@@ -93,7 +112,6 @@ class AppDelegate: FlutterAppDelegate {
         bridge.onReady = { [weak self, weak bridge] in
             guard !AppPreferences.isTestHost else { return }
             bridge?.screenshot.prewarm()
-            ScreenCaptureService.prewarmTextRecognition()
             let access = AccessibilitySelection.isTrusted(prompt: false)
             let screen = ScreenCaptureService.isAuthorized()
             if access && screen {

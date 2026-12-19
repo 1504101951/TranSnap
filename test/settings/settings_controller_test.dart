@@ -56,7 +56,7 @@ void main() {
     draft.automatic = false;
     draft.excludedApps.clear();
     final snapshot = await controller.handle(
-      const MethodCall(MethodNames.getSettings),
+      const MethodCall(DartEngineMethodNames.getSettings),
     ) as Map;
     (snapshot[PreferenceKeys.excludedApps] as Map).clear();
 
@@ -129,6 +129,34 @@ void main() {
           ?.key,
       'Digit1',
     );
+  });
+
+  test('保存服务凭据后，设置快照只列出服务 ID，不含凭据内容', () async {
+    final service = ServiceConfig(
+      id: 'model',
+      kind: 'openai',
+      name: 'Test',
+      baseUrl: 'https://example.com/v1',
+      model: 'test-model',
+    );
+    final draft = controller.current..services.add(service);
+    final committed = await controller.handle(
+      MethodCall(DartEngineMethodNames.saveSettings, {
+        ...draft.toMap(),
+        'revision': 0,
+        'credentials': {
+          service.id: {'apiKey': 'private-key'},
+        },
+      }),
+    ) as Map;
+    final reloaded = await controller.handle(
+      const MethodCall(DartEngineMethodNames.getSettings),
+    ) as Map;
+    for (final snapshot in [committed, reloaded]) {
+      expect(snapshot[MethodNames.credentialIds], [service.id]);
+      expect(jsonEncode(snapshot), isNot(contains('private-key')));
+    }
+    expect(saved.readAsStringSync(), isNot(contains('private-key')));
   });
 
   test('凭据索引文件不可读时提交仍返回新修订，恢复后下一次保存继续成功', () async {
@@ -260,7 +288,7 @@ void main() {
     );
     expect(controller.current.automatic, isTrue);
     final failed = await controller.handle(
-      const MethodCall(MethodNames.getSettings),
+      const MethodCall(DartEngineMethodNames.getSettings),
     ) as Map;
     expect(failed['revision'], 0);
     expect(saved.existsSync(), isFalse);

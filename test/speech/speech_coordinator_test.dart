@@ -212,7 +212,7 @@ void main() {
     voice.platform.remove(PlatformCapability.sherpaOnnx);
     mockChannel(channel, (call) async {
       switch (call.method) {
-        case MethodNames.getSettings:
+        case DartEngineMethodNames.getSettings:
           return defaultSettingsSnapshot;
         case MethodNames.systemStatus:
           return <String, Object>{};

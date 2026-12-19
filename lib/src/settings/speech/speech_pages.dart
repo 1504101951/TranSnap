@@ -300,8 +300,10 @@ extension _SpeechPages on _SettingsPageState {
                     children: [
                       Text(
                         item.title,
-                        style: GlassTextStyles.body(context)
-                            .copyWith(fontSize: 14, height: 20 / 14),
+                        style: GlassTextStyles.body(context).copyWith(
+                          fontSize: GlassMetrics.itemFont,
+                          height: 20 / GlassMetrics.itemFont,
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),

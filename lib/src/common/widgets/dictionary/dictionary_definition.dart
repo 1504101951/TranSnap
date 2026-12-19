@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../constants/style/app_colors.dart';
+import '../../constants/style/glass_metrics.dart';
 import '../glass/native_glass.dart';
 import '../../utils/han.dart';
 
@@ -202,7 +203,10 @@ class DictionaryDefinitionView extends StatelessWidget {
   static const numberColumn = 18.0;
   static const annotationGap = TextSpan(
     text: ' ',
-    style: TextStyle(fontSize: 0.01, letterSpacing: 6),
+    style: TextStyle(
+      fontSize: GlassMetrics.annotationGapFont,
+      letterSpacing: 6,
+    ),
   );
 
   Widget _sense(

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
 import '../style/drawing_metrics.dart';
@@ -29,6 +30,12 @@ enum ShapeMode { solid, mosaic, highlighter }
 
 class ScreenshotDefaults {
   ScreenshotDefaults._();
+
+  static bool get clearsBrushCursorOnDispose =>
+      defaultTargetPlatform == TargetPlatform.windows;
+
+  static bool get encodesExportNatively =>
+      defaultTargetPlatform == TargetPlatform.macOS;
 
   static const Color strokeColor = DrawingMetrics.defaultStroke;
 

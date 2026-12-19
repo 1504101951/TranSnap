@@ -42,7 +42,7 @@ void main() {
   testWidgets('主菜单从已打开的设置页进入关于，链接打开失败时保留关于页并提示', (tester) async {
     mockChannel(const MethodChannel(ChannelNames.settings), (call) async {
       return switch (call.method) {
-        MethodNames.getSettings => defaultSettingsSnapshot,
+        DartEngineMethodNames.getSettings => defaultSettingsSnapshot,
         MethodNames.systemStatus => {SystemStatusKeys.appVersion: '1.0.8+28'},
         MethodNames.openLink => false,
         _ => null,
@@ -76,7 +76,7 @@ void main() {
     mockChannel(
       channel,
       (call) async => switch (call.method) {
-        MethodNames.getSettings => defaultSettingsSnapshot,
+        DartEngineMethodNames.getSettings => defaultSettingsSnapshot,
         MethodNames.systemStatus => <String, Object>{},
         _ => null,
       },
@@ -109,7 +109,7 @@ void main() {
     final pending = Completer<void>();
     mockChannel(const MethodChannel(ChannelNames.settings), (call) async {
       switch (call.method) {
-        case MethodNames.getSettings:
+        case DartEngineMethodNames.getSettings:
           return defaultSettingsSnapshot;
         case MethodNames.systemStatus:
           return {SystemStatusKeys.appVersion: '1.2.3+42'};

@@ -26,8 +26,8 @@ class _InviteCueState extends State<InviteCue>
   );
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     _syncAnimation();
   }
 
@@ -38,8 +38,8 @@ class _InviteCueState extends State<InviteCue>
   }
 
   void _syncAnimation() {
-    if (widget.active) {
-      _controller.repeat(reverse: true);
+    if (widget.active && !AppMotion.reduced(context)) {
+      if (!_controller.isAnimating) _controller.repeat(reverse: true);
     } else {
       _controller.stop();
       _controller.value = 0;

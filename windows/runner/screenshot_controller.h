@@ -11,6 +11,7 @@
 #include "auxiliary_window.h"
 #include "pin_windows.h"
 #include "screen_capture.h"
+#include "shortcut_rules.h"
 
 class CaptureController;
 
@@ -24,6 +25,7 @@ class ScreenshotController {
   void OpenImage(bool from_clipboard);
   void OpenFile(const std::filesystem::path& path);
   bool Active() const;
+  bool HandleGlobalHotKey(const shortcut_rules::Shortcut& shortcut);
   void SelectPin(POINT point);
   bool Escape();
   void Refresh();

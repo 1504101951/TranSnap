@@ -125,9 +125,13 @@ void main() {
         if (count++ == 0) {
           expect(incoming.uri.path, '/chat/completions');
           expect(incoming.headers.value('authorization'), 'Bearer test-secret');
+          final input = jsonDecode(body['messages'][1]['content']) as Map;
+          expect(input['paragraphs'], '[1] ${request.sourceText}');
+          expect(input['source_language'], request.detectedLanguage);
+          expect(input['target_language'], request.targetLanguage);
           expect(
-            jsonDecode(body['messages'][1]['content'])['paragraphs'],
-            '[1] ${request.sourceText}',
+            body['messages'][0]['content'],
+            isNot(contains(request.sourceText)),
           );
           incoming.response.write(
             'data: {"choices":\ndata: [{"index":0,"delta":{"content":"[1] 你好🌍"},"finish_reason":null}]}\n\n',

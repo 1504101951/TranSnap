@@ -128,7 +128,6 @@ enum AppConstants {
     static let captureControlWindowIdentifier = NSUserInterfaceItemIdentifier("captureControl")
     static let liveOverlayWindowIdentifier = NSUserInterfaceItemIdentifier("liveOverlay")
     static let getCaptureStateMethod = "getCaptureState"
-    static let captureControlBoundsMethod = "captureControlBounds"
     static let validateScrollRegionMethod = "validateScrollRegion"
     static let analyzeScrollFrameMethod = "analyzeScrollFrame"
     static let captureStateChangedMethod = "captureStateChanged"
@@ -173,6 +172,7 @@ enum AppConstants {
     static let appearanceSystem = "system"
     static let appearanceLight = "light"
     static let appearanceDark = "dark"
+    static let screenLockedNotification = Notification.Name("com.apple.screenIsLocked")
     static let appearanceChangedNotification = Notification.Name("TranSnapAppearanceChanged")
     static let settingsChannel = "transnap/settings"
     static let screenshotChannel = "transnap/screenshot"
@@ -337,6 +337,12 @@ enum AppConstants {
     static let openLoginItemsMethod = "openLoginItems"
     static let openTranslationLanguagesMethod = "openTranslationLanguages"
     static let translationLanguagesSettingsURL = URL(string: "x-apple.systempreferences:com.apple.Localization-Settings.extension")!
+    static let accessibilitySettingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
+    static let microphoneSettingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!
+    static let screenRecordingSettingsURLs = [
+        URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!,
+        URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture")!,
+    ]
     static let openLinkMethod = "openLink"
     static let openableLinkSchemes: Set<String> = ["http", "https"]
     static let permissionStatusChangedMethod = "permissionStatusChanged"
@@ -469,7 +475,7 @@ enum AppConstants {
     static let windowTintLight = NSColor(srgbRed: 250.0 / 255.0, green: 250.0 / 255.0, blue: 252.0 / 255.0, alpha: 0.66)
     static let windowTintDark = NSColor(srgbRed: 28.0 / 255.0, green: 29.0 / 255.0, blue: 33.0 / 255.0, alpha: 0.60)
     static let windowFade = 0.55
-    static let controlGlassTintAlpha: CGFloat = 0.16
+    static let glassTint: CGFloat = 0.16
     static let errorLight = NSColor(srgbRed: 200.0 / 255.0, green: 16.0 / 255.0, blue: 46.0 / 255.0, alpha: 1)
     static let errorDark = NSColor(srgbRed: 1, green: 119.0 / 255.0, blue: 112.0 / 255.0, alpha: 1)
     static let overlayTriggerCornerRadius: CGFloat = 8
@@ -768,7 +774,6 @@ enum AppConstants {
     static let mcpSnapshotMaxDepth = 50
     static let mcpRefSnapshotLimit = 8
     static let mcpElementValueLimit = 120
-    static let prepareMcpGeometryMethod = "prepareMcpGeometry"
     static let mcpHelperPathMethod = "mcpHelperPath"
     static let mcpCaptureSymbol = "camera.viewfinder"
     static let mcpCaptureIndicatorMinimum = Duration.milliseconds(1000)

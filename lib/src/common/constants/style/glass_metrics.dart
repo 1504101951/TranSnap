@@ -71,6 +71,14 @@ abstract final class GlassMetrics {
 
   static const groupDividerThickness = 0.5;
   static const microFont = 11.0;
+  static const badgeFont = 9.0;
+  static const readingFont = 10.0;
+  static const itemFont = 14.0;
+  static const headingFont = 15.0;
+  static const sentenceFont = 16.0;
+  static const wordFont = 26.0;
+  static const annotationGapFont = 0.01;
+  static const countdownDigit = 13.0;
 
   static const statusIcon = 14.0;
   static const statusGap = 5.0;

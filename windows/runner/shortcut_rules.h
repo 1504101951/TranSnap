@@ -15,6 +15,13 @@ struct Shortcut {
   key_names::Modifiers modifiers;
 };
 
+struct ToolbarSlot {
+  int modifiers;
+  int digit;
+};
+
+std::optional<ToolbarSlot> SlotOf(const Shortcut& shortcut);
+
 struct Purpose {
   const char* preference_key;
   const char* title;

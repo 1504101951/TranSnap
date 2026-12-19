@@ -39,6 +39,15 @@ std::optional<Shortcut> Parse(const std::string& key, const std::vector<std::str
   return Shortcut{*scan_code, parsed};
 }
 
+std::optional<ToolbarSlot> SlotOf(const Shortcut& shortcut) {
+  const auto scan = shortcut.scan_code;
+  if (scan < key_names::kDigit1 || scan > key_names::kEqual) return std::nullopt;
+  const auto& held = shortcut.modifiers;
+  const int modifiers = (held.control ? 1 : 0) | (held.alt ? 2 : 0) |
+                        (held.shift ? 4 : 0) | (held.meta ? 8 : 0);
+  return ToolbarSlot{modifiers, static_cast<int>(scan - key_names::kDigit1) + 1};
+}
+
 bool Same(const Shortcut& left, const Shortcut& right) {
   return left.scan_code == right.scan_code && left.modifiers.control == right.modifiers.control &&
          left.modifiers.alt == right.modifiers.alt && left.modifiers.shift == right.modifiers.shift &&

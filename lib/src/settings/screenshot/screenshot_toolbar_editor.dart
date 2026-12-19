@@ -333,9 +333,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
           spacing: GlassMetrics.actionGap,
           runSpacing: GlassMetrics.space8,
           children: [
-            if (_value.columns.length < ToolbarGrid.maxColumns &&
-                (ToolbarModifiers.requiresAssignment ||
-                    _value.columns.length < ToolbarModifiers.allowed.length))
+            if (ToolbarGrid.canAddColumn(_value.columns.length))
               GlassButton.text(
                 buttonKey: const ValueKey('toolbar-add-column'),
                 onPressed: () => _submit(ToolbarEdits.addColumn(_value)),

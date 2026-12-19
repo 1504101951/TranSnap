@@ -607,7 +607,7 @@ void main() {
   testWidgets('全局翻译快捷键未设置时空状态说明划词并提供打开设置，重新获得焦点后改为键帽说明', (tester) async {
     Map<String, Object>? shortcut;
     mockChannel(channel, (call) async {
-      if (call.method == MethodNames.getSettings) {
+      if (call.method == DartEngineMethodNames.getSettings) {
         return {PreferenceKeys.shortcut: ?shortcut};
       }
       return handleHistoryRequest(store, call);
@@ -648,7 +648,7 @@ void main() {
       return null;
     });
     mockChannel(channel, (call) async {
-      if (call.method == MethodNames.getSettings) {
+      if (call.method == DartEngineMethodNames.getSettings) {
         return {
           PreferenceKeys.shortcut: {
             'key': 'KeyT',

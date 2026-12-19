@@ -128,6 +128,24 @@ void main() {
     expect(stitcher.height, 272);
   });
 
+  test('相邻画面至少重叠 32 像素和正文高度四分之一中的较大值', () {
+    for (final (rows, limit) in [(92, 32), (192, 123)]) {
+      ScrollStitcher start() =>
+          ScrollStitcher(top: 12, bottom: 16, automatic: false)
+            ..append(96, rows, _rows(0, rows: rows), null);
+      expect(
+        start().append(96, rows, _rows(limit, rows: rows), null),
+        limit,
+        reason: '正文 ${rows - 28} 像素',
+      );
+      expect(
+        () => start().append(96, rows, _rows(limit + 1, rows: rows), null),
+        throwsA(isA<ScrollFailure>()),
+        reason: '正文 ${rows - 28} 像素',
+      );
+    }
+  });
+
   test('最长边和总像素上限同时约束，超限后保留已确认的首屏', () {
     final stitcher = ScrollStitcher(top: 0, bottom: 0, automatic: false);
     expect(

@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../constants/style/app_colors.dart';
+import '../../constants/style/glass_metrics.dart';
 import '../../constants/style/line_icon_weights.dart';
 import '../../constants/screenshot/screenshot_actions.dart';
 
@@ -146,7 +147,7 @@ class _StepIconPainter extends CustomPainter {
         text: '1',
         style: TextStyle(
           color: color,
-          fontSize: 13 * unit,
+          fontSize: GlassMetrics.countdownDigit * unit,
           height: 1,
           fontWeight: FontWeight.w700,
         ),

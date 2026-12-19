@@ -39,13 +39,7 @@ enum ScreenCaptureService {
     }
 
     static func openScreenRecordingSettings() {
-        let urls = [
-            "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
-            "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture",
-        ]
-        for raw in urls {
-            if let url = URL(string: raw), NSWorkspace.shared.open(url) { return }
-        }
+        for url in AppConstants.screenRecordingSettingsURLs where NSWorkspace.shared.open(url) { return }
     }
 
     @MainActor
@@ -183,15 +177,16 @@ enum ScreenCaptureService {
         return image
     }
 
-    static func prewarmTextRecognition() {
-        Task.detached(priority: .utility) {
-            let start = ContinuousClock.now
-            guard let image = prewarmImage() else { return }
-            async let document = try? paragraphRequest().perform(on: image)
-            async let codes = try? DetectBarcodesRequest().perform(on: image)
-            _ = await (document, codes)
-            PerformanceLog.record("ocr-prewarm", since: start)
-        }
+    static func prewarmTextRecognition() async -> Bool {
+        let start = ContinuousClock.now
+        var ready = false
+        defer { PerformanceLog.record(ready ? "ocr-prewarm" : "ocr-prewarm-failed", since: start) }
+        guard let image = prewarmImage() else { return false }
+        async let text = try? recognizeText(image: image)
+        async let codes = try? detectCodes(image: image)
+        let (document, barcodes) = await (text, codes)
+        ready = document?.isEmpty == false && barcodes != nil
+        return ready
     }
 
     static func prewarmImage() -> CGImage? {

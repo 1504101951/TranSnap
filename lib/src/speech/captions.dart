@@ -131,9 +131,12 @@ class CaptionSession {
   }
 
   Future<void> accept(String value, {required bool finalized}) {
-    if (paused) return Future.value();
     final skipped = _consumedUnits;
     if (finalized) _consumedUnits = 0;
+    if (paused) {
+      final draft = _draft;
+      return finalized && draft != null ? _finalize(draft) : Future.value();
+    }
     final next = _unit.allMatches(value).skip(skipped).firstOrNull;
     if (next == null) {
       if (_draft != null) {

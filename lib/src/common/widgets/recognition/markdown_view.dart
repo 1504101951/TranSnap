@@ -152,8 +152,8 @@ class MarkdownView extends StatelessWidget {
         MarkdownHeading(:final text) => _text(
           text,
           body.copyWith(
-            fontSize: 15,
-            height: 22 / 15,
+            fontSize: GlassMetrics.headingFont,
+            height: 22 / GlassMetrics.headingFont,
             fontWeight: FontWeight.w600,
           ),
         ),

@@ -65,4 +65,10 @@ def main(unihan, cmu):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) != 3:
+        sys.exit(
+            '用法：python3 scripts/generate_pronunciation.py Unihan_Readings.txt cmudict.dict\n'
+            '需要 Python 3.10 以上，在仓库根目录运行，输出到 assets/pronunciation。\n'
+            '数据来源：Unicode 17.0 Unihan 的 kMandarin，CMU 发音词典。'
+        )
     main(*sys.argv[1:])

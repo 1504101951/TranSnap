@@ -14,6 +14,7 @@ candidate_file=""
 normalized_file=""
 ordered_file=""
 package_only=0
+ocr_pid=""
 
 is_target_app_name() {
   local base
@@ -199,8 +200,27 @@ end run
 EOF
 }
 
+prepare_ocr() {
+  local verification
+  if [[ "$package_only" == 1 || -n "$ocr_pid" ]]; then return 0; fi
+  if [[ "$(/usr/libexec/PlistBuddy -c 'Print TranSnapPrepareOCR' "$1/Contents/Info.plist" 2>/dev/null || true)" != true ]]; then
+    return 0
+  fi
+  if [[ "$1" == "$target" ]] && ! verification="$(codesign --verify --deep --strict -R="$signing_requirement" "$1" 2>&1)"; then
+    echo "已安装版本未通过验签，将使用新包准备文字识别。$verification"
+    return 0
+  fi
+  echo "正在本机准备文字识别…"
+  "$1/Contents/MacOS/TranSnap" --prepare-ocr &
+  ocr_pid=$!
+}
+
 cleanup_on_exit() {
   local status=$?
+  if [[ -n "$ocr_pid" ]]; then
+    if jobs -pr | grep -Fxq "$ocr_pid"; then kill "$ocr_pid" || true; fi
+    wait "$ocr_pid" || true
+  fi
   if [[ "$installing" == 1 ]]; then
     if [[ ! -d "$install_stage/previous" ]]; then
       rm -rf "$target" 2>/dev/null || admin_remove "$target"
@@ -346,6 +366,7 @@ if [[ ! "$certificate" =~ ^[[:xdigit:]]{40}$ ]]; then
   echo "无法唯一确定有效代码签名身份：${identity}。请在钥匙串中完成证书和私钥配置。" >&2
   exit 1
 fi
+signing_requirement="identifier \"$bundle_id\" and certificate leaf = H\"$certificate\""
 
 trap cleanup_on_exit EXIT
 trap 'exit 130' INT
@@ -387,7 +408,9 @@ if [[ -n "$sources" && -s "$receipt" && -s .dart_tool/package_config.json && -s 
 fi
 
 if [[ "$build_mode" != archive ]]; then
+  export TRANSNAP_PACKAGING=1
   package_stage="$(mktemp -d dist/package.XXXXXX)"
+  if [[ -d "$target" ]]; then prepare_ocr "$target"; fi
   if [[ "$build_mode" == xcode ]]; then
     xcodebuild -quiet -workspace "$PWD/macos/Runner.xcworkspace" -scheme Runner -configuration Release \
       -destination 'generic/platform=macOS' -derivedDataPath "$PWD/build/macos" \
@@ -428,13 +451,14 @@ if [[ "$build_mode" != archive ]]; then
   done
   resign "$package_stage/TranSnap.app/Contents/MacOS/transnap-mcp" --identifier "$bundle_id.mcp"
   resign "$package_stage/TranSnap.app" --entitlements macos/Runner/Release.entitlements
-  codesign --verify --deep --strict "$package_stage/TranSnap.app"
+  codesign --verify --deep --strict -R="$signing_requirement" "$package_stage/TranSnap.app"
   requirement="$(codesign -d -r- "$package_stage/TranSnap.app" 2>&1)"
   printf '%s\n' "$requirement"
   if /usr/bin/grep -q 'designated.*cdhash' <<< "$requirement"; then
     echo "签名身份仍绑定cdhash，拒绝发布。" >&2
     exit 1
   fi
+  prepare_ocr "$package_stage/TranSnap.app"
   ditto -c -k --zlibCompressionLevel 5 --sequesterRsrc --keepParent "$package_stage/TranSnap.app" "$package_stage/TranSnap.zip"
   mv -f "$package_stage/TranSnap.zip" "$archive"
   (cd dist && shasum -a 256 TranSnap.zip > SHA256SUMS.txt)
@@ -449,7 +473,7 @@ fi
 
 install_stage="$(mktemp -d "${TMPDIR:-/tmp}/transnap-install.XXXXXX")"
 ditto -x -k "$archive" "$install_stage"
-codesign --verify --deep --strict -R="identifier \"$bundle_id\" and certificate leaf = H\"$certificate\"" "$install_stage/TranSnap.app"
+codesign --verify --deep --strict -R="$signing_requirement" "$install_stage/TranSnap.app"
 [[ "$(bundle_id_of "$install_stage/TranSnap.app")" == "$bundle_id" ]] || {
   echo "归档包含其他应用，停止安装。" >&2
   exit 1
@@ -457,8 +481,13 @@ codesign --verify --deep --strict -R="identifier \"$bundle_id\" and certificate 
 if [[ "$build_mode" == archive ]]; then
   echo "构建输入未变，已重新验签：$PWD/$archive"
   [[ "$package_only" == 0 ]] || exit 0
+  prepare_ocr "$install_stage/TranSnap.app"
 fi
 
+if [[ -n "$ocr_pid" ]] && ! wait "$ocr_pid"; then
+  echo "本机文字识别准备未完成，应用启动后会重试。"
+fi
+ocr_pid=""
 quit_running_apps
 replace_installed_app
 remove_existing_copies

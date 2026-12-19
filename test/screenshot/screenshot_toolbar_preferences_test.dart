@@ -177,6 +177,158 @@ void main() {
     }
   });
 
+  test('读取时把缺少的功能补在首个常用空格，不更改原配置，重复读取保持位置', () {
+    final base = groupedToolbar();
+    final missing = base.copyWith(
+      hidden: {ScreenshotActions.brush},
+      children: {...base.children}..remove(ScreenshotActions.beautify),
+    );
+    expect(missing.validate, throwsFormatException);
+    final map = missing.toMap();
+    final restored = ScreenshotToolbarPreferences.fromMap(map);
+    expect(restored.validate, returnsNormally);
+    expect(
+      restored.toMap(),
+      missing
+          .copyWith(
+            favorites: [...missing.favorites]..[6] = ScreenshotActions.sticker,
+          )
+          .toMap(),
+    );
+    expect(map, missing.toMap());
+    expect(
+      ScreenshotToolbarPreferences.fromMap(restored.toMap()).toMap(),
+      restored.toMap(),
+    );
+  });
+
+  test('移除一级、子级、父级和隐藏项，原子级与缺项按登记顺序补齐，保留其余关系', () {
+    final base = groupedToolbar();
+    final value = base.copyWith(
+      favorites: [...base.favorites]
+        ..[2] = 'gone'
+        ..[6] = 'parent',
+      columns: [base.columns.first.withSlot(3, 'old'), base.columns.last],
+      children: {
+        'parent': [ScreenshotActions.ruler, ScreenshotActions.scrolling],
+        ScreenshotActions.crop: ['child', ScreenshotActions.eyedropper],
+        ScreenshotActions.beautify: [ScreenshotActions.sticker],
+      },
+      hidden: {
+        'gone',
+        'parent',
+        'child',
+        ScreenshotActions.ruler,
+        ScreenshotActions.save,
+      },
+    );
+    final restored = ScreenshotToolbarPreferences.fromMap(value.toMap());
+    expect(
+      restored.toMap(),
+      base
+          .copyWith(
+            favorites: [...base.favorites]
+              ..[6] = ScreenshotActions.scrolling
+              ..[7] = ScreenshotActions.ruler,
+            children: {
+              ScreenshotActions.crop: [ScreenshotActions.eyedropper],
+              ScreenshotActions.beautify: [ScreenshotActions.sticker],
+            },
+            hidden: {ScreenshotActions.ruler, ScreenshotActions.save},
+          )
+          .toMap(),
+    );
+    expect(
+      ScreenshotToolbarPreferences.fromMap(restored.toMap()).toMap(),
+      restored.toMap(),
+    );
+  });
+
+  test('常用组满时从首列开始补，重复登记的有效功能仍拒绝读取', () {
+    final base = ScreenshotToolbarPreferences();
+    final value = base.copyWith(
+      favorites: [...base.favorites]..[11] = ScreenshotActions.sticker,
+      columns: [
+        base.columns.first.withSlot(0, ScreenshotActions.eyedropper),
+        base.columns.last,
+      ],
+      children: {
+        ScreenshotActions.crop: [ScreenshotActions.ruler],
+      },
+    );
+    final restored = ScreenshotToolbarPreferences.fromMap(value.toMap());
+    expect(
+      restored.columns.first.slots,
+      toolbarRow([ScreenshotActions.eyedropper, ScreenshotActions.scrolling]),
+    );
+    expect(restored.favorites, value.favorites);
+    final duplicate = value.copyWith(
+      columns: [
+        value.columns.first,
+        value.columns.last.withSlot(0, ScreenshotActions.crop),
+      ],
+    );
+    expect(
+      () => ScreenshotToolbarPreferences.fromMap(duplicate.toMap()),
+      throwsFormatException,
+    );
+  });
+
+  ScreenshotToolbarPreferences fullGrid(List<int> modifiers) {
+    final ids = [
+      ScreenshotActions.record,
+      ScreenshotActions.crop,
+      ...ScreenshotActions.composable.keys.where(
+        (id) => !{
+          ScreenshotActions.crop,
+          ScreenshotActions.record,
+          ScreenshotActions.scrolling,
+          ScreenshotActions.ocrTranslate,
+        }.contains(id),
+      ),
+    ];
+    List<String> row(int group) => List.generate(ToolbarGrid.slots, (index) {
+      final slot = group * ToolbarGrid.slots + index;
+      return ids.elementAtOrNull(slot) ?? 'extra-$slot';
+    });
+    return ScreenshotToolbarPreferences(
+      favorites: row(0),
+      columns: [
+        for (final (index, mask) in modifiers.indexed)
+          ToolbarColumn(mask, row(index + 1)),
+      ],
+      children: {
+        ScreenshotActions.crop: [ScreenshotActions.scrolling],
+      },
+    );
+  }
+
+  test('常用组和已有列都满时追加首个未用组合，保留用户列顺序', () {
+    final value = fullGrid([opt, cmd]);
+    final restored = value.withMissingActions();
+    expect(
+      restored.toMap(),
+      value
+          .copyWith(
+            columns: [
+              ...value.columns,
+              ToolbarColumn(ctrl, toolbarRow([ScreenshotActions.ocrTranslate])),
+            ],
+          )
+          .toMap(),
+    );
+  });
+
+  test('macOS 七个组合均已用尽时补入首个可带子级的一级工具', () {
+    final value = fullGrid(ToolbarModifiers.allowed);
+    expect(value.withMissingActions().children, {
+      ScreenshotActions.crop: [
+        ScreenshotActions.scrolling,
+        ScreenshotActions.ocrTranslate,
+      ],
+    });
+  });
+
   test('图形按保存顺序显示，隐藏当前模式回到首个可见模式，禁止全部隐藏', () {
     final defaults = ScreenshotToolbarPreferences.fromMap({});
     expect(defaults.visibleShapes, [
@@ -336,6 +488,41 @@ void main() {
     setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.windows);
     tearDown(() => debugDefaultTargetPlatformOverride = null);
 
+    test('补齐时追加的 Windows 列不设置组合键', () {
+      final value = fullGrid([ctrl]);
+      final restored = value.withMissingActions();
+      expect(
+        restored.toMap(),
+        value
+            .copyWith(
+              columns: [
+                ...value.columns,
+                ToolbarColumn(0, toolbarRow([ScreenshotActions.ocrTranslate])),
+              ],
+            )
+            .toMap(),
+      );
+    });
+
+    test('八列全满时保留所有格位，跳过不可带子级的首项并追加到已有子级后', () {
+      final value = fullGrid(List.filled(8, 0));
+      final restored = value.withMissingActions();
+      expect(
+        restored.toMap(),
+        value
+            .copyWith(
+              children: {
+                ScreenshotActions.crop: [
+                  ScreenshotActions.scrolling,
+                  ScreenshotActions.ocrTranslate,
+                ],
+              },
+            )
+            .toMap(),
+      );
+      expect(restored.withMissingActions().toMap(), restored.toMap());
+    });
+
     test('未设置的组保留工具位置，常用格位独立生效', () {
       final value = ToolbarEdits.addColumn(groupedToolbar());
       final loaded = ScreenshotToolbarPreferences.fromMap(value.toMap());
@@ -347,7 +534,7 @@ void main() {
       expect(loaded.actionAt(cmd, 1), isNull);
     });
 
-    test('自选 Windows 组合可包含 Shift，重复组合和已用格位的全局快捷键拒绝保存', () {
+    test('Windows 组合可含 Shift，允许与工具格位重复，拒绝组间或全局快捷键之间重复', () {
       const mask = ctrl | ShortcutModifiers.shift;
       final value = ToolbarEdits.withModifiers(groupedToolbar(), 0, mask);
       final loaded = ScreenshotToolbarPreferences.fromMap(value.toMap());
@@ -366,29 +553,22 @@ void main() {
         screenshotToolbar: loaded,
         screenshotShortcut: (key: 'Digit1', modifiers: mask, label: '1'),
       );
-      expect(settings.validate, throwsFormatException);
+      expect(settings.validate, returnsNormally);
       settings.screenshotToolbar = ToolbarEdits.placeInSlot(
         loaded,
         ScreenshotActions.text,
         (column: 0, slot: 11),
       )!;
       settings.screenshotShortcut = (key: 'Equal', modifiers: mask, label: '=');
-      expect(
-        settings.validate,
-        throwsA(
-          isA<FormatException>().having(
-            (error) => error.message,
-            'message',
-            contains('Ctrl+Shift+='),
-          ),
-        ),
-      );
-      settings.screenshotShortcut = (
-        key: 'Digit6',
-        modifiers: mask,
-        label: '6',
-      );
       expect(settings.validate, returnsNormally);
+      final restored = AppSettings.fromMap(settings.toMap());
+      expect(restored.screenshotShortcut, settings.screenshotShortcut);
+      expect(
+        restored.screenshotToolbar.actionAt(mask, 12),
+        ScreenshotActions.text,
+      );
+      restored.shortcut = restored.screenshotShortcut;
+      expect(restored.validate, throwsFormatException);
     });
   });
 

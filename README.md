@@ -271,7 +271,6 @@ xcodebuild build-for-testing -workspace macos/Runner.xcworkspace -scheme Runner 
 
 ## 文档导航
 
-- [系统架构说明](docs/architecture.md)：Dart 与各平台原生层的职责划分、通道协议与多引擎窗口模型
 - [macOS 构建、权限与签名](docs/macos.md)：`package-and-install-macos.sh` 流程、权限排查与免弹窗钥匙串授权设置
 - [领域术语表](docs/glossary.md)：项目核心概念与规范命名
 - [参与贡献](CONTRIBUTING.md)：反馈问题、规格、提交前检查与 Pull Request 约定

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../constants/screenshot/screenshot_enums.dart';
+import '../../constants/style/app_colors.dart';
 import '../../constants/style/drawing_metrics.dart';
 import '../../constants/style/glass_metrics.dart';
 import '../../preferences/drawing_style.dart';
@@ -267,7 +268,7 @@ class _ColorPickerState extends State<ColorPicker> {
                             ),
                             boxShadow: const [
                               BoxShadow(
-                                color: Colors.black54,
+                                color: AppColors.pointerShadow,
                                 blurRadius: 2,
                                 spreadRadius: 0.5,
                               ),

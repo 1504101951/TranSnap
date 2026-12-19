@@ -40,7 +40,7 @@ void main() {
           return languagePackInstalledStatus;
         case MethodNames.systemStatus:
           return {'accessibility': true, 'screenAccess': true};
-        case MethodNames.getSettings:
+        case DartEngineMethodNames.getSettings:
           return saved;
         case DartEngineMethodNames.saveSettings:
           saved = Map<String, Object?>.from(call.arguments as Map)

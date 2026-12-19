@@ -56,6 +56,11 @@ abstract final class ToolbarGrid {
   static int get slots => keys.length;
   static const maxColumns = 8;
 
+  static bool canAddColumn(int count) =>
+      count < maxColumns &&
+      (ToolbarModifiers.requiresAssignment ||
+          count < ToolbarModifiers.allowed.length);
+
   static const groupsPerLine = 2;
 
   static const buttonSize = 32.0;

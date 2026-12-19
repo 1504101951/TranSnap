@@ -25,7 +25,7 @@ void main() {
       if (call.method == MethodNames.systemStatus) {
         return {'accessibility': true};
       }
-      if (call.method == MethodNames.getSettings) return saved;
+      if (call.method == DartEngineMethodNames.getSettings) return saved;
       if (call.method == DartEngineMethodNames.saveSettings) {
         saved = Map<String, Object?>.from(call.arguments as Map)
           ..remove('credentials')
@@ -91,7 +91,7 @@ void main() {
       if (call.method == MethodNames.systemStatus) {
         return {'accessibility': true};
       }
-      if (call.method == MethodNames.getSettings) {
+      if (call.method == DartEngineMethodNames.getSettings) {
         return defaultSettingsSnapshot;
       }
       return null;
@@ -459,7 +459,7 @@ void main() {
           return languagePackInstalledStatus;
         case MethodNames.systemStatus:
           return {'accessibility': true};
-        case MethodNames.getSettings:
+        case DartEngineMethodNames.getSettings:
           return saved;
         case DartEngineMethodNames.saveSettings:
           saved = Map<String, Object?>.from(call.arguments as Map)
@@ -504,7 +504,7 @@ void main() {
           return languagePackInstalledStatus;
         case MethodNames.systemStatus:
           return {'accessibility': true};
-        case MethodNames.getSettings:
+        case DartEngineMethodNames.getSettings:
           return saved;
         case DartEngineMethodNames.saveSettings:
           saved = Map<String, Object?>.from(call.arguments as Map)
@@ -548,7 +548,7 @@ void main() {
           return languagePackInstalledStatus;
         case MethodNames.systemStatus:
           return {'accessibility': true};
-        case MethodNames.getSettings:
+        case DartEngineMethodNames.getSettings:
           return saved;
         case DartEngineMethodNames.saveSettings:
           saved = Map<String, Object?>.from(call.arguments as Map)

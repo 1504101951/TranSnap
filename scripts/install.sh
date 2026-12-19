@@ -48,6 +48,12 @@ if [[ "$(bundle_value "$app" CFBundleIdentifier)" != "$bundle_id" ]]; then
   exit 1
 fi
 
+if [[ "$(bundle_value "$app" TranSnapPrepareOCR)" == true ]]; then
+  echo "正在本机准备文字识别…"
+  if ! "$app/Contents/MacOS/TranSnap" --prepare-ocr; then
+    echo "本机文字识别准备未完成，应用启动后会重试。"
+  fi
+fi
 quit_running
 if [[ -e "$target" ]]; then
   mv "$target" "$work/previous"

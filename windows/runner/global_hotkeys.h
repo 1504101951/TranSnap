@@ -16,7 +16,9 @@ class GlobalHotkeys {
     shortcut_rules::Shortcut shortcut;
   };
 
-  explicit GlobalHotkeys(std::function<void(const std::string& gesture)> pressed);
+  using PressedHandler = std::function<void(const std::string&, shortcut_rules::Shortcut)>;
+
+  explicit GlobalHotkeys(PressedHandler pressed);
   ~GlobalHotkeys();
 
   GlobalHotkeys(const GlobalHotkeys&) = delete;
@@ -34,7 +36,7 @@ class GlobalHotkeys {
     shortcut_rules::Shortcut shortcut;
   };
 
-  std::function<void(const std::string& gesture)> pressed_;
+  PressedHandler pressed_;
   HWND__* window_ = nullptr;
   std::vector<Registered> registered_;
   int next_id_ = 1;

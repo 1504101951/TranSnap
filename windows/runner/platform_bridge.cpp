@@ -177,7 +177,8 @@ PlatformBridge::PlatformBridge(flutter::BinaryMessenger* messenger, OverlayWindo
       [this](unsigned message, long x, long y) { screenshots_->Media().Mouse(message, {x, y}); },
   });
   hotkeys_ = std::make_unique<GlobalHotkeys>(
-      [this](const std::string& gesture) {
+      [this](const std::string& gesture, shortcut_rules::Shortcut shortcut) {
+        if (screenshots_->HandleGlobalHotKey(shortcut)) return;
         if (gesture == protocol::kScreenshotGesture) {
           screenshots_->Freeze();
         } else if (gesture == protocol::kSpeechCaptions || gesture == protocol::kSpeechMeeting) {

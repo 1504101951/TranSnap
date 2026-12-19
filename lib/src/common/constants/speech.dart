@@ -1,3 +1,5 @@
+import 'dart:io';
+
 enum SpeechAction {
   captions,
   meeting,
@@ -87,4 +89,14 @@ abstract final class SpeechDefaults {
   static const inputRate = 16000;
   static const modelRelease = 'models-v1';
   static const modelDirectory = 'SpeechModels';
+
+  static (String, List<String>) extractModelCommand(
+    String archive,
+    String target,
+  ) => Platform.isWindows
+      ? (
+          '${Platform.environment['SystemRoot']}/System32/tar.exe',
+          ['-xf', archive, '-C', target, 'model.int8.onnx', 'tokens.txt'],
+        )
+      : ('/usr/bin/ditto', ['-x', '-k', archive, target]);
 }

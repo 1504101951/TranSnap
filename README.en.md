@@ -234,7 +234,6 @@ flutter analyze && flutter test
 
 ## Documentation
 
-- [Architecture Overview (Chinese)](docs/architecture.md)
 - [macOS Signing & Keychain Guide (Chinese)](docs/macos.md)
 - [Domain Glossary (Chinese)](docs/glossary.md)
 - [Contributing](CONTRIBUTING.md)

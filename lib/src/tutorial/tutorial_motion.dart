@@ -65,9 +65,7 @@ class _SimulatedSelectionTextState extends State<SimulatedSelectionText>
     final theme = Theme.of(context);
     final accent = NativeGlassTheme.accentOf(context);
     final reduced = AppMotion.reduced(context);
-    final style =
-        theme.textTheme.titleMedium ??
-        const TextStyle(fontSize: 16, fontWeight: FontWeight.w500);
+    final style = theme.textTheme.titleMedium!;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,

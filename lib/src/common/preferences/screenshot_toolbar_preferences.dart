@@ -14,7 +14,7 @@ class ToolbarColumn {
   factory ToolbarColumn.fromMap(Map<Object?, Object?> map) =>
       ToolbarColumn(ShortcutModifiers.parse(map['modifiers'] as List), [
         for (final slot in (map['slots'] as List).cast<String>())
-          slot.isEmpty ? null : slot,
+          ScreenshotActions.composable.containsKey(slot) ? slot : null,
       ]);
 
   Map<String, Object> toMap() => {
@@ -153,6 +153,7 @@ class ScreenshotToolbarPreferences {
         hiddenShapes: hiddenShapes,
       )..validate();
     }
+    final registered = ScreenshotActions.composable;
     return ScreenshotToolbarPreferences(
       columns: [
         for (final item in stored)
@@ -162,17 +163,60 @@ class ScreenshotToolbarPreferences {
         for (final entry
             in ((map[PreferenceKeys.screenshotToolbarChildren] as Map?) ?? {})
                 .entries)
-          entry.key as String: (entry.value as List).cast<String>(),
+          if (registered.containsKey(entry.key))
+            entry.key as String: (entry.value as List)
+                .cast<String>()
+                .where(registered.containsKey)
+                .toList(),
       },
       shapeOrder: order,
       hiddenShapes: hiddenShapes,
       hidden: (map[PreferenceKeys.screenshotToolbarHidden] as List?)
           ?.cast<String>()
+          .where(registered.containsKey)
           .toSet(),
       favorites: [
-        for (final id in favorites!.cast<String>()) id.isEmpty ? null : id,
+        for (final id in favorites!.cast<String>())
+          registered.containsKey(id) ? id : null,
       ],
-    )..validate();
+    ).withMissingActions()..validate();
+  }
+
+  ScreenshotToolbarPreferences withMissingActions() {
+    final missing = ScreenshotActions.composable.keys.toSet()
+      ..removeAll(topLevel)
+      ..removeAll(this.children.values.expand((ids) => ids));
+    if (missing.isEmpty) return this;
+
+    final favorites = [...this.favorites];
+    final columns = [...this.columns];
+    final children = {...this.children};
+    for (final id in missing) {
+      final favorite = favorites.indexOf(null);
+      if (favorite >= 0) {
+        favorites[favorite] = id;
+        continue;
+      }
+      final index = columns.indexWhere((column) => column.slots.contains(null));
+      if (index >= 0) {
+        final column = columns[index];
+        columns[index] = column.withSlot(column.slots.indexOf(null), id);
+        continue;
+      }
+      if (ToolbarGrid.canAddColumn(columns.length)) {
+        columns.add(ToolbarColumn.unused(columns).withSlot(0, id));
+        continue;
+      }
+      final parent = favorites.nonNulls
+          .followedBy(columns.expand((column) => column.slots.nonNulls))
+          .where(
+            (tool) => ScreenshotActions.composable[tool]?.hostsChildren == true,
+          )
+          .firstOrNull;
+      if (parent == null) break;
+      children[parent] = [...?children[parent], id];
+    }
+    return copyWith(favorites: favorites, columns: columns, children: children);
   }
 
   Map<String, Object> toMap() => {

@@ -975,6 +975,19 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const Key(ScreenshotActions.sticker)));
     await tester.pumpAndSettle();
+    await messenger.handlePlatformMessage(
+      channel.name,
+      const StandardMethodCodec().encodeMethodCall(
+        MethodCall(MethodNames.screenshotToolbarSlot, {
+          'id': 'shot-sticker',
+          'modifiers': 0,
+          'digit': 7,
+        }),
+      ),
+      (_) {},
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key(ScreenshotActions.sizeUp)), findsNothing);
     await tester.tap(find.text('贴纸').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('sticker-cell-red')));

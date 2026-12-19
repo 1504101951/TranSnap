@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -294,7 +293,10 @@ class ScreenshotSession extends ChangeNotifier {
   }
 
   bool _acceptsKey(Object? id) =>
-      _capture['id'] != null && _capture['id'] == id && !_textInputOpen;
+      _capture['id'] != null &&
+      _capture['id'] == id &&
+      !_dialogOpen &&
+      !_textInputOpen;
 
   void _fitEditingText() {
     final preview = _previewAnnotation;

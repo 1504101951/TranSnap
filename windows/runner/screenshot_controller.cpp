@@ -172,6 +172,32 @@ bool ScreenshotController::Active() const {
   return session_ != nullptr;
 }
 
+bool ScreenshotController::HandleGlobalHotKey(const shortcut_rules::Shortcut& shortcut) {
+  const auto slot = shortcut_rules::SlotOf(shortcut);
+  if (!slot || editors_.empty()) return false;
+  const auto foreground = ::GetForegroundWindow();
+  POINT cursor{};
+  ::GetCursorPos(&cursor);
+  Editor* focused = nullptr;
+  Editor* frozen = nullptr;
+  for (const auto& editor : editors_) {
+    if (!editor->ready) continue;
+    const auto handle = editor->window->GetHandle();
+    if (!::IsWindowVisible(handle) || ::IsIconic(handle)) continue;
+    if (editor->editing || !::IsWindowEnabled(handle)) return false;
+    if (handle == foreground) focused = editor.get();
+    if (!editor->source.imported && (!frozen || ::PtInRect(&editor->source.display.bounds, cursor))) {
+      frozen = editor.get();
+    }
+  }
+  auto* target = focused ? focused : frozen;
+  if (!target) return false;
+  target->window->Invoke(protocol::kScreenshotToolbarSlot,
+                         V(Map{{V("id"), V(target->id)}, {V("modifiers"), V(slot->modifiers)},
+                               {V("digit"), V(slot->digit)}}));
+  return true;
+}
+
 void ScreenshotController::SelectPin(POINT point) {
   pins_.SelectAt(point);
 }

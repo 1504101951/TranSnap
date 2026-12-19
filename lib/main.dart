@@ -239,7 +239,7 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
       case MethodNames.checkForUpdates:
         await updates.check();
         return null;
-      case MethodNames.getSettings:
+      case DartEngineMethodNames.getSettings:
       case DartEngineMethodNames.saveSettings:
       case MethodNames.saveDrawingPreferences:
       case MethodNames.saveRecordingOptions:
@@ -389,7 +389,7 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
 Future<void> settingsMain() async {
   WidgetsFlutterBinding.ensureInitialized();
   final capabilities = await _windowCapabilities();
-  final windowState = Platform.isMacOS
+  final windowState = PlatformCapability.readsSettingsWindowState
       ? await const MethodChannel(ChannelNames.settings)
             .invokeMapMethod<String, Object?>(MethodNames.settingsWindowState)
       : null;

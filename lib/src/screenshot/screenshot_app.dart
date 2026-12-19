@@ -365,7 +365,10 @@ class _ScreenshotAppState extends State<ScreenshotApp> {
                           ? '截图需要屏幕录制权限'
                           : '正在准备截图'),
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white, fontSize: 15),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: GlassMetrics.headingFont,
+                  ),
                 ),
                 if (capture['screenAccess'] == false &&
                     capture['imageScale'] == null) ...[

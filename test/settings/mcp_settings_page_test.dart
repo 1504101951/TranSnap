@@ -79,7 +79,7 @@ void main() {
       switch (call.method) {
         case MethodNames.systemStatus:
           return {'accessibility': true};
-        case MethodNames.getSettings:
+        case DartEngineMethodNames.getSettings:
           return {
             ...defaultSettingsSnapshot,
             'revision': revision,

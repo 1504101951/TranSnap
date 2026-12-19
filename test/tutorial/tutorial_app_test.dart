@@ -62,7 +62,7 @@ void main() {
             'screenAccess': true,
             'systemLanguage': 'zh-CN',
           };
-        case MethodNames.getSettings:
+        case DartEngineMethodNames.getSettings:
           return state;
         case DartEngineMethodNames.checkSystemTranslation:
           return '已安装离线语言包';
@@ -116,7 +116,7 @@ void main() {
             'screenAccess': true,
             'systemLanguage': 'zh-CN',
           };
-        case MethodNames.getSettings:
+        case DartEngineMethodNames.getSettings:
           return state;
         case DartEngineMethodNames.saveSettings:
           final next = Map<String, Object?>.from(call.arguments as Map)
@@ -333,7 +333,7 @@ void main() {
             'screenAccess': true,
             'systemLanguage': 'zh-CN',
           };
-        case MethodNames.getSettings:
+        case DartEngineMethodNames.getSettings:
           return state;
         case DartEngineMethodNames.saveSettings:
           final next = Map<String, Object?>.from(call.arguments as Map)
@@ -436,7 +436,7 @@ void main() {
             'screenAccess': true,
             'systemLanguage': 'en',
           };
-        case MethodNames.getSettings:
+        case DartEngineMethodNames.getSettings:
           return state;
         case DartEngineMethodNames.checkSystemTranslation:
           return '已安装';
@@ -484,7 +484,7 @@ void main() {
       switch (call.method) {
         case MethodNames.systemStatus:
           return {'accessibility': true, 'screenAccess': true};
-        case MethodNames.getSettings:
+        case DartEngineMethodNames.getSettings:
           return {...defaultSettings().toMap(), 'revision': 0};
         case DartEngineMethodNames.checkSystemTranslation:
           return '已安装';

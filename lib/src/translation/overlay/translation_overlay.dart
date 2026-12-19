@@ -83,11 +83,17 @@ class TranslationOverlay extends StatefulWidget {
   static const cardSize = Size(720, 420);
   static const autoLanguage = 'auto';
 
-  static const sourceStyle = TextStyle(fontSize: 15, height: 23 / 15);
-  static const sentenceStyle = TextStyle(fontSize: 16, height: 26 / 16);
+  static const sourceStyle = TextStyle(
+    fontSize: GlassMetrics.headingFont,
+    height: 23 / GlassMetrics.headingFont,
+  );
+  static const sentenceStyle = TextStyle(
+    fontSize: GlassMetrics.sentenceFont,
+    height: 26 / GlassMetrics.sentenceFont,
+  );
   static const wordStyle = TextStyle(
-    fontSize: 26,
-    height: 34 / 26,
+    fontSize: GlassMetrics.wordFont,
+    height: 34 / GlassMetrics.wordFont,
     fontWeight: FontWeight.w600,
   );
 

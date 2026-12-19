@@ -40,6 +40,66 @@ void main() {
     },
   );
 
+  testWidgets('减少动态效果时，公共动效组件切换状态后立即停在最终画面', (tester) async {
+    final theme = NativeGlassTheme.data(Brightness.light);
+    final cases = <String, Widget Function(bool)>{
+      'RecordingPulseIcon': (on) => RecordingPulseIcon(active: on),
+      'RecordingPulseIcon 倒计时': (on) =>
+          RecordingPulseIcon(countdown: on ? 2 : 3),
+      'BusyRing': (on) => BusyRing(
+        active: on,
+        color: Colors.black,
+        child: const SizedBox.square(dimension: 20),
+      ),
+      'TranslationStatusIcon 进行中': (on) => TranslationStatusIcon(
+        phase: on ? TranslationPhase.translating : TranslationPhase.completed,
+      ),
+      'TranslationStatusIcon 完成': (on) => TranslationStatusIcon(
+        phase: on ? TranslationPhase.completed : TranslationPhase.translating,
+      ),
+      'SpeechWaveIcon': (on) => SpeechWaveIcon(speaking: on),
+      'VocabularyBookmarkIcon': (on) => VocabularyBookmarkIcon(saved: on),
+      'InviteCue': (on) => InviteCue(
+        active: on,
+        color: Colors.black,
+        child: const SizedBox.square(dimension: 20),
+      ),
+    };
+    for (final MapEntry(:key, :value) in cases.entries) {
+      for (final on in [false, true]) {
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: MaterialApp(
+              key: ValueKey(key),
+              theme: theme,
+              home: Scaffold(body: value(on)),
+            ),
+          ),
+        );
+        if (!on) await tester.pumpAndSettle();
+      }
+      await tester.pump();
+      expect(tester.hasRunningAnimations, isFalse, reason: key);
+    }
+
+    late TextSpan revealed;
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: MaterialApp(
+          home: CharReveal(
+            text: '你好，世界',
+            style: const TextStyle(color: Colors.black),
+            builder: (_, span) => Text.rich(revealed = span),
+          ),
+        ),
+      ),
+    );
+    expect((revealed.text, revealed.children), ('你好，世界', null));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('BouncyPresence、GentleReveal 与 OpticalPrismOverlay 扫光均可正常收敛', (
     tester,
   ) async {

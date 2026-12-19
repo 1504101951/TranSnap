@@ -113,7 +113,7 @@ WORD VirtualKey(const std::string& key) {
   static constexpr KeyCode names[]{
       {"enter", VK_RETURN}, {"return", VK_RETURN}, {"backspace", VK_BACK}, {"tab", VK_TAB}, {"esc", VK_ESCAPE},
       {"space", VK_SPACE}, {"home", VK_HOME}, {"end", VK_END}, {"pageup", VK_PRIOR}, {"pagedown", VK_NEXT},
-      {"left", VK_LEFT}, {"up", VK_UP}, {"right", VK_RIGHT}, {"down", VK_DOWN}, {"insert", VK_INSERT},
+      {kLeft, VK_LEFT}, {kUp, VK_UP}, {kRight, VK_RIGHT}, {kDown, VK_DOWN}, {"insert", VK_INSERT},
       {"del", VK_DELETE}, {"-", VK_OEM_MINUS}, {"=", VK_OEM_PLUS}, {"[", VK_OEM_4}, {"]", VK_OEM_6},
       {"\\", VK_OEM_5}, {";", VK_OEM_1}, {"'", VK_OEM_7}, {",", VK_OEM_COMMA}, {".", VK_OEM_PERIOD},
       {"/", VK_OEM_2}, {"\x60", VK_OEM_3}};

@@ -615,6 +615,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
             }
             Task { @MainActor in
                 let started = ContinuousClock.now
+                defer { PerformanceLog.record("screenshot-ocr-blocks", since: started) }
                 do {
                     let blocks = try await Task.detached { try await ScreenCaptureService.recognizeBlocks(png: payload) }.value
                     LiveRegionLog.note("screenshot ocr ms=\(Self.milliseconds(since: started)) paragraphs=\(blocks.count)")
@@ -638,6 +639,8 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
                 return
             }
             Task { @MainActor in
+                let started = ContinuousClock.now
+                defer { PerformanceLog.record("screenshot-ocr-text", since: started) }
                 do {
                     let image = try await Task.detached { try ScreenCaptureService.decodeImage(png: payload) }.value
                     async let text = ScreenCaptureService.recognizeText(image: image)

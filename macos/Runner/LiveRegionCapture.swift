@@ -267,7 +267,7 @@ final class LiveRegionCapture {
         observers.add(
             DistributedNotificationCenter.default(),
             token: DistributedNotificationCenter.default().addObserver(
-                forName: Notification.Name("com.apple.screenIsLocked"),
+                forName: AppConstants.screenLockedNotification,
                 object: nil,
                 queue: .main
             ) { [weak self] _ in

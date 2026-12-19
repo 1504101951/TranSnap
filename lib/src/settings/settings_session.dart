@@ -436,7 +436,7 @@ class SettingsSession extends ChangeNotifier {
   Future<void> load() async {
     try {
       final map = (await channel.invokeMapMethod<Object?, Object?>(
-        MethodNames.getSettings,
+        DartEngineMethodNames.getSettings,
       ))!;
       await refreshStatus();
       await _refreshHistoryRecording();

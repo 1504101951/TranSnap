@@ -116,7 +116,7 @@ class HistorySession extends ChangeNotifier {
   Future<void> loadShortcuts() async {
     try {
       final settings = await channel.invokeMapMethod<Object?, Object?>(
-        MethodNames.getSettings,
+        DartEngineMethodNames.getSettings,
       );
       if (_disposed || settings == null) return;
       List<String> tokens(String key) =>

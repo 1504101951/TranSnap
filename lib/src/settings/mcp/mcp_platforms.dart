@@ -195,9 +195,7 @@ class McpPlatformService {
     String? dshHome,
     Future<String> Function()? searchPath,
     Map<String, String>? windowsEnvironment,
-  }) : _windows =
-           windowsEnvironment ??
-           (Platform.isWindows ? Platform.environment : null) {
+  }) : _windows = windowsEnvironment ?? McpConstants.windowsEnvironment {
     final windows = _windows;
     final environment = windows ?? Platform.environment;
     final profile =

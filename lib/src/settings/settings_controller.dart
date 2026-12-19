@@ -92,7 +92,7 @@ class SettingsController {
     }
     return _enqueue(() async {
       switch (call.method) {
-        case MethodNames.getSettings:
+        case DartEngineMethodNames.getSettings:
           return _snapshot();
         case DartEngineMethodNames.saveSettings:
           final map = Map<Object?, Object?>.from(call.arguments as Map);

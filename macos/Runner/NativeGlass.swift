@@ -220,7 +220,7 @@ final class NativeGlassView: NSGlassEffectView {
     func updateTint() {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let opaque = NativeGlassFactory.prefersOpaqueGlass
-        tintColor = (dark ? NSColor.black : NSColor.white).withAlphaComponent(AppConstants.controlGlassTintAlpha)
+        tintColor = (dark ? NSColor.black : NSColor.white).withAlphaComponent(AppConstants.glassTint)
         alphaValue = opaque ? 1 : NativeGlassFactory.windowOpacity
     }
 

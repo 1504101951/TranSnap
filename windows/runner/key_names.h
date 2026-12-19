@@ -8,6 +8,8 @@
 namespace key_names {
 
 inline constexpr unsigned kExtended = 0xE000;
+inline constexpr unsigned kDigit1 = 0x02;
+inline constexpr unsigned kEqual = 0x0D;
 
 struct Modifiers {
   bool control = false;

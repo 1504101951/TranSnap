@@ -280,8 +280,8 @@ abstract final class NativeGlassTheme {
           fontWeight: FontWeight.w600,
         ),
         titleMedium: title.copyWith(
-          fontSize: 15,
-          height: 22 / 15,
+          fontSize: GlassMetrics.headingFont,
+          height: 22 / GlassMetrics.headingFont,
           fontWeight: FontWeight.w600,
         ),
         bodySmall: caption,
@@ -291,8 +291,8 @@ abstract final class NativeGlassTheme {
           fontWeight: FontWeight.w600,
         ),
         titleSmall: title.copyWith(
-          fontSize: 15,
-          height: 22 / 15,
+          fontSize: GlassMetrics.headingFont,
+          height: 22 / GlassMetrics.headingFont,
           fontWeight: FontWeight.w600,
         ),
         headlineSmall: title.copyWith(

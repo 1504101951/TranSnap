@@ -400,8 +400,8 @@ class _HistoryAppState extends State<HistoryApp> {
                   style: GlassFonts.resolve(context)
                       .bodyFor(item.targetLanguage)
                       .copyWith(
-                        fontSize: 14,
-                        height: 20 / 14,
+                        fontSize: GlassMetrics.itemFont,
+                        height: 20 / GlassMetrics.itemFont,
                         color: colors.onSurface,
                       ),
                 ),

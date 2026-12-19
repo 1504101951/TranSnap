@@ -50,3 +50,34 @@ TEST(ShortcutRules, SameComparesKeyAndEveryModifier) {
   EXPECT_FALSE(shortcut_rules::Same(first, *Parse("KeyT", {"control", "alt", "shift"}, error)));
   EXPECT_FALSE(shortcut_rules::Same(first, *Parse("KeyR", {"control", "alt"}, error)));
 }
+
+TEST(ShortcutRules, MapsThePhysicalNumberRowAndKeepsShiftInTheToolbarMask) {
+  std::string error;
+  const char* keys[] = {"Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6",
+                        "Digit7", "Digit8", "Digit9", "Digit0", "Minus", "Equal"};
+  int digit = 1;
+  for (const auto* key : keys) {
+    const auto shortcut = Parse(key, {"control", "shift"}, error);
+    ASSERT_TRUE(shortcut) << key << error;
+    const auto slot = shortcut_rules::SlotOf(*shortcut);
+    ASSERT_TRUE(slot) << key;
+    EXPECT_EQ(slot->modifiers, 5) << key;
+    EXPECT_EQ(slot->digit, digit) << key;
+    ++digit;
+  }
+  const auto shortcut = Parse("Equal", {"alt", "meta"}, error);
+  ASSERT_TRUE(shortcut) << error;
+  const auto slot = shortcut_rules::SlotOf(*shortcut);
+  ASSERT_TRUE(slot);
+  EXPECT_EQ(slot->modifiers, 10);
+  EXPECT_EQ(slot->digit, 12);
+}
+
+TEST(ShortcutRules, IgnoresLettersAndKeysOutsideThePhysicalNumberRow) {
+  std::string error;
+  for (const auto* key : {"KeyT", "Backspace", "Numpad1", "NumpadEqual", "NumpadSubtract"}) {
+    const auto shortcut = Parse(key, {"alt"}, error);
+    ASSERT_TRUE(shortcut) << key << error;
+    EXPECT_FALSE(shortcut_rules::SlotOf(*shortcut)) << key;
+  }
+}
