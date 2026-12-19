@@ -84,10 +84,12 @@ class ResultWindowBar extends StatelessWidget {
     super.key,
     required this.leading,
     required this.trailing,
+    this.center,
   });
 
   final List<Widget> leading;
   final List<Widget> trailing;
+  final Widget? center;
 
   @override
   Widget build(BuildContext context) {
@@ -111,18 +113,25 @@ class ResultWindowBar extends StatelessWidget {
               padding: const EdgeInsets.symmetric(
                 horizontal: GlassMetrics.space12,
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              child: Stack(
+                fit: StackFit.passthrough,
+                alignment: Alignment.center,
                 children: [
                   Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: _withGap(leading),
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: _withGap(leading),
+                      ),
+                      const SizedBox(width: GlassMetrics.space12),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: _withGap(trailing),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: GlassMetrics.space12),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: _withGap(trailing),
-                  ),
+                  if (center != null) Center(child: center),
                 ],
               ),
             ),

@@ -1083,10 +1083,10 @@ class RunnerTests: XCTestCase {
     }
 
     @MainActor
-    func testToggleSpeechRejectsMissingArguments() {
+    func testSpeakRejectsMissingArguments() {
         let bridge = MacPlatformBridge(overlay: OverlayPanelController(), selectionMonitor: SelectionMonitor())
         var response: Any?
-        bridge.handle(FlutterMethodCall(methodName: AppConstants.toggleSpeechMethod, arguments: ["text": "Hello"])) { response = $0 }
+        bridge.handle(FlutterMethodCall(methodName: AppConstants.speakMethod, arguments: ["text": "Hello"])) { response = $0 }
         XCTAssertEqual((response as? FlutterError)?.code, AppConstants.badArgsError)
     }
 
@@ -1711,6 +1711,129 @@ class RunnerTests: XCTestCase {
     }
 
     @MainActor
+    private func exportScreenshot(_ controller: ScreenshotWindowController, method: String, arguments: [String: Any],
+                                  whilePending: () -> Void = {}) async -> Any? {
+        let completed = expectation(description: method)
+        var response: Any?
+        controller.handle(FlutterMethodCall(methodName: method, arguments: arguments)) { value in
+            response = value
+            completed.fulfill()
+        }
+        whilePending()
+        await fulfillment(of: [completed], timeout: 3)
+        return response
+    }
+
+    @MainActor
+    func testScreenshotCopyPreservesOpaqueAndPremultipliedShadowPixelsIncludingOneByOneWithoutDPI() async throws {
+        let board = NSPasteboard.withUniqueName()
+        let controller = ScreenshotWindowController(pasteboard: board)
+        defer { controller.shutdown(); board.releaseGlobally() }
+        controller.seedCaptureForTesting(image: try ImageFixtures.solid(width: 4, height: 4, color: .white), id: "shot")
+        let frames: [(Int, Int, [UInt8])] = [
+            (1, 1, [17, 82, 201, 255]),
+            (3, 2, [
+                255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255,
+                13, 41, 93, 128, 0, 0, 0, 54, 0, 0, 0, 0,
+            ]),
+        ]
+        for (width, height, bytes) in frames {
+            let response = await exportScreenshot(controller, method: AppConstants.copyScreenshotMethod, arguments: [
+                "id": "shot", AppConstants.screenshotRGBAKey: FlutterStandardTypedData(bytes: Data(bytes)),
+                AppConstants.screenshotWidthKey: width, AppConstants.screenshotHeightKey: height,
+            ])
+            XCTAssertNil(response)
+            let png = try XCTUnwrap(board.data(forType: .png))
+            let source = try XCTUnwrap(CGImageSourceCreateWithData(png as CFData, nil))
+            let properties = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+            XCTAssertNil(properties[kCGImagePropertyDPIWidth])
+            XCTAssertNil(properties[kCGImagePropertyDPIHeight])
+            let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            XCTAssertEqual(image.width, width)
+            XCTAssertEqual(image.height, height)
+            XCTAssertEqual(image.colorSpace?.name, CGColorSpace.sRGB)
+            let context = try ImageFixtures.bitmapContext(width: width, height: height)
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            let pixels = try XCTUnwrap(context.data)
+            for y in 0..<height {
+                let row = UnsafeRawBufferPointer(start: pixels.advanced(by: y * context.bytesPerRow), count: width * 4)
+                XCTAssertEqual(Array(row), Array(bytes[(y * width * 4)..<((y + 1) * width * 4)]))
+            }
+        }
+    }
+
+    @MainActor
+    func testScreenshotExportRejectsShortLongEmptyAndOverflowingRGBAWithoutChangingClipboardOrEditor() async throws {
+        let board = NSPasteboard.withUniqueName()
+        let controller = ScreenshotWindowController(pasteboard: board)
+        defer { controller.shutdown(); board.releaseGlobally() }
+        controller.seedCaptureForTesting(image: try ImageFixtures.solid(width: 1, height: 1, color: .blue), id: "shot")
+        XCTAssertTrue(board.setString("original", forType: .string))
+        let revision = board.changeCount
+        for (width, height, count) in [(1, 1, 3), (1, 1, 5), (0, 1, 0), (1, -1, 4), (Int.max, 2, 4)] {
+            let response = await exportScreenshot(controller, method: AppConstants.copyScreenshotMethod, arguments: [
+                "id": "shot", AppConstants.screenshotRGBAKey: FlutterStandardTypedData(bytes: Data(repeating: 255, count: count)),
+                AppConstants.screenshotWidthKey: width, AppConstants.screenshotHeightKey: height,
+            ])
+            XCTAssertEqual((response as? FlutterError)?.code, AppConstants.badArgsError)
+        }
+        XCTAssertTrue(controller.isCurrentCapture("shot"))
+        XCTAssertEqual(board.changeCount, revision)
+        XCTAssertEqual(board.string(forType: .string), "original")
+    }
+
+    @MainActor
+    func testScreenshotExportReplacementCancellationAndCloseLeaveClipboardFilesAndPinsUnchangedUntilValidSave() async throws {
+        let board = NSPasteboard.withUniqueName()
+        let controller = ScreenshotWindowController(pasteboard: board)
+        let defaults = AppPreferences.store
+        let key = AppConstants.screenshotSaveDirectoryKey
+        let previous = defaults.object(forKey: key)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer {
+            controller.shutdown()
+            board.releaseGlobally()
+            defaults.set(previous, forKey: key)
+            try? FileManager.default.removeItem(at: root)
+        }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defaults.set(root.path, forKey: key)
+        XCTAssertTrue(board.setString("original", forType: .string))
+        let revision = board.changeCount
+        let image = try ImageFixtures.solid(width: 2, height: 2, color: .blue)
+        var arguments: [String: Any] = [
+            "id": "shot", "name": "截图.png", "copy": true, "x": 0.0, "y": 0.0,
+            AppConstants.screenshotRGBAKey: FlutterStandardTypedData(bytes: Data([23, 45, 67, 255])),
+            AppConstants.screenshotWidthKey: 1, AppConstants.screenshotHeightKey: 1,
+        ]
+        for method in [AppConstants.saveScreenshotMethod, AppConstants.copyScreenshotMethod, AppConstants.pinScreenshotMethod] {
+            controller.seedCaptureForTesting(image: image, id: "shot")
+            let response = await exportScreenshot(controller, method: method, arguments: arguments) {
+                switch method {
+                case AppConstants.saveScreenshotMethod: controller.seedCaptureForTesting(image: image, id: "replacement")
+                case AppConstants.copyScreenshotMethod: controller.cancelCapture()
+                default: controller.closeForCapture()
+                }
+            }
+            XCTAssertEqual((response as? FlutterError)?.code, AppConstants.staleCaptureError)
+            XCTAssertEqual(board.changeCount, revision)
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [])
+            XCTAssertEqual(controller.pins.count, 0)
+        }
+        controller.seedCaptureForTesting(image: image, id: "shot")
+        arguments["name"] = "../invalid.png"
+        let failed = await exportScreenshot(controller, method: AppConstants.saveScreenshotMethod, arguments: arguments)
+        XCTAssertEqual((failed as? FlutterError)?.code, AppConstants.saveFailedError)
+        XCTAssertTrue(controller.isCurrentCapture("shot"))
+        XCTAssertEqual(board.changeCount, revision)
+        arguments["name"] = "截图.png"
+        let saved = await exportScreenshot(controller, method: AppConstants.saveScreenshotMethod, arguments: arguments)
+        let file = URL(fileURLWithPath: try XCTUnwrap(saved as? String))
+        XCTAssertTrue(file.path.hasPrefix(root.path + "/"))
+        XCTAssertEqual(try Data(contentsOf: file), try XCTUnwrap(board.data(forType: .png)))
+    }
+
+    @MainActor
     func testPinOverlayStaysIndependentOfSelectionSession() throws {
         try WindowTests.require()
         let existing = Set(NSApp.windows.map { ObjectIdentifier($0) })
@@ -1775,32 +1898,19 @@ class RunnerTests: XCTestCase {
     }
 
     @MainActor
-    func testScreenshotPinExportUsesPayloadBytesAndRejectsStaleId() throws {
+    func testScreenshotPinExportUsesEditedRGBAAndRejectsStaleId() async throws {
         try WindowTests.require()
         let controller = ScreenshotWindowController()
         defer { controller.shutdown() }
 
         let original = try ImageFixtures.solid(width: 8, height: 8, color: .red)
         controller.seedCaptureForTesting(image: original, id: "capture-1", width: 8, height: 8)
-        let editedPng = try ImageFixtures.png(width: 64, height: 16, color: .blue)
-
-        var pinResult: Any?
-        let pinExpectation = expectation(description: AppConstants.pinScreenshotMethod)
-        controller.handle(
-            FlutterMethodCall(
-                methodName: AppConstants.pinScreenshotMethod,
-                arguments: [
-                    "id": "capture-1",
-                    "bytes": FlutterStandardTypedData(bytes: editedPng),
-                    "x": 40.0,
-                    "y": 80.0,
-                ]
-            )
-        ) { value in
-            pinResult = value
-            pinExpectation.fulfill()
-        }
-        wait(for: [pinExpectation], timeout: 1)
+        var arguments: [String: Any] = [
+            "id": "capture-1", "x": 40.0, "y": 80.0,
+            AppConstants.screenshotRGBAKey: FlutterStandardTypedData(bytes: Data(repeating: 255, count: 64 * 16 * 4)),
+            AppConstants.screenshotWidthKey: 64, AppConstants.screenshotHeightKey: 16,
+        ]
+        let pinResult = await exportScreenshot(controller, method: AppConstants.pinScreenshotMethod, arguments: arguments)
         let pinId = try XCTUnwrap(pinResult as? String)
         XCTAssertEqual(controller.pins.count, 1)
         let panel = try XCTUnwrap(controller.pins.firstPanel)
@@ -1808,21 +1918,8 @@ class RunnerTests: XCTestCase {
         XCTAssertEqual(Int(pixels.width), 64)
         XCTAssertEqual(Int(pixels.height), 16)
 
-        var staleResult: Any?
-        let staleExpectation = expectation(description: "stale pin")
-        controller.handle(
-            FlutterMethodCall(
-                methodName: AppConstants.pinScreenshotMethod,
-                arguments: [
-                    "id": "not-current",
-                    "bytes": FlutterStandardTypedData(bytes: editedPng),
-                ]
-            )
-        ) { value in
-            staleResult = value
-            staleExpectation.fulfill()
-        }
-        wait(for: [staleExpectation], timeout: 1)
+        arguments["id"] = "not-current"
+        let staleResult = await exportScreenshot(controller, method: AppConstants.pinScreenshotMethod, arguments: arguments)
         let staleError = try XCTUnwrap(staleResult as? FlutterError)
         XCTAssertEqual(staleError.code, AppConstants.staleCaptureError)
         XCTAssertEqual(controller.pins.count, 1)
@@ -1897,6 +1994,8 @@ final class WindowStartupTests: XCTestCase {
         let menu = try XCTUnwrap(NSApp.mainMenu)
         let application = try XCTUnwrap(menu.items.first?.submenu)
         XCTAssertEqual(application.items.prefix(2).map(\.title), ["关于 TranSnap", "检查更新…"])
+        let history = try XCTUnwrap(application.item(withTitle: "历史记录"))
+        XCTAssertEqual(history.action, #selector(AppDelegate.showHistory(_:)))
         let settings = try XCTUnwrap(application.item(withTitle: "设置…"))
         XCTAssertEqual(settings.keyEquivalent, ",")
         XCTAssertEqual(settings.keyEquivalentModifierMask, .command)
@@ -1904,6 +2003,20 @@ final class WindowStartupTests: XCTestCase {
             XCTAssertNotNil(menu.item(withTitle: title)?.submenu)
         }
         XCTAssertNotNil(menu.item(withTitle: "帮助")?.submenu?.item(withTitle: "TranSnap 使用教程"))
+    }
+
+    @MainActor
+    func testStatusMenuShowsHistoryInNormalAndLiveTranslationModes() throws {
+        let controller = StatusBarController()
+        for live in [false, true] {
+            controller.setLiveAbort(live)
+            let menu = controller.makeMenu()
+            let history = try XCTUnwrap(menu.item(withTitle: "历史记录"))
+            XCTAssertTrue(history.target === controller)
+            XCTAssertTrue(history.isEnabled)
+            XCTAssertNotNil(history.action)
+            XCTAssertNil(menu.item(withTitle: "翻译历史"))
+        }
     }
 
     @MainActor

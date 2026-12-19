@@ -92,7 +92,7 @@ class _MeetingPageState extends State<_MeetingPage> {
 
   Future<void> _rename(MeetingInfo item) async {
     var name = item.title;
-    final result = await showDialog<String>(
+    final result = await NativeGlassDialog.show<String>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, update) => NativeGlassDialog(

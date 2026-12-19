@@ -704,65 +704,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
                 result(self.snapshot())
             }
         case AppConstants.copyScreenshotMethod, AppConstants.saveScreenshotMethod, AppConstants.pinScreenshotMethod:
-            guard let id = args["id"] as? String, id == captureId else {
-                result(Self.staleCaptureFailure)
-                return
-            }
-            guard let typed = args["bytes"] as? FlutterStandardTypedData else {
-                result(Self.staleCaptureFailure)
-                return
-            }
-            let payload = typed.data
-            let exportStart = ContinuousClock.now
-            switch call.method {
-            case AppConstants.copyScreenshotMethod:
-                defer { PerformanceLog.record("export-copy", since: exportStart) }
-                guard PNGPasteboard.write(payload, to: pasteboard) else {
-                    result(FlutterError(code: AppConstants.copyFailedError, message: "无法复制截图，请重试。", details: nil))
-                    return
-                }
-                recordHistory(id: id, payload: payload)
-                result(nil)
-            case AppConstants.saveScreenshotMethod:
-                let name = args["name"] as? String ?? "screenshot.png"
-                let basePath = AppPreferences.store.string(forKey: AppConstants.screenshotSaveDirectoryKey)
-                let copies = args["copy"] as? Bool == true
-                Task { @MainActor in
-                    defer { PerformanceLog.record("export-save", since: exportStart) }
-                    do {
-                        let url = try await Task.detached {
-                            let directory = try ScreenshotStorage.datedDirectory(basePath: basePath, category: .screenshot)
-                            return try ScreenshotStorage.save(payload, directory: directory, name: name)
-                        }.value
-                        guard id == self.captureId else { result(url.path); return }
-                        if copies, !PNGPasteboard.write(payload, to: self.pasteboard) {
-                            result(FlutterError(code: AppConstants.copyFailedError, message: "无法复制截图，请重试。", details: nil))
-                            return
-                        }
-                        self.recordHistory(id: id, payload: payload)
-                        result(url.path)
-                    } catch {
-                        result(FlutterError(code: AppConstants.saveFailedError, message: error.localizedDescription, details: nil))
-                    }
-                }
-            case AppConstants.pinScreenshotMethod:
-                guard let x = args["x"] as? NSNumber, let y = args["y"] as? NSNumber else {
-                    result(FlutterMethodCall.badArgs("贴图缺少选区坐标。"))
-                    return
-                }
-                guard let pinId = pins.pin(
-                    png: payload,
-                    origin: NSPoint(x: x.doubleValue, y: y.doubleValue)
-                ) else {
-                    result(FlutterError(code: AppConstants.saveFailedError, message: "无法解码贴图内容，请重试。", details: nil))
-                    return
-                }
-                window?.orderOut(nil)
-                recordHistory(id: id, payload: payload)
-                result(pinId)
-            default:
-                result(FlutterMethodNotImplemented)
-            }
+            export(call.method, arguments: args, result: result)
         case AppConstants.screenshotTextInputMethod:
             guard let active = args["active"] as? Bool else {
                 result(FlutterMethodCall.badArgs("缺少文字编辑状态。"))
@@ -781,6 +723,90 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
             result(nil)
         default:
             result(FlutterMethodNotImplemented)
+        }
+    }
+
+    private func export(_ method: String, arguments args: [String: Any], result: @escaping FlutterResult) {
+        guard let id = args["id"] as? String, id == captureId else {
+            result(Self.staleCaptureFailure)
+            return
+        }
+        guard let rgba = (args[AppConstants.screenshotRGBAKey] as? FlutterStandardTypedData)?.data,
+              let width = args[AppConstants.screenshotWidthKey] as? Int, width > 0,
+              let height = args[AppConstants.screenshotHeightKey] as? Int, height > 0,
+              width <= Int.max / height / 4, rgba.count == width * height * 4 else {
+            result(FlutterMethodCall.badArgs("截图像素数据与宽高不匹配。"))
+            return
+        }
+        let exportStart = ContinuousClock.now
+        let saving = method == AppConstants.saveScreenshotMethod
+        let copying = method == AppConstants.copyScreenshotMethod
+        let copies = copying || (saving && args["copy"] as? Bool == true)
+        let name = args["name"] as? String ?? "screenshot.png"
+        let basePath = saving ? AppPreferences.store.string(forKey: AppConstants.screenshotSaveDirectoryKey) : nil
+        var origin: NSPoint?
+        if method == AppConstants.pinScreenshotMethod {
+            guard let x = args["x"] as? NSNumber, let y = args["y"] as? NSNumber else {
+                result(FlutterMethodCall.badArgs("贴图缺少选区坐标。"))
+                return
+            }
+            origin = NSPoint(x: x.doubleValue, y: y.doubleValue)
+        }
+        let encoding = Task.detached(priority: .userInitiated) {
+            let start = ContinuousClock.now
+            defer { PerformanceLog.record("export-encode", since: start) }
+            guard let provider = CGDataProvider(data: rgba as CFData),
+                  let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let image = CGImage(
+                    width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                    space: space, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                    provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+                  ) else { throw PNGEncoding.failure }
+            return try PNGEncoding.data(image)
+        }
+        Task { @MainActor in
+            defer {
+                if copying { PerformanceLog.record("export-copy", since: exportStart) }
+                if saving { PerformanceLog.record("export-save", since: exportStart) }
+            }
+            let encoded = await encoding.result
+            guard id == self.captureId else {
+                result(Self.staleCaptureFailure)
+                return
+            }
+            guard case let .success(payload) = encoded else {
+                result(FlutterError(code: copying ? AppConstants.copyFailedError : AppConstants.saveFailedError,
+                                    message: PNGEncoding.failure.localizedDescription, details: nil))
+                return
+            }
+            var reply: String?
+            if saving {
+                do {
+                    let url = try await Task.detached {
+                        let directory = try ScreenshotStorage.datedDirectory(basePath: basePath, category: .screenshot)
+                        return try ScreenshotStorage.save(payload, directory: directory, name: name)
+                    }.value
+                    guard id == self.captureId else { result(url.path); return }
+                    reply = url.path
+                } catch {
+                    result(FlutterError(code: AppConstants.saveFailedError, message: error.localizedDescription, details: nil))
+                    return
+                }
+            }
+            if copies, !PNGPasteboard.write(payload, to: self.pasteboard) {
+                result(FlutterError(code: AppConstants.copyFailedError, message: "无法复制截图，请重试。", details: nil))
+                return
+            }
+            if let origin {
+                guard let pinId = self.pins.pin(png: payload, origin: origin) else {
+                    result(FlutterError(code: AppConstants.saveFailedError, message: "无法解码贴图内容，请重试。", details: nil))
+                    return
+                }
+                self.window?.orderOut(nil)
+                reply = pinId
+            }
+            self.recordHistory(id: id, payload: payload)
+            result(reply)
         }
     }
 

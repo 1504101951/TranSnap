@@ -8,7 +8,7 @@ import '../../common/constants/protocol/error_codes.dart';
 import '../../common/constants/translation/document.dart';
 import '../../common/preferences/app_settings.dart';
 import '../../common/preferences/service_config.dart';
-import '../../common/widgets/recognition/markdown_view.dart';
+import '../../common/widgets/recognition/ocr_overlay.dart';
 import '../engine/translation_types.dart';
 import '../live/live_region_session.dart';
 
@@ -56,9 +56,10 @@ class DocumentTranslator {
         }
       case DartEngineMethodNames.translateDocumentPage:
         try {
-          return await translator.translateParagraphs(
+          final result = await translator.translateParagraphs(
             List<String>.from(args['texts'] as List),
           );
+          return {'texts': result.texts, 'alreadyTarget': result.alreadyTarget};
         } on TranslationFailure catch (failure) {
           throw PlatformException(
             code: ErrorCodes.translateFailed,
@@ -98,23 +99,39 @@ List<int> documentPages(String input, int total) {
   return numbers.toList()..sort();
 }
 
-List<String> documentParagraphs(String text) => [
-  for (final block in parseMarkdownBlocks(text))
-    ...switch (block) {
-      MarkdownHeading(:final text) || MarkdownParagraph(:final text) => [text],
-      MarkdownList(:final items) => items,
-      MarkdownTable(:final rows) => [
-        for (final row in rows) row.join('\t').trim(),
-      ],
-    },
-].where((p) => p.trim().isNotEmpty).toList();
+class DocumentLayout {
+  const DocumentLayout(this.size, this.blocks);
+
+  factory DocumentLayout.fromMap(Map data) {
+    final size = Size(
+      (data['width'] as num).toDouble(),
+      (data['height'] as num).toDouble(),
+    );
+    if (size.isEmpty || !size.isFinite) throw const FormatException('页面尺寸无效。');
+    final bounds = Offset.zero & size;
+    final blocks = <OcrOverlay>[];
+    for (final raw in data['blocks'] as List) {
+      final block = OcrOverlay.fromMap(raw as Map, Offset.zero);
+      if (!block.rect.isFinite || block.text.trim().isEmpty) continue;
+      final rect = block.rect.intersect(bounds);
+      if (!rect.isEmpty) blocks.add(OcrOverlay(text: block.text, rect: rect));
+    }
+    return DocumentLayout(size, blocks);
+  }
+
+  final Size size;
+  final List<OcrOverlay> blocks;
+}
 
 class DocumentPage {
   DocumentPage(this.number);
+
   final int number;
+  DocumentLayout? layout;
+  ParagraphResult? result;
   String? error;
-  List<TranslationPair>? pairs;
-  bool get pending => pairs == null && error == null;
+
+  bool get pending => result == null && error == null;
 }
 
 class DocumentSession extends ChangeNotifier {
@@ -124,23 +141,42 @@ class DocumentSession extends ChangeNotifier {
     required this.pause,
   });
 
-  final Future<String> Function(int page) read;
-  final Future<List<String>> Function(List<String> texts) translate;
+  final Future<DocumentLayout> Function(int page) read;
+  final Future<ParagraphResult> Function(List<String> texts) translate;
   final ValueChanged<bool> pause;
   final pages = <DocumentPage>[];
   var paused = false;
+  static const _extractionLimit = 2;
+  final _reading = <DocumentPage>{};
+  Completer<void>? _waiting;
   var _running = false;
   var _closed = false;
-  DocumentPage? current;
-  bool get incomplete => pages.any((page) => page.pairs == null);
-  bool get hasResults => pages.any((page) => page.pairs != null);
+  int _first = 0;
+  int _index = 0;
+
+  int get index => _index;
+  DocumentPage get current => pages[_index];
+  int get completed => pages.where((page) => page.result != null).length;
+  bool get incomplete => completed < pages.length;
+  bool get hasResults => pages.any((page) => page.result != null);
   bool get hasFailures => pages.any((page) => page.error != null);
   bool get hasPending => pages.any((page) => page.pending);
 
   Future<void> start(String range, int total) {
     final selected = documentPages(range, total);
     pages.addAll(selected.map(DocumentPage.new));
+    notifyListeners();
     return _process();
+  }
+
+  void select(int index) {
+    if (index < 0 || index >= pages.length || index == _index) return;
+    _index = index;
+    if (current.pending) {
+      _first = index;
+      _wake();
+    }
+    notifyListeners();
   }
 
   void togglePause() {
@@ -154,8 +190,25 @@ class DocumentSession extends ChangeNotifier {
     for (final page in pages) {
       if (selected == null || identical(selected, page)) page.error = null;
     }
+    if (current.pending) {
+      _first = index;
+      _wake();
+    }
     notifyListeners();
     return _process();
+  }
+
+  Iterable<DocumentPage> get _pending sync* {
+    for (var offset = 0; offset < pages.length; offset++) {
+      final page = pages[(_first + offset) % pages.length];
+      if (page.pending) yield page;
+    }
+  }
+
+  void _wake() {
+    final waiting = _waiting;
+    _waiting = null;
+    waiting?.complete();
   }
 
   Future<void> _process() async {
@@ -163,46 +216,79 @@ class DocumentSession extends ChangeNotifier {
     _running = true;
     try {
       while (!paused && !_closed) {
-        final page = pages.where((page) => page.pending).firstOrNull;
-        if (page == null) break;
-        current = page;
-        notifyListeners();
-        try {
-          final raw = await read(page.number);
-          if (_closed || paused) return;
-          final texts = documentParagraphs(raw);
-          final translated = texts.isEmpty
-              ? <String>[]
-              : await translate(texts);
-          if (_closed) return;
-          if (translated.length != texts.length) {
-            throw const FormatException(paragraphCountMismatchMessage);
-          }
-          page.pairs = [
-            for (final (index, source) in texts.indexed)
-              TranslationPair(source, translated[index]),
-          ];
-        } on PlatformException catch (error) {
-          page.error = error.message ?? error.code;
-        } on FormatException catch (error) {
-          page.error = error.message;
+        final queue = _pending.take(_extractionLimit).toList();
+        if (queue.isEmpty) break;
+        for (final page in pages) {
+          if (page.pending && !queue.contains(page)) page.layout = null;
         }
-        if (!_closed) notifyListeners();
+        final page = queue.first;
+        if (page.layout == null) {
+          final waiting = _waiting = Completer<void>();
+          final ready = queue.where((item) => item.layout != null).length;
+          if (_reading.length + ready < _extractionLimit &&
+              !_reading.contains(page)) {
+            unawaited(_read(page));
+          }
+          await waiting.future;
+          continue;
+        }
+        if (queue.length > 1 && queue.last.layout == null && _reading.isEmpty) {
+          unawaited(_read(queue.last));
+        }
+        await _translate(page);
       }
     } finally {
       _running = false;
     }
   }
 
+  Future<void> _read(DocumentPage page) async {
+    _reading.add(page);
+    try {
+      final layout = await read(page.number);
+      if (_closed) return;
+      page.layout = layout;
+    } on PlatformException catch (error) {
+      page.error = error.message ?? error.code;
+    } on FormatException catch (error) {
+      page.error = error.message;
+    } finally {
+      _reading.remove(page);
+      _wake();
+    }
+    if (!_closed && (page == current || page.error != null)) notifyListeners();
+  }
+
+  Future<void> _translate(DocumentPage page) async {
+    final texts = [for (final block in page.layout!.blocks) block.text];
+    try {
+      final result = texts.isEmpty
+          ? (texts: <String>[], alreadyTarget: false)
+          : await translate(texts);
+      if (_closed) return;
+      if (result.texts.length != texts.length) {
+        throw const FormatException(paragraphCountMismatchMessage);
+      }
+      page.result = result;
+    } on PlatformException catch (error) {
+      page.error = error.message ?? error.code;
+    } on FormatException catch (error) {
+      page.error = error.message;
+    }
+    if (!_closed) notifyListeners();
+  }
+
   String export(DocumentExport format) {
     final output = <String>[];
     for (final page in pages) {
-      final pairs = page.pairs;
-      if (pairs == null) continue;
+      final result = page.result;
+      if (result == null) continue;
       if (format != DocumentExport.text) output.add('## 第 ${page.number} 页');
-      for (final pair in pairs) {
-        if (format == DocumentExport.bilingual) output.add(pair.source);
-        output.add(pair.translation);
+      for (final (index, translation) in result.texts.indexed) {
+        if (format == DocumentExport.bilingual) {
+          output.add(page.layout!.blocks[index].text);
+        }
+        output.add(translation);
       }
     }
     return output.join('\n\n');
@@ -211,6 +297,8 @@ class DocumentSession extends ChangeNotifier {
   @override
   void dispose() {
     _closed = true;
+    _wake();
+    pages.clear();
     super.dispose();
   }
 }

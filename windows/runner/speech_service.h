@@ -1,6 +1,7 @@
 #ifndef RUNNER_SPEECH_SERVICE_H_
 #define RUNNER_SPEECH_SERVICE_H_
 
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -9,7 +10,7 @@ class SpeechService {
   SpeechService();
   ~SpeechService();
 
-  bool Toggle(const std::string& text, const std::string& language);
+  void Speak(const std::string& text, const std::string& language, std::function<void()> finish);
 
   void Stop();
 

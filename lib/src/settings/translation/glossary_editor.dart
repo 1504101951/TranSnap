@@ -53,7 +53,7 @@ class _GlossaryManagerState extends State<GlossaryManager> {
       if (file == null || !mounted) return;
       final draft = parseGlossaryFile(file['text']!, format: file['format']!);
       setState(() => _workingAction = null);
-      await showDialog<void>(
+      await NativeGlassDialog.show<void>(
         context: context,
         barrierDismissible: false,
         builder: (_) => GlossaryImportPreview(
@@ -85,7 +85,7 @@ class _GlossaryManagerState extends State<GlossaryManager> {
 
   Future<void> _export() async {
     if (_working) return;
-    final format = await showDialog<String>(
+    final format = await NativeGlassDialog.show<String>(
       context: context,
       builder: (context) => NativeGlassDialog(
         maxWidth: 420,
@@ -153,7 +153,7 @@ class _GlossaryManagerState extends State<GlossaryManager> {
   }
 
   Future<void> _edit([int? index]) async {
-    final entry = await showDialog<GlossaryEntry>(
+    final entry = await NativeGlassDialog.show<GlossaryEntry>(
       context: context,
       barrierDismissible: false,
       builder: (_) => GlossaryEditor(

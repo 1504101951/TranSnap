@@ -328,7 +328,23 @@ class EditDocument extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<Uint8List> renderPng({BeautifyStyle? beautify, double unit = 1}) async {
+  Future<Uint8List> renderPng({
+    BeautifyStyle? beautify,
+    double unit = 1,
+  }) async {
+    final image = await render(
+      format: ui.ImageByteFormat.png,
+      beautify: beautify,
+      unit: unit,
+    );
+    return image.bytes;
+  }
+
+  Future<({Uint8List bytes, int width, int height})> render({
+    required ui.ImageByteFormat format,
+    BeautifyStyle? beautify,
+    double unit = 1,
+  }) async {
     final source = _source;
     if (source == null) {
       throw StateError('没有可导出的截图');
@@ -395,9 +411,17 @@ class EditDocument extends ChangeNotifier {
         outWidth + padding * 2,
         outHeight + padding * 2,
       );
-      final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (data == null) throw StateError('无法编码截图 PNG');
-      return data.buffer.asUint8List();
+      final data = await image.toByteData(format: format);
+      if (data == null) {
+        throw StateError(
+          format == ui.ImageByteFormat.png ? '无法编码截图 PNG' : '无法读取截图像素',
+        );
+      }
+      return (
+        bytes: Uint8List.sublistView(data),
+        width: image.width,
+        height: image.height,
+      );
     } finally {
       image?.dispose();
       if (!identical(picture, content)) picture.dispose();

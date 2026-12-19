@@ -584,20 +584,21 @@ bool PlatformBridge::HandleLocal(const Call& call, Result& result) {
       return true;
     }
     result->Success(EncodableValue(*candidates));
-  } else if (method == protocol::kToggleSpeech) {
+  } else if (method == protocol::kSpeak) {
     auto text = Get<std::string>(args, "text");
     auto language = Get<std::string>(args, "language");
     if (!text || !language) {
-      result->Error(protocol::kBadArgsError, "toggleSpeech 需要 text/language");
+      result->Error(protocol::kBadArgsError, "speak 需要 text/language");
       return true;
     }
+    std::shared_ptr<flutter::MethodResult<EncodableValue>> shared(std::move(result));
     try {
       if (!speech_) {
         speech_ = std::make_unique<SpeechService>();
       }
-      result->Success(EncodableValue(speech_->Toggle(*text, *language)));
+      speech_->Speak(*text, *language, [shared]() { shared->Success(); });
     } catch (const winrt::hresult_error& error) {
-      result->Error(protocol::kSpeechFailedError, Utf8FromUtf16(error.message().c_str()));
+      shared->Error(protocol::kSpeechFailedError, Utf8FromUtf16(error.message().c_str()));
     }
   } else if (method == protocol::kStopSpeech) {
     if (speech_) {

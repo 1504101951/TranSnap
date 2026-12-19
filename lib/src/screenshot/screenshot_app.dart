@@ -113,7 +113,7 @@ class _ScreenshotAppState extends State<ScreenshotApp> {
   Future<void> _editBeautifyBackground() async {
     final edit = _session.beginBeautifyEdit();
     var shadow = edit.shadow;
-    final result = await showDialog<Object>(
+    final result = await NativeGlassDialog.show<Object>(
       context: _editorKey.currentContext!,
       builder: (dialogContext) => Dialog(
         child: ColorPicker(
@@ -146,7 +146,7 @@ class _ScreenshotAppState extends State<ScreenshotApp> {
 
   Future<void> _editDrawingStyle({required bool color}) async {
     final edit = _session.beginStyleEdit();
-    final result = await showDialog<Object>(
+    final result = await NativeGlassDialog.show<Object>(
       context: _editorKey.currentContext!,
       builder: (dialogContext) => Dialog(
         child: color
@@ -173,7 +173,7 @@ class _ScreenshotAppState extends State<ScreenshotApp> {
     final directory = _session.stickerDirectory;
     if (directory == null) return;
     final captureId = _session.beginStickerPanel();
-    final choice = await showDialog<StickerChoice>(
+    final choice = await NativeGlassDialog.show<StickerChoice>(
       context: _editorKey.currentContext!,
       barrierColor: Colors.transparent,
       useSafeArea: false,

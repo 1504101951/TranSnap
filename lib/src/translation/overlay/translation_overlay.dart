@@ -116,7 +116,6 @@ class _TranslationOverlayState extends State<TranslationOverlay>
   TranslationPhase? _lastPhase;
   String? _lastSessionId;
   int _sweepCount = 0;
-  bool? _localSpeakingSource;
   String? _codeFeedback;
   final Map<String, int> _copyTriggers = {};
   final ScrollController _sourceScroll = ScrollController();
@@ -136,9 +135,6 @@ class _TranslationOverlayState extends State<TranslationOverlay>
   @override
   void didUpdateWidget(TranslationOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.speakingSource != widget.speakingSource) {
-      _localSpeakingSource = null;
-    }
     if (oldWidget.session != widget.session) {
       oldWidget.session.removeListener(_onSessionChanged);
       widget.session.addListener(_onSessionChanged);
@@ -184,7 +180,6 @@ class _TranslationOverlayState extends State<TranslationOverlay>
     if (_lastSessionId != id || phase == TranslationPhase.idle) {
       _codeFeedback = null;
       _lastSessionId = id;
-      _localSpeakingSource = null;
       _copyTriggers.clear();
       _hoveredParagraph = null;
       Tooltip.dismissAllToolTips();
@@ -195,10 +190,6 @@ class _TranslationOverlayState extends State<TranslationOverlay>
       _lastPhase = phase;
       if (phase == TranslationPhase.completed) {
         _sweepCount += 1;
-      }
-      if (phase == TranslationPhase.translating ||
-          phase == TranslationPhase.idle) {
-        _localSpeakingSource = null;
       }
     }
   }
@@ -558,12 +549,12 @@ class _TranslationOverlayState extends State<TranslationOverlay>
         key: sourceOnly
             ? const ValueKey('card-speak')
             : const ValueKey('card-speak-source'),
-        tooltip: _speaking(true) ? '停止朗读' : '朗读原文',
+        tooltip: widget.speakingSource == true ? '停止朗读' : '朗读原文',
         icon: SpeechWaveIcon(
-          speaking: _speaking(true),
+          speaking: widget.speakingSource == true,
           size: GlassMetrics.iconButtonIcon,
         ),
-        onPressed: snap.sourceText.isEmpty ? null : () => _speak(true),
+        onPressed: snap.sourceText.isEmpty ? null : () => widget.onSpeak(true),
       ),
     ];
     final resultActions = [
@@ -580,12 +571,12 @@ class _TranslationOverlayState extends State<TranslationOverlay>
       ),
       GlassIconButton(
         key: const ValueKey('card-speak'),
-        tooltip: _speaking(false) ? '停止朗读' : '朗读$resultLabel',
+        tooltip: widget.speakingSource == false ? '停止朗读' : '朗读$resultLabel',
         icon: SpeechWaveIcon(
-          speaking: _speaking(false),
+          speaking: widget.speakingSource == false,
           size: GlassMetrics.iconButtonIcon,
         ),
-        onPressed: snap.translatedText.isEmpty ? null : () => _speak(false),
+        onPressed: snap.translatedText.isEmpty ? null : () => widget.onSpeak(false),
       ),
     ];
     final faceRadius = appearance.overlayRadius(GlassMetrics.readingFaceRadius);
@@ -767,18 +758,6 @@ class _TranslationOverlayState extends State<TranslationOverlay>
       _copyTriggers[paneKey] = (_copyTriggers[paneKey] ?? 0) + 1;
       if (feedback != null) _codeFeedback = feedback;
     });
-  }
-
-  bool _speaking(bool source) =>
-      (widget.speakingSource ?? _localSpeakingSource) == source;
-
-  void _speak(bool source) {
-    if (widget.speakingSource == null) {
-      setState(() {
-        _localSpeakingSource = _speaking(source) ? null : source;
-      });
-    }
-    widget.onSpeak(source);
   }
 
   void _linkScroll(ScrollController from, ScrollController to) {

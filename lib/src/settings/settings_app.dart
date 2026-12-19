@@ -29,6 +29,8 @@ import '../common/widgets/glass/native_glass.dart';
 import '../common/preferences/app_settings.dart';
 import '../common/preferences/speech_preferences.dart';
 import '../common/constants/speech.dart';
+import '../common/utils/date_text.dart';
+import '../history/recordings/meeting.dart';
 import 'personalization/font_set_picker.dart';
 import 'recording/click_effect_player.dart';
 import 'translation/prompt_editor.dart';
@@ -235,7 +237,7 @@ class _SettingsPageState extends State<_SettingsPage>
   Future<void> _addSticker() async {
     final picked = await _session.pickStickerImage();
     if (picked == null || !mounted) return;
-    final size = await showDialog<(double, double)>(
+    final size = await NativeGlassDialog.show<(double, double)>(
       context: context,
       barrierDismissible: false,
       builder: (_) => StickerUploadDialog(
@@ -290,7 +292,7 @@ class _SettingsPageState extends State<_SettingsPage>
   }
 
   Future<void> _editService([ServiceConfig? config]) async {
-    final draft = await showDialog<ServiceDraft>(
+    final draft = await NativeGlassDialog.show<ServiceDraft>(
       context: context,
       barrierDismissible: false,
       builder: (_) => ServiceEditor(
@@ -303,7 +305,7 @@ class _SettingsPageState extends State<_SettingsPage>
     _session.saveService(draft);
   }
 
-  Future<void> _manageGlossary() => showDialog<void>(
+  Future<void> _manageGlossary() => NativeGlassDialog.show<void>(
     context: context,
     barrierDismissible: false,
     builder: (_) => GlossaryManager(
@@ -317,7 +319,7 @@ class _SettingsPageState extends State<_SettingsPage>
 
   Future<void> _editPrompts() async {
     final settings = _session.settings!;
-    final saved = await showDialog<PromptDraft>(
+    final saved = await NativeGlassDialog.show<PromptDraft>(
       context: context,
       barrierDismissible: false,
       builder: (_) =>

@@ -3,6 +3,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import '../common/constants/protocol/capture_phase.dart';
+import '../common/constants/protocol/payload_keys.dart';
 import 'auto_scroll_plan.dart';
 import 'scroll_stitcher.dart';
 
@@ -78,7 +79,7 @@ class ScrollAnalysis {
     final stitcher = _stitcher ??= ScrollStitcher(
       top: frame['top'] as int,
       bottom: frame['bottom'] as int,
-      automatic: frame['automatic'] as bool,
+      automatic: frame[PayloadKeys.automaticScroll] as bool,
     );
     final driver = ScrollDriver.values.byName(frame['driver'] as String);
     final time = frame['time'] as int;

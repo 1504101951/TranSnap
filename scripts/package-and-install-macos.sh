@@ -263,6 +263,38 @@ replace_installed_app() {
   installing=0
 }
 
+bundle_diarizer() {
+  local manifest=assets/speech/models.json folder=build/macos/SpeechModels
+  local name size digest model partial resource
+  name="$(plutil -extract macos.files.0.file raw -o - "$manifest")"
+  size="$(plutil -extract macos.files.0.size raw -o - "$manifest")"
+  digest="$(plutil -extract macos.files.0.sha256 raw -o - "$manifest")"
+  model="$folder/$name"
+  if [[ ! -f "$model" || "$(stat -f %z "$model")" != "$size" ]] ||
+     ! printf '%s  %s\n' "$digest" "$model" | shasum -a 256 -c --status; then
+    mkdir -p "$folder"
+    partial="$model.part"
+    if [[ ! -f "$partial" || "$(stat -f %z "$partial")" -lt "$size" ]]; then
+      curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --continue-at - --max-filesize "$size" \
+        -o "$partial" "https://github.com/1504101951/TranSnap/releases/download/models-v1/$name"
+    fi
+    if [[ "$(stat -f %z "$partial")" != "$size" ]] ||
+       ! printf '%s  %s\n' "$digest" "$partial" | shasum -a 256 -c --status; then
+      rm -f "$partial"
+      echo "说话人区分模型校验失败，请重新下载 ${name}。" >&2
+      return 1
+    fi
+    mv -f "$partial" "$model"
+  fi
+  ditto -x -k "$model" "$1"
+  for resource in Segmentation.mlmodelc FBank.mlmodelc Embedding.mlmodelc PldaRho.mlmodelc plda-parameters.json; do
+    if [[ ! -s "$1/$resource" ]]; then
+      echo "说话人区分模型缺少 ${resource}。" >&2
+      return 1
+    fi
+  done
+}
+
 project_inputs() {
   {
     printf '%s\0' pubspec.yaml pubspec.lock scripts/package-and-install-macos.sh
@@ -311,7 +343,7 @@ fi
 identities="$(security find-identity -v -p codesigning)"
 certificate="$(awk -v name="\"$identity\"" 'index($0, name) { print $2 }' <<< "$identities")"
 if [[ ! "$certificate" =~ ^[[:xdigit:]]{40}$ ]]; then
-  echo "无法唯一确定有效代码签名身份：$identity。请在钥匙串中完成证书和私钥配置。" >&2
+  echo "无法唯一确定有效代码签名身份：${identity}。请在钥匙串中完成证书和私钥配置。" >&2
   exit 1
 fi
 
@@ -337,6 +369,7 @@ sources=""
 build_mode=flutter
 if [[ -z "${CI:-}${XCODE_XCCONFIG_FILE:-}${FLUTTER_ENGINE:-}" && "$identity" == "TranSnap Local Signing" &&
       -f pubspec.lock && ! -e pubspec_overrides.yaml ]] &&
+   ! compgen -A variable FLUTTER_XCODE_ >/dev/null &&
    ! grep -q 'source: path' pubspec.lock &&
    [[ -z "$(find lib assets shaders macos -path "$ephemeral" -prune -o -type l -print -quit)" ]]; then
   sources="$(project_inputs)"
@@ -360,11 +393,13 @@ if [[ "$build_mode" != archive ]]; then
       -destination 'generic/platform=macOS' -derivedDataPath "$PWD/build/macos" \
       -clonedSourcePackagesDirPath "$PWD/build/macos/SourcePackages" -skipPackageUpdates -onlyUsePackageVersionsFromResolvedFile \
       OBJROOT="$PWD/build/macos/Build/Intermediates.noindex" SYMROOT="$PWD/build/macos/Build/Products" \
-      COMPILER_INDEX_STORE_ENABLE=NO EXCLUDED_ARCHS=x86_64
+      COMPILER_INDEX_STORE_ENABLE=NO EXCLUDED_ARCHS=x86_64 TRANSNAP_SWIFT_MODE=incremental
   else
+    if [[ -n "$sources" ]]; then export FLUTTER_XCODE_TRANSNAP_SWIFT_MODE=incremental; fi
     flutter build macos --release
   fi
   ditto "$built_app" "$package_stage/TranSnap.app"
+  bundle_diarizer "$package_stage/TranSnap.app/Contents/Resources/FluidAudio"
   sign_flags=(--force --sign "$identity")
   if [[ "$identity" == "Developer ID Application:"* ]]; then
     sign_flags+=(--options runtime --timestamp)

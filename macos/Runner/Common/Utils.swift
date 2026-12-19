@@ -83,6 +83,11 @@ enum AppPreferences {
         return store
     }()
 
+    static var symbolicHotKeys: [String: [String: Any]] {
+        UserDefaults(suiteName: AppConstants.symbolicHotKeysDomain)?
+            .dictionary(forKey: AppConstants.symbolicHotKeysKey) as? [String: [String: Any]] ?? [:]
+    }
+
     static var current: [String: Any] {
         var preferences = store.dictionary(forKey: AppConstants.preferencesKey) ?? [:]
         let key = AppConstants.glassOpacityKey

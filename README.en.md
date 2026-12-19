@@ -155,8 +155,12 @@ Record a region with click effects, trim it in the result window, then save MP4 
 - **Region Capture & Annotation**: Interactive cropping, outlined or filled rectangles and circles, arrows, numbered markers, pens/highlighter/mosaic, rich text, color picker, ruler, custom stickers, and gradient beautification. Pin captures to your desktop or run local **Vision OCR** and barcode/QR decoding.
 - **Favorites & Full Toolbar** Each capture opens with Favorites. Each group has 12 slots mapped to the physical number-row keys `1–9`, `0`, `-`, and `=`. The first 11 favorites run from Capture to Save, leaving `=` empty. Empty slots and hidden tools take up no space. Other tools keep their assigned keys. Drag tools and edit submenus and modifier groups in **Settings → Screenshot → Toolbar**. The default macOS groups (`⌘` and `⌥`) start empty. When a modifier group has visible tools, press `Tab` once or double-click the drag handle to expand or collapse the full toolbar.
 - **Screen Recording & Export**: Record regions, windows, or entire apps with countdown timers, trim clips in a unified 52pt result window, and export to **MP4**, **GIF**, or **APNG**. **WebM** export is available on macOS only.
-- **Scrolling Capture & Image Tools**: Stitch long pages manually or with accessibility auto-scrolling, and stitch, split, or pixel-diff images in Screenshot History.
+- **Scrolling Capture & Image Tools**: Stitch long pages manually or with accessibility auto-scrolling, and stitch, split, or pixel-diff images in **History → Screenshots** (历史记录 → 截图).
 - **Live Region Translation**: Continuously OCR and render real-time translated overlays above an active region or window, skipping recognition while the picture stays the same.
+
+Open **History** (历史记录) from the menu bar, the macOS app menu, or the Windows tray. Its sections are **Translation**, **Vocabulary**, **Screenshots**, and **Recordings**, depending on platform support. **Settings → Speech → Recording** shows the three most recent recordings. Select a recording to open its details or choose **All Recordings** to view the full list.
+
+Live captions show the previous sentence above the current one. A partial sentence is finalized after five seconds or when it exceeds one line. Windows on-device recognition displays complete phrases after a pause or at the five-second limit.
 
 ### 3. Local MCP Server
 

@@ -1,3 +1,8 @@
+const documentImageBudget = 500 * 1000 * 1000;
+const documentMaxEdge = 3072;
+const documentZoomStep = 1.25;
+const documentZoomLimit = 4.0;
+
 enum DocumentExport {
   bilingual('双语 Markdown', 'md'),
   translation('仅译文 Markdown', 'md'),

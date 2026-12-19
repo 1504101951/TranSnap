@@ -132,13 +132,13 @@ class ChannelPlatformBridge implements SettingsPlatform {
     'message': message,
   });
 
-  Future<bool> toggleSpeech({
+  Future<void> speak({
     required String text,
     required String language,
-  }) async => (await _methods.invokeMethod<bool>(MethodNames.toggleSpeech, {
+  }) => _methods.invokeMethod<void>(MethodNames.speak, {
     'text': text,
     'language': language,
-  }))!;
+  });
 
   Future<void> stopSpeech() =>
       _methods.invokeMethod<void>(MethodNames.stopSpeech);

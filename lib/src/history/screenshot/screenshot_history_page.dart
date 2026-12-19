@@ -141,7 +141,12 @@ class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
       destructive: true,
     );
     if (!confirmed || !mounted) return;
-    await _run(DartEngineMethodNames.clearScreenshotHistory, null, true, 'clear');
+    await _run(
+      DartEngineMethodNames.clearScreenshotHistory,
+      null,
+      true,
+      'clear',
+    );
   }
 
   Future<void> _deleteRecord(ScreenshotRecord record) async {
@@ -205,7 +210,7 @@ class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
   Future<void> _stitch() async {
     final chosen = _chosen;
     if (_busyAction != null || chosen.length < 2) return;
-    final vertical = await showDialog<bool>(
+    final vertical = await NativeGlassDialog.show<bool>(
       context: context,
       builder: (_) => StitchDialog(count: chosen.length),
     );
@@ -233,7 +238,7 @@ class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
     if (_busyAction != null || chosen.length != 1) return;
     final record = chosen.single;
     if (record.height < 2) return;
-    final parts = await showDialog<int>(
+    final parts = await NativeGlassDialog.show<int>(
       context: context,
       builder: (_) => SplitDialog(height: record.height),
     );
@@ -276,7 +281,7 @@ class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
       if (mounted) setState(() => _busyAction = null);
     }
     if (!mounted || result == null) return;
-    await showDialog<void>(
+    await NativeGlassDialog.show<void>(
       context: context,
       builder: (_) => ScreenshotCompareDialog(
         first: chosen[0],

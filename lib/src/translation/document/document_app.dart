@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -6,13 +7,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../common/constants/protocol/channel_names.dart';
 import '../../common/constants/protocol/method_names.dart';
-import '../../common/constants/style/app_colors.dart';
 import '../../common/constants/translation/document.dart';
 import '../../common/widgets/glass/native_glass.dart';
 import '../../common/widgets/icon/line_icon.dart';
 import '../../common/widgets/window/result_export.dart';
 import '../../common/widgets/window/result_window.dart';
+import 'document_images.dart';
 import 'document_session.dart';
+import 'document_view.dart';
 
 class DocumentApp extends StatelessWidget {
   const DocumentApp({super.key});
@@ -39,15 +41,30 @@ class _DocumentWindowState extends State<_DocumentWindow> {
   bool _billable = false;
   String? _id;
   String? _title;
+  double _zoom = 1;
+  late final _images = DocumentImages(
+    (number, edge) async => (await channel.invokeMethod<Uint8List>(
+      MethodNames.renderDocumentPage,
+      {'id': _id, 'number': number, 'longestEdge': edge},
+    ))!,
+  );
   late final _session = DocumentSession(
-    read: (page) async => (await channel.invokeMethod<String>(
-      MethodNames.readDocumentPage,
-      {'id': _id, 'number': page},
-    ))!,
-    translate: (texts) async => (await channel.invokeListMethod<String>(
-      DartEngineMethodNames.translateDocumentPage,
-      {'id': _id, 'texts': texts},
-    ))!,
+    read: (page) async => DocumentLayout.fromMap(
+      (await channel.invokeMapMethod<String, Object>(
+        MethodNames.readDocumentPage,
+        {'id': _id, 'number': page},
+      ))!,
+    ),
+    translate: (texts) async {
+      final result = (await channel.invokeMapMethod<String, Object>(
+        DartEngineMethodNames.translateDocumentPage,
+        {'id': _id, 'texts': texts},
+      ))!;
+      return (
+        texts: List<String>.from(result['texts'] as List),
+        alreadyTarget: result['alreadyTarget'] as bool,
+      );
+    },
     pause: (paused) => unawaited(
       channel.invokeMethod<void>(DartEngineMethodNames.pauseDocument, {
         'id': _id,
@@ -87,26 +104,53 @@ class _DocumentWindowState extends State<_DocumentWindow> {
   }
 
   void _update() {
-    final current = _session.current;
-    if (current != null) {
-      final title =
-          '$_name · 第 ${_session.pages.indexOf(current) + 1} / ${_session.pages.length} 页';
-      if (_title != title) {
-        _title = title;
-        unawaited(
-          channel.invokeMethod<void>(MethodNames.setWindowTitle, {
-            'title': title,
-          }),
-        );
-      }
+    final title =
+        '$_name · 已完成 ${_session.completed} / ${_session.pages.length} 页';
+    if (_title != title) {
+      _title = title;
+      unawaited(
+        channel.invokeMethod<void>(MethodNames.setWindowTitle, {
+          'title': title,
+        }),
+      );
     }
     setState(() {});
+  }
+
+  KeyEventResult _key(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isAltPressed) return KeyEventResult.ignored;
+    if (keyboard.isMetaPressed || keyboard.isControlPressed) {
+      final zoom = switch (key) {
+        LogicalKeyboardKey.equal ||
+        LogicalKeyboardKey.add ||
+        LogicalKeyboardKey.numpadAdd => _zoom * documentZoomStep,
+        LogicalKeyboardKey.minus ||
+        LogicalKeyboardKey.numpadSubtract => _zoom / documentZoomStep,
+        LogicalKeyboardKey.digit0 || LogicalKeyboardKey.numpad0 => 1.0,
+        _ => null,
+      };
+      if (zoom == null) return KeyEventResult.ignored;
+      setState(() => _zoom = zoom.clamp(1.0, documentZoomLimit));
+    } else if (key == LogicalKeyboardKey.arrowLeft ||
+        key == LogicalKeyboardKey.pageUp) {
+      _session.select(_session.index - 1);
+    } else if (key == LogicalKeyboardKey.arrowRight ||
+        key == LogicalKeyboardKey.pageDown) {
+      _session.select(_session.index + 1);
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
   }
 
   @override
   void dispose() {
     _range.dispose();
     _session.dispose();
+    _images.dispose();
     super.dispose();
   }
 
@@ -217,142 +261,99 @@ class _DocumentWindowState extends State<_DocumentWindow> {
         ),
       );
     }
+    final index = _session.index;
+    final pages = _session.pages;
     return Scaffold(
-      body: Column(
-        children: [
-          Expanded(
-            child: ResultWindowCanvas(
-              child: SelectionArea(
-                child: ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(24, 4, 24, 16),
-                  itemCount: _session.pages.length,
-                  separatorBuilder: (_, index) => const SizedBox(height: 14),
-                  itemBuilder: (context, index) => _page(_session.pages[index]),
+      body: Focus(
+        autofocus: true,
+        onKeyEvent: _key,
+        child: Column(
+          children: [
+            Expanded(
+              child: ResultWindowCanvas(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: LayoutBuilder(
+                    builder: (context, size) => DocumentView(
+                      pages: pages,
+                      index: index,
+                      images: _images,
+                      zoom: _zoom,
+                      edge:
+                          (math.max((size.maxWidth - 16) / 2, size.maxHeight) *
+                                  MediaQuery.devicePixelRatioOf(context))
+                              .ceil(),
+                      retry: () => _session.retry(_session.current),
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
-          if (_error != null) NativeGlassBanner(message: _error!),
-          ResultWindowBar(
-            leading: [
-              ResultTextButton(
-                icon: _session.paused ? LucideIcons.play : LucideIcons.pause,
-                label: _session.paused ? '继续' : '暂停',
-                onPressed: _session.hasPending ? _session.togglePause : null,
-              ),
-              ResultTextButton(
-                label: '重试失败的页',
-                onPressed: _session.hasFailures ? _session.retry : null,
-              ),
-            ],
-            trailing: [
-              ResultTextButton(
-                label: '复制全部',
-                onPressed: !_session.hasResults
-                    ? null
-                    : () => Clipboard.setData(
-                        ClipboardData(
-                          text: _session.export(DocumentExport.bilingual),
-                        ),
-                      ),
-              ),
-              ResultExport(
-                actions: {
-                  for (final format in DocumentExport.values)
-                    format.label: _session.hasResults
-                        ? () => _export(format)
-                        : null,
-                },
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _page(DocumentPage page) {
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final colors = theme.colorScheme;
-    final body = GlassFonts.resolve(context).body;
-    Widget cell(String? text, {required bool translated}) => Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: translated
-            ? BoxDecoration(
-                color: AppColors.face(dark),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.hairline(dark), width: 0.5),
-              )
-            : null,
-        child: text == null
-            ? Column(
-                spacing: 12,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final width in [0.85, 0.6])
-                    FractionallySizedBox(
-                      widthFactor: width,
-                      child: Container(
-                        height: 11,
-                        decoration: BoxDecoration(
-                          color: colors.onSurface.withValues(alpha: 0.07),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                      ),
-                    ),
-                ],
-              )
-            : Text(
-                text,
-                style: body.copyWith(
-                  color: translated
-                      ? colors.onSurface
-                      : colors.onSurfaceVariant,
-                  fontSize: translated ? 16 : 15,
-                  height: translated ? 26 / 16 : 23 / 15,
+            if (_error != null) NativeGlassBanner(message: _error!),
+            ResultWindowBar(
+              leading: [
+                ResultTextButton(
+                  icon: _session.paused ? LucideIcons.play : LucideIcons.pause,
+                  label: _session.paused ? '继续' : '暂停',
+                  onPressed: _session.hasPending ? _session.togglePause : null,
                 ),
+                ResultTextButton(
+                  label: '重试失败的页',
+                  onPressed: _session.hasFailures ? _session.retry : null,
+                ),
+              ],
+              center: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ResultIconButton(
+                    icon: LucideIcons.chevronLeft,
+                    tooltip: '上一页',
+                    compact: true,
+                    onPressed: index == 0
+                        ? null
+                        : () => _session.select(index - 1),
+                  ),
+                  Text(
+                    '第 ${index + 1} / ${pages.length} 页',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  ResultIconButton(
+                    icon: LucideIcons.chevronRight,
+                    tooltip: '下一页',
+                    compact: true,
+                    onPressed: index == pages.length - 1
+                        ? null
+                        : () => _session.select(index + 1),
+                  ),
+                ],
               ),
-      ),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 8,
-      children: [
-        Text(
-          '第 ${page.number} 页',
-          style: TextStyle(
-            color: AppColors.onSurfaceTertiary(dark),
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        if (page.error != null)
-          NativeGlassBanner(
-            message: page.error!,
-            actionLabel: '重试',
-            onAction: () => _session.retry(page),
-          )
-        else if (page.pairs == null)
-          Row(
-            spacing: 8,
-            children: [
-              cell(null, translated: false),
-              cell(null, translated: true),
-            ],
-          )
-        else
-          for (final pair in page.pairs!)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 8,
-              children: [
-                cell(pair.source, translated: false),
-                cell(pair.translation, translated: true),
+              trailing: [
+                ResultTextButton(
+                  label: '复制全部',
+                  onPressed: !_session.hasResults
+                      ? null
+                      : () => Clipboard.setData(
+                          ClipboardData(
+                            text: _session.export(DocumentExport.text),
+                          ),
+                        ),
+                ),
+                ResultExport(
+                  actions: {
+                    for (final format in DocumentExport.values)
+                      format.label: _session.hasResults
+                          ? () => _export(format)
+                          : null,
+                  },
+                ),
               ],
             ),
-      ],
+          ],
+        ),
+      ),
     );
   }
 }

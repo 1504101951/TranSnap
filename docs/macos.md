@@ -2,7 +2,7 @@
 
 ## 一、一键打包与安装
 
-首次构建需解析 Swift 包 FluidAudio 0.14.8。说话人区分模型由用户在「设置 → 语音 → 录音」按需下载。下载失败时，可从 [models-v1](https://github.com/1504101951/TranSnap/releases/tag/models-v1) 保存 `fluidaudio-offline-diarizer.zip`，在「说话人区分 → 从文件夹导入…」中选择它所在的目录。保留原文件名，无需解压。语音识别使用 SpeechAnalyzer，缺少语音模型时由系统的 AssetInventory 安装。采集系统声音需要屏幕录制权限，采集麦克风时单独申请麦克风权限。
+首次构建需解析 Swift 包 FluidAudio 0.14.8。打包脚本用 `assets/speech/models.json` 核对 [models-v1](https://github.com/1504101951/TranSnap/releases/tag/models-v1) 中 `fluidaudio-offline-diarizer.zip` 的字节数与 SHA-256。无网络时可把已核验的原始 ZIP 放在 `build/macos/SpeechModels/`。脚本在应用签名前将四个 Core ML 模型和声纹参数解压到 `Contents/Resources/FluidAudio/`，安装后在「设置 → 语音 → 录音 → 说话人区分」选择「FluidAudio」即可离线使用。直接用 Flutter 构建的应用仍可下载模型或从文件夹导入 ZIP。语音识别使用 SpeechAnalyzer，缺少语音模型时由系统的 AssetInventory 安装。采集系统声音需要屏幕录制权限，采集麦克风时单独申请麦克风权限。
 
 项目提供固定签名的一键构建脚本：
 
@@ -21,9 +21,10 @@ TRANSNAP_SIGN_IDENTITY='Developer ID Application: YOUR NAME (TEAMID)' ./scripts/
 
 未设置该变量时，脚本默认使用登录钥匙串中的 **`TranSnap Local Signing`**。脚本严禁回退到临时（ad-hoc）签名，证书缺失或私钥无权访问时会直接报错退出。
 
-4. **只构建 Apple 芯片**：项目级 `macos/Runner/Configs/Debug.xcconfig` 与 `Release.xcconfig` 设置 `EXCLUDED_ARCHS = x86_64`，App、MCP helper 与测试目标都只包含 arm64，不支持 Intel Mac。
+4. **只构建 Apple 芯片**：项目级 `macos/Runner/Configs/Debug.xcconfig` 与 `Release.xcconfig` 设置 `EXCLUDED_ARCHS = x86_64`，Release 还将 Flutter Assemble 的目标架构设为 arm64。App、MCP helper 与测试目标都只包含 arm64，不支持 Intel Mac。
 5. **签名前移除原签名**：Flutter 构建产物自带签名，脚本对每个库、Framework、helper 与 App 先移除原签名再用固定身份签名。
-6. **只打包不安装**：`./scripts/package-and-install-macos.sh --package-only` 只执行 Release 构建、签名、验签并生成 `dist/TranSnap.zip` 与 `dist/SHA256SUMS.txt`，不结束 TranSnap、不清理本机其他副本、不安装。CI 发布使用该模式。\n7. 本机默认签名打包会核对工具链、签名身份、工程配置、源码、资源与已解析依赖。配置一致时由 Xcode 按输入增量构建。仅当全部输入、归档与校验文件都符合上次的记录时，直接解包并重新核验签名身份和应用标识。删除 `build/macos/local-package.sha256` 可强制走 Flutter 构建。CI 和 Developer ID 签名每次都走 Flutter 构建。
+6. **只打包不安装**：`./scripts/package-and-install-macos.sh --package-only` 只执行 Release 构建、签名、验签并生成 `dist/TranSnap.zip` 与 `dist/SHA256SUMS.txt`，不结束 TranSnap、不清理本机其他副本、不安装。CI 发布使用该模式。
+7. 本机默认签名打包会核对工具链、签名身份、工程配置、源码、资源与已解析依赖。符合本地构建条件时，Swift 使用增量编译并保留 Release 优化。配置一致时由 Xcode 按输入构建。自定义 Flutter Xcode 参数时走 Flutter 构建。仅当全部输入、归档与校验文件都符合上次的记录时，直接解包并重新核验签名身份和应用标识。删除 `build/macos/local-package.sha256` 可强制走 Flutter 构建。CI 和 Developer ID 签名每次都走 Flutter 构建并使用整模块优化。
 
 ### 发布 Release
 

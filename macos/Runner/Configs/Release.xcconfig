@@ -2,3 +2,4 @@
 #include "Warnings.xcconfig"
 EXCLUDED_ARCHS = x86_64
 LM_SKIP_METADATA_EXTRACTION = YES
+ARCHS = arm64

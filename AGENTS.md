@@ -2,11 +2,11 @@
 
 ## 规格与 Issue 跟踪
 
-GitHub Issues 是唯一规格源（[功能与交互 #1](https://github.com/1504101951/TranSnap/issues/1)、[样式全局 #67](https://github.com/1504101951/TranSnap/issues/67)、[样式功能界面 #154](https://github.com/1504101951/TranSnap/issues/154)、[架构约束 #68](https://github.com/1504101951/TranSnap/issues/68)），操作与本地副本处置见 [Issue 跟踪规则](docs/agents/issue-tracker.md)。
+GitHub Issues 是唯一规格源（[功能与交互 #1](https://github.com/1504101951/TranSnap/issues/1)、[视觉基础 #67](https://github.com/1504101951/TranSnap/issues/67)、[组件 #172](https://github.com/1504101951/TranSnap/issues/172)、[功能界面样式 #154](https://github.com/1504101951/TranSnap/issues/154)、[架构约束 #68](https://github.com/1504101951/TranSnap/issues/68)、[性能与资源 #173](https://github.com/1504101951/TranSnap/issues/173)），操作与本地副本处置见 [Issue 跟踪规则](docs/agents/issue-tracker.md)。
 
 - 实施已批准需求前先按 [Issue 跟踪规则](docs/agents/issue-tracker.md)「规格正文」改写受影响的规格条目；设计、实现、重构或审查界面前读取对应规格与当前功能 Issue。
 - 界面尺寸、圆角、配色、命中区、调色盘、线宽与图形模式必须明确并以 Issue 为准，不得擅自偏离或将待确认参数视为已批准值。
-- 仅实际选用 `liquid_glass_widgets` 时应用 `#68` 的「liquid_glass_widgets 专项规则」；液态玻璃设计资料来源见 `#67`，许可证原文见 [liquid-glass-source-license.txt](docs/agents/liquid-glass-source-license.txt)。
+- 液态玻璃设计规则的来源见 `#67`「来源与改编说明」，许可证原文见 [liquid-glass-source-license.txt](docs/agents/liquid-glass-source-license.txt)。
 - 智能体不得关闭 Issue，仅通过评论与中文标签记录进度与验收结果；用户指出未完成时标待实现或待验收并记录未完成项，不将已关闭状态视为验收通过。
 
 ## 领域术语

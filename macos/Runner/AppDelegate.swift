@@ -17,7 +17,7 @@ class AppDelegate: FlutterAppDelegate {
     private let historyWindow = AuxiliaryWindowController(
         engineName: AppConstants.historyEngineName,
         entrypoint: AppConstants.historyEntrypoint,
-        title: "翻译历史",
+        title: "历史记录",
         size: NSSize(width: 520, height: 640),
         minSize: AppConstants.historyWindowMinSize,
         autosaveName: AppConstants.historyWindowAutosaveName,
@@ -72,8 +72,12 @@ class AppDelegate: FlutterAppDelegate {
         StatusBarController.shared.install()
         bridge.showSpeechPermissions = { [weak self] in self?.permissionWizard.show() }
         bridge.showSpeechSettings = { [weak self] in self?.settingsWindow.show(then: AppConstants.showSpeechSettingsMethod) }
+        bridge.showRecordings = { [weak self] in
+            self?.historyWindow.show(then: AppConstants.showRecordingsMethod)
+        }
         bridge.recordingsChanged = { [weak self] value in
             self?.historyWindow.invoke(AppConstants.recordingsChangedMethod, arguments: value)
+            self?.settingsWindow.invoke(AppConstants.recordingsChangedMethod, arguments: value)
         }
         bridge.speechStateChanged = { [weak self] value in
             self?.settingsWindow.invoke(AppConstants.publishSpeechStateMethod, arguments: value)
@@ -115,6 +119,10 @@ class AppDelegate: FlutterAppDelegate {
 
     @IBAction func showSettings(_ sender: Any?) {
         settingsWindow.show()
+    }
+
+    @IBAction func showHistory(_ sender: Any?) {
+        historyWindow.show()
     }
 
     @IBAction func checkForUpdates(_ sender: Any?) {

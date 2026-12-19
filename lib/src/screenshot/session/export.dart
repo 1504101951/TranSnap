@@ -38,16 +38,28 @@ extension ScreenshotSessionExport on ScreenshotSession {
     String? saved;
     try {
       final render = Stopwatch()..start();
-      final bytes = await document.renderPng(
+      final nativeEncoding = defaultTargetPlatform == TargetPlatform.macOS;
+      final image = await document.render(
+        format: nativeEncoding
+            ? ui.ImageByteFormat.rawRgba
+            : ui.ImageByteFormat.png,
         beautify: action == 'pin' ? null : _beautify,
         unit: pixelRatio,
       );
-      unawaited(_perfMark('export-render-png', render));
+      unawaited(_perfMark('export-render', render));
       if (!_isCurrent(id)) return;
+      final payload = <String, Object>{
+        'id': id,
+        if (nativeEncoding) ...{
+          PayloadKeys.rgba: image.bytes,
+          PayloadKeys.width: image.width,
+          PayloadKeys.height: image.height,
+        } else
+          'bytes': image.bytes,
+      };
       if (action == 'save' || action == 'copySave') {
         saved = await channel.invokeMethod<String>(MethodNames.saveScreenshot, {
-          'id': id,
-          'bytes': bytes,
+          ...payload,
           'copy': action == 'copySave',
           'name': screenshotFilename(
             DateTime.fromMillisecondsSinceEpoch(_capture['capturedAt'] as int),
@@ -60,14 +72,11 @@ extension ScreenshotSessionExport on ScreenshotSession {
         if (action == 'save') return;
       }
       if (action == 'pin') {
-        await _pin(id, bytes);
+        await _pin(payload);
         return;
       }
       if (action == 'copy') {
-        await channel.invokeMethod<void>(MethodNames.copyScreenshot, {
-          'id': id,
-          'bytes': bytes,
-        });
+        await channel.invokeMethod<void>(MethodNames.copyScreenshot, payload);
         if (!_isCurrent(id)) return;
       }
       _showSuccess('已复制图片');
@@ -87,7 +96,7 @@ extension ScreenshotSessionExport on ScreenshotSession {
     }
   }
 
-  Future<void> _pin(Object id, Uint8List bytes) async {
+  Future<void> _pin(Map<String, Object> payload) async {
     final origin = pinOriginAppKit(
       crop: document.cropRect,
       display: Rect.fromLTWH(
@@ -100,9 +109,9 @@ extension ScreenshotSessionExport on ScreenshotSession {
     );
     final pinId = await channel.invokeMethod<String>(
       MethodNames.pinScreenshot,
-      {'id': id, 'bytes': bytes, 'x': origin.dx, 'y': origin.dy},
+      {...payload, 'x': origin.dx, 'y': origin.dy},
     );
-    if (!_isCurrent(id)) return;
+    if (!_isCurrent(payload['id'])) return;
     if (pinId == null) {
       _showError('贴图失败');
       _changed();

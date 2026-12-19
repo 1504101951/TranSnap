@@ -11,7 +11,7 @@ import '../../common/constants/style/drawing_metrics.dart';
 import '../../common/constants/style/glass_metrics.dart';
 import '../../common/constants/screenshot/screenshot_enums.dart';
 import '../../common/utils/geometry.dart';
-import '../../common/widgets/motion/app_motion.dart';
+import '../../common/widgets/recognition/ocr_overlay.dart';
 import '../../common/widgets/glass/native_glass.dart';
 import '../../common/widgets/window/result_window.dart';
 import 'annotation_hits.dart';
@@ -452,12 +452,7 @@ class _EditorSurfaceState extends State<EditorSurface> {
                           imageSize,
                           Offset.zero & fitted.size,
                         ).intersect(Offset.zero & fitted.size),
-                        child: IgnorePointer(
-                          child: ColoredBox(
-                            color: Colors.white,
-                            child: _FitText(overlay.text),
-                          ),
-                        ),
+                        child: OcrTranslationPlate(overlay.text),
                       ),
                   ],
                 ],
@@ -1086,88 +1081,4 @@ class _OverlayPainter extends CustomPainter {
         oldDelegate.imageSize != imageSize ||
         oldDelegate.accent != accent;
   }
-}
-
-class OcrOverlay {
-  const OcrOverlay({required this.text, required this.rect});
-
-  factory OcrOverlay.fromMap(Map<Object?, Object?> map, Offset origin) =>
-      OcrOverlay(
-        text: map['text'] as String,
-        rect: Rect.fromLTWH(
-          origin.dx + (map['x'] as num).toDouble(),
-          origin.dy + (map['y'] as num).toDouble(),
-          (map['width'] as num).toDouble(),
-          (map['height'] as num).toDouble(),
-        ),
-      );
-
-  final String text;
-  final Rect rect;
-}
-
-const _overlayTextStyle = TextStyle(
-  color: Colors.black,
-  fontWeight: FontWeight.w600,
-);
-
-double fitOverlayFontSize({
-  required String text,
-  required Size box,
-  required TextStyle style,
-}) {
-  var low = 1.0;
-  var high = math.max(1.0, box.height);
-  var best = low;
-  final painter = TextPainter(
-    textAlign: TextAlign.center,
-    textDirection: TextDirection.ltr,
-  );
-  while (high - low > 0.5) {
-    final size = (low + high) / 2;
-    painter
-      ..text = TextSpan(
-        text: text,
-        style: style.copyWith(fontSize: size),
-      )
-      ..layout(maxWidth: box.width);
-    if (painter.height <= box.height + 0.5) {
-      best = size;
-      low = size;
-    } else {
-      high = size;
-    }
-  }
-  painter.dispose();
-  return best;
-}
-
-class _FitText extends StatelessWidget {
-  const _FitText(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final box = constraints.biggest;
-      if (box.width <= 1 || box.height <= 1) return const SizedBox.shrink();
-      final style = DefaultTextStyle.of(context).style
-          .merge(GlassFonts.resolve(context).body)
-          .merge(_overlayTextStyle);
-      return Center(
-        child: CharReveal(
-          text: text,
-          style: style.copyWith(
-            fontSize: fitOverlayFontSize(text: text, box: box, style: style),
-          ),
-          builder: (context, span) => Text.rich(
-            span,
-            textAlign: TextAlign.center,
-            textScaler: TextScaler.noScaling,
-          ),
-        ),
-      );
-    },
-  );
 }

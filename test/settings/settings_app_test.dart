@@ -1224,6 +1224,58 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('内置说话人模型可离线启用，菜单不提供下载、导入和卸载', (tester) async {
+    const channel = MethodChannel(ChannelNames.settings);
+    setTestWindowSize(tester, const Size(960, 800));
+    var state = <String, Object?>{...defaultSettingsSnapshot};
+    mockChannel(channel, (call) async {
+      switch (call.method) {
+        case MethodNames.systemStatus:
+          return <String, Object>{};
+        case MethodNames.getSettings:
+          return state;
+        case DartEngineMethodNames.speechState:
+          return {
+            'models': {
+              'diarization': {
+                'engine': 'FluidAudio',
+                'total': 18877669,
+                'installed': true,
+                'bundled': true,
+              },
+            },
+          };
+        case DartEngineMethodNames.saveSettings:
+          state = {
+            ...Map<String, Object?>.from(call.arguments as Map),
+            'revision': (state['revision'] as int) + 1,
+          };
+          return state;
+      }
+      return null;
+    });
+    await tester.pumpWidget(
+      const SettingsApp(
+        capabilities: {
+          PlatformCapability.speech,
+          PlatformCapability.fluidAudio,
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    await openSettingsPage(tester, '录音');
+    await tester.tap(find.byKey(const ValueKey('diarization-set-trigger')));
+    await tester.pumpAndSettle();
+    expect(find.text('内置'), findsOneWidget);
+    expect(find.text('从文件夹导入…'), findsNothing);
+    expect(find.text('在浏览器中下载'), findsNothing);
+    expect(find.byTooltip('卸载'), findsNothing);
+    await tester.tap(find.text('FluidAudio'));
+    await tester.pumpAndSettle();
+    expect(state[PreferenceKeys.identifySpeakers], isTrue);
+    expect(find.text('FluidAudio'), findsOneWidget);
+  });
+
   testWidgets('录音可直接管理服务，总结只列出共享的模型服务，刷新后按 ID 保留选择', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
     setTestWindowSize(tester, const Size(800, 740));
@@ -1316,8 +1368,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     await openSettingsPage(tester, '实时字幕');
-    expect(find.text('未设置时，主要语言只显示原文'), findsOneWidget);
-    await tester.tap(find.text('不设置'));
+    expect(find.text('自动（English）'), findsOneWidget);
+    await tester.tap(find.text('自动（English）'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(MenuItemButton, 'English'));
     await tester.pumpAndSettle();

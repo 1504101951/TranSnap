@@ -46,6 +46,37 @@ void main() {
     expect(store.page().first.sourceLabel, '截图');
   });
 
+  test('临时 SQLite 32 条同源记录每页 10 条，连续翻页跨同一毫秒不漏不重，末页 2 条', () {
+    final folder = Directory.systemTemp.createTempSync('history-pages-');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final database = sqlite3.open('${folder.path}/history.sqlite');
+    addTearDown(database.close);
+    final store = TranslationHistoryStore(
+      database,
+      now: () => DateTime.fromMillisecondsSinceEpoch(0),
+    );
+    for (var i = 0; i < 32; i++) {
+      store.insert(
+        sourceText: '重复',
+        translatedText: '译$i',
+        detectedLanguage: 'zh-CN',
+        targetLanguage: 'en',
+        providerId: 'test',
+        completedAt: i ~/ 7,
+      );
+    }
+    final results = <String>[];
+    HistoryCursor? cursor;
+    for (final expected in [10, 10, 10, 2]) {
+      final page = store.page(before: cursor);
+      expect(page, hasLength(expected));
+      results.addAll(page.map((record) => record.translatedText));
+      cursor = page.last.cursor;
+    }
+    expect(results, [for (var i = 31; i >= 0; i--) '译$i']);
+    expect(store.page(before: cursor), isEmpty);
+  });
+
   test('过期记录因外键被保留时，新译文仍可见且保留期过滤生效', () {
     final database = sqlite3.openInMemory();
     addTearDown(database.close);

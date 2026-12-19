@@ -114,7 +114,9 @@ final class SpeechController {
                         }
                         recognition = system
                         try await system.start { [weak self] text, final in
-                            Task { @MainActor in self?.emit(id, .text, ["text": text, "final": final]) }
+                            Task { @MainActor in
+                                self?.emit(id, .text, ["text": text, "final": final])
+                            }
                         } failure: { [weak self] message in
                             Task { @MainActor in self?.emit(id, .error, ["error": message]) }
                         }

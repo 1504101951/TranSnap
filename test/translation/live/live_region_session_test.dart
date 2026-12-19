@@ -186,11 +186,50 @@ void main() {
     clock.elapse(_halfSecond);
     await _delivered(session);
     provider.complete(1, ['词 19', '词 20']);
-    expect(await page, ['中文', '42', '中文', for (var i = 0; i < 21; i++) '词 $i']);
+    expect((await page).texts, [
+      '中文',
+      '42',
+      '中文',
+      for (var i = 0; i < 21; i++) '词 $i',
+    ]);
     final cancelled = session.translateParagraphs(['Another page']);
     final result = expectLater(cancelled, throwsA(isA<TranslationFailure>()));
     session.discard(2);
     await result;
+  });
+
+  test('仅同语种正文提示目标语言，数字页与服务原样返回不误判', () async {
+    final service = ScriptedProvider();
+    final same = _session(service, ManualClock(), detected: 'zh-CN')
+      ..start(_settings(secondary: null), 1);
+    final chinese = await same.translateParagraphs(['中文', '123']);
+    expect(chinese.alreadyTarget, isTrue);
+    expect(chinese.texts, ['中文', '123']);
+    final numbers = await same.translateParagraphs(['42']);
+    expect(numbers.alreadyTarget, isFalse);
+    final foreign = _session(service, ManualClock())
+      ..start(_settings(secondary: null), 1);
+    final unchanged = foreign.translateParagraphs(['TranSnap']);
+    await _delivered(foreign);
+    service.complete(0, ['TranSnap']);
+    expect((await unchanged).alreadyTarget, isFalse);
+  });
+
+  test('部分段落最终失败时保留原文和其他段落的译文', () async {
+    final service = ScriptedProvider();
+    final clock = ManualClock();
+    final session = _session(service, clock)
+      ..start(_settings(secondary: null), 1);
+    final result = session.translateParagraphs(['First', 'Second']);
+    await _delivered(session);
+    service.complete(0, ['第一', null]);
+    await _delivered(session);
+    clock.elapse(_halfSecond);
+    await _delivered(session);
+    service.fail(1, TranslationFailureKind.paragraph);
+    final page = await result;
+    expect(page.texts, ['第一', 'Second']);
+    expect(page.alreadyTarget, isFalse);
   });
 
   test('单页服务失败可重试，暂停时的旧译文不进入继续后的页面', () async {
@@ -212,7 +251,7 @@ void main() {
     session.resume(3);
     await _delivered(session);
     provider.complete(2, ['你好']);
-    expect(await retry, ['你好']);
+    expect((await retry).texts, ['你好']);
   });
 
   test('首个非空画面的多个段落块合成一个批次，增量按下标盖到各自的矩形', () async {
@@ -501,6 +540,38 @@ void main() {
     session.start(_settings(), 2);
     await session.onOcr(_frame(2, ['Aa']));
     expect(provider.requests, hasLength(2));
+  });
+
+  test('旧画面的整屏语种迟到后，不能让新会话的英文失败句改用法语重试', () async {
+    final started = Completer<void>();
+    final late = Completer<String?>();
+    final provider = ScriptedProvider();
+    final clock = ManualClock();
+    final session = LiveRegionSession(
+      providerFor: (_) => provider,
+      detectLanguage: (text) async {
+        if (text == 'Bonjour\nMonde') {
+          started.complete();
+          return late.future;
+        }
+        return text == 'Hello' ? 'en' : 'fr';
+      },
+      clock: clock,
+    )..start(_settings(), 1);
+    final old = session.onOcr(_frame(1, ['Bonjour', 'Monde']));
+    await started.future;
+    session.start(_settings(), 2);
+    await session.onOcr(_frame(2, ['Hello']));
+    late.complete('fr');
+    await old;
+    await _delivered(session);
+    provider.fail(0, TranslationFailureKind.paragraph, '当前英文句子无法翻译');
+    await _delivered(session);
+    clock.elapse(_halfSecond);
+    await _delivered(session);
+    expect(session.view.status, '当前英文句子无法翻译');
+    expect(_overlayTexts(session), isEmpty);
+    session.discard(3);
   });
 
   test('系统翻译不支持某段的语言对时，只含拉丁字母的段改用整屏语言再发一次，其他文字只放弃该段', () async {

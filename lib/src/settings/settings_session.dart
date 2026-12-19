@@ -14,6 +14,7 @@ import '../common/preferences/app_settings.dart';
 import '../common/preferences/glossary.dart';
 import '../common/preferences/service_config.dart';
 import '../common/preferences/stickers.dart';
+import '../history/recordings/meeting.dart';
 import 'settings_autosave.dart';
 
 enum SettingsPage {
@@ -74,16 +75,39 @@ class SettingsSession extends ChangeNotifier {
   Map<Object?, Object?> _status = {};
   Map<Object?, Object?> speechState = {};
 
+  int _speechRequest = 0;
+  List<MeetingInfo> _recent = const [];
+  List<MeetingInfo> get recent => _recent;
+
+  Future<void> openRecording([String? id]) async {
+    try {
+      if (id == null) {
+        await channel.invokeMethod<void>(MethodNames.showRecordings);
+      } else {
+        await channel.invokeMethod<void>(DartEngineMethodNames.openMeeting, {
+          'id': id,
+        });
+      }
+    } on PlatformException catch (error) {
+      _report(error.message);
+    }
+  }
+
   Future<void> _loadSpeech() async {
+    final request = ++_speechRequest;
     try {
       final state = await channel.invokeMapMethod<Object?, Object?>(
         DartEngineMethodNames.speechState,
       );
-      if (state == null || _disposed) return;
+      if (state == null || _disposed || request != _speechRequest) return;
       speechState = state;
+      _recent = [
+        for (final row in state['recent'] as List? ?? const [])
+          MeetingInfo.fromMap(row as Map),
+      ];
       _changed();
     } on PlatformException catch (error) {
-      _report(error.message);
+      if (!_disposed && request == _speechRequest) _report(error.message);
     }
   }
 
@@ -188,6 +212,10 @@ class SettingsSession extends ChangeNotifier {
   }
 
   Future<Object?> _handleCall(MethodCall call) async {
+    if (call.method == MethodNames.recordingsChanged) {
+      if (_page == SettingsPage.meetings) await _loadSpeech();
+      return null;
+    }
     if (call.method == MethodNames.publishSpeechState) {
       speechState = {...speechState, ...call.arguments as Map};
       _changed();

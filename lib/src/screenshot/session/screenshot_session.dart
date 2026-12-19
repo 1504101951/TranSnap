@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../common/constants/protocol/method_names.dart';
+import '../../common/constants/protocol/payload_keys.dart';
 import '../../common/constants/protocol/preference_keys.dart';
 import '../../common/constants/screenshot/screenshot_actions.dart';
 import '../../common/constants/screenshot/screenshot_enums.dart';
@@ -27,7 +29,7 @@ import '../editor/beautify.dart';
 import '../editor/box_transform.dart';
 import '../editor/crop_rules.dart';
 import '../editor/edit_document.dart';
-import '../editor/editor_surface.dart';
+import '../../common/widgets/recognition/ocr_overlay.dart';
 import '../editor/text_box_rules.dart';
 import '../recording/recording_rules.dart';
 import '../stickers/sticker_panel.dart';

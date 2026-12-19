@@ -352,6 +352,63 @@ void main() {
     );
   }
 
+  test('3999 字可与下段合并到 6000 字，4000 字独立成片，合计 6001 字时整段后移', () {
+    final short = '甲' * 3999;
+    final paragraph = '乙' * 2000;
+    final rest = '丙' * 4000;
+    expect(splitTranslationSegments('$short\n$paragraph\n$rest'), [
+      '$short\n$paragraph',
+      '\n$rest',
+    ]);
+    final target = '甲' * 4000;
+    expect(splitTranslationSegments('$target\n$paragraph\n$rest'), [
+      target,
+      '\n$paragraph\n',
+      rest,
+    ]);
+    final overflow = '乙' * 2001;
+    expect(splitTranslationSegments('$short\n$overflow\n$rest'), [
+      '$short\n',
+      '$overflow\n',
+      rest,
+    ]);
+  });
+
+  test('第三片只取紧邻前片的原译文各 1000 个字素，短译文不从首片补齐', () async {
+    final first = '甲' * 4000;
+    final second = '乙' * 4000;
+    final third = '丙' * 4000;
+    for (final translated in ['短译文', '👨‍👩‍👧' * 1001]) {
+      Stream<TranslationEvent> translate(TranslationRequest request) async* {
+        final text = request.sourceText.trim();
+        if (text == first) {
+          yield TranslationUpdate('首' * 2000);
+        } else if (text == second) {
+          yield TranslationUpdate(translated);
+        } else {
+          yield TranslationUpdate(
+            '${request.previousSourceTail}|${request.previousTranslationTail}',
+          );
+        }
+        yield const TranslationCompleted();
+      }
+
+      final events = await translateSegmented(
+        translate,
+        TranslationRequest(
+          sourceText: '$first\n$second\n$third',
+          targetLanguage: 'en',
+        ),
+        usesSlidingContext: true,
+      ).toList();
+      final pairs = (events.last as TranslationCompleted).pairs;
+      expect(
+        pairs.last.translation,
+        '${'乙' * 1000}|${translated.characters.take(1000)}',
+      );
+    }
+  });
+
   test('长文按 4000/6000 分包，超长段先句再硬切', () {
     final short = 'a' * 5000;
     expect(splitTranslationSegments(short), [short]);
@@ -366,29 +423,21 @@ void main() {
     expect(chunks.join(), hugeSentence);
   });
 
-  test('分段串行、模型带 1000 字尾部，Google 不带；失败可从失败片续翻', () async {
+  test('第二片失败仅保留第一片，续翻时带上 1000 字原文和短译文，Google 不带上下文', () async {
     final first = 'A' * 4000;
-    final second = 'B' * 4000;
-    final source = '$first\n$second';
-    final seen = <TranslationRequest>[];
-    Stream<TranslationEvent> translate(TranslationRequest request) {
-      seen.add(request);
-      if (request.sourceText.contains('B') && seen.length == 2) {
-        return Stream.value(const TranslationFailure('第二片失败'));
-      }
-      return Stream.fromIterable([
-        TranslationUpdate('T-${request.sourceText.trimLeft()[0]}'),
-        const TranslationCompleted(),
-      ]);
-    }
-
+    final source = '$first\n${'B' * 4000}';
     final request = TranslationRequest(
       sourceText: source,
       targetLanguage: 'zh-CN',
     );
     final progress = TranslationProgress(request);
     final failed = await translateSegmented(
-      translate,
+      (part) => part.sourceText == first
+          ? Stream.fromIterable([
+              const TranslationUpdate('T-A'),
+              const TranslationCompleted(),
+            ])
+          : Stream.value(const TranslationFailure('第二片失败')),
       request,
       progress: progress,
       usesSlidingContext: true,
@@ -397,45 +446,31 @@ void main() {
     expect(failed.whereType<TranslationUpdate>().map((e) => e.addition), [
       'T-A',
     ]);
-    expect(seen, hasLength(2));
-    expect(seen.first.previousSourceTail, isNull);
-    expect(seen[1].previousSourceTail, first.substring(first.length - 1000));
-    expect(seen[1].previousTranslationTail, 'T-A');
+    expect(progress.completedText, 'T-A');
+    expect(progress.nextIndex, 1);
 
-    seen.clear();
-    Stream<TranslationEvent> google(TranslationRequest request) {
-      seen.add(request);
-      return Stream.fromIterable([
-        TranslationUpdate('G-${request.sourceText[0]}'),
-        const TranslationCompleted(),
-      ]);
+    Stream<TranslationEvent> withContext(TranslationRequest part) async* {
+      final text = part.sourceText.trimLeft()[0];
+      final before = part.previousSourceTail ?? '';
+      final translated = part.previousTranslationTail ?? '';
+      yield TranslationUpdate('$text[$before|$translated]');
+      yield const TranslationCompleted();
     }
 
-    await translateSegmented(
-      google,
-      TranslationRequest(sourceText: source, targetLanguage: 'zh-CN'),
-    ).toList();
-    expect(seen.every((r) => r.previousSourceTail == null), isTrue);
-
-    seen.clear();
     final resumed = await translateSegmented(
-      translate,
+      withContext,
       request,
       usesSlidingContext: true,
       progress: progress,
     ).toList();
-    expect(resumed.last, isA<TranslationCompleted>());
-    expect(seen.single.sourceText.contains('B'), isTrue);
-    expect(
-      seen.single.previousSourceTail,
-      first.substring(first.length - 1000),
-    );
-    expect(seen.single.previousTranslationTail, 'T-A');
-    expect(progress.completedText, 'T-AT-B');
-    expect(
-      (resumed.last as TranslationCompleted).pairs.map((p) => p.source).join(),
-      source,
-    );
+    final pairs = (resumed.last as TranslationCompleted).pairs;
+    expect(progress.completedText, 'T-AB[${'A' * 1000}|T-A]');
+    expect(pairs.map((p) => p.source).join(), source);
+    final google = await translateSegmented(withContext, request).toList();
+    expect(google.whereType<TranslationUpdate>().map((e) => e.addition), [
+      'A[|]',
+      'B[|]',
+    ]);
   });
 
   test('批量段落翻译取消订阅后不挂起且关闭底层批次流', () async {

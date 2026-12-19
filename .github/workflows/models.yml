@@ -1,0 +1,83 @@
+name: Models
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-speech:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHERPA_TAG: asr-models
+      SENSEVOICE: sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09
+      VAD: silero_vad_v5.onnx
+    steps:
+      - name: Download and verify upstream models
+        run: |
+          set -euo pipefail
+          mkdir -p work out
+          cd work
+          base="https://github.com/k2-fsa/sherpa-onnx/releases/download/$SHERPA_TAG"
+          gh api --paginate "repos/k2-fsa/sherpa-onnx/releases/tags/$SHERPA_TAG" -q '.assets[] | "\(.name) \(.digest)"' > digests.txt
+          for name in "$SENSEVOICE.tar.bz2" "$VAD"; do
+            curl -fsSL --retry 3 -o "$name" "$base/$name"
+            expected=$(awk -v n="$name" '$1 == n { print $2 }' digests.txt)
+            actual="sha256:$(sha256sum "$name" | cut -d' ' -f1)"
+            echo "$name $expected $actual"
+            if [ "$expected" != "null" ] && [ "$expected" != "$actual" ]; then exit 1; fi
+          done
+          tar -xjf "$SENSEVOICE.tar.bz2"
+          ls -la "$SENSEVOICE"
+          (cd "$SENSEVOICE" && zip -X ../../out/sensevoice-int8-2025-09-09.zip model.int8.onnx tokens.txt)
+          cp "$VAD" ../out/silero-vad-v5.onnx
+          curl -fsSL --retry 3 -o ../out/sensevoice-MODEL_LICENSE.txt https://raw.githubusercontent.com/modelscope/FunASR/main/MODEL_LICENSE
+          curl -fsSL --retry 3 -o ../out/silero-vad-LICENSE.txt https://raw.githubusercontent.com/snakers4/silero-vad/master/LICENSE
+          gh release download models-v1 -R "$GITHUB_REPOSITORY" -p models.json -D .
+          gh release view models-v1 -R "$GITHUB_REPOSITORY" --json body -q .body > notes.md
+      - name: Update manifest and release notes
+        run: |
+          set -euo pipefail
+          python3 - <<'EOF'
+          import hashlib, json, os
+          out = 'out'
+          def entry(name, **extra):
+              path = os.path.join(out, name)
+              data = open(path, 'rb').read()
+              return dict(file=name, size=len(data), sha256=hashlib.sha256(data).hexdigest(), **extra)
+          asr = entry('sensevoice-int8-2025-09-09.zip', role='asr')
+          vad = entry('silero-vad-v5.onnx', role='vad')
+          manifest = json.load(open('work/models.json', encoding='utf-8'))
+          manifest['windowsSpeech'] = {
+              'engine': 'sherpa-onnx',
+              'layout': 'sensevoice zip 解压后得到 model.int8.onnx 与 tokens.txt',
+              'files': [asr, vad],
+              'sources': [
+                  'https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models（sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2 中的 model.int8.onnx 与 tokens.txt）',
+                  'https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models（silero_vad_v5.onnx）',
+              ],
+              'licenses': {
+                  'asr': 'FunASR Model Open Source License 1.1（sensevoice-MODEL_LICENSE.txt）',
+                  'vad': 'MIT（silero-vad-LICENSE.txt）',
+              },
+          }
+          json.dump(manifest, open(os.path.join(out, 'models.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
+          rows = [
+              f"| Windows | sherpa-onnx（语音识别） | {asr['file']} | {asr['size']} | `{asr['sha256']}` | [sherpa-onnx asr-models](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models) 中 SenseVoice int8（2025-09-09）的 model.int8.onnx 与 tokens.txt | FunASR 模型开源协议 1.1（sensevoice-MODEL_LICENSE.txt） |",
+              f"| Windows | sherpa-onnx（切句） | {vad['file']} | {vad['size']} | `{vad['sha256']}` | [sherpa-onnx asr-models](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models) 中 Silero VAD v5 | MIT（silero-vad-LICENSE.txt） |",
+          ]
+          lines = open('work/notes.md', encoding='utf-8').read().rstrip('\n').split('\n')
+          lines = [l for l in lines if 'sensevoice-int8' not in l and 'silero-vad-v5' not in l]
+          last = max(i for i, l in enumerate(lines) if l.startswith('| '))
+          lines[last + 1:last + 1] = rows
+          text = '\n'.join(lines).replace('「设置 → 语音 → 录音 → 说话人区分」使用的模型文件', '「设置 → 语音」中说话人区分与 Windows 本机语音识别使用的模型文件')
+          open('out-notes.md', 'w', encoding='utf-8').write(text + '\n')
+          EOF
+          cat out-notes.md
+      - name: Upload to models-v1
+        run: |
+          set -euo pipefail
+          gh release upload models-v1 out/* -R "$GITHUB_REPOSITORY" --clobber
+          gh release edit models-v1 -R "$GITHUB_REPOSITORY" --notes-file out-notes.md

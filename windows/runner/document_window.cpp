@@ -3,6 +3,7 @@
 #include <shlwapi.h>
 #include <winrt/Windows.Data.Pdf.h>
 #include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Graphics.Imaging.h>
 #include <winrt/Windows.Storage.h>
 #include <winrt/Windows.Storage.Streams.h>
 
@@ -10,6 +11,7 @@
 #include <atomic>
 #include <cmath>
 #include <limits>
+#include <mutex>
 #include <utility>
 
 #include "channel_values.h"
@@ -27,13 +29,16 @@ using Map = flutter::EncodableMap;
 using namespace winrt::Windows::Data::Pdf;
 using namespace winrt::Windows::Storage::Streams;
 
-PixelImage Render(const PdfDocument& pdf, uint32_t index, double scale) {
+image_io::Bytes Render(const PdfDocument& pdf, uint32_t index, double scale, int longest_edge) {
   const auto page = pdf.GetPage(index);
   const auto size = page.Size();
   if (size.Width <= 0 || size.Height <= 0) throw std::runtime_error("PDF 页面尺寸无效。");
-  const auto limit = winrt::Windows::Media::Ocr::OcrEngine::MaxImageDimension();
-  const auto ratio = std::min(scale, static_cast<double>(limit) / std::max(size.Width, size.Height));
+  const double edge = std::max(size.Width, size.Height);
+  const auto ratio = longest_edge > 0
+      ? longest_edge / edge
+      : std::min(scale, winrt::Windows::Media::Ocr::OcrEngine::MaxImageDimension() / edge);
   PdfPageRenderOptions options;
+  options.BitmapEncoderId(winrt::Windows::Graphics::Imaging::BitmapEncoder::PngEncoderId());
   options.DestinationWidth(static_cast<uint32_t>(std::max(1L, std::lround(size.Width * ratio))));
   options.DestinationHeight(static_cast<uint32_t>(std::max(1L, std::lround(size.Height * ratio))));
   InMemoryRandomAccessStream stream;
@@ -47,7 +52,7 @@ PixelImage Render(const PdfDocument& pdf, uint32_t index, double scale) {
   if (reader.LoadAsync(length).get() != length) throw std::runtime_error("无法读取 PDF 页面。");
   image_io::Bytes bytes(length);
   reader.ReadBytes(bytes);
-  return image_io::Decode(bytes);
+  return bytes;
 }
 
 }
@@ -56,6 +61,7 @@ struct DocumentWindow::Pages {
   std::string id;
   std::vector<std::filesystem::path> files;
   PdfDocument pdf{nullptr};
+  std::mutex render_mutex;
   int count = 0;
   double scale = 1;
   std::atomic_bool closed = false;
@@ -75,22 +81,34 @@ struct DocumentWindow::Pages {
     if (count <= 0) throw std::runtime_error("文档没有可读取的页面。");
   }
 
-  V Page(int number) const {
+  V Page(int number, int longest_edge) {
     if (closed || number <= 0 || number > count) throw std::invalid_argument("无效的文档或页码。");
     const auto index = static_cast<uint32_t>(number - 1);
-    auto image = pdf ? Render(pdf, index, scale) : image_io::Decode(image_io::Load(files[index]));
+    image_io::Bytes bytes;
+    if (pdf) {
+      std::lock_guard lock(render_mutex);
+      if (closed) return V();
+      bytes = Render(pdf, index, scale, longest_edge);
+      if (longest_edge > 0) return V(std::move(bytes));
+    } else {
+      bytes = image_io::Load(files[index]);
+    }
     if (closed) return V();
-    auto blocks = ocr::Recognizer().Recognize(image);
-    return V(Utf8FromUtf16(ocr::Markdown(blocks).c_str()));
+    auto image = image_io::Decode(bytes, longest_edge);
+    if (closed) return V();
+    if (longest_edge > 0) return V(image_io::Encode(image));
+    const auto blocks = ocr::Recognizer().Recognize(image);
+    return V(Map{{V("width"), V(image.width)}, {V("height"), V(image.height)},
+                 {V("blocks"), V(ocr::Encode(blocks, false))}});
   }
 };
 
 DocumentWindow::DocumentWindow(PlatformBridge& bridge)
     : bridge_(bridge),
-      window_(bridge, {protocol::kDocumentEntrypoint, L"翻译文档", 760, 640, {},
+      window_(bridge, {protocol::kDocumentEntrypoint, L"翻译文档", 1120, 760, {},
                        protocol::kSettingsChannel,
                        [this](const auto& call, auto& result) { return Handle(call, result); },
-                       {}, [this]() { Close(); }, 600, 400}) {}
+                       {}, [this]() { Close(); }, 760, 480}) {}
 
 DocumentWindow::~DocumentWindow() {
   opening_.reset();
@@ -162,14 +180,18 @@ bool DocumentWindow::Handle(const PlatformBridge::Call& call, PlatformBridge::Re
   if (method == protocol::kDocumentInfo && pages_) {
     result->Success(V(Map{{V("id"), V(pages_->id)}, {V("count"), V(pages_->count)},
         {V("name"), V(Utf8FromUtf16(pages_->files.front().filename().c_str()))}}));
-  } else if (method == protocol::kReadDocumentPage) {
+  } else if (method == protocol::kReadDocumentPage || method == protocol::kRenderDocumentPage) {
     const auto number = channel_values::Get<int>(args, "number");
-    if (!number || !pages_ || channel_values::Get<std::string>(args, "id") != pages_->id) {
+    const bool render = method == protocol::kRenderDocumentPage;
+    const int edge = render ? channel_values::Get<int>(args, "longestEdge").value_or(0) : 0;
+    if (!number || !pages_ || channel_values::Get<std::string>(args, "id") != pages_->id ||
+        (render && (edge <= 0 || edge > 3072))) {
       result->Error(protocol::kBadArgsError, "无效的文档或页码。");
       return true;
     }
     channel_work::Run(std::move(result), protocol::kOcrFailedError,
-                      [pages = pages_, number]() { return pages->Page(*number); }, channel_work::Success);
+                      [pages = pages_, number, edge]() { return pages->Page(*number, edge); },
+                      channel_work::Success);
   } else if (method == protocol::kCloseDocument) {
     result->Success();
     ::PostMessageW(window_.GetHandle(), WM_CLOSE, 0, 0);

@@ -291,9 +291,13 @@ enum ScreenCaptureService {
         0x3040...0x30FF, 0x3400...0x9FFF, 0xAC00...0xD7AF, 0xF900...0xFAFF, 0x20000...0x3134F,
     ]
 
+    static func isCJK(_ scalar: UInt32) -> Bool {
+        cjkScalars.contains(where: { $0.contains(scalar) })
+    }
+
     private static func characterClass(_ character: Character) -> CharacterClass? {
         guard !character.isWhitespace, let scalar = character.unicodeScalars.first?.value else { return nil }
-        if cjkScalars.contains(where: { $0.contains(scalar) }) { return .cjk }
+        if isCJK(scalar) { return .cjk }
         return character.isLetter || character.isNumber ? .word : .mark
     }
 
@@ -401,13 +405,34 @@ enum ScreenCaptureService {
         return escapePipes ? single.replacingOccurrences(of: "|", with: "\\|") : single
     }
 
-    static func recognizeParagraphs(image: CGImage) async throws -> [OCRBlock] {
+    static func recognizeParagraphs(image: CGImage, forDocument: Bool = false) async throws -> [OCRBlock] {
         let observations = try await paragraphRequest().perform(on: image)
-        return paragraphBlocks(
-            observations.flatMap { $0.document.paragraphs },
-            width: Double(image.width),
-            height: Double(image.height)
+        let width = Double(image.width)
+        let height = Double(image.height)
+        var blocks = paragraphBlocks(
+            observations.flatMap { $0.document.paragraphs }, width: width, height: height, includeSegments: !forDocument
         )
+        guard forDocument else { return blocks }
+        for table in observations.flatMap({ $0.document.tables }) {
+            let rect = pixelRect(table.boundingRegion.boundingBox.cgRect, width: width, height: height)
+            var rows: [OCRBlock] = []
+            for (index, row) in table.rows.enumerated() {
+                var box = CGRect.null
+                var cells: [String] = []
+                for (column, cell) in row.enumerated()
+                    where cell.rowRange.lowerBound == index && cell.columnRange.lowerBound == column {
+                    let value = cell.content.text
+                    cells.append(cellText(value.transcript, escapePipes: false))
+                    box = box.union(pixelRect(value.boundingRegion.boundingBox.cgRect, width: width, height: height))
+                }
+                let text = cells.joined(separator: "\t").trimmingCharacters(in: .whitespacesAndNewlines)
+                if !text.isEmpty && !box.isEmpty { rows.append(OCRBlock(text: text, rect: box)) }
+            }
+            if rows.isEmpty { continue }
+            blocks.removeAll { rect.contains(CGPoint(x: $0.rect.midX, y: $0.rect.midY)) }
+            blocks.append(contentsOf: rows)
+        }
+        return blocks.sorted { ($0.rect.minY, $0.rect.minX) < ($1.rect.minY, $1.rect.minX) }
     }
 
     private static func paragraphRequest() -> RecognizeDocumentsRequest {
@@ -422,7 +447,8 @@ enum ScreenCaptureService {
     private static func paragraphBlocks(
         _ paragraphs: [DocumentObservation.Container.Text],
         width: Double,
-        height: Double
+        height: Double,
+        includeSegments: Bool
     ) -> [OCRBlock] {
         paragraphs.compactMap { paragraph in
             let text = paragraph.transcript
@@ -430,14 +456,14 @@ enum ScreenCaptureService {
             return OCRBlock(
                 text: text,
                 rect: pixelRect(paragraph.boundingRegion.boundingBox.cgRect, width: width, height: height),
-                segments: segmentRanges(text).compactMap { range in
+                segments: includeSegments ? segmentRanges(text).compactMap { range in
                     guard let region = paragraph.boundingRegion(for: range) else { return nil }
                     return OCRSegment(
                         start: text.utf16.distance(from: text.startIndex, to: range.lowerBound),
                         end: text.utf16.distance(from: text.startIndex, to: range.upperBound),
                         rect: pixelRect(region.boundingBox.cgRect, width: width, height: height)
                     )
-                }
+                } : []
             )
         }
     }

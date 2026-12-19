@@ -75,6 +75,11 @@ class AppSettings {
   final SpeechPreferences speech;
   DrawingPreferences drawing;
 
+  String get defaultCaptionTarget =>
+      LanguageDirection.normalize(primaryLanguage).startsWith('zh-')
+          ? 'en'
+          : 'zh-CN';
+
   String get speechLanguage => speech.language ?? secondaryLanguage ?? 'en';
 
   ServiceConfig? get transcriptionService =>

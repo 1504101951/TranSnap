@@ -141,12 +141,10 @@ final example = "import '../../settings/a.dart';";
 ''',
         ),
         ('lib/src/translation/a.dart', "import '../platform/a.dart';"),
-        ('lib/src/settings/a.dart', "import '../tutorial/a.dart';"),
       ]),
       [
         '$file:2: 依赖方向: common 不得导入 settings (../../settings/a.dart)',
         '$file:3: 依赖方向: common 不得导入 history (package:transnap/src/history/a.dart)',
-        'lib/src/settings/a.dart:1: 依赖方向: settings 不得导入 tutorial (../tutorial/a.dart)',
       ],
     );
   });
@@ -188,6 +186,165 @@ inline constexpr char kKey[] = "unhandled";
         '$swift:3: 协议常量: Dart 缺少 unknown',
         '$cpp:3: 协议常量: Dart 缺少 orphan',
         '$dart:4: 协议常量: Swift 和 C++ 均缺少 unhandled',
+      ],
+    );
+  });
+
+  test('图标拒绝两套系统图标，允许 Lucide 和文案中的示例', () {
+    const file = 'lib/src/history/list.dart';
+    expect(
+      checkSources([
+        (
+          file,
+          "Icons . add;\nCupertinoIcons.home;\nLucideIcons.x; 'Icons.edit';",
+        ),
+        (file, r'"${Icons.add.codePoint}"'),
+      ]),
+      [
+        '$file:1: 图标: 使用 LucideIcons 替代 Icons',
+        '$file:2: 图标: 使用 LucideIcons 替代 CupertinoIcons',
+        '$file:1: 图标: 使用 LucideIcons 替代 Icons',
+      ],
+    );
+  });
+
+  test('六种弹窗入口只允许在公共组件目录中使用', () {
+    const file = 'lib/src/settings/test.dart';
+    const dialogs = [
+      'showDialog',
+      'showGeneralDialog',
+      'showCupertinoDialog',
+      'AlertDialog',
+      'CupertinoAlertDialog',
+      'SimpleDialog',
+    ];
+    final source = dialogs.map((name) => '$name();').join('\n');
+    expect(
+      checkSources([
+        (file, source),
+        ('lib/src/common/widgets/dialog.dart', source),
+        (file, "NativeGlassDialog.show(); 'AlertDialog';"),
+      ]),
+      [
+        for (final (i, name) in dialogs.indexed)
+          '$file:${i + 1}: 弹窗入口: $name 只允许在 lib/src/common/widgets/ 使用',
+      ],
+    );
+  });
+
+  test('汉字范围覆盖实际码位、正则转义和十六进制扩展区，普通中文及公共工具通过', () {
+    const file = 'lib/main.dart';
+    const values = [
+      "'[一-鿿]'",
+      "'㐀'",
+      r"'\u4E00'",
+      r"r'\u{20000}'",
+      r"r'\u{30000}'",
+      '0x4E00',
+      '0x9fff',
+      '0X3400',
+      '0x20000',
+      '0x31_350',
+      r"r'\u{2FA1F}'",
+      r"r'\u{323AF}'",
+    ];
+    final source = values.join(';\n');
+    expect(
+      checkSources([
+        (file, source),
+        ('lib/src/common/utils/a.dart', source),
+        (file, "'第一次'; '第一行'; 0xFF004E00; 0x3ffff; 0x2ffff;"),
+      ]),
+      [
+        for (var i = 1; i <= values.length; i++)
+          '$file:$i: 汉字范围: 汉字码位范围移到 lib/src/common/utils/',
+      ],
+    );
+  });
+
+  test('教程允许入口和目录内互相导入，其他模块的相对、包名和条件导入默认违规', () {
+    const sources = [
+      ('lib/main.dart', "import 'src/tutorial/a.dart';"),
+      ('lib/src/tutorial/a.dart', "import 'b.dart';"),
+      (
+        'lib/src/tutorial/b.dart',
+        "import 'package:transnap/src/tutorial/a.dart';",
+      ),
+      ('lib/src/settings/a.dart', "import '../tutorial/a.dart';"),
+      (
+        'lib/other.dart',
+        "import 'a.dart' if (dart.library.io) 'package:transnap/src/tutorial/b.dart';",
+      ),
+    ];
+    expect(checkSources(sources), [
+      'lib/src/settings/a.dart:1: 教程隔离: 只有 lib/main.dart 可以从教程目录外导入 ../tutorial/a.dart',
+      'lib/other.dart:1: 教程隔离: 只有 lib/main.dart 可以从教程目录外导入 package:transnap/src/tutorial/b.dart',
+    ]);
+  });
+
+  test('偏好存储仅放行 AppPreferences 定义文件和测试宿主，忽略字符串内容', () {
+    const file = 'macos/Runner/Bridge.swift';
+    const source =
+        'UserDefaults.standard\nUserDefaults(\n suiteName: key)\n"UserDefaults.standard"';
+    expect(
+      checkSources([
+        (file, source),
+        (
+          'macos/Runner/Common/Utils.swift',
+          'enum AppPreferences {\n$source\n}',
+        ),
+        ('macos/RunnerTests/Bridge.swift', source),
+        (file, 'AppPreferences.store'),
+      ]),
+      [
+        for (final i in [1, 2])
+          '$file:$i: 偏好存储: 通过 AppPreferences 访问 UserDefaults',
+      ],
+    );
+  });
+
+  test('协议字面量从方法、通道、偏好映射和错误码取值，文件顺序不影响结果', () {
+    const file = 'lib/src/example.dart';
+    const protocol = 'lib/src/common/constants/protocol';
+    expect(
+      checkSources([
+        (
+          file,
+          """'first';
+"second";
+'third';
+'fourth';
+'fifth';
+'sixth';
+'prefix-first'; MethodNames.a; 'other';""",
+        ),
+        (
+          '$protocol/sample.dart',
+          """
+class MethodNames { static const a = 'first'; }
+class DartEngineMethodNames { static const b = 'second'; }
+class ChannelNames { static const c = 'third'; }
+class PreferenceKeys { static const d = 'fourth'; static const prompts = {mode: 'fifth'}; }
+class ErrorCodes { static const f = 'sixth'; String describe() => 'other'; }
+class NativeSymbols { static const g = 'other'; }
+""",
+        ),
+        (
+          'macos/Runner/Common/Constants.swift',
+          'let aMethod = "first"\nlet bChannel = "third"',
+        ),
+        ('test/a.dart', "'first';"),
+      ]),
+      [
+        for (final (i, value) in [
+          'first',
+          'second',
+          'third',
+          'fourth',
+          'fifth',
+          'sixth',
+        ].indexed)
+          '$file:${i + 1}: 协议字面量: 引用协议常量 $value',
       ],
     );
   });

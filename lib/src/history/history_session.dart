@@ -38,13 +38,6 @@ class HistorySession extends ChangeNotifier {
 
   static const searchDelay = Duration(milliseconds: 200);
 
-  static String sectionTitle(HistorySection section) => switch (section) {
-    HistorySection.history => '翻译历史',
-    HistorySection.vocabulary => '生词本',
-    HistorySection.screenshots => '截图历史',
-    HistorySection.meetings => '录音',
-  };
-
   final MethodChannel channel;
   final TextEditingController search;
   final HistoryConfirm confirm;
@@ -105,6 +98,10 @@ class HistorySession extends ChangeNotifier {
   }
 
   Future<void> _handleCall(MethodCall call) async {
+    if (call.method == MethodNames.showRecordings) {
+      selectSection(HistorySection.meetings);
+      return;
+    }
     if (call.method == MethodNames.recordingsChanged) {
       _recordingsVersion++;
       _changed();
@@ -137,20 +134,10 @@ class HistorySession extends ChangeNotifier {
     } on PlatformException catch (_) {}
   }
 
-  Future<void> _syncWindowTitle(String title) async {
-    try {
-      await channel.invokeMethod<void>(MethodNames.setWindowTitle, {
-        'title': title,
-      });
-    } on MissingPluginException catch (_) {
-    } on PlatformException catch (_) {}
-  }
-
   void selectSection(HistorySection section) {
     _section = section;
     _visited.add(section);
     _changed();
-    unawaited(_syncWindowTitle(sectionTitle(section)));
   }
 
   Future<void> loadMore({bool reset = false}) async {

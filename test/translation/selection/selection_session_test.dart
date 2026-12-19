@@ -585,37 +585,24 @@ void main() {
     expect(provider.requests.single.sourceText, 'Hello');
   });
 
-  test('oversize selection stays local', () async {
-    final provider = RecordingProvider();
+  test('选区 50000 个字素含组合字符时完整翻译，50001 个字素只显示超限提示', () async {
     final session = SelectionSession(
       detectLanguage: (_) async => 'en',
-      provider: provider,
+      provider: _DirectionalProvider(),
       language: language,
     );
-    session.begin(
-      sessionId: 's1',
-      text: 'a' * (SelectionSession.selectionLimit + 1),
-    );
-    await session.activate();
-    expect(session.snapshot.phase, TranslationPhase.sizeLimited);
-    expect(provider.requests, isEmpty);
-  });
-
-  test('limit inclusive still translates', () async {
-    final provider = RecordingProvider();
-    final session = SelectionSession(
-      detectLanguage: (_) async => 'en',
-      provider: provider,
-      language: language,
-    );
-    session.begin(sessionId: 's1', text: 'a' * SelectionSession.selectionLimit);
+    addTearDown(session.dispose);
+    final source = '${'a' * 49999}👩🏽‍💻';
+    session.begin(sessionId: 'limit', text: source);
     await session.activate();
     expect(session.snapshot.phase, TranslationPhase.completed);
-    expect(provider.requests, isNotEmpty);
-    expect(
-      provider.requests.map((r) => r.sourceText).join().length,
-      SelectionSession.selectionLimit,
-    );
+    expect(session.snapshot.pairs.map((pair) => pair.source).join(), source);
+    expect(session.snapshot.translatedText, endsWith('👩🏽‍💻'));
+    session.begin(sessionId: 'oversize', text: '${source}b');
+    await session.activate();
+    expect(session.snapshot.phase, TranslationPhase.sizeLimited);
+    expect(session.snapshot.translatedText, isEmpty);
+    expect(session.snapshot.message, '选区超过 50,000 个字符，未发送翻译请求。');
   });
 
   test('先唤起面板后异步读取选区完成翻译，密码框错误码返回明确失败提示', () async {

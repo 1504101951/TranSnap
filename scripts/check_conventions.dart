@@ -82,9 +82,7 @@ class _Lexer {
         final word = (cpp ? _cppWord : _word).matchAsPrefix(source, offset);
         advance(word?.end ?? offset + 1);
       }
-      if (closing == null) {
-        tokens.add((text: source.substring(start, offset), line: at));
-      }
+      tokens.add((text: source.substring(start, offset), line: at));
     }
   }
 
@@ -228,20 +226,22 @@ void _checkImports(_Lexer lexer) {
       if (previous != 'import' && previous != ')') continue;
       final uri = _literal(tokens[i].text);
       if (uri == null) continue;
-      if (uri.startsWith('package:liquid_glass_widgets/') &&
-          uri != 'package:liquid_glass_widgets/liquid_glass_widgets.dart') {
-        lexer.report(tokens[i].line, '依赖方向', 'liquid_glass_widgets 只允许从公开入口导入');
-        continue;
-      }
       final target = uri.startsWith('package:transnap/')
           ? Uri.parse('lib/').resolve(uri.substring('package:transnap/'.length))
           : source.resolve(uri);
       if (target.hasScheme || !target.path.startsWith('lib/src/')) continue;
       final other = target.pathSegments[2];
       if (other == module) continue;
+      if (other == 'tutorial' && lexer.path != 'lib/main.dart') {
+        lexer.report(
+          tokens[i].line,
+          '教程隔离',
+          '只有 lib/main.dart 可以从教程目录外导入 $uri',
+        );
+        continue;
+      }
       final allowed = _dependencies[module];
-      if (allowed != null && !allowed.contains(other) ||
-          module == 'settings' && other == 'tutorial') {
+      if (allowed != null && !allowed.contains(other)) {
         lexer.report(tokens[i].line, '依赖方向', '$module 不得导入 $other ($uri)');
       }
     }
@@ -304,7 +304,93 @@ List<String> _scriptComments(String path, String source) {
   return issues;
 }
 
+const _dialogs = {
+  'showDialog',
+  'showCupertinoDialog',
+  'showGeneralDialog',
+  'AlertDialog',
+  'CupertinoAlertDialog',
+  'SimpleDialog',
+};
+
+final _hanBoundary = RegExp(r'^[一鿿㐀䶿]$|[一㐀]\s*-|-\s*[鿿䶿]');
+final _hanEscape = RegExp(
+  r'\\u(?:\{([0-9a-f]{1,6})\}|([0-9a-f]{4}))',
+  caseSensitive: false,
+);
+
+bool _hanCode(int code) =>
+    const {0x3400, 0x4dbf, 0x4e00, 0x9fff, 0xf900, 0xfaff}.contains(code) ||
+    code >= 0x20000 && code <= 0x2ee5f ||
+    code >= 0x2f800 && code <= 0x2fa1f ||
+    code >= 0x30000 && code <= 0x3347f;
+
+bool _hanRange(String token, String? value) {
+  if (value == null) {
+    if (!token.startsWith('0x') && !token.startsWith('0X')) return false;
+    final code = int.tryParse(
+      token.substring(2).replaceAll('_', ''),
+      radix: 16,
+    );
+    return code != null && _hanCode(code);
+  }
+  if (_hanBoundary.hasMatch(value)) return true;
+  return _hanEscape
+      .allMatches(value)
+      .any((match) => _hanCode(int.parse(match[1] ?? match[2]!, radix: 16)));
+}
+
+void _checkDart(_Lexer lexer, List<_Definition> literals) {
+  final path = lexer.path;
+  if (!path.startsWith('lib/')) return;
+  final widgets = path.startsWith('lib/src/common/widgets/');
+  final utils = path.startsWith('lib/src/common/utils/');
+  final protocol = path.startsWith(_dartProtocol);
+  final tokens = lexer.tokens;
+  for (var i = 0; i < tokens.length; i++) {
+    final (:text, :line) = tokens[i];
+    if ((text == 'Icons' || text == 'CupertinoIcons') &&
+        i + 1 < tokens.length &&
+        tokens[i + 1].text == '.') {
+      lexer.report(line, '图标', '使用 LucideIcons 替代 $text');
+    }
+    if (!widgets && _dialogs.contains(text)) {
+      lexer.report(line, '弹窗入口', '$text 只允许在 lib/src/common/widgets/ 使用');
+    }
+    final value = _literal(text);
+    if (!utils && _hanRange(text, value)) {
+      lexer.report(line, '汉字范围', '汉字码位范围移到 lib/src/common/utils/');
+    }
+    if (!protocol && value != null) {
+      literals.add((path: path, line: line, value: value));
+    }
+  }
+}
+
+void _checkPreferences(_Lexer lexer) {
+  if (!lexer.path.startsWith('macos/Runner/')) return;
+  final tokens = lexer.tokens;
+  for (var i = 1; i < tokens.length; i++) {
+    if (tokens[i].text == 'AppPreferences' &&
+        const {'class', 'struct', 'enum'}.contains(tokens[i - 1].text)) {
+      return;
+    }
+  }
+  for (var i = 0; i + 2 < tokens.length; i++) {
+    if (tokens[i].text != 'UserDefaults') continue;
+    if (tokens[i + 1].text == '.' && tokens[i + 2].text == 'standard' ||
+        tokens[i + 1].text == '(' &&
+            tokens[i + 2].text == 'suiteName' &&
+            i + 3 < tokens.length &&
+            tokens[i + 3].text == ':') {
+      lexer.report(tokens[i].line, '偏好存储', '通过 AppPreferences 访问 UserDefaults');
+    }
+  }
+}
+
 class _Protocol {
+  final literals = <_Definition>[];
+  final reserved = <String>{};
   final dart = <_Definition>[];
   final requiredNative = <_Definition>[];
   final native = <_Definition>[];
@@ -314,6 +400,7 @@ class _Protocol {
     final tokens = lexer.tokens;
     final scopes = <String>[];
     var scope = '';
+    var reservedConstant = false;
     for (var i = 0; i < tokens.length; i++) {
       final token = tokens[i];
       final word = token.text;
@@ -324,6 +411,21 @@ class _Protocol {
         scope = '';
       } else if (word == '}' && scopes.isNotEmpty) {
         scopes.removeLast();
+      }
+      if (word == 'const' && scopes.length == 1) {
+        reservedConstant =
+            path.startsWith(_dartProtocol) &&
+            const {
+              'PreferenceKeys',
+              'MethodNames',
+              'DartEngineMethodNames',
+              'ChannelNames',
+              'ErrorCodes',
+            }.contains(scopes.single);
+      }
+      if (word == ';') reservedConstant = false;
+      if (reservedConstant) {
+        if (_literal(word) case final value?) reserved.add(value);
       }
       if (word != '=' || i < 2 || i + 1 >= tokens.length) continue;
       final value = _literal(tokens[i + 1].text);
@@ -355,6 +457,11 @@ class _Protocol {
   }
 
   Iterable<String> compare() sync* {
+    for (final entry in literals) {
+      if (reserved.contains(entry.value)) {
+        yield '${entry.path}:${entry.line}: 协议字面量: 引用协议常量 ${entry.value}';
+      }
+    }
     final dartValues = dart.map((entry) => entry.value).toSet();
     final nativeValues = native.map((entry) => entry.value).toSet();
     for (final entry in native) {
@@ -384,6 +491,9 @@ Iterable<String> checkSources(Iterable<(String, String)> sources) sync* {
     if (lexer.dart) {
       _checkImports(lexer);
       _checkColors(lexer);
+      _checkDart(lexer, protocol.literals);
+    } else if (lexer.swift) {
+      _checkPreferences(lexer);
     }
     if (path == _swiftConstants ||
         path == _cppConstants ||

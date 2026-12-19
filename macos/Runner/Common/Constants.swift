@@ -38,6 +38,7 @@ enum SpeechEvent: String { case samples, text, status, error }
 
 enum AppConstants {
     static let showSpeechSettingsMethod = "showSpeechSettings"
+    static let showRecordingsMethod = "showRecordings"
     static let requestMicrophoneAccessMethod = "requestMicrophoneAccess"
     static let captionEntrypoint = "captionMain"
     static let meetingEntrypoint = "meetingMain"
@@ -71,10 +72,13 @@ enum AppConstants {
     static let closeMeetingMethod = "closeMeeting"
     static let publishSpeechStateMethod = "publishSpeechState"
     static let openRecordingsMethod = "openRecordings"
-    static let documentSize = NSSize(width: 760, height: 640)
-    static let documentMinimumSize = NSSize(width: 600, height: 400)
+    static let meetingSize = NSSize(width: 760, height: 640)
+    static let meetingMinimumSize = NSSize(width: 600, height: 400)
+    static let documentSize = NSSize(width: 1120, height: 760)
+    static let documentMinimumSize = NSSize(width: 760, height: 480)
     static let documentInfoMethod = "documentInfo"
     static let readDocumentPageMethod = "readDocumentPage"
+    static let renderDocumentPageMethod = "renderDocumentPage"
     static let closeDocumentMethod = "closeDocument"
     static let cancelDocumentMethod = "cancelDocument"
     static let windowStartupChannel = "transnap/window_startup"
@@ -389,6 +393,9 @@ enum AppConstants {
     static let saveFailedError = "save_failed"
     static let screenshotChangedMethod = "screenshotChanged"
     static let screenshotPixelTokenKey = "pixelToken"
+    static let screenshotRGBAKey = "rgba"
+    static let screenshotWidthKey = "width"
+    static let screenshotHeightKey = "height"
     static let screenshotShortcutKey = "screenshotShortcut"
     static let selectionCapturedEvent = "selectionCaptured"
     static let selectionInvalidatedEvent = "selectionInvalidated"
@@ -424,7 +431,7 @@ enum AppConstants {
     static let zoomWindowMethod = "zoomWindow"
     static let openGlossaryFileMethod = "openGlossaryFile"
     static let cancelScreenshotTranslationMethod = "cancelScreenshotTranslation"
-    static let toggleSpeechMethod = "toggleSpeech"
+    static let speakMethod = "speak"
     static let stopSpeechMethod = "stopSpeech"
     static let systemTranslateMethod = "systemTranslate"
     static let cancelSystemTranslationMethod = "cancelSystemTranslation"

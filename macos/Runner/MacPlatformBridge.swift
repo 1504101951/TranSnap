@@ -30,7 +30,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
         run: MCPToolRunner.run,
         isTrustedPeer: MCPPeer.isTrustedHelper
     )
-    private let speech = SpeechService()
+    @MainActor private lazy var speech = SpeechService()
     @MainActor lazy var systemTranslation = SystemTranslationService()
     private var methods: FlutterMethodChannel?
     var onReady: (() -> Void)? {
@@ -47,6 +47,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
     var closePermissionWizard: (() -> Void)?
     var showSpeechPermissions: (() -> Void)?
     var showSpeechSettings: (() -> Void)?
+    var showRecordings: (() -> Void)?
     var recordingsChanged: ((Any?) -> Void)?
     var speechStateChanged: ((Any?) -> Void)?
     var requestInterceptor: ((FlutterMethodCall, @escaping FlutterResult) -> Bool)?
@@ -500,13 +501,15 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
                     result(FlutterError(code: AppConstants.saveFailedError, message: error.localizedDescription, details: nil))
                 }
             }
-        case AppConstants.toggleSpeechMethod:
+        case AppConstants.speakMethod:
             guard let text = args["text"] as? String, let language = args["language"] as? String else {
-                result(FlutterMethodCall.badArgs("toggleSpeech 需要 text/language")); return
+                result(FlutterMethodCall.badArgs("speak 需要 text/language")); return
             }
-            result(speech.toggle(text: text, language: language))
+            MainActor.assumeIsolated {
+                speech.speak(text: text, language: language) { result(nil) }
+            }
         case AppConstants.stopSpeechMethod:
-            speech.stop()
+            MainActor.assumeIsolated { speech.stop() }
             result(nil)
         case AppConstants.systemTranslateMethod:
             guard let requestId = args["requestId"] as? String,
@@ -577,6 +580,9 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
         case AppConstants.mcpHelperPathMethod:
             let executable = Bundle.main.executableURL!.deletingLastPathComponent()
             result(executable.appendingPathComponent(AppConstants.mcpHelperName).path)
+        case AppConstants.showRecordingsMethod:
+            showRecordings?()
+            result(nil)
         case AppConstants.recordingsChangedMethod:
             recordingsChanged?(call.arguments)
             MainActor.assumeIsolated { voice.windows.refresh(args["id"] as? String) }
@@ -630,9 +636,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             NSWorkspace.shared.open(AppConstants.translationLanguagesSettingsURL)
             result(nil)
         case AppConstants.systemShortcutsMethod:
-            let entries = UserDefaults(suiteName: AppConstants.symbolicHotKeysDomain)?
-                .dictionary(forKey: AppConstants.symbolicHotKeysKey) as? [String: [String: Any]] ?? [:]
-            let enabled: [[String: Any]] = entries.values.compactMap { entry in
+            let enabled: [[String: Any]] = AppPreferences.symbolicHotKeys.values.compactMap { entry in
                 guard entry["enabled"] as? Bool == true,
                       let parameters = (entry["value"] as? [String: Any])?["parameters"] as? [Int],
                       parameters.count == 3,

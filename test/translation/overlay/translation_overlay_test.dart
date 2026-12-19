@@ -1,3 +1,4 @@
+import 'package:transnap/src/common/widgets/motion/app_motion.dart';
 import 'package:transnap/src/common/constants/style/app_colors.dart';
 import 'package:transnap/src/common/constants/protocol/selection_gesture_types.dart';
 import 'package:transnap/src/common/constants/protocol/method_names.dart';
@@ -1016,9 +1017,77 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('原文组朗读图标与「朗读译文」各自切换，并同步外部 speakingSource 状态（#101、#144、#67）', (
-    tester,
-  ) async {
+  testWidgets('词典短词自然读完后波形复位，旧语音结束不会停止新语音', (tester) async {
+    setTestWindowSize(tester, const Size(720, 420));
+    const methods = MethodChannel('test/speech/methods');
+    const events = EventChannel('test/speech/events');
+    final pending = <Completer<void>>[];
+    mockChannel(methods, (call) async {
+      if (call.method != MethodNames.speak) return;
+      final playback = Completer<void>();
+      pending.add(playback);
+      return playback.future;
+    });
+    mockChannel(const MethodChannel('test/speech/events'), (_) async => null);
+    final session = SelectionSession(
+      provider: _Provider(),
+      detectLanguage: (_) async => 'en',
+      lookupDefinition: (_) async => 'anger | BrE a | A. noun ① 愤怒',
+      pronunciation: Pronunciation.off,
+    );
+    addTearDown(session.dispose);
+    session.begin(sessionId: 'short-word', text: 'anger');
+    await session.activate();
+    final database = sqlite3.openInMemory();
+    addTearDown(database.close);
+    await tester.pumpWidget(
+      TranSnapApp(
+        bridge: ChannelPlatformBridge(methods: methods, events: events),
+        session: session,
+        history: TranslationHistoryStore(database),
+        vocabulary: VocabularyStore(database),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final source = find.byKey(const ValueKey('card-speak-source'));
+    final output = find.byKey(const ValueKey('card-speak'));
+    bool speaking(Finder button) => tester
+        .widget<SpeechWaveIcon>(
+          find.descendant(of: button, matching: find.byType(SpeechWaveIcon)),
+        )
+        .speaking;
+    Future<void> play(Finder button) async {
+      await tester.tap(button);
+      await tester.pump();
+      expect(speaking(button), isTrue);
+    }
+
+    await play(source);
+    pending.first.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(speaking(source), isFalse, reason: '自然读完短词后不应继续播放声波');
+    await play(source);
+    await play(output);
+    pending[1].complete();
+    await tester.pump();
+    expect(speaking(output), isTrue);
+    pending[2].complete();
+    await tester.pumpAndSettle();
+    expect(speaking(output), isFalse);
+    await play(source);
+    await tester.tap(source);
+    await tester.pump();
+    expect(speaking(source), isFalse);
+    pending[3].complete();
+    await tester.pumpAndSettle();
+    await play(output);
+    pending.last.completeError(PlatformException(code: 'unavailable'));
+    await tester.pumpAndSettle();
+    expect(speaking(output), isFalse);
+  });
+
+  testWidgets('朗读按钮只在对应栏显示停止提示，结束后恢复（#101、#144、#67）', (tester) async {
     setTestWindowSize(tester, const Size(720, 420));
     final session = SelectionSession(
       provider: _Provider(),
@@ -1031,7 +1100,6 @@ void main() {
     );
     addTearDown(session.dispose);
     session.begin(sessionId: 'dict-speak', text: 'pot');
-    final spoken = <bool>[];
     Widget card({bool? speakingSource}) => MaterialApp(
       home: TranslationOverlay(
         session: session,
@@ -1043,7 +1111,7 @@ void main() {
         onService: session.switchService,
         onLanguages: (_, _) {},
         onSwapLanguages: session.swapLanguages,
-        onSpeak: spoken.add,
+        onSpeak: (_) {},
         onAddVocabulary: () {},
       ),
     );
@@ -1051,9 +1119,8 @@ void main() {
     await session.activate();
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('card-speak-source')));
+    await tester.pumpWidget(card(speakingSource: true));
     await tester.pump();
-    expect(spoken, [true]);
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('card-speak-source')),
@@ -1069,9 +1136,8 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(find.byKey(const ValueKey('card-speak-source')));
+    await tester.pumpWidget(card());
     await tester.pump();
-    expect(spoken, [true, true]);
     expect(find.byTooltip('朗读原文'), findsOneWidget);
 
     await tester.pumpWidget(card(speakingSource: false));

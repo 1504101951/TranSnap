@@ -18,7 +18,8 @@ namespace {
 using V = flutter::EncodableValue;
 constexpr int kRate = protocol::kSpeechRate;
 constexpr int kWindow = 512;
-constexpr int kMaxPhrase = kRate * 20;
+constexpr int kMaxPhraseSeconds = 5;
+constexpr int kMaxPhrase = kRate * kMaxPhraseSeconds;
 constexpr int kThreads = 2;
 
 int64_t Milliseconds(int64_t samples) {
@@ -55,7 +56,7 @@ struct Segmentation::Detector {
     config.silero_vad.threshold = 0.5f;
     config.silero_vad.min_silence_duration = 0.6f;
     config.silero_vad.min_speech_duration = 0.25f;
-    config.silero_vad.max_speech_duration = 20.0f;
+    config.silero_vad.max_speech_duration = static_cast<float>(kMaxPhraseSeconds);
     vad.reset(SherpaOnnxCreateVoiceActivityDetector(&config, 30.0f));
     if (!vad) throw std::runtime_error("无法加载 Silero VAD 切句模型。");
   }
@@ -67,9 +68,10 @@ struct Segmentation::Detector {
       if (!part) throw std::runtime_error("无法取得语音片段。");
       const auto start = offset + part->start;
       const auto count = std::min<int64_t>(part->n, offset + elapsed - start);
-      if (count > 0) {
-        phrase(Milliseconds(start), Milliseconds(start + count),
-               std::span<const float>(part->samples, static_cast<size_t>(count)));
+      for (int64_t pos = 0; pos < count; pos += kMaxPhrase) {
+        const auto length = std::min<int64_t>(count - pos, kMaxPhrase);
+        phrase(Milliseconds(start + pos), Milliseconds(start + pos + length),
+               std::span<const float>(part->samples + pos, static_cast<size_t>(length)));
       }
       SherpaOnnxVoiceActivityDetectorPop(vad.get());
       speaking = 0;
@@ -100,7 +102,8 @@ Segmentation::~Segmentation() = default;
 void Segmentation::Accept(std::span<const float> samples) {
   auto& state = *detector_;
   while (!samples.empty()) {
-    const auto count = static_cast<int32_t>(std::min<size_t>(samples.size(), kWindow));
+    const auto remaining = std::min<int64_t>(kWindow, kMaxPhrase - state.speaking);
+    const auto count = static_cast<int32_t>(std::min(samples.size(), static_cast<size_t>(remaining)));
     SherpaOnnxVoiceActivityDetectorAcceptWaveform(state.vad.get(), samples.data(), count);
     state.elapsed += count;
     state.Drain();

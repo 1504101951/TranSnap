@@ -68,7 +68,7 @@ std::vector<Block> Recognizer::Recognize(PixelImage& source, double origin_x, do
   return Paragraphs(std::move(lines));
 }
 
-flutter::EncodableList Encode(const std::vector<Block>& blocks) {
+flutter::EncodableList Encode(const std::vector<Block>& blocks, bool include_segments) {
   using V = flutter::EncodableValue;
   auto rectangle = [](Box box) {
     return flutter::EncodableMap{{V("x"), V(box.x)}, {V("y"), V(box.y)},
@@ -78,14 +78,16 @@ flutter::EncodableList Encode(const std::vector<Block>& blocks) {
   for (const auto& block : blocks) {
     auto entry = rectangle(block.box);
     entry.emplace(V("text"), V(Utf8FromUtf16(block.text.c_str())));
-    flutter::EncodableList segments;
-    for (const auto& segment : block.segments) {
-      auto item = rectangle(segment.box);
-      item.emplace(V("start"), V(segment.start));
-      item.emplace(V("end"), V(segment.end));
-      segments.emplace_back(std::move(item));
+    if (include_segments) {
+      flutter::EncodableList segments;
+      for (const auto& segment : block.segments) {
+        auto item = rectangle(segment.box);
+        item.emplace(V("start"), V(segment.start));
+        item.emplace(V("end"), V(segment.end));
+        segments.emplace_back(std::move(item));
+      }
+      entry.emplace(V("segments"), V(std::move(segments)));
     }
-    entry.emplace(V("segments"), V(std::move(segments)));
     result.emplace_back(std::move(entry));
   }
   return result;

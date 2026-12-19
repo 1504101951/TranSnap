@@ -20,7 +20,7 @@ import 'package:transnap/src/common/utils/geometry.dart';
 import 'package:transnap/src/common/utils/screenshot_filename.dart';
 import 'package:transnap/src/screenshot/editor/edit_document.dart';
 import 'package:transnap/src/common/widgets/recognition/recognized_code_row.dart';
-import 'package:transnap/src/screenshot/editor/editor_surface.dart';
+import 'package:transnap/src/common/widgets/recognition/ocr_overlay.dart';
 import 'package:transnap/src/screenshot/screenshot_app.dart';
 import 'package:transnap/src/screenshot/stickers/sticker_panel.dart';
 

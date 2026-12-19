@@ -17,6 +17,8 @@ class NativeGlassDialog extends StatelessWidget {
   final double titleGap;
   final double actionGap;
 
+  static const show = showDialog;
+
   static Future<bool> confirm({
     required BuildContext context,
     required String title,
@@ -26,7 +28,7 @@ class NativeGlassDialog extends StatelessWidget {
     bool destructive = false,
   }) async {
     final colors = Theme.of(context).colorScheme;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await show<bool>(
       context: context,
       builder: (dialogContext) => NativeGlassDialog(
         maxWidth: 420,

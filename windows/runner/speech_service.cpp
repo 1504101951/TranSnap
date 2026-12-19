@@ -8,9 +8,10 @@
 #include <winrt/Windows.Storage.Streams.h>
 
 #include <algorithm>
-#include <atomic>
+#include <utility>
 #include <cwctype>
 
+#include "main_thread.h"
 #include "text_encoding.h"
 
 
@@ -59,61 +60,64 @@ VoiceInformation VoiceFor(const std::string& language) {
 
 struct SpeechService::State {
   SpeechSynthesizer synthesizer;
-  MediaPlayer player;
-  std::wstring spoken_text;
-  std::atomic<bool> speaking{false};
-  std::atomic<unsigned long long> generation{0};
+  MediaPlayer player{nullptr};
+  std::function<void()> finish;
+  unsigned long long generation = 0;
+
+  void Finish(unsigned long long request) {
+    if (request != generation || !finish) return;
+    auto reply = std::exchange(finish, {});
+    player = nullptr;
+    reply();
+  }
 };
 
-SpeechService::SpeechService() : state_(std::make_shared<State>()) {
-  std::weak_ptr<State> weak = state_;
-  auto finished = [weak](const MediaPlayer&, const auto&) {
-    if (auto state = weak.lock()) {
-      state->speaking = false;
-    }
-  };
-  state_->player.MediaEnded(finished);
-  state_->player.MediaFailed(finished);
-}
+SpeechService::SpeechService() : state_(std::make_shared<State>()) {}
 
 SpeechService::~SpeechService() {
   Stop();
 }
 
-bool SpeechService::Toggle(const std::string& text, const std::string& language) {
-  std::wstring wide = Utf16FromUtf8(text);
-  bool repeating = state_->speaking && state_->spoken_text == wide;
+void SpeechService::Speak(const std::string& text, const std::string& language,
+                          std::function<void()> finish) {
   Stop();
-  if (repeating) {
-    return false;
-  }
   VoiceInformation voice = VoiceFor(language);
   state_->synthesizer.Voice(voice ? voice : SpeechSynthesizer::DefaultVoice());
-  state_->spoken_text = wide;
-  state_->speaking = true;
-  unsigned long long generation = ++state_->generation;
+  const auto request = ++state_->generation;
   std::weak_ptr<State> weak = state_;
-  state_->synthesizer.SynthesizeTextToStreamAsync(winrt::hstring(wide))
-      .Completed([weak, generation](const auto& operation, auto status) {
-        auto state = weak.lock();
-        if (!state || state->generation != generation) {
-          return;
-        }
-        if (status != winrt::Windows::Foundation::AsyncStatus::Completed) {
-          state->speaking = false;
-          return;
-        }
-        auto stream = operation.GetResults();
-        state->player.Source(MediaSource::CreateFromStream(stream, stream.ContentType()));
-        state->player.Play();
+  auto finished = [weak, request](const MediaPlayer&, const auto&) {
+    main_thread::Post([weak, request]() {
+      if (auto state = weak.lock()) state->Finish(request);
+    });
+  };
+  MediaPlayer player;
+  player.MediaEnded(finished);
+  player.MediaFailed(finished);
+  state_->synthesizer.SynthesizeTextToStreamAsync(winrt::hstring(Utf16FromUtf8(text)))
+      .Completed([weak, request](const auto& operation, auto status) {
+        main_thread::Post([weak, request, operation, status]() {
+          auto state = weak.lock();
+          if (!state || state->generation != request || !state->finish) return;
+          if (status != winrt::Windows::Foundation::AsyncStatus::Completed) {
+            state->Finish(request);
+            return;
+          }
+          try {
+            auto stream = operation.GetResults();
+            state->player.Source(MediaSource::CreateFromStream(stream, stream.ContentType()));
+            state->player.Play();
+          } catch (const winrt::hresult_error&) {
+            state->Finish(request);
+          }
+        });
       });
-  return true;
+  state_->player = std::move(player);
+  state_->finish = std::move(finish);
 }
 
 void SpeechService::Stop() {
-  ++state_->generation;
-  state_->speaking = false;
-  state_->spoken_text.clear();
+  if (!state_->finish) return;
   state_->player.Pause();
   state_->player.Source(nullptr);
+  state_->Finish(state_->generation);
 }

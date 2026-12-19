@@ -1,8 +1,10 @@
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:transnap/src/common/constants/protocol/channel_names.dart';
 import 'package:transnap/src/common/constants/protocol/method_names.dart';
 import 'package:transnap/src/common/constants/protocol/platform_capabilities.dart';
@@ -12,12 +14,50 @@ import 'package:transnap/src/common/widgets/window/result_window.dart';
 import 'package:transnap/src/history/recordings/meeting.dart';
 import 'package:transnap/src/settings/general/permission_wizard_app.dart';
 import 'package:transnap/src/settings/settings_app.dart';
+import 'package:transnap/src/common/preferences/app_settings.dart';
 import 'package:transnap/src/speech/caption_app.dart';
+import 'package:transnap/src/speech/captions.dart';
+import 'package:transnap/src/translation/engine/translation_types.dart';
+import 'package:transnap/src/translation/live/live_region_session.dart';
 import 'package:transnap/src/speech/meeting_app.dart';
 
+import '../support/line_icons.dart';
 import '../support/mock_channel.dart';
 import '../support/settings_pages.dart';
 import '../support/window_harness.dart';
+
+class _SubtitleProvider implements BatchTranslationProvider {
+  @override
+  String get id => 'captions';
+  @override
+  bool get allowsParallelBatches => false;
+  @override
+  bool get usesSlidingContext => false;
+  @override
+  Stream<TranslationEvent> translate(TranslationRequest request) =>
+      throw UnimplementedError();
+  @override
+  Stream<BatchTranslationEvent> translateBatch(
+    BatchTranslationRequest request, {
+    required HttpClient client,
+  }) => Stream.fromIterable([
+    BatchItemUpdate(0, '译${request.texts.single}'),
+    const BatchCompleted(),
+  ]);
+}
+
+CaptionSession _captions(void Function() publish) {
+  final session = CaptionSession(
+    LiveRegionSession(
+      providerFor: (_) => _SubtitleProvider(),
+      detectLanguage: (_) async => 'en',
+      clock: SystemLiveRegionClock(),
+    ),
+    publish,
+  )..start(AppSettings(primaryLanguage: 'zh-CN'));
+  addTearDown(session.close);
+  return session;
+}
 
 void main() {
   const channel = MethodChannel(ChannelNames.settings);
@@ -45,6 +85,207 @@ void main() {
       },
     },
   };
+  testWidgets('连续未定稿 4.9 秒不切、5 秒定稿翻译，改写前缀不回退，连续切句和自然定稿按顺序复制', (tester) async {
+    final captions = _captions(() {});
+    await captions.accept('he', finalized: false);
+    final stale = captions.view['draft'] as int;
+    await tester.pump(const Duration(milliseconds: 4900));
+    await captions.accept('hello', finalized: false);
+    await captions.cut(stale);
+    expect(captions.transcript, isEmpty);
+    expect(captions.original, 'hello');
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(captions.transcript, 'hello\n译hello');
+    await captions.accept('hello', finalized: false);
+    expect(captions.view['previous'], isNull);
+    await captions.accept('hallo world', finalized: false);
+    expect(captions.original, 'world');
+    expect(captions.view['previous'], {
+      'original': 'hello',
+      'translation': '译hello',
+    });
+    await tester.pump(const Duration(seconds: 5));
+    await captions.accept('Hallo World again', finalized: false);
+    expect(captions.original, 'again');
+    expect(captions.view['previous'], {
+      'original': 'world',
+      'translation': '译world',
+    });
+    await captions.accept('Hallo World again!', finalized: true);
+    expect(
+      captions.transcript,
+      'hello\n译hello\n\nworld\n译world\n\nagain!\n译again!',
+    );
+    await captions.accept('new', finalized: true);
+    expect(captions.original, 'new');
+  });
+
+  testWidgets('逐字增长的未定稿每 5 秒切句，逗号增删后立即显示后续字，整段定稿无缺字或重复', (tester) async {
+    final captions = _captions(() {});
+    for (final prefix in ['显', '显示', '显示方', '显示方式', '显示方式 ，因', '显示方式 ，因为']) {
+      await captions.accept(prefix, finalized: false);
+      expect(captions.original, prefix);
+      await tester.pump(const Duration(milliseconds: 800));
+    }
+    expect(captions.transcript, isEmpty);
+    await tester.pump(const Duration(milliseconds: 200));
+    await captions.accept('显示方式因为今', finalized: false);
+    expect(captions.original, '今');
+    await captions.accept('显示方式，因为今天', finalized: false);
+    expect(captions.original, '今天');
+    await tester.pump(const Duration(seconds: 5));
+    await captions.accept('显示方式因为今天 ，我', finalized: false);
+    expect(captions.original, '我');
+    await captions.accept('显示方式因为今天我们来讨论。', finalized: true);
+    expect(captions.original, '我们来讨论。');
+    expect(
+      captions.transcript.split('\n\n').map((line) => line.split('\n').first),
+      ['显示方式 ，因为', '今天', '我们来讨论。'],
+    );
+  });
+
+  testWidgets('first 改为 1st 不重切，词内撇号属于同一单元，尾部只有标点不成句', (tester) async {
+    final captions = _captions(() {});
+    await captions.accept('first', finalized: false);
+    await tester.pump(const Duration(seconds: 5));
+    await captions.accept("1st don't", finalized: false);
+    expect(captions.original, "don't");
+    await tester.pump(const Duration(seconds: 5));
+    await captions.accept('1st don’t stop!', finalized: false);
+    expect(captions.original, 'stop!');
+    await captions.accept('1st dont stop!', finalized: false);
+    expect(captions.original, 'stop!');
+    await tester.pump(const Duration(seconds: 5));
+    await captions.accept('1st don’t stop ， 。', finalized: false);
+    expect(captions.view['draft'], isNull);
+    await captions.accept('1st don’t stop.', finalized: true);
+    expect(
+      captions.transcript,
+      "first\n译first\n\ndon't\n译don't\n\nstop!\n译stop!",
+    );
+    await captions.accept('。', finalized: true);
+    expect(captions.original, 'stop!');
+    await captions.accept('next', finalized: true);
+    expect(captions.original, 'next');
+  });
+
+  testWidgets('汉字和假名逐字计数，与相邻字母数字分开，短暂回退不改变断点', (tester) async {
+    final captions = _captions(() {});
+    await captions.accept('𠮷あアtest42', finalized: false);
+    await tester.pump(const Duration(seconds: 5));
+    await captions.accept('𠮷あ', finalized: false);
+    expect(captions.view['draft'], isNull);
+    await captions.accept('𠮷あアA，次', finalized: false);
+    expect(captions.original, '次');
+    await captions.accept('𠮷あアA。', finalized: false);
+    expect(captions.view['draft'], isNull);
+    await captions.accept('𠮷あアA次へ', finalized: true);
+    expect(captions.original, '次へ');
+    await captions.accept('あいカキ', finalized: false);
+    await tester.pump(const Duration(seconds: 5));
+    await captions.accept('あいカキクけ', finalized: true);
+    expect(captions.original, 'クけ');
+  });
+
+  testWidgets('暂停期间不切句、不接收结果，关闭后计时器和已截前缀不带入新会话', (tester) async {
+    final captions = _captions(() {});
+    await captions.accept('first', finalized: true);
+    await captions.accept('👩‍💻hello', finalized: false);
+    await tester.pump(const Duration(seconds: 4));
+    captions.paused = true;
+    await captions.accept('ignored', finalized: true);
+    await tester.pump(const Duration(seconds: 10));
+    expect(captions.transcript, 'first\n译first');
+    captions.paused = false;
+    await tester.pump(const Duration(seconds: 5));
+    await captions.accept('🧑hello next', finalized: false);
+    expect(captions.original, 'next');
+    expect(captions.transcript, 'first\n译first\n\n👩‍💻hello\n译👩‍💻hello');
+    captions.close();
+    await tester.pump(const Duration(seconds: 5));
+    expect(captions.transcript, isEmpty);
+    expect(captions.view['previous'], isNull);
+    captions.start(AppSettings(primaryLanguage: 'zh-CN'));
+    await captions.accept('next', finalized: true);
+    expect(captions.transcript, 'next\n译next');
+  });
+
+  testWidgets('按原文实际排版宽度强制切句，切出的前缀不重复，两句上移 350ms 且仅当前句有控件', (tester) async {
+    late CaptionSession captions;
+    captions = _captions(() {
+      emitChannelCall(channel, MethodNames.publishCaption, captions.view);
+    });
+    mockChannel(channel, (call) async {
+      switch (call.method) {
+        case MethodNames.positionCaption:
+          return 480.0;
+        case DartEngineMethodNames.captionView:
+          return captions.view;
+        case DartEngineMethodNames.captionOverflow:
+          await captions.cut((call.arguments as Map)['draft'] as int);
+      }
+      return null;
+    });
+    await tester.pumpWidget(const CaptionApp());
+    await tester.pumpAndSettle();
+    await captions.accept('short', finalized: false);
+    await tester.pumpAndSettle();
+    expect(captions.transcript, isEmpty);
+    final long = 'wide' * 32;
+    await captions.accept(long, finalized: false);
+    await tester.pumpAndSettle();
+    expect(captions.transcript, '$long\n译$long');
+    final y = tester.getTopLeft(find.text(long)).dy;
+    await captions.accept('$long second', finalized: false);
+    await tester.pump();
+    expect(tester.getTopLeft(find.text(long)).dy, closeTo(y, 0.01));
+    await tester.pump(const Duration(milliseconds: 175));
+    final mid = tester.getTopLeft(find.text(long)).dy;
+    final incoming = tester.getTopLeft(find.text('second')).dy;
+    await tester.pump(const Duration(milliseconds: 175));
+    final end = tester.getTopLeft(find.text(long)).dy;
+    expect(mid, lessThan(y));
+    expect(end, lessThan(mid));
+    expect(tester.getTopLeft(find.text('second')).dy, lessThan(incoming));
+    Finder block(String text) => find
+        .ancestor(of: find.text(text), matching: find.byType(Container))
+        .first;
+    expect(
+      tester.getBottomLeft(block('译$long')).dy + 6,
+      closeTo(tester.getTopLeft(block('second')).dy, 0.01),
+    );
+    expect(
+      find.ancestor(
+        of: find.text(long),
+        matching: find.byWidgetPredicate(
+          (w) => w is Opacity && w.opacity == 0.45,
+        ),
+      ),
+      findsOneWidget,
+    );
+    await captions.accept('$long second', finalized: true);
+    await tester.pumpAndSettle();
+    expect(find.text('译second'), findsOneWidget);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: tester.getCenter(find.text('译second')));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('调整'), findsOneWidget);
+    expect(
+      tester.getCenter(findLineIcon(LucideIcons.slidersHorizontal)).dy,
+      closeTo(tester.getCenter(find.text('译second')).dy, 0.01),
+    );
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await captions.accept('third', finalized: false);
+    await tester.pump();
+    expect(find.text(long), findsNothing);
+    expect(find.text('second'), findsOneWidget);
+    expect(find.text('third').hitTestable(), findsOneWidget);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('麦克风单独授权即可完成，不申请屏幕与辅助功能权限', (tester) async {
     var granted = false;
     mockChannel(channel, (call) async {

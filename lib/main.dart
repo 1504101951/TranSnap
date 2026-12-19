@@ -137,7 +137,7 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
       session.inputProvider = providerForInput(candidate, bridge);
       session.serviceChoices = () => serviceChoices(candidate, capabilities);
       live.noteSettings(candidate);
-      speech?.captions.translator.noteSettings(candidate);
+      speech?.captions.noteSettings(candidate);
       userLanguages = LanguageDetection.preferred(candidate.toMap());
       unawaited(fonts.noteSelection(candidate.fontSet));
     },
@@ -218,6 +218,7 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
       case MethodNames.speechEvent:
       case DartEngineMethodNames.speechState:
       case DartEngineMethodNames.speechModel:
+      case DartEngineMethodNames.captionOverflow:
       case DartEngineMethodNames.captionView:
       case DartEngineMethodNames.meetingList:
       case DartEngineMethodNames.meetingView:

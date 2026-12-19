@@ -34,6 +34,27 @@ class _Provider extends TranslationProvider {
   Stream<TranslationEvent> translate(TranslationRequest request) => events;
 }
 
+class _SegmentProvider extends TranslationProvider {
+  @override
+  String get id => 'segments';
+  bool available = false;
+
+  @override
+  Stream<TranslationEvent> translate(TranslationRequest request) async* {
+    if (request.sourceText.startsWith('A')) {
+      yield const TranslationUpdate('第');
+      yield const TranslationUpdate('一段');
+    } else if (!available) {
+      yield const TranslationUpdate('尚未完成');
+      yield const TranslationFailure('第二片失败');
+      return;
+    } else {
+      yield const TranslationUpdate('\n第二段');
+    }
+    yield const TranslationCompleted();
+  }
+}
+
 void main() {
   testWidgets('识别文字双栏渲染 Markdown，只有码时直接显示列表，两种结果均不写历史', (tester) async {
     const methods = MethodChannel('test/recognition/methods');
@@ -226,6 +247,64 @@ void main() {
     expect(session.snapshot.sourceText, source);
     expect(session.snapshot.translatedText, 'Hello once more.');
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('两段各 4000 字，第二片流式失败不写部分历史，重试成功只存完整译文', (tester) async {
+    const methods = MethodChannel('test/segment-history/methods');
+    const events = EventChannel('test/segment-history/events');
+    const codec = StandardMethodCodec();
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    mockChannel(methods, (_) async => null);
+    mockChannel(MethodChannel(events.name), (_) async => null);
+    final database = sqlite3.openInMemory();
+    final history = TranslationHistoryStore(database);
+    final provider = _SegmentProvider();
+    final session = SelectionSession(
+      provider: provider,
+      detectLanguage: (_) async => 'en',
+      language: const LanguageDirection(primaryCode: 'zh-CN'),
+    );
+    addTearDown(() {
+      session.dispose();
+      database.close();
+    });
+    await tester.pumpWidget(
+      TranSnapApp(
+        bridge: ChannelPlatformBridge(methods: methods, events: events),
+        session: session,
+        history: history,
+        vocabulary: VocabularyStore(database),
+      ),
+    );
+    final source = '${'A' * 4000}\n${'B' * 4000}';
+    await messenger.handlePlatformMessage(
+      events.name,
+      codec.encodeSuccessEnvelope({
+        'type': BridgeEventTypes.selectionCaptured,
+        'sessionId': 'two-segments',
+        'gesture': SelectionGestureTypes.hotkey,
+        'text': source,
+        'sourceAppName': 'Notes',
+        'x': 0,
+        'y': 0,
+      }),
+      (_) {},
+    );
+    await tester.pumpAndSettle();
+    expect(session.snapshot.phase, TranslationPhase.failed);
+    expect(session.snapshot.translatedText, '第一段');
+    expect(history.page(), isEmpty);
+    provider.available = true;
+    await tester.tap(find.text('重试'));
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pumpAndSettle();
+    expect(session.snapshot.phase, TranslationPhase.completed);
+    final saved = history.page().single;
+    expect(saved.sourceText, source);
+    expect(saved.translatedText, '第一段\n第二段');
+    expect(saved.sourceLabel, 'Notes');
   });
 
   testWidgets('选区历史保留来源和激活配置，失败、未完成与关闭不写记录', (tester) async {

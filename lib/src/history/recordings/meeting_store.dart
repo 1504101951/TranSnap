@@ -336,6 +336,13 @@ GROUP BY source,speaker,name ORDER BY min(start),source''',
     );
   }
 
+  List<MeetingInfo> get recent => [
+    for (final row in database.select(
+      '$_select ORDER BY m.started DESC,m.id DESC LIMIT 3',
+    ))
+      _info(row),
+  ];
+
   List<MeetingInfo> list([String query = '']) {
     final text = query.trim();
     return [

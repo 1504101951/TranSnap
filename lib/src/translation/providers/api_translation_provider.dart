@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
+import '../../common/constants/protocol/payload_keys.dart';
 import '../../common/constants/translation/network_limits.dart';
 import '../../common/constants/translation/text_mode.dart';
 import '../../common/preferences/service_config.dart';
@@ -154,7 +155,7 @@ class ApiTranslationProvider implements BatchTranslationProvider {
           final input = jsonEncode({
             'source_language': request.detectedLanguage,
             'target_language': request.targetLanguage,
-            if (terms.isNotEmpty) 'glossary': terms,
+            if (terms.isNotEmpty) PayloadKeys.glossary: terms,
             if (semantic)
               'paragraphs': [
                 for (final (index, text) in modelSourceParagraphs(
@@ -316,7 +317,7 @@ class ApiTranslationProvider implements BatchTranslationProvider {
             input: jsonEncode({
               'source_language': request.detectedLanguage,
               'target_language': request.targetLanguage,
-              if (terms.isNotEmpty) 'glossary': terms,
+              if (terms.isNotEmpty) PayloadKeys.glossary: terms,
               'paragraphs': numberedBatchText(request.texts),
               if (request.previousSourceTail != null ||
                   request.previousTranslationTail != null)

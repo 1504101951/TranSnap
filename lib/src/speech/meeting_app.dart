@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../common/constants/protocol/channel_names.dart';
 import '../common/constants/protocol/method_names.dart';
+import '../common/constants/protocol/payload_keys.dart';
 import '../common/constants/protocol/platform_capabilities.dart';
 import '../common/constants/speech.dart';
 import '../common/constants/style/app_colors.dart';
@@ -80,7 +81,7 @@ class _MeetingWindowState extends State<_MeetingWindow> {
       );
       if (!mounted || data == null || _generation != current) return;
       final item = Meeting.fromMap(data);
-      final speech = data['speech'] as Map;
+      final speech = data[PayloadKeys.meetingSpeech] as Map;
       final models = speech['models'] as Map;
       if (_meeting?.info.title != item.info.title) {
         await _channel.invokeMethod<void>(MethodNames.setWindowTitle, {
@@ -163,7 +164,7 @@ class _MeetingWindowState extends State<_MeetingWindow> {
         .toList();
     var engine = _options.engine;
     var language = _capabilities.language(engine, _options.language);
-    final choice = await showDialog<RecognitionOptions>(
+    final choice = await NativeGlassDialog.show<RecognitionOptions>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, update) => NativeGlassDialog(

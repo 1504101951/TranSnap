@@ -1,5 +1,6 @@
 abstract final class MethodNames {
   static const showSpeechSettings = 'showSpeechSettings';
+  static const showRecordings = 'showRecordings';
   static const requestMicrophoneAccess = 'requestMicrophoneAccess';
   static const speechCatalog = 'speechCatalog';
   static const beginSpeech = 'beginSpeech';
@@ -26,6 +27,7 @@ abstract final class MethodNames {
   static const scanSpeech = 'scanSpeech';
   static const documentInfo = 'documentInfo';
   static const readDocumentPage = 'readDocumentPage';
+  static const renderDocumentPage = 'renderDocumentPage';
   static const closeDocument = 'closeDocument';
   static const cancelDocument = 'cancelDocument';
   static const windowReady = 'windowReady';
@@ -238,7 +240,7 @@ abstract final class MethodNames {
 
   static const openGlossaryFile = 'openGlossaryFile';
 
-  static const toggleSpeech = 'toggleSpeech';
+  static const speak = 'speak';
 
   static const stopSpeech = 'stopSpeech';
 
@@ -269,6 +271,7 @@ abstract final class DartEngineMethodNames {
   static const speechState = 'speechState';
   static const speechModel = 'speechModel';
   static const captionView = 'captionView';
+  static const captionOverflow = 'captionOverflow';
   static const meetingList = 'meetingList';
   static const meetingView = 'meetingView';
   static const meetingEdit = 'meetingEdit';

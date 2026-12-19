@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../common/constants/protocol/selection_gesture_types.dart';
@@ -257,26 +258,26 @@ class _TranSnapAppState extends State<TranSnapApp> {
   }
 
   Future<void> _speak(bool source) async {
+    if (_speakingSource == source) {
+      _resetSpeech();
+      return;
+    }
     final snapshot = widget.session.snapshot;
     final primary = widget.session.activeLanguage.primaryCode;
     final language = source
         ? snapshot.detectedLanguage ?? primary
         : widget.session.outputLanguage ?? primary;
     final request = ++_speechRequest;
-    final optimistic = _speakingSource == source ? null : source;
-    setState(() => _speakingSource = optimistic);
+    setState(() => _speakingSource = source);
     try {
-      final active = await widget.bridge.toggleSpeech(
+      await widget.bridge.speak(
         text: source ? snapshot.sourceText : snapshot.translatedText,
         language: language,
       );
-      if (!mounted || _speechRequest != request) return;
-      final synced = active ? source : null;
-      if (_speakingSource != synced) {
-        setState(() => _speakingSource = synced);
-      }
-    } catch (_) {
-      if (mounted && _speechRequest == request && _speakingSource != null) {
+    } on PlatformException catch (error) {
+      debugPrint('朗读失败: ${error.code}');
+    } finally {
+      if (mounted && _speechRequest == request) {
         setState(() => _speakingSource = null);
       }
     }

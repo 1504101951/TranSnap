@@ -215,7 +215,11 @@ bool VoiceController::Handle(const PlatformBridge::Call& call, PlatformBridge::R
     } else if (method == protocol::kPublishSpeechState) {
       if (settings_) settings_->Invoke(protocol::kPublishSpeechState, V(args));
       result->Success();
+    } else if (method == protocol::kShowRecordings && history_) {
+      if (history_->Open(protocol::kShowRecordings)) result->Success();
+      else result->Error(protocol::kSpeechFailedError, "无法打开历史记录。");
     } else if (method == protocol::kRecordingsChanged) {
+      if (settings_) settings_->Invoke(protocol::kRecordingsChanged, V(args));
       if (history_) history_->Invoke(protocol::kRecordingsChanged, V(args));
       const auto id = Get<std::string>(args, "id");
       if (!id || *id == detail_id_) detail_.Refresh();

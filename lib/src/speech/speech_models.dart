@@ -13,11 +13,15 @@ import '../common/utils/verified_download.dart';
 
 class SpeechModels {
   SpeechModels(
-    this.directory,
+    Directory installation,
     this.manifest,
     this.base, {
     required this.publish,
-  });
+    Directory? resources,
+  }) {
+    bundled = resources != null && manifest.isNotEmpty && _complete(resources);
+    directory = bundled ? resources! : installation;
+  }
 
   static Future<SpeechModels> load(
     Directory directory,
@@ -44,6 +48,11 @@ class SpeechModels {
       models[windows ? 'windows' : 'macos'] as Map,
       base,
       publish: publish,
+      resources: windows
+          ? null
+          : Directory(
+              '${File(Platform.resolvedExecutable).parent.parent.path}/Resources/FluidAudio',
+            ),
     );
   }
 
@@ -53,19 +62,22 @@ class SpeechModels {
     Uri base, {
     required void Function() publish,
   }) {
-    final saved = File('${directory.path}/models.json');
     Map recognition() {
       if (models['windowsSpeech'] case final bundled?) {
         return _recognition(bundled);
       }
-      if (!saved.existsSync()) return const {};
-      try {
-        return _recognition(jsonDecode(saved.readAsStringSync()));
-      } on FormatException {
-        return const {};
-      } on FileSystemException {
-        return const {};
+      for (final folder in [directory, _stagingDirectory(directory)]) {
+        final saved = File('${folder.path}/models.json');
+        if (!saved.existsSync()) continue;
+        try {
+          return _recognition(jsonDecode(saved.readAsStringSync()));
+        } on FormatException {
+          continue;
+        } on FileSystemException {
+          continue;
+        }
       }
+      return const {};
     }
 
     return SpeechModels(directory, recognition(), base, publish: publish);
@@ -77,7 +89,9 @@ class SpeechModels {
       'vad': 'silero-vad-v5.onnx',
     };
     const invalid = FormatException('语音识别模型清单不完整，请稍后重试。');
-    if (raw is! Map || raw['files'] is! List || raw['engine'] is! String) {
+    if (raw is! Map ||
+        raw['files'] is! List ||
+        raw['engine'] != 'sherpa-onnx') {
       throw invalid;
     }
     final files = raw['files'] as List;
@@ -118,6 +132,9 @@ class SpeechModels {
         bytes.add(chunk);
       }
       final root = jsonDecode(utf8.decode(bytes.takeBytes()));
+      if (root is Map && !root.containsKey('windowsSpeech')) {
+        throw const FormatException('发布清单尚未包含 Windows 语音识别模型，请等模型发布后重试。');
+      }
       manifest = _recognition(root is Map ? root['windowsSpeech'] : null);
       publish();
     } finally {
@@ -126,7 +143,8 @@ class SpeechModels {
     }
   }
 
-  final Directory directory;
+  late final Directory directory;
+  late final bool bundled;
   Map manifest;
   HttpClient? _metadata;
   final Uri base;
@@ -143,7 +161,8 @@ class SpeechModels {
   int get bytes => _files.fold(0, (sum, item) => sum + (item['size'] as int));
   String get _version =>
       sha256.convert(utf8.encode(jsonEncode(manifest))).toString();
-  Directory get _staging => Directory('${directory.path}.part');
+  static Directory _stagingDirectory(Directory directory) =>
+      Directory('${directory.path}.part');
   int? _progress;
   VerifiedDownload? _transfer;
 
@@ -175,6 +194,7 @@ class SpeechModels {
   }
 
   bool get installed {
+    if (bundled) return true;
     final marker = File('${directory.path}/version');
     if (manifest.isEmpty || !marker.existsSync()) return false;
     try {
@@ -192,6 +212,7 @@ class SpeechModels {
     'engine': manifest['engine'] as String? ?? 'sherpa-onnx',
     'needsManifest': manifest.isEmpty,
     'installed': installed,
+    'bundled': bundled,
     'total': bytes,
     'progress': ?_progress,
   };
@@ -207,10 +228,11 @@ class SpeechModels {
     if (_transfer != null) {
       throw PlatformException(code: ErrorCodes.modelBusy, message: '模型正在下载。');
     }
+    final stage = _stagingDirectory(directory);
     if (source != null) {
       if (manifest.isEmpty) throw const FormatException('缺少模型校验信息，请先联网获取。');
       final path = source.resolveSymbolicLinksSync();
-      for (final folder in [directory, _staging]) {
+      for (final folder in [directory, stage]) {
         if (!folder.existsSync()) continue;
         final root = folder.resolveSymbolicLinksSync();
         if (path == root || path.startsWith('$root${Platform.pathSeparator}')) {
@@ -224,7 +246,6 @@ class SpeechModels {
     );
     _progress = 0;
     publish();
-    final stage = _staging;
     try {
       if (manifest.isEmpty) {
         try {
@@ -236,6 +257,10 @@ class SpeechModels {
       }
       if (transfer.cancelled) return false;
       stage.createSync(recursive: true);
+      if (_files.any((file) => file['role'] == 'asr')) {
+        File('${stage.path}/models.json')
+            .writeAsStringSync(jsonEncode(manifest), flush: true);
+      }
       var received = 0;
       final total = bytes;
       void advance(int count) {
@@ -317,10 +342,6 @@ class SpeechModels {
         final partial = VerifiedDownload.partialFile(file);
         if (partial.existsSync()) partial.deleteSync();
       }
-      if (_files.any((file) => file['role'] == 'asr')) {
-        File('${stage.path}/models.json')
-            .writeAsStringSync(jsonEncode(manifest), flush: true);
-      }
       File('${stage.path}/version').writeAsStringSync(_version, flush: true);
       if (directory.existsSync()) directory.deleteSync(recursive: true);
       stage.renameSync(directory.path);
@@ -341,10 +362,11 @@ class SpeechModels {
   }
 
   void uninstall() {
+    if (bundled) return;
     if (_transfer != null) {
       throw PlatformException(code: ErrorCodes.modelBusy, message: '请先取消下载。');
     }
-    for (final folder in [directory, _staging]) {
+    for (final folder in [directory, _stagingDirectory(directory)]) {
       if (folder.existsSync()) folder.deleteSync(recursive: true);
     }
     publish();

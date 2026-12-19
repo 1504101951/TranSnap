@@ -140,7 +140,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
   }
 
   Future<void> _pickChildToDemote(String parent, List<String> movable) async {
-    final chosen = await showDialog<String>(
+    final chosen = await NativeGlassDialog.show<String>(
       context: context,
       builder: (dialogContext) => NativeGlassDialog(
         maxWidth: 420,

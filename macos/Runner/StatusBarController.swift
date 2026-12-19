@@ -50,11 +50,17 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     }
 
     func reloadMenu() {
+        statusItem?.menu = makeMenu()
+    }
+
+    func makeMenu() -> NSMenu {
         let menu = NSMenu()
         menu.delegate = self
         menu.autoenablesItems = false
         let update = NSMenuItem(title: "检查更新", action: #selector(checkForUpdates), keyEquivalent: "")
         update.target = self
+        let history = NSMenuItem(title: "历史记录", action: #selector(openHistory), keyEquivalent: "")
+        history.target = self
         if liveAbort {
             automaticItem = nil
             accessItem = nil
@@ -81,16 +87,13 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             let settings = NSMenuItem(title: "设置", action: #selector(openSettings), keyEquivalent: ",")
             settings.target = self
             menu.addItem(settings)
-            let history = NSMenuItem(title: "翻译历史", action: #selector(openHistory), keyEquivalent: "")
-            history.target = self
             menu.addItem(history)
             menu.addItem(.separator())
             menu.addItem(update)
             let quit = NSMenuItem(title: "退出", action: #selector(quit), keyEquivalent: "q")
             quit.target = self
             menu.addItem(quit)
-            statusItem?.menu = menu
-            return
+            return menu
         }
 
         if stopControl != nil {
@@ -131,8 +134,6 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         stopCaptureItem = stop
         menu.addItem(stop)
         menu.addItem(.separator())
-        let history = NSMenuItem(title: "翻译历史", action: #selector(openHistory), keyEquivalent: "")
-        history.target = self
         menu.addItem(history)
         let automatic = NSMenuItem(title: "仅使用快捷键", action: #selector(toggleAutomatic), keyEquivalent: "")
         automatic.target = self
@@ -160,7 +161,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         let quit = NSMenuItem(title: "退出", action: #selector(quit), keyEquivalent: "q")
         quit.target = self
         menu.addItem(quit)
-        statusItem?.menu = menu
+        return menu
     }
 
     func setLiveAbort(_ active: Bool, abort: (() -> Void)? = nil) {

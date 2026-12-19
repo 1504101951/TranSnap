@@ -85,7 +85,7 @@ void main() {
     database.close();
   });
 
-  testWidgets('录音在截图历史之后，只在录音数据变更时刷新，翻译历史刷新不重置录音列表', (tester) async {
+  testWidgets('录音在截图之后，只在录音数据变更时刷新，翻译历史刷新不重置录音列表', (tester) async {
     setTestWindowSize(tester, const Size(520, 640));
     var title = '例会';
     mockChannel(channel, (call) async {
@@ -120,9 +120,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester.getCenter(find.text('录音').first).dx,
-      greaterThan(tester.getCenter(find.text('截图历史').first).dx),
+      greaterThan(tester.getCenter(find.text('截图').first).dx),
     );
-    await tester.tap(find.text('录音').first);
+    await emitChannelCall(channel, MethodNames.showRecordings);
     await tester.pumpAndSettle();
     expect(find.text('例会'), findsOneWidget);
     expect(find.text('01:32 · 我 / 对方'), findsOneWidget);
@@ -160,7 +160,7 @@ void main() {
       findsNothing,
     );
     expect(find.text('生词本'), findsNothing);
-    expect(find.text('截图历史'), findsNothing);
+    expect(find.text('截图'), findsNothing);
     expect(find.text('translation'), findsOneWidget);
   });
 
@@ -186,7 +186,7 @@ void main() {
       find.byWidgetPredicate((widget) => widget is NativeGlassSegments),
       findsOneWidget,
     );
-    expect(find.text('翻译历史'), findsOneWidget);
+    expect(find.text('翻译'), findsOneWidget);
 
     for (final mode in [AppearanceModes.dark, AppearanceModes.light]) {
       GlassAppearance.current.value = GlassAppearance(mode: mode);
@@ -639,9 +639,8 @@ void main() {
     );
   });
 
-  testWidgets('分段切换同步窗口标题、延迟加载并保持搜索状态，支持悬停复制、键帽空状态与日期选择器', (tester) async {
+  testWidgets('分段切换保持历史记录标题、延迟加载并保持搜索状态，支持悬停复制、键帽空状态与日期选择器', (tester) async {
     final clipboard = <String>[];
-    final windowTitles = <String>[];
     mockChannel(SystemChannels.platform, (call) async {
       if (call.method == 'Clipboard.setData') {
         clipboard.add((call.arguments as Map)['text'] as String);
@@ -649,10 +648,6 @@ void main() {
       return null;
     });
     mockChannel(channel, (call) async {
-      if (call.method == MethodNames.setWindowTitle) {
-        windowTitles.add((call.arguments as Map)['title'] as String);
-        return null;
-      }
       if (call.method == MethodNames.getSettings) {
         return {
           PreferenceKeys.shortcut: {
@@ -715,7 +710,7 @@ void main() {
     expect(find.text('记录'), findsNothing);
     expect(find.text('还没有生词'), findsOneWidget);
 
-    await tester.tap(find.text('截图历史').first);
+    await tester.tap(find.text('截图').first);
     await tester.pumpAndSettle();
     expect(find.text('还没有截图记录'), findsOneWidget);
     final keycaps = tester.widget<NativeGlassKeycaps>(
@@ -723,9 +718,12 @@ void main() {
     );
     expect(keycaps.tokens, ['⌥', '⌘', 'X']);
 
-    await tester.tap(find.text('翻译历史').first);
+    await tester.tap(find.text('翻译').first);
     await tester.pumpAndSettle();
-    expect(windowTitles, ['生词本', '截图历史', '翻译历史']);
+    expect(
+      tester.widget<NativeGlassApp>(find.byType(NativeGlassApp)).title,
+      '历史记录',
+    );
     expect(
       tester
           .widget<TextField>(find.byKey(const ValueKey('history-search')))

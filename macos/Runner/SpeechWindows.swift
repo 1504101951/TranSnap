@@ -16,7 +16,7 @@ final class SpeechWindows: NSObject {
     private var player: AVAudioPlayer?
     private lazy var detail = AuxiliaryWindowController(
         engineName: AppConstants.meetingEntrypoint, entrypoint: AppConstants.meetingEntrypoint,
-        title: "录音", size: AppConstants.documentSize, minSize: AppConstants.documentMinimumSize,
+        title: "录音", size: AppConstants.meetingSize, minSize: AppConstants.meetingMinimumSize,
         refreshMethod: AppConstants.recordingsChangedMethod, onClose: { [weak self] in self?.resetPlayer() }
     )
     var captionOpen: Bool { panel != nil || host.isStarting }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -34,6 +35,7 @@ class _CaptionState extends State<_Caption> {
   static const _gap = 6.0;
   static const _outset = (GlassMetrics.hitSize - _glyph) / 2;
   final _content = GlobalKey();
+  final _draftText = GlobalKey();
   Map _view = const {};
   Size? _size;
   double? _limit;
@@ -76,7 +78,10 @@ class _CaptionState extends State<_Caption> {
 
   void _show(Map value) {
     setState(() {
-      if (value['failure'] != _view['failure']) _hint = null;
+      if (value['failure'] != _view['failure'] ||
+          value['index'] != _view['index']) {
+        _hint = null;
+      }
       _view = value;
     });
   }
@@ -86,6 +91,23 @@ class _CaptionState extends State<_Caption> {
     _leave?.cancel();
     _channel.setMethodCallHandler(null);
     super.dispose();
+  }
+
+  void _checkWidth(int draft) {
+    if (!mounted || draft != _view['draft']) return;
+    final paragraph =
+        _draftText.currentContext?.findRenderObject() as RenderParagraph?;
+    if (paragraph == null || !paragraph.didExceedMaxLines) return;
+    if (_controls &&
+        paragraph.getMaxIntrinsicWidth(double.infinity) <=
+            _limit! - 2 * _outset) {
+      return;
+    }
+    unawaited(
+      _channel.invokeMethod<void>(DartEngineMethodNames.captionOverflow, {
+        'draft': draft,
+      }),
+    );
   }
 
   void _resize(Duration _) {
@@ -132,8 +154,8 @@ class _CaptionState extends State<_Caption> {
     bool original = false,
     bool last = false,
     bool retry = false,
+    String? failure,
   }) {
-    final failure = last ? _view['failure'] as String? : null;
     final tools = last && _controls;
     final paused = _view['paused'] == true;
     final buttons = [
@@ -170,6 +192,9 @@ class _CaptionState extends State<_Caption> {
                 Flexible(
                   child: Text(
                     text,
+                    key: last && original && _view['draft'] != null
+                        ? _draftText
+                        : null,
                     style: style,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -256,18 +281,78 @@ class _CaptionState extends State<_Caption> {
     );
   }
 
+  Widget _sentence(Map line, CaptionMode mode, {required bool current}) {
+    final original = line['original'] as String;
+    final translation = line['translation'] as String;
+    final showTranslation =
+        mode != CaptionMode.original && translation.isNotEmpty;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 2,
+      children: [
+        if (showTranslation && mode == CaptionMode.bilingual)
+          _line(original, original: true),
+        _line(
+          showTranslation ? translation : original,
+          original: !showTranslation,
+          last: current,
+          failure: line['failure'] as String?,
+        ),
+      ],
+    );
+  }
+
+  Widget _sentences(CaptionMode mode) {
+    final current = _sentence(_view, mode, current: true);
+    final previous = _view['previous'] as Map?;
+    if (previous == null) return current;
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Opacity(
+          opacity: 0.45,
+          child: _sentence(previous, mode, current: false),
+        ),
+        TweenAnimationBuilder<double>(
+          key: ValueKey(_view['index']),
+          duration: reduced ? Duration.zero : const Duration(milliseconds: 350),
+          tween: Tween(begin: reduced ? 1 : 0, end: 1),
+          builder: (context, progress, child) {
+            WidgetsBinding.instance.addPostFrameCallback(_resize);
+            return Padding(
+              padding: EdgeInsets.only(bottom: _outset * (1 - progress)),
+              child: ClipRect(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  widthFactor: 1,
+                  heightFactor: progress,
+                  child: child,
+                ),
+              ),
+            );
+          },
+          child: Padding(
+            padding: const EdgeInsets.only(top: _gap),
+            child: current,
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_limit == null || _view.isEmpty) return const SizedBox.shrink();
     WidgetsBinding.instance.addPostFrameCallback(_resize);
     final original = _view['original'] as String? ?? '';
-    final translated = _view['translation'] as String? ?? '';
+    if (_view['draft'] case final int draft) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _checkWidth(draft));
+    }
     final mode = CaptionMode.values.byName(_view['mode'] as String);
     final error = _view['error'] as String?;
     final status = _view['status'] as String?;
     final progress = _view['progress'] as double?;
-    final both = mode == CaptionMode.bilingual && translated.isNotEmpty;
-    final onlyOriginal = mode == CaptionMode.original || translated.isEmpty;
     return Material(
       type: MaterialType.transparency,
       child: OverflowBox(
@@ -305,14 +390,8 @@ class _CaptionState extends State<_Caption> {
                     )
                   else if (original.isEmpty)
                     _line(_view['paused'] == true ? '已暂停' : '实时字幕', last: true)
-                  else ...[
-                    if (both) _line(original, original: true),
-                    _line(
-                      onlyOriginal ? original : translated,
-                      original: onlyOriginal,
-                      last: true,
-                    ),
-                  ],
+                  else
+                    _sentences(mode),
                 ],
               ),
             ),

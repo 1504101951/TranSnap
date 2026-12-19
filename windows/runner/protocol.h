@@ -3,6 +3,7 @@
 
 namespace protocol {
 inline constexpr char kShowSpeechSettings[] = "showSpeechSettings";
+inline constexpr char kShowRecordings[] = "showRecordings";
 inline constexpr char kCaptionShortcutKey[] = "captionShortcut";
 inline constexpr char kMeetingShortcutKey[] = "meetingShortcut";
 inline constexpr char kMeetingSourceKey[] = "meetingSource";
@@ -31,6 +32,7 @@ inline constexpr char kOpenRecordings[] = "openRecordings";
 inline constexpr char kScanSpeech[] = "scanSpeech";
 inline constexpr char kDocumentInfo[] = "documentInfo";
 inline constexpr char kReadDocumentPage[] = "readDocumentPage";
+inline constexpr char kRenderDocumentPage[] = "renderDocumentPage";
 inline constexpr char kCloseDocument[] = "closeDocument";
 inline constexpr char kCancelDocument[] = "cancelDocument";
 
@@ -115,7 +117,7 @@ inline constexpr char kToggleAutomatic[] = "toggleAutomatic";
 inline constexpr char kPreviewAppearance[] = "previewAppearance";
 inline constexpr char kSystemStatus[] = "systemStatus";
 inline constexpr char kLanguageCandidates[] = "languageCandidates";
-inline constexpr char kToggleSpeech[] = "toggleSpeech";
+inline constexpr char kSpeak[] = "speak";
 inline constexpr char kStopSpeech[] = "stopSpeech";
 inline constexpr char kSelectionPointer[] = "selectionPointer";
 inline constexpr char kSelectionKey[] = "selectionKey";

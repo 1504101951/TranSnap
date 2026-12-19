@@ -20,7 +20,7 @@ class Recognizer {
   winrt::Windows::Media::Ocr::OcrEngine engine_{nullptr};
 };
 
-flutter::EncodableList Encode(const std::vector<Block>& blocks);
+flutter::EncodableList Encode(const std::vector<Block>& blocks, bool include_segments = true);
 
 }
 

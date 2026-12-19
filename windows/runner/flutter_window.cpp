@@ -39,7 +39,7 @@ bool FlutterWindow::OnCreate() {
       *bridge_, AuxiliaryWindow::Options{protocol::kSettingsEntrypoint, L"设置",
                                          760, 640, protocol::kRefreshSettings});
   history_window_ = std::make_unique<AuxiliaryWindow>(
-      *bridge_, AuxiliaryWindow::Options{protocol::kHistoryEntrypoint, L"翻译历史",
+      *bridge_, AuxiliaryWindow::Options{protocol::kHistoryEntrypoint, L"历史记录",
                                          520, 640, protocol::kHistoryChanged});
   bridge_->SetWindowHandlers([this]() { settings_window_->Refresh(); },
                              [this]() { history_window_->Refresh(); },

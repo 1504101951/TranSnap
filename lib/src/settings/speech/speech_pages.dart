@@ -17,10 +17,13 @@ extension _SpeechPages on _SettingsPageState {
   }) {
     final state = _modelState(model);
     final installed = state['installed'] == true;
+    final bundled = state['bundled'] == true;
     final progress = state['progress'] as int?;
     final bytes = state['total'] as int? ?? 0;
     final status = progress != null
         ? '$progress%'
+        : bundled
+        ? '内置'
         : installed
         ? '已下载'
         : state['needsManifest'] == true
@@ -39,7 +42,7 @@ extension _SpeechPages on _SettingsPageState {
           : installed
           ? select
           : () => _session.model(model, ModelAction.install),
-      onUninstall: installed
+      onUninstall: installed && !bundled
           ? () => _session.model(model, ModelAction.uninstall)
           : null,
     );
@@ -222,10 +225,9 @@ extension _SpeechPages on _SettingsPageState {
             settings.secondaryLanguage ?? '',
             (value) =>
                 settings.secondaryLanguage = value.isEmpty ? null : value,
-            optional: true,
-            caption: settings.secondaryLanguage == null
-                ? '未设置时，主要语言只显示原文'
-                : '主要语言的字幕译为次要语言，与全局翻译共用',
+            emptyLabel:
+                '自动（${AppSettings.languages[settings.defaultCaptionTarget]}）',
+            caption: '自动仅用于字幕。手动选择后与全局翻译共用',
           ),
       ],
     ),
@@ -235,7 +237,7 @@ extension _SpeechPages on _SettingsPageState {
     final controller = TextEditingController(
       text: settings.speech.summaryPrompt,
     );
-    final saved = await showDialog<String>(
+    final saved = await NativeGlassDialog.show<String>(
       context: context,
       barrierDismissible: false,
       builder: (context) => StatefulBuilder(
@@ -268,6 +270,61 @@ extension _SpeechPages on _SettingsPageState {
     controller.dispose();
     if (saved == null || !mounted) return;
     _session.edit(() => _session.settings!.speech.summaryPrompt = saved);
+  }
+
+  Widget _recentRow(MeetingInfo item) {
+    final time = DateTime.fromMillisecondsSinceEpoch(item.started);
+    final day = dateGroupLabel(time);
+    final label = day == '今天' || day == '昨天'
+        ? '$day ${timeText(time)}'
+        : '${padZero(time.month)}-${padZero(time.day)}';
+    final detail = GlassTextStyles.caption(context);
+    return NativeGlassButtonFeedback(
+      enabled: true,
+      radius: GlassMetrics.controlRadius,
+      child: InkWell(
+        onTap: () => _session.openRecording(item.id),
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: GlassMetrics.captionRowHeight,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: GlassMetrics.space8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.title,
+                        style: GlassTextStyles.body(context)
+                            .copyWith(fontSize: 14, height: 20 / 14),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        '${meetingTime(item.duration)} · ${item.people}',
+                        style: detail,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: GlassMetrics.space16),
+                Text(
+                  label,
+                  style: detail.copyWith(fontSize: GlassMetrics.microFont),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   List<Widget> _meetingsPage(AppSettings settings) {
@@ -366,6 +423,20 @@ extension _SpeechPages on _SettingsPageState {
             ),
         ],
       ),
+      if (_session.recent.isNotEmpty)
+        NativeGlassGroup(
+          children: [
+            NativeGlassSettingRow(
+              title: '最近录音',
+              leading: const NativeGlassRowIcon(icon: LucideIcons.history),
+              child: GlassButton.secondary(
+                onPressed: _session.openRecording,
+                child: const Text('全部录音'),
+              ),
+            ),
+            for (final item in _session.recent) _recentRow(item),
+          ],
+        ),
       NativeGlassGroup(
         children: [
           NativeGlassSettingRow(

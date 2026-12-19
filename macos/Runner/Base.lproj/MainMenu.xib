@@ -44,6 +44,12 @@
                                     <action selector="showSettings:" target="Voe-Tx-rLC" id="kgM-Ue-gYK"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="历史记录" id="ShH-3r-w9p">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="showHistory:" target="Voe-Tx-rLC" id="n3J-Uu-xM1"/>
+                                </connections>
+                            </menuItem>
                             <menuItem isSeparatorItem="YES" id="wFC-TO-SCJ"/>
                             <menuItem title="服务" id="NMo-om-nkz">
                                 <modifierMask key="keyEquivalentModifierMask"/>

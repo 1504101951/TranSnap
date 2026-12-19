@@ -162,6 +162,8 @@ class LiveRegionView {
   };
 }
 
+typedef ParagraphResult = ({List<String> texts, bool alreadyTarget});
+
 class _Paragraph {
   _Paragraph(this.text, this.observedAt, {required this.immediate});
 
@@ -173,6 +175,7 @@ class _Paragraph {
   var shown = '';
 
   var done = false;
+  var sameLanguage = false;
 
   var alone = false;
 
@@ -182,14 +185,20 @@ class _Paragraph {
 }
 
 class _Batch {
-  _Batch(this.texts, this.keys, this.startedAt, this.wait)
-    : partial = [for (final _ in texts) StringBuffer()];
+  _Batch(
+    this.texts,
+    this.keys,
+    this.startedAt,
+    this.wait, {
+    this.screenLanguage,
+  }) : partial = [for (final _ in texts) StringBuffer()];
 
   final List<String> texts;
   final List<String> keys;
   final List<StringBuffer> partial;
   final DateTime startedAt;
   final Duration wait;
+  final String? screenLanguage;
 
   DateTime? firstAt;
   String? source;
@@ -225,7 +234,6 @@ class LiveRegionSession {
   var _notice = '';
   String? _halt;
   String? _lastError;
-  String? _screenLanguage;
   AppSettings? _latestSettings;
   var _firstNonEmpty = true;
 
@@ -262,7 +270,6 @@ class LiveRegionSession {
     _rateLimitStreak = 0;
     _halt = null;
     _lastError = null;
-    _screenLanguage = null;
     _notice = '正在识别';
     _publish();
   }
@@ -327,7 +334,7 @@ class LiveRegionSession {
     _latestSettings = settings;
   }
 
-  Future<List<String>> translateParagraphs(List<String> texts) async {
+  Future<ParagraphResult> translateParagraphs(List<String> texts) async {
     if (_phase != LiveRegionPhase.running || _textCompletion != null) {
       throw StateError('翻译会话未就绪');
     }
@@ -336,7 +343,6 @@ class LiveRegionSession {
     final now = clock.now();
     _halt = null;
     _lastError = null;
-    _screenLanguage = null;
     _cache.clear();
     _paragraphs = {
       for (final text in texts)
@@ -346,7 +352,18 @@ class LiveRegionSession {
     _evaluate();
     try {
       await completion.future;
-      return [for (final text in texts) _paragraphs[text]?.shown ?? text];
+      return (
+        texts: [
+          for (final text in texts)
+            if (_paragraphs[text] case _Paragraph(done: true, :final shown))
+              shown
+            else
+              text,
+        ],
+        alreadyTarget:
+            _paragraphs.isNotEmpty &&
+            _paragraphs.values.every((paragraph) => paragraph.sameLanguage),
+      );
     } finally {
       if (_textCompletion == completion) _textCompletion = null;
     }
@@ -357,7 +374,12 @@ class LiveRegionSession {
     if (completion == null || completion.isCompleted || _inflight.isNotEmpty) {
       return;
     }
-    if (_paragraphs.values.every((paragraph) => paragraph.done)) {
+    final paragraphs = _paragraphs.values;
+    if (paragraphs.every((paragraph) => paragraph.done) ||
+        (_halt == null &&
+            paragraphs.any(
+              (paragraph) => paragraph.done && !paragraph.sameLanguage,
+            ))) {
       completion.complete();
     } else {
       completion.completeError(
@@ -604,7 +626,7 @@ class LiveRegionSession {
     _beginWork();
     unawaited(() async {
       try {
-        final detected = await _detectEach(texts);
+        final (detected, screenLanguage) = await _detectEach(texts);
         if (epoch != _epoch) return;
         if (batch.cancelled) {
           _inflight.remove(batch);
@@ -618,6 +640,7 @@ class LiveRegionSession {
             direction.detectedLanguage,
             direction.targetLanguage,
           )) {
+            _paragraphs[texts[index]]?.sameLanguage = true;
             same.add(index);
             continue;
           }
@@ -631,6 +654,7 @@ class LiveRegionSession {
           [for (final index in indexes) batch.keys[index]],
           batch.startedAt,
           batch.wait,
+          screenLanguage: screenLanguage,
         );
         _inflight.remove(batch);
         final passthrough = same.isEmpty ? null : part(same);
@@ -760,9 +784,9 @@ class LiveRegionSession {
           break;
         }
         final paragraph = _paragraphs[batch.texts.single];
-        final fallback =
-            _screenLanguage != null && _screenLanguage != batch.source
-            ? _screenLanguage!
+        final screen = batch.screenLanguage;
+        final fallback = screen != null && screen != batch.source
+            ? screen
             : 'en';
         if (paragraph != null &&
             paragraph.fallbackLanguage == null &&
@@ -897,42 +921,49 @@ class LiveRegionSession {
     return words > 0 && words <= LiveRegionSchedule.shortLatinWords;
   }
 
-  Future<String?> _screenLatinLanguage() {
-    final latin = [
-      for (final text in _paragraphs.keys)
-        if (_latinOnly.hasMatch(text) && _latinWord.hasMatch(text)) text,
-    ];
-    return detectLanguage(latin.join('\n'));
-  }
-
-  Future<List<String?>> _detectEach(List<String> texts) async {
+  Future<(List<String?>, String?)> _detectEach(List<String> texts) async {
     final hanzi = texts.where(Han.character.hasMatch).toList();
     final others = [
       for (final text in texts)
         if (!Han.character.hasMatch(text)) text,
     ];
+    final latin = [
+      if (others.any(_latinOnly.hasMatch))
+        for (final text in _paragraphs.keys)
+          if (_latinOnly.hasMatch(text) && _latinWord.hasMatch(text)) text,
+    ];
     final hanziLanguage = hanzi.isEmpty
         ? null
         : await detectLanguage(hanzi.join('\n')) ?? 'zh-Hans';
-    final each = await Future.wait(others.map(detectLanguage));
-    final merged = each.contains(null)
-        ? await detectLanguage(others.join('\n'))
+    final languages = Map<String, String?>.fromIterables(
+      others,
+      await Future.wait(others.map(detectLanguage)),
+    );
+
+    Future<String?> combinedLanguage(List<String> group) async {
+      final text = group.join('\n');
+      if (languages.containsKey(text)) return languages[text];
+      final language = await detectLanguage(text);
+      languages[text] = language;
+      return language;
+    }
+
+    final merged = languages.containsValue(null)
+        ? await combinedLanguage(others)
         : null;
-    final screen = others.any(_latinOnly.hasMatch)
-        ? _screenLanguage = await _screenLatinLanguage()
-        : null;
-    final languages = {
-      for (final (index, text) in others.indexed)
-        text:
-            _paragraphs[text]?.fallbackLanguage ??
-            (_shortLatin(text) ? screen : null) ??
-            each[index] ??
-            merged,
-    };
-    return [
-      for (final text in texts)
-        Han.character.hasMatch(text) ? hanziLanguage : languages[text],
-    ];
+    final screen = latin.isEmpty ? null : await combinedLanguage(latin);
+    return (
+      [
+        for (final text in texts)
+          Han.character.hasMatch(text)
+              ? hanziLanguage
+              : _paragraphs[text]?.fallbackLanguage ??
+                    (_shortLatin(text) ? screen : null) ??
+                    languages[text] ??
+                    merged,
+      ],
+      screen,
+    );
   }
 
   bool _isFailure(String status) => status == _halt || status == _lastError;

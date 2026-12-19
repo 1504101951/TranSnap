@@ -290,7 +290,7 @@ void main() {
       expect(text, '## 要点\nzh-CN');
     });
 
-    test('双语字幕按主次语言双向翻译，后续临时结果不会顶掉已定稿的原译文', () async {
+    test('双语字幕按主次语言双向翻译，下一句未定稿时上一句保留迟到的译文', () async {
       final captions = CaptionSession(
         LiveRegionSession(
           providerFor: (settings) => providerForSettings(settings, credentials),
@@ -303,8 +303,12 @@ void main() {
       await captions.accept('he', finalized: false);
       await translating;
       await captions.accept('hel', finalized: false);
-      expect(captions.original, '中文');
-      expect(captions.translation, 'Chinese');
+      expect(captions.original, 'hel');
+      expect(captions.translation, isEmpty);
+      expect(captions.view['previous'], {
+        'original': '中文',
+        'translation': 'Chinese',
+      });
       await captions.accept('hello', finalized: true);
       expect(captions.original, 'hello');
       expect(captions.translation, '你好');
@@ -350,7 +354,112 @@ void main() {
       expect(captions.translation, isEmpty);
     });
 
-    test('字幕只翻译定稿，未设次要语言时同语种保留原文，失败可查看原因，关闭即清空', () async {
+    test('连续定稿时优先补上屏幕当前句的译文，历史仍按原句顺序补全', () async {
+      final started = Completer<void>();
+      final first = Completer<void>();
+      final previous = Completer<void>();
+      final held = Completer<void>();
+      final captions = CaptionSession(
+        LiveRegionSession(
+          providerFor: (settings) => providerForSettings(settings, credentials),
+          detectLanguage: (text) async {
+            if (text == 'start') {
+              if (!started.isCompleted) started.complete();
+              await first.future;
+            }
+            if (text == 'previous') {
+              if (!held.isCompleted) held.complete();
+              await previous.future;
+            }
+            return text == '中文' ? 'zh-CN' : 'en';
+          },
+          clock: SystemLiveRegionClock(),
+        ),
+        () {},
+      )..start(settings);
+      final initial = captions.accept('start', finalized: true);
+      await started.future;
+      final missed = captions.accept('previous', finalized: true);
+      final latest = captions.accept('中文', finalized: true);
+      first.complete();
+      await Future.any([latest, held.future]);
+      try {
+        expect(captions.original, '中文');
+        expect(captions.translation, 'Chinese');
+      } finally {
+        previous.complete();
+        await Future.wait([initial, missed, latest]);
+      }
+      expect(captions.transcript, 'start\n你好\n\nprevious\n你好\n\n中文\nChinese');
+      expect(captions.translation, 'Chinese');
+      captions.close();
+    });
+
+    test('关闭字幕后立即重新开启，旧会话积压的定稿和迟到结果不串入新会话', () async {
+      final started = Completer<void>();
+      final release = Completer<void>();
+      final captions = CaptionSession(
+        LiveRegionSession(
+          providerFor: (settings) => providerForSettings(settings, credentials),
+          detectLanguage: (text) async {
+            if (text == 'old') {
+              if (!started.isCompleted) started.complete();
+              await release.future;
+            }
+            return text == '中文' ? 'zh-CN' : 'en';
+          },
+          clock: SystemLiveRegionClock(),
+        ),
+        () {},
+      )..start(settings);
+      final first = captions.accept('old', finalized: true);
+      await started.future;
+      final pending = captions.accept('queued', finalized: true);
+      captions.close();
+      captions.start(settings);
+      final current = captions.accept('中文', finalized: true);
+      release.complete();
+      await Future.wait([first, pending, current]);
+      expect(captions.transcript, '中文\nChinese');
+      expect(captions.original, '中文');
+      expect(captions.translation, 'Chinese');
+      expect(captions.failure, isNull);
+      captions.close();
+    });
+
+    test('字幕未配置次要语言时，简繁中文默认译英，其他语言默认译中并跟随设置变更', () async {
+      settings.primaryLanguage = 'zh-TW';
+      settings.secondaryLanguage = null;
+      final captions = CaptionSession(
+        LiveRegionSession(
+          providerFor: (settings) => providerForSettings(settings, credentials),
+          detectLanguage: (_) async => settings.primaryLanguage,
+          clock: SystemLiveRegionClock(),
+        ),
+        () {},
+      )..start(settings);
+      await captions.accept('繁體中文', finalized: true);
+      expect(captions.translation, 'Chinese');
+      expect(settings.secondaryLanguage, isNull);
+      for (final primary in ['en', 'ja']) {
+        settings.primaryLanguage = primary;
+        settings.secondaryLanguage = '';
+        captions.noteSettings(settings);
+        await captions.accept(
+          primary == 'ja' ? 'こんにちは' : 'hello',
+          finalized: true,
+        );
+        expect(captions.translation, '你好');
+        expect(settings.secondaryLanguage, isEmpty);
+      }
+      settings.secondaryLanguage = 'en';
+      captions.noteSettings(settings);
+      await captions.accept('別の文', finalized: true);
+      expect(captions.translation, 'Chinese');
+      captions.close();
+    });
+
+    test('字幕只翻译定稿，中文缺省目标为英语，失败可查看原因，关闭即清空', () async {
       settings.secondaryLanguage = null;
       final captions = CaptionSession(
         LiveRegionSession(
@@ -367,8 +476,8 @@ void main() {
       await captions.accept('hello', finalized: true);
       expect(captions.transcript, 'hello\n你好');
       await captions.accept('中文', finalized: true);
-      expect(captions.translation, isEmpty);
-      expect(captions.transcript, 'hello\n你好\n\n中文');
+      expect(captions.translation, 'Chinese');
+      expect(captions.transcript, 'hello\n你好\n\n中文\nChinese');
       await captions.accept('fail', finalized: true);
       expect(captions.original, 'fail');
       expect(captions.translation, isEmpty);

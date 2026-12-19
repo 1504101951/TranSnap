@@ -99,11 +99,11 @@ class _HistoryAppState extends State<HistoryApp> {
   Widget _buildHeader(BuildContext context) {
     final capabilities = widget.capabilities;
     final options = {
-      HistorySection.history: '翻译历史',
+      HistorySection.history: '翻译',
       if (capabilities.contains(PlatformCapability.dictionary))
         HistorySection.vocabulary: '生词本',
       if (capabilities.contains(PlatformCapability.screenshot))
-        HistorySection.screenshots: '截图历史',
+        HistorySection.screenshots: '截图',
       if (capabilities.contains(PlatformCapability.speech))
         HistorySection.meetings: '录音',
     };
@@ -634,7 +634,7 @@ class _HistoryAppState extends State<HistoryApp> {
   @override
   Widget build(BuildContext context) {
     return NativeGlassApp(
-      title: HistorySession.sectionTitle(_session.section),
+      title: '历史记录',
       home: NativeGlassWindowPage(
         glass: true,
         child: Builder(key: _pageKey, builder: _buildPage),

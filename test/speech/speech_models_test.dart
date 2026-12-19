@@ -210,7 +210,16 @@ void main() {
       library.install(source: directory),
       throwsFormatException,
     );
-    await expectLater(library.install(), throwsFormatException);
+    await expectLater(
+      library.install(),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'message',
+          contains('尚未包含 Windows 语音识别模型'),
+        ),
+      ),
+    );
     expect(library.installed, isFalse);
     final bad = {
       'engine': 'sherpa-onnx',
@@ -226,14 +235,21 @@ void main() {
     };
     payloads['models.json'] = utf8.encode(jsonEncode({'windowsSpeech': bad}));
     await expectLater(library.install(), throwsFormatException);
+    final entries = bad['files'] as List;
+    entries.first['file'] = 'sensevoice-int8-2025-09-09.zip';
+    bad['engine'] = 'unknown';
+    payloads['models.json'] = utf8.encode(jsonEncode({'windowsSpeech': bad}));
+    await expectLater(library.install(), throwsFormatException);
     expect(directory.listSync(), isEmpty);
   });
-  test('首次点击下载时按发布清单校验两个假文件，解压后断网重启仍能识别已安装状态', () async {
+
+  const archive = 'sensevoice-int8-2025-09-09.zip';
+  const vad = 'silero-vad-v5.onnx';
+
+  Future<File> prepareWindowsModels() async {
     final folder = Directory('${directory.path}/fixture')..createSync();
     File('${folder.path}/model.int8.onnx').writeAsBytesSync([5, 9, 7]);
     File('${folder.path}/tokens.txt').writeAsStringSync('test token');
-    const archive = 'sensevoice-int8-2025-09-09.zip';
-    const vad = 'silero-vad-v5.onnx';
     final zip = File('${directory.path}/test.zip');
     final result = Platform.isWindows
         ? await Process.run('tar.exe', [
@@ -269,6 +285,11 @@ void main() {
       },
     };
     payloads['models.json'] = utf8.encode(jsonEncode(manifest));
+    return zip;
+  }
+
+  test('首次点击下载时按发布清单校验两个假文件，解压后断网重启仍能识别已安装状态', () async {
+    final zip = await prepareWindowsModels();
     final local = Directory('${directory.path}/local');
     final library = SpeechModels.windowsRecognition(
       local,
@@ -305,6 +326,50 @@ void main() {
     expect(damaged.installed, isFalse);
     expect(damaged.state['needsManifest'], isTrue);
   }, skip: !Platform.isMacOS && !Platform.isWindows);
+
+  test('下载中断后断网重启仍能导入原始文件，导入目录中的清单不能改变校验值', () async {
+    await prepareWindowsModels();
+    final local = Directory('${directory.path}/local');
+    SpeechModels open() =>
+        SpeechModels.windowsRecognition(local, {}, base, publish: () {});
+    final source = Directory('${directory.path}/source')..createSync();
+    for (final name in [archive, vad]) {
+      File('${source.path}/$name').writeAsBytesSync(payloads[name]!);
+    }
+    final validVad = payloads[vad]!;
+    payloads[vad] = [0, 0, 0, 0];
+    await expectLater(open().install(), throwsA(isA<PlatformException>()));
+    await server.close(force: true);
+
+    final offline = open();
+    expect(offline.state['needsManifest'], isFalse);
+    expect(offline.installed, isFalse);
+    final wrong = jsonDecode(utf8.decode(payloads['models.json']!));
+    wrong['windowsSpeech']['files'][1]['sha256'] = sha256
+        .convert(payloads[vad]!)
+        .toString();
+    File('${source.path}/models.json').writeAsStringSync(jsonEncode(wrong));
+    final weights = File('${source.path}/$vad')
+      ..writeAsBytesSync(payloads[vad]!);
+    await expectLater(
+      offline.install(source: source),
+      throwsA(
+        isA<PlatformException>().having(
+          (e) => e.code,
+          'code',
+          ErrorCodes.modelChecksum,
+        ),
+      ),
+    );
+    expect(open().installed, isFalse);
+    weights.writeAsBytesSync(validVad);
+    expect(await open().install(source: source), isTrue);
+    expect(open().installed, isTrue);
+    expect(weights.readAsBytesSync(), validVad);
+    offline.uninstall();
+    expect(open().state['needsManifest'], isTrue);
+  }, skip: !Platform.isMacOS && !Platform.isWindows);
+
   test('macOS 模型包解压和五项文件完整性校验', () async {
     final root = Directory('${directory.path}/fixture')..createSync();
     for (final name in ['FBank', 'Embedding', 'Segmentation', 'PldaRho']) {
@@ -326,7 +391,16 @@ void main() {
       return models();
     }
 
+    SpeechModels bundled(SpeechModels download) => SpeechModels(
+      download.directory,
+      download.manifest,
+      base,
+      publish: () {},
+      resources: root,
+    );
+
     final incomplete = await package('partial.zip');
+    expect(bundled(incomplete).state['bundled'], isFalse);
     await expectLater(
       incomplete.install(),
       throwsA(isA<FileSystemException>()),
@@ -334,6 +408,14 @@ void main() {
     expect(incomplete.installed, isFalse);
     File('${root.path}/plda-parameters.json').writeAsStringSync('{}');
     final complete = await package('model.zip');
+    final offline = bundled(complete);
+    expect(offline.directory.path, root.path);
+    expect(offline.state, containsPair('bundled', true));
+    expect(offline.installed, isTrue);
+    expect(await offline.install(), isTrue);
+    offline.uninstall();
+    expect(bundled(complete).installed, isTrue);
+    expect(complete.directory.existsSync(), isFalse);
     expect(await complete.install(), isTrue);
     expect(complete.installed, isTrue);
     complete.uninstall();

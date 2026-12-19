@@ -20,7 +20,7 @@ extension _AboutPage on _SettingsPageState {
       'CMU 发音词典': 'pronunciation/CMU-LICENSE.txt',
     };
     var selected = licenses.keys.first;
-    await showDialog<void>(
+    await NativeGlassDialog.show<void>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, update) => NativeGlassDialog(

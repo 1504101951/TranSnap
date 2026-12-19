@@ -256,7 +256,7 @@ void TrayIcon::ShowMenu() {
     add();
   }
   add(L"设置", kOpenSettings);
-  add(L"翻译历史", kOpenHistory);
+  add(L"历史记录", kOpenHistory);
   add(L"仅使用快捷键", kToggleAutomatic, !actions_.automatic());
   add();
   if (active_) add(live_ ? L"停止实时翻译" : L"停止采集", kStopCapture);

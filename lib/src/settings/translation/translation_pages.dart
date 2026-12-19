@@ -40,7 +40,7 @@ extension _TranslationPages on _SettingsPageState {
               settings.secondaryLanguage = secondary;
             }
           },
-          optional: true,
+          emptyLabel: '不设置',
           caption: '当翻译文本识别为主要语言时，会自动翻译成次要语言',
         ),
       ],
@@ -162,11 +162,11 @@ extension _TranslationPages on _SettingsPageState {
     String label,
     String value,
     ValueChanged<String> onChanged, {
-    bool optional = false,
+    String? emptyLabel,
     String? caption,
   }) {
     final languages = {
-      if (optional) '': '不设置',
+      '': ?emptyLabel,
       ...AppSettings.languages,
       if (value.isNotEmpty && !AppSettings.languages.containsKey(value))
         value: value,

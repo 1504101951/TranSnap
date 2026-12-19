@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../common/constants/protocol/channel_names.dart';
 import '../common/constants/protocol/error_codes.dart';
 import '../common/constants/protocol/method_names.dart';
+import '../common/constants/protocol/payload_keys.dart';
 import '../common/constants/protocol/platform_capabilities.dart';
 import '../common/constants/speech.dart';
 import '../common/preferences/speech_preferences.dart';
@@ -201,6 +202,7 @@ class SpeechCoordinator {
     _captionId = null;
     _recognition = Future.value();
     _buffers.removeWhere((key, _) => key.$1 == id);
+    if (!close) captions.clearLine();
     if (close) {
       _captionOpen = false;
       _openingSettings = false;
@@ -559,13 +561,22 @@ class SpeechCoordinator {
         return await result;
       }
       if (call.method == DartEngineMethodNames.captionView) return _view;
+      if (call.method == DartEngineMethodNames.captionOverflow) {
+        if (_captionOpen) unawaited(captions.cut(args['draft'] as int));
+        return null;
+      }
       await _ready;
       final id = args['id'] as String?;
       switch (call.method) {
         case DartEngineMethodNames.speechState:
           await _catalog();
           final usage = store.usage;
-          return {..._state, 'count': usage.count, 'bytes': usage.bytes};
+          return {
+            ..._state,
+            'count': usage.count,
+            'bytes': usage.bytes,
+            'recent': [for (final item in store.recent) item.toMap()],
+          };
         case DartEngineMethodNames.speechModel:
           return await _model(args);
         case DartEngineMethodNames.meetingList:
@@ -579,7 +590,7 @@ class SpeechCoordinator {
           final catalog = await _catalog();
           return {
             ...item.toMap(),
-            'speech': _state,
+            PayloadKeys.meetingSpeech: _state,
             'recognition': _selection(catalog).toMap(),
           };
         case DartEngineMethodNames.openMeeting:
