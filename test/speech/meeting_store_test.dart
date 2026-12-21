@@ -85,7 +85,7 @@ void main() {
       WHEN NEW.source='system' BEGIN SELECT RAISE(ABORT,'磁盘已满'); END""");
     expect(() => save('lost'), throwsA(isA<SqliteException>()));
     expect(store.get('lost'), isNull);
-    expect(store.directory.listSync().single.path, store.audio('ok').path);
+    expect(store.directory.listSync().single.uri, store.audio('ok').uri);
     expect(store.usage, (count: 1, bytes: 3));
     expect(store.get('ok')!.segments.length, 2);
   });
@@ -105,6 +105,62 @@ void main() {
     store.delete();
     expect(store.directory.listSync(), isEmpty);
     expect(store.list(), isEmpty);
+  });
+
+  test('首次带标题的总结替换默认标题，列表与最近录音同步更新，重新总结只更新正文', () {
+    save('a', segments: const [local]);
+    store.saveSummary('a', text: '概要');
+    expect(store.get('a')!.info.title, '录音 2026-12-17 08:05');
+    store.requestSummary('a');
+    store.saveSummary('a', title: '发布计划', text: '下周发布');
+    expect(store.list('发布计划').single.id, 'a');
+    expect(store.recent.single.title, '发布计划');
+    final meeting = store.get('a')!;
+    expect(meeting.info.title, '发布计划');
+    expect(meeting.summary, '下周发布');
+    expect(meeting.info.status, MeetingStatus.summarized);
+    store.requestSummary('a');
+    store.saveSummary('a', title: '第二次标题', text: '新版摘要');
+    final updated = store.get('a')!;
+    expect(updated.info.title, '发布计划');
+    expect(updated.summary, '新版摘要');
+  });
+
+  test('保存总结时按当前标题判断，开始前和生成期间的手动改名均保留', () {
+    save('before', segments: const [local]);
+    save('during', segments: const [local]);
+    store.rename('before', '项目安排');
+    store.requestSummary('before');
+    store.requestSummary('during');
+    store.rename('during', '录音 2026-12-17 08:06');
+    for (final id in ['before', 'during']) {
+      store.saveSummary(id, title: '自动标题', text: '发布');
+      expect(store.get(id)!.summary, '发布');
+    }
+    expect(store.get('before')!.info.title, '项目安排');
+    expect(store.get('during')!.info.title, '录音 2026-12-17 08:06');
+  });
+
+  test('首次总结失败保留默认标题，重试写入中断时标题与处理状态一起回滚', () {
+    save('a', segments: const [local]);
+    store.requestSummary('a');
+    store.saveSummary('a', error: '服务超时');
+    final failed = store.get('a')!;
+    expect(failed.info.title, '录音 2026-12-17 08:05');
+    expect(failed.info.status, MeetingStatus.summaryFailed);
+    expect(failed.summaryError, '服务超时');
+    store.requestSummary('a');
+    db.execute("""CREATE TRIGGER write_denied BEFORE INSERT ON meeting_summaries
+      BEGIN SELECT RAISE(ABORT,'磁盘已满'); END""");
+    expect(
+      () => store.saveSummary('a', title: '发布计划', text: '已确认'),
+      throwsA(isA<SqliteException>()),
+    );
+    final rolledBack = store.get('a')!;
+    expect(rolledBack.info.title, failed.info.title);
+    expect(rolledBack.summaryPending, isTrue);
+    expect(rolledBack.summary, isNull);
+    expect(rolledBack.summaryError, failed.summaryError);
   });
 
   test('单段重试与重新转写均保留已有总结，退出后只续转未完成段', () {

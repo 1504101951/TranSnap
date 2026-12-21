@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:transnap/src/common/constants/speech.dart';
+import 'package:transnap/src/common/constants/translation/text_limits.dart';
 import 'package:transnap/src/common/preferences/app_settings.dart';
 import 'package:transnap/src/common/preferences/service_config.dart';
 import 'package:transnap/src/history/recordings/meeting.dart';
@@ -100,7 +101,7 @@ void main() {
       session.discard();
       expect(session.active, isFalse);
       expect(store.get(next), isNull);
-      expect(folder.listSync().single.path, store.audio(id).path);
+      expect(folder.listSync().single.uri, store.audio(id).uri);
     });
     test('退出不等待在途识别，保留待办时间范围，旧结果不会改写下一次录音', () async {
       final pending = Completer<String>();
@@ -158,6 +159,38 @@ void main() {
     expect([labels[b], labels[a], labels[c]], [1, 2, 3]);
   });
 
+  test('只提取首个非空行的 TITLE:，保留正文的 Markdown 和后续同名行', () {
+    const body = '## 决定\n\n- 下周发布\nTITLE: 原文示例';
+    expect(parseMeetingSummary('TITLE:  发布安排  \n\n$body'), (
+      title: '发布安排',
+      text: body,
+    ));
+    expect(parseMeetingSummary(' \r\n\t\r\nTITLE:周会\r\n\r\n$body'), (
+      title: '周会',
+      text: body,
+    ));
+    expect(parseMeetingSummary(body), (title: null, text: body));
+    expect(parseMeetingSummary('TITLE:   \n\n$body'), (
+      title: null,
+      text: body,
+    ));
+  });
+
+  test('只有标题或空白时报告总结不完整', () {
+    for (final output in ['TITLE: 周会\n\n', 'TITLE:', ' \r\n']) {
+      expect(
+        () => parseMeetingSummary(output),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            '服务未返回完整总结。',
+          ),
+        ),
+      );
+    }
+  });
+
   test('超长转写按整行优先切分，单行超限保留扩展字和组合字符，合并保序', () async {
     const value = '第一行\n1234567𠀀e\u0301超长行\n末尾';
     final sections = summarySections(value, limit: 8);
@@ -181,13 +214,18 @@ void main() {
     expect(
       await summarizeMeeting(
         '地点杭州\n时间周二\n负责人李',
-        (text, merge) async => merge ? '结果$text' : text.substring(0, 1),
+        (text, {required merge, required finalPass}) async =>
+            merge ? '结果$text' : text.substring(0, 1),
         limit: 8,
       ),
-      '结果地\n\n时\n\n负',
+      (title: null, text: '结果地\n\n时\n\n负'),
     );
     await expectLater(
-      summarizeMeeting(value, (text, merge) async => text, limit: 8),
+      summarizeMeeting(
+        value,
+        (text, {required merge, required finalPass}) async => text,
+        limit: 8,
+      ),
       throwsFormatException,
     );
   });
@@ -196,7 +234,9 @@ void main() {
     late HttpServer server;
     late AppSettings settings;
     late _Credentials credentials;
+    String Function(String prompt, String text, String language)? summaryReply;
     setUp(() async {
+      summaryReply = null;
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       final service = ServiceConfig(
         id: 'local',
@@ -241,8 +281,12 @@ void main() {
           if (input.toString().contains('fail')) {
             request.response.statusCode = 403;
           } else {
-            final output = prompt.contains('会议')
-                ? '## 要点\n${content['target_language']}'
+            final output = summaryReply != null
+                ? summaryReply!(
+                    prompt,
+                    input as String,
+                    content['target_language'] as String,
+                  )
                 : content['target_language'] == 'en'
                 ? '[1] Chinese'
                 : '[1] 你好';
@@ -280,14 +324,81 @@ void main() {
       expect(await service.transcribe(clip.pcm, options), 'hello');
     });
 
-    test('总结使用主要语言，服务返回的分段正文保留 Markdown', () async {
-      final text = await generateMeetingSummary(
-        '我 明天开会',
+    test('单次总结在自定义提示词后要求标题，按主要语言保存标题与 Markdown 正文', () async {
+      const custom = '保留会议决定和待办。';
+      settings.speech.summaryPrompt = custom;
+      final stored = settings.speech.toMap();
+      final prompts = <String>[];
+      summaryReply = (prompt, text, language) {
+        prompts.add(prompt);
+        return 'TITLE: 明日安排\n\n## 要点\n$language';
+      };
+      final folder = Directory.systemTemp.createTempSync('summary-');
+      final database = sqlite3.openInMemory();
+      addTearDown(() {
+        database.close();
+        folder.deleteSync(recursive: true);
+      });
+      final store = MeetingStore(database, folder);
+      store.temporary('a').writeAsBytesSync([1]);
+      store.save(
+        id: 'a',
+        started: 1000,
+        duration: 1000,
+        source: MeetingSource.microphone,
+        options: options,
+        segments: [part.completed(text: '明天开会')],
+        identifySpeakers: false,
+        autoSummary: true,
+      );
+      final jobs = MeetingJobs(store, {}, () => settings, credentials);
+      await jobs.run('a');
+      final meeting = store.get('a')!;
+      expect(meeting.info.title, '明日安排');
+      expect(meeting.summary, '## 要点\nzh-CN');
+      expect(prompts.single, startsWith(custom));
+      expect(prompts.single, endsWith(SpeechDefaults.summaryTitlePrompt));
+      expect(settings.speech.toMap(), stored);
+
+      summaryReply = (prompt, text, language) => 'TITLE: 未完成';
+      await jobs.run('a', summary: true);
+      final failed = store.get('a')!;
+      expect(failed.info.title, '明日安排');
+      expect(failed.summary, meeting.summary);
+      expect(failed.summaryError, '服务未返回完整总结。');
+    });
+
+    test('超长转写经过分段和中间合并后仅最终请求要求标题，多余标题不进入下一轮', () async {
+      const limit = TextLimits.translationInput;
+      const half = limit ~/ 2 + 1;
+      final requests = <({String prompt, String input})>[];
+      summaryReply = (prompt, text, language) {
+        final input = text.trim();
+        requests.add((prompt: prompt, input: input));
+        if (input.length == limit) return 'TITLE: 分段\n\n${input[0] * half}';
+        if (input.length == half) return 'TITLE: 合并\n\n${input[0]}段';
+        return 'TITLE: 周会\n\n## 要点\n$text';
+      };
+      final result = await generateMeetingSummary(
+        '甲' * limit + '乙' * limit,
         settings,
         credentials.readCredentials,
         () => true,
       );
-      expect(text, '## 要点\nzh-CN');
+      expect(requests.map((r) => r.input.length), [
+        limit,
+        limit,
+        half,
+        half,
+        '甲段\n\n乙段'.length,
+      ]);
+      expect(requests.any((r) => r.input.contains('TITLE:')), isFalse);
+      expect(
+        requests.where((r) => r.prompt.contains('TITLE:')).single,
+        requests.last,
+      );
+      expect(requests.last.input, '甲段\n\n乙段');
+      expect(result, (title: '周会', text: '## 要点\n甲段\n\n乙段'));
     });
 
     test('双语字幕按主次语言双向翻译，下一句未定稿时上一句保留迟到的译文', () async {

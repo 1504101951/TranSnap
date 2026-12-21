@@ -592,6 +592,51 @@ class RunnerTests: XCTestCase {
     }
 
     @MainActor
+    func testScreenshotEscapeClosesRecognitionCardBeforeEditor() async throws {
+        try WindowTests.require()
+        let overlay = OverlayPanelController()
+        let bridge = MacPlatformBridge.register(with: Messenger(), overlay: overlay, selectionMonitor: SelectionMonitor())
+        let controller = bridge.screenshot
+        defer {
+            bridge.invalidateSelection(eventType: AppConstants.escapePressedMethod)
+            controller.shutdown()
+        }
+        let id = "recognition"
+        let image = try ImageFixtures.solid(width: 80, height: 60, color: .blue)
+        controller.seedCaptureForTesting(image: image, id: id, width: 80, height: 60, showEditor: true)
+        let panel = try await waitForScreenshotEditor()
+        var sessionId: String?
+        _ = bridge.onListen(withArguments: nil) { event in
+            sessionId = (event as? [String: Any])?["sessionId"] as? String
+        }
+        controller.handle(FlutterMethodCall(methodName: AppConstants.showRecognizedTextMethod, arguments: [
+            "id": id, "text": "识别结果", "codes": [],
+        ])) { XCTAssertNil($0) }
+        bridge.handle(FlutterMethodCall(methodName: AppConstants.showOverlayMethod, arguments: [
+            "sessionId": try XCTUnwrap(sessionId), "x": 300.0, "y": 500.0, "width": 720.0, "height": 420.0,
+        ])) { XCTAssertNil($0) }
+        XCTAssertTrue(overlay.isPanelVisible)
+        XCTAssertEqual(bridge.recognitionCaptureId, id)
+
+        let escape = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: AppConstants.escapeKeyCode, keyDown: true))
+        let prematureClose = XCTNSNotificationExpectation(name: NSWindow.willCloseNotification, object: panel)
+        prematureClose.isInverted = true
+        XCTAssertNil(controller.filterScreenshotEvent(escape))
+        await fulfillment(of: [prematureClose], timeout: 0.5)
+        XCTAssertFalse(overlay.isPanelVisible)
+        XCTAssertNil(bridge.recognitionCaptureId)
+        XCTAssertTrue(panel.isVisible)
+        XCTAssertTrue(controller.isCurrentCapture(id))
+
+        XCTAssertNil(controller.filterScreenshotEvent(escape))
+        let closed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            !controller.isCurrentCapture(id) && !panel.isVisible
+        }, object: nil)
+        await fulfillment(of: [closed], timeout: 2)
+        XCTAssertFalse(overlay.isPanelVisible)
+    }
+
+    @MainActor
     func testScreenshotEscapeClosesColdWarmAndReusedEditor() async throws {
         try WindowTests.require()
         let board = NSPasteboard.withUniqueName()
@@ -1537,24 +1582,11 @@ class RunnerTests: XCTestCase {
         }
     }
 
-    func testLegacyShortcutPreferencesNormalizeToKeyNamesOnce() throws {
-        let legacy: [String: Any] = [
-            "shortcutKeyCode": 17, "shortcutModifiers": 6144, "shortcutLabel": "T",
-            "inputShortcutKeyCode": 52, "inputShortcutModifiers": 256, "inputShortcutLabel": "?",
-            "screenshotShortcutKeyCode": 18, "screenshotShortcutModifiers": 768, "screenshotShortcutLabel": "1",
-            AppConstants.automaticKey: false,
-        ]
-        let normalized = try XCTUnwrap(AppPreferences.normalizedShortcuts(legacy))
-        XCTAssertEqual(normalized[AppConstants.shortcutKey] as? NSDictionary,
-                       ["key": "KeyT", "modifiers": ["control", "alt"], "label": "T"] as NSDictionary)
-        XCTAssertNil(normalized[AppConstants.inputShortcutKey])
-        XCTAssertEqual(normalized[AppConstants.screenshotShortcutKey] as? NSDictionary,
-                       ["key": "Digit1", "modifiers": ["shift", "meta"], "label": "1"] as NSDictionary)
-        XCTAssertEqual(normalized[AppConstants.automaticKey] as? Bool, false)
-        XCTAssertTrue(normalized.keys.allSatisfy { !$0.hasSuffix("KeyCode") && !$0.hasSuffix("Label") && !$0.hasSuffix("Modifiers") })
-        XCTAssertNil(AppPreferences.normalizedShortcuts(normalized))
-        XCTAssertEqual(ShortcutNames.binding(normalized[AppConstants.shortcutKey]),
-                       SelectionMonitor.HotKeyBinding(keyCode: 17, modifiers: 6144))
+    func testShortcutBindingMapsKeyNamesAndCarbonModifiers() {
+        XCTAssertEqual(ShortcutNames.binding(["key": "KeyT", "modifiers": ["control", "alt"]]),
+                       SelectionMonitor.HotKeyBinding(keyCode: 17, modifiers: UInt32(controlKey | optionKey)))
+        XCTAssertEqual(ShortcutNames.binding(["key": "Digit1", "modifiers": ["shift", "meta"]]),
+                       SelectionMonitor.HotKeyBinding(keyCode: 18, modifiers: UInt32(shiftKey | cmdKey)))
     }
 
     func testDefaultShortcutsFillOnlyMissingPreferences() {

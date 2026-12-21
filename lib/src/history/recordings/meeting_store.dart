@@ -71,6 +71,9 @@ CREATE TABLE IF NOT EXISTS meeting_summaries (
     onChanged?.call(id);
   }
 
+  static String _defaultTitle(int started) =>
+      '录音 ${dateTimeText(DateTime.fromMillisecondsSinceEpoch(started))}';
+
   void save({
     required String id,
     required int started,
@@ -81,8 +84,6 @@ CREATE TABLE IF NOT EXISTS meeting_summaries (
     required bool identifySpeakers,
     required bool autoSummary,
   }) {
-    final title =
-        '录音 ${dateTimeText(DateTime.fromMillisecondsSinceEpoch(started))}';
     final target = audio(id);
     if (target.existsSync()) throw const FileSystemException('录音已存在。');
     final recorded = temporary(id);
@@ -99,7 +100,7 @@ INSERT INTO meetings(id,title,started,duration,source,engine,language,model,spea
 VALUES(?,?,?,?,?,?,?,?,?,?)''',
           [
             id,
-            title,
+            _defaultTitle(started),
             started,
             duration,
             source.name,
@@ -223,12 +224,19 @@ UPDATE meeting_segments SET speaker=?, name=NULL WHERE meeting=? AND start=? AND
     database.execute('UPDATE meetings SET summary_pending=1 WHERE id=?', [id]);
   });
 
-  void saveSummary(String id, {String? text, String? error}) {
+  void saveSummary(String id, {String? text, String? title, String? error}) {
     _write(id, () {
-      database.execute('UPDATE meetings SET summary_pending=0 WHERE id=?', [
-        id,
-      ]);
-      if (database.updatedRows == 0) return;
+      final meeting = database.select(
+        'UPDATE meetings SET summary_pending=0 WHERE id=? RETURNING started,title',
+        [id],
+      ).firstOrNull;
+      if (meeting == null) return;
+      if (text != null &&
+          title != null &&
+          error == null &&
+          meeting['title'] == _defaultTitle(meeting['started'] as int)) {
+        database.execute('UPDATE meetings SET title=? WHERE id=?', [title, id]);
+      }
       database.execute(
         '''
 INSERT INTO meeting_summaries(meeting,summary,error) VALUES(?,?,?)

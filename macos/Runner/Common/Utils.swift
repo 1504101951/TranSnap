@@ -106,30 +106,6 @@ enum AppPreferences {
             preferences[purpose.preferenceKey] = preferences[purpose.preferenceKey] ?? purpose.defaultShortcut
         }
     }
-
-    static func normalizeShortcuts() {
-        guard let normalized = normalizedShortcuts(current) else { return }
-        store.set(normalized, forKey: AppConstants.preferencesKey)
-    }
-
-    static func normalizedShortcuts(_ stored: [String: Any]) -> [String: Any]? {
-        var preferences = stored
-        var changed = false
-        for purpose in GlobalHotKey.preset {
-            let codeKey = "\(purpose.preferenceKey)KeyCode"
-            let modifiersKey = "\(purpose.preferenceKey)Modifiers"
-            let labelKey = "\(purpose.preferenceKey)Label"
-            guard let keyCode = (preferences[codeKey] as? UInt32) ?? (preferences[codeKey] as? Int).flatMap(UInt32.init(exactly:)) else { continue }
-            if let modifiers = (preferences[modifiersKey] as? UInt32) ?? (preferences[modifiersKey] as? Int).flatMap(UInt32.init(exactly:)),
-               let label = preferences[labelKey] as? String,
-               let shortcut = ShortcutNames.shortcut(.init(keyCode: keyCode, modifiers: modifiers), label: label) {
-                preferences[purpose.preferenceKey] = shortcut
-            }
-            for key in [codeKey, modifiersKey, labelKey] { preferences.removeValue(forKey: key) }
-            changed = true
-        }
-        return changed ? preferences : nil
-    }
 }
 
 enum LanguageDetection {

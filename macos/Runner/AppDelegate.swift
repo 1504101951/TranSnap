@@ -61,7 +61,6 @@ class AppDelegate: FlutterAppDelegate {
         if !AppPreferences.isTestHost {
             Task.detached(priority: .utility) { await ScreenCaptureService.prewarmTextRecognition() }
         }
-        AppPreferences.normalizeShortcuts()
         let flutter = FlutterViewController()
         flutterViewController = flutter
         _ = flutter.view

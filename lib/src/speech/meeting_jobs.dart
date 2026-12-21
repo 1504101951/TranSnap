@@ -213,13 +213,13 @@ class MeetingJobs {
       }
       if (meeting.summaryPending && (summary || !meeting.hasFailures)) {
         try {
-          final text = await generateMeetingSummary(
+          final (:title, :text) = await generateMeetingSummary(
             meeting.transcript(),
             settings(),
             platform.readCredentials,
             () => _current(id),
           );
-          if (_current(id)) store.saveSummary(id, text: text);
+          if (_current(id)) store.saveSummary(id, text: text, title: title);
         } catch (error) {
           if (_current(id)) store.saveSummary(id, error: speechError(error));
         }

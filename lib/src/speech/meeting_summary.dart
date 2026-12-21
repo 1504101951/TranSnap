@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:characters/characters.dart';
 
 import '../common/constants/speech.dart';
@@ -6,6 +8,24 @@ import '../common/constants/translation/text_mode.dart';
 import '../common/preferences/app_settings.dart';
 import '../translation/engine/translation_types.dart';
 import '../translation/providers/api_translation_provider.dart';
+
+typedef MeetingSummary = ({String? title, String text});
+
+const _incompleteSummary = FormatException('服务未返回完整总结。');
+
+MeetingSummary parseMeetingSummary(String value) {
+  const prefix = SpeechDefaults.summaryTitlePrefix;
+  var text = value.trim();
+  String? title;
+  if (text.startsWith(prefix)) {
+    final firstLine = LineSplitter.split(text).first;
+    final name = firstLine.substring(prefix.length).trim();
+    if (name.isNotEmpty) title = name;
+    text = text.substring(firstLine.length).trimLeft();
+  }
+  if (text.isEmpty) throw _incompleteSummary;
+  return (title: title, text: text);
+}
 
 List<String> summarySections(
   String text, {
@@ -31,9 +51,14 @@ List<String> summarySections(
   return sections;
 }
 
-Future<String> summarizeMeeting(
+Future<MeetingSummary> summarizeMeeting(
   String transcript,
-  Future<String> Function(String text, bool merge) generate, {
+  Future<String> Function(
+    String text, {
+    required bool merge,
+    required bool finalPass,
+  })
+  generate, {
   int limit = TextLimits.translationInput,
 }) async {
   var text = transcript.trim();
@@ -42,9 +67,9 @@ Future<String> summarizeMeeting(
   while (text.length > limit) {
     final summaries = <String>[];
     for (final section in summarySections(text, limit: limit)) {
-      if (section.trim().isNotEmpty) {
-        summaries.add(await generate(section, merge));
-      }
+      if (section.trim().isEmpty) continue;
+      final output = await generate(section, merge: merge, finalPass: false);
+      summaries.add(parseMeetingSummary(output).text);
     }
     final shorter = summaries.join('\n\n');
     if (shorter.length >= text.length) {
@@ -53,10 +78,11 @@ Future<String> summarizeMeeting(
     text = shorter;
     merge = true;
   }
-  return generate(text, merge);
+  final output = await generate(text, merge: merge, finalPass: true);
+  return parseMeetingSummary(output);
 }
 
-Future<String> generateMeetingSummary(
+Future<MeetingSummary> generateMeetingSummary(
   String transcript,
   AppSettings settings,
   Future<Map<String, String>> Function(String id) credentials,
@@ -64,15 +90,22 @@ Future<String> generateMeetingSummary(
 ) {
   final service = settings.summaryService;
   if (service == null) throw const FormatException(SpeechDefaults.noModel);
-  return summarizeMeeting(transcript, (text, merge) async {
+  return summarizeMeeting(transcript, (
+    text, {
+    required merge,
+    required finalPass,
+  }) async {
     if (!active()) throw StateError('录音已关闭。');
     final provider = ApiTranslationProvider(
       config: service,
       credentials: () => credentials(service.id),
       mode: TextMode.explain,
-      prompt:
-          '${settings.speech.summaryPrompt}\n使用 target_language 指定的语言。'
-          '${merge ? '合并各段会议总结，消除重复，保留不同的决定、负责人和待办。' : ''}',
+      prompt: [
+        settings.speech.summaryPrompt,
+        '使用 target_language 指定的语言。'
+            '${merge ? '合并各段会议总结，消除重复，保留不同的决定、负责人和待办。' : ''}',
+        if (finalPass) SpeechDefaults.summaryTitlePrompt,
+      ].join('\n'),
       thinking: false,
       semanticPairs: false,
     );
@@ -90,9 +123,9 @@ Future<String> generateMeetingSummary(
         case TranslationFailure(:final message):
           throw FormatException(message);
         case TranslationCompleted():
-          return buffer.toString().trim();
+          return buffer.toString();
       }
     }
-    throw const FormatException('服务未返回完整总结。');
+    throw _incompleteSummary;
   });
 }
