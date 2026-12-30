@@ -151,79 +151,85 @@ class _MeetingPageState extends State<_MeetingPage> {
     );
   }
 
-  Widget _row(MeetingInfo item, Color detail) => HistoryHoverRow(
+  Widget _row(MeetingInfo item) => HistoryHoverRow(
     key: ValueKey(item.id),
-    builder: (context, visible) => InkWell(
+    padding: EdgeInsets.zero,
+    builder: (context, visible) => NativeGlassTapRow(
       onTap: () => _request(DartEngineMethodNames.openMeeting, {'id': item.id}),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 2,
-              children: [
-                Text(
-                  item.title,
-                  style: const TextStyle(
-                    fontSize: GlassMetrics.itemFont,
-                    height: 20 / GlassMetrics.itemFont,
+      builder: (context, detail) => Padding(
+        padding: const EdgeInsets.symmetric(
+          vertical: HistoryHoverRow.verticalPadding,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2,
+                children: [
+                  Text(
+                    item.title,
+                    style: const TextStyle(
+                      fontSize: GlassMetrics.itemFont,
+                      height: 20 / GlassMetrics.itemFont,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  '${meetingTime(item.duration)} · ${item.people}',
-                  style: TextStyle(
-                    fontSize: GlassMetrics.captionFont,
-                    height: 17 / GlassMetrics.captionFont,
-                    color: detail,
+                  Text(
+                    '${meetingTime(item.duration)} · ${item.people}',
+                    style: TextStyle(
+                      fontSize: GlassMetrics.captionFont,
+                      height: 17 / GlassMetrics.captionFont,
+                      color: detail,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: GlassMetrics.space8),
-          HistoryHoverActions(
-            visible: visible,
-            alignment: Alignment.bottomRight,
-            metadata: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  timeText(DateTime.fromMillisecondsSinceEpoch(item.started)),
-                  style: TextStyle(
-                    fontSize: GlassMetrics.microFont,
-                    height: 16 / GlassMetrics.microFont,
-                    color: detail,
+            const SizedBox(width: GlassMetrics.space8),
+            HistoryHoverActions(
+              visible: visible,
+              alignment: Alignment.bottomRight,
+              metadata: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    timeText(DateTime.fromMillisecondsSinceEpoch(item.started)),
+                    style: TextStyle(
+                      fontSize: GlassMetrics.microFont,
+                      height: 16 / GlassMetrics.microFont,
+                      color: detail,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 2),
-                SizedBox(
-                  height: GlassMetrics.captionLine,
-                  child: _status(item),
-                ),
-                const SizedBox(height: GlassMetrics.space4),
-              ],
+                  const SizedBox(height: 2),
+                  SizedBox(
+                    height: GlassMetrics.captionLine,
+                    child: _status(item),
+                  ),
+                  const SizedBox(height: GlassMetrics.space4),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  HistoryHoverIconButton(
+                    tooltip: '重命名',
+                    icon: const LineIcon(LucideIcons.pencil),
+                    onPressed: () => _rename(item),
+                  ),
+                  HistoryHoverIconButton(
+                    tooltip: '删除',
+                    icon: const LineIcon(LucideIcons.trash2),
+                    onPressed: () => _remove(item),
+                  ),
+                ],
+              ),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                HistoryHoverIconButton(
-                  tooltip: '重命名',
-                  icon: const LineIcon(LucideIcons.pencil),
-                  onPressed: () => _rename(item),
-                ),
-                HistoryHoverIconButton(
-                  tooltip: '删除',
-                  icon: const LineIcon(LucideIcons.trash2),
-                  onPressed: () => _remove(item),
-                ),
-              ],
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
   );
@@ -259,9 +265,6 @@ class _MeetingPageState extends State<_MeetingPage> {
       (groups[label] ??= []).add(item);
     }
     final colors = Theme.of(context).colorScheme;
-    final detail = AppColors.onSurfaceTertiary(
-      Theme.of(context).brightness == Brightness.dark,
-    );
     return CustomScrollView(
       slivers: [
         const SliverToBoxAdapter(child: SizedBox(height: GlassMetrics.space12)),
@@ -285,9 +288,7 @@ class _MeetingPageState extends State<_MeetingPage> {
                 ),
                 sliver: SliverToBoxAdapter(
                   child: HistoryGroupCard(
-                    children: [
-                      for (final item in group.value) _row(item, detail),
-                    ],
+                    children: [for (final item in group.value) _row(item)],
                   ),
                 ),
               ),

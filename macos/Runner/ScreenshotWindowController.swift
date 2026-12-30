@@ -154,8 +154,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.message = "打开图片进行标注、识别或翻译"
-        NSApp.activate()
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard MainActor.assumeIsolated({ FrontPrompt.run(panel.runModal) }) == .OK, let url = panel.url else { return }
         loadImage { try Data(contentsOf: url) }
     }
 
@@ -163,8 +162,11 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
         guard !capturing, window?.attachedSheet == nil else { return }
         guard let source = (pasteboard.readObjects(forClasses: [NSImage.self]) as? [NSImage])?.first,
               let data = source.tiffRepresentation else {
-            NSApp.activate()
-            AlertPresenter.present(style: .informational, title: "剪贴板中没有可读取的图片", info: "请先复制图片，再从剪贴板打开。")
+            _ = MainActor.assumeIsolated {
+                FrontPrompt.run {
+                    AlertPresenter.present(style: .informational, title: "剪贴板中没有可读取的图片", info: "请先复制图片，再从剪贴板打开。")
+                }
+            }
             return
         }
         loadImage { data }

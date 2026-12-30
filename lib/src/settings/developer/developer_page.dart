@@ -11,17 +11,17 @@ extension _DeveloperPage on _SettingsPageState {
           title: '登录时启动',
           value: settings.launchAtLogin,
           onChanged: (v) => _session.edit(() => settings.launchAtLogin = v),
+          action: _session.status['loginNeedsApproval'] == true
+              ? Tooltip(
+                  message: '登录项需要在系统设置中允许',
+                  child: GlassButton.primary(
+                    onPressed: () =>
+                        _session.openSystemPane(MethodNames.openLoginItems),
+                    child: const Text('允许'),
+                  ),
+                )
+              : null,
         ),
-        if (_session.status['loginNeedsApproval'] == true)
-          NativeGlassSettingRow(
-            title: '登录项需要在系统设置中允许',
-            leading: const NativeGlassRowIcon(icon: LucideIcons.triangleAlert),
-            child: _grantButton(
-              label: '允许',
-              onPressed: () =>
-                  _session.openSystemPane(MethodNames.openLoginItems),
-            ),
-          ),
         NativeGlassSwitchTile(
           leading: const NativeGlassRowIcon(icon: LucideIcons.keyboard),
           title: '仅使用快捷键',

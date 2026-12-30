@@ -139,6 +139,7 @@ std::optional<std::filesystem::path> ChooseSaveLocation(
   if (extension == L".json") filter = {L"JSON", L"*.json"};
   if (extension == L".md") filter = {L"Markdown", L"*.md"};
   if (extension == L".txt") filter = {L"纯文本", L"*.txt"};
+  if (extension == L".pdf") filter = {L"PDF", L"*.pdf"};
   if (extension == L".m4a") filter = {L"M4A", L"*.m4a"};
   dialog->SetFileTypes(1, &filter);
   dialog->SetDefaultExtension(filter.pszSpec + 2);

@@ -11,11 +11,13 @@
 #include <atomic>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <mutex>
 #include <utility>
 
 #include "channel_values.h"
 #include "channel_work.h"
+#include "document_render.h"
 #include "file_dialogs.h"
 #include "image_io.h"
 #include "message_window.h"
@@ -28,6 +30,16 @@ using V = flutter::EncodableValue;
 using Map = flutter::EncodableMap;
 using namespace winrt::Windows::Data::Pdf;
 using namespace winrt::Windows::Storage::Streams;
+
+constexpr int kMaxEdge = 3072;
+
+document_page::Texts TextsFrom(const Map& map) {
+  document_page::Texts texts;
+  for (const auto& [index, text] : map) {
+    texts.emplace(std::get<int>(index), Utf16FromUtf8(std::get<std::string>(text)));
+  }
+  return texts;
+}
 
 image_io::Bytes Render(const PdfDocument& pdf, uint32_t index, double scale, int longest_edge) {
   const auto page = pdf.GetPage(index);
@@ -62,6 +74,8 @@ struct DocumentWindow::Pages {
   std::vector<std::filesystem::path> files;
   PdfDocument pdf{nullptr};
   std::mutex render_mutex;
+  std::mutex layout_mutex;
+  std::map<int, document_page::Layout> layouts;
   int count = 0;
   double scale = 1;
   std::atomic_bool closed = false;
@@ -81,25 +95,80 @@ struct DocumentWindow::Pages {
     if (count <= 0) throw std::runtime_error("文档没有可读取的页面。");
   }
 
-  V Page(int number, int longest_edge) {
+  image_io::Bytes Load(int number, int longest_edge) {
     if (closed || number <= 0 || number > count) throw std::invalid_argument("无效的文档或页码。");
     const auto index = static_cast<uint32_t>(number - 1);
-    image_io::Bytes bytes;
-    if (pdf) {
-      std::lock_guard lock(render_mutex);
-      if (closed) return V();
-      bytes = Render(pdf, index, scale, longest_edge);
-      if (longest_edge > 0) return V(std::move(bytes));
-    } else {
-      bytes = image_io::Load(files[index]);
-    }
+    if (!pdf) return image_io::Load(files[index]);
+    std::lock_guard lock(render_mutex);
+    return Render(pdf, index, scale, longest_edge);
+  }
+
+  document_page::Layout Find(int number) {
+    std::lock_guard lock(layout_mutex);
+    const auto found = layouts.find(number);
+    if (found == layouts.end()) throw std::invalid_argument("无效的文档或页码。");
+    return found->second;
+  }
+
+  V Read(int number) {
+    auto image = image_io::Decode(Load(number, 0));
     if (closed) return V();
+    document_page::Layout layout{image.width, image.height, document_page::Blocks(
+        document_page::Paragraphs(ocr::Recognizer().Lines(image), image), image)};
+    std::vector<ocr::Block> blocks;
+    for (const auto& block : layout.blocks) blocks.push_back({block.text, block.rect, {}});
+    {
+      std::lock_guard lock(layout_mutex);
+      layouts.insert_or_assign(number, std::move(layout));
+    }
+    return V(Map{{V("width"), V(image.width)}, {V("height"), V(image.height)},
+                 {V("blocks"), V(ocr::Encode(blocks))}});
+  }
+
+  V Picture(int number, int longest_edge, const document_page::Texts& texts) {
+    auto bytes = Load(number, longest_edge);
+    if (closed) return V();
+    if (pdf && texts.empty()) return V(std::move(bytes));
     auto image = image_io::Decode(bytes, longest_edge);
     if (closed) return V();
-    if (longest_edge > 0) return V(image_io::Encode(image));
-    const auto blocks = ocr::Recognizer().Recognize(image);
-    return V(Map{{V("width"), V(image.width)}, {V("height"), V(image.height)},
-                 {V("blocks"), V(ocr::Encode(blocks, false))}});
+    return V(image_io::Encode(texts.empty() ? image : document_page::Paint(image, Find(number), texts)));
+  }
+
+  V Export(const std::vector<std::pair<int, document_page::Texts>>& translated,
+           const std::filesystem::path& file) {
+    auto partial = file;
+    partial += L".partial";
+    try {
+      if (!Write(translated, partial)) {
+        std::error_code ignored;
+        std::filesystem::remove(partial, ignored);
+        return V();
+      }
+      std::filesystem::rename(partial, file);
+    } catch (...) {
+      std::error_code ignored;
+      std::filesystem::remove(partial, ignored);
+      throw;
+    }
+    return V(Utf8FromUtf16(file.c_str()));
+  }
+
+  bool Write(const std::vector<std::pair<int, document_page::Texts>>& translated,
+             const std::filesystem::path& file) {
+    document_page::PdfWriter writer(file);
+    for (const auto& [number, texts] : translated) {
+      if (closed) return false;
+      const auto layout = Find(number);
+      const auto image = image_io::Decode(Load(number, kMaxEdge));
+      auto size = D2D1::SizeF(static_cast<float>(layout.width), static_cast<float>(layout.height));
+      if (pdf) {
+        const auto page = pdf.GetPage(static_cast<uint32_t>(number - 1));
+        size = D2D1::SizeF(page.Size().Width, page.Size().Height);
+        page.Close();
+      }
+      writer.Add(image, size, layout, texts);
+    }
+    return writer.Finish(closed);
   }
 };
 
@@ -185,12 +254,44 @@ bool DocumentWindow::Handle(const PlatformBridge::Call& call, PlatformBridge::Re
     const bool render = method == protocol::kRenderDocumentPage;
     const int edge = render ? channel_values::Get<int>(args, "longestEdge").value_or(0) : 0;
     if (!number || !pages_ || channel_values::Get<std::string>(args, "id") != pages_->id ||
-        (render && (edge <= 0 || edge > 3072))) {
+        (render && (edge <= 0 || edge > kMaxEdge))) {
       result->Error(protocol::kBadArgsError, "无效的文档或页码。");
       return true;
     }
     channel_work::Run(std::move(result), protocol::kOcrFailedError,
-                      [pages = pages_, number, edge]() { return pages->Page(*number, edge); },
+                      [pages = pages_, number, edge, render,
+                       texts = TextsFrom(channel_values::Get<Map>(args, "texts").value_or(Map{}))]() {
+                        return render ? pages->Picture(*number, edge, texts) : pages->Read(*number);
+                      },
+                      channel_work::Success);
+  } else if (method == protocol::kExportDocument) {
+    const auto name = channel_values::Get<std::string>(args, "suggestedName");
+    const auto* list = channel_values::Find(args, "pages");
+    const auto* entries = list ? std::get_if<flutter::EncodableList>(list) : nullptr;
+    if (!pages_ || !name || !entries || channel_values::Get<std::string>(args, "id") != pages_->id) {
+      result->Error(protocol::kBadArgsError, "无效的文档或页码。");
+      return true;
+    }
+    std::vector<std::pair<int, document_page::Texts>> translated;
+    for (const auto& entry : *entries) {
+      const auto& page = std::get<Map>(entry);
+      translated.emplace_back(channel_values::Require<int>(page, "number"),
+                              TextsFrom(channel_values::Require<Map>(page, "texts")));
+    }
+    std::string error;
+    const auto file = file_dialogs::ChooseSaveLocation(*name, error);
+    if (!error.empty()) {
+      result->Error(protocol::kSaveFailedError, error);
+      return true;
+    }
+    if (!file || !pages_) {
+      result->Success();
+      return true;
+    }
+    channel_work::Run(std::move(result), protocol::kSaveFailedError,
+                      [pages = pages_, translated = std::move(translated), file = *file]() {
+                        return pages->Export(translated, file);
+                      },
                       channel_work::Success);
   } else if (method == protocol::kCloseDocument) {
     result->Success();

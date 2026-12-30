@@ -43,10 +43,11 @@ class _DocumentWindowState extends State<_DocumentWindow> {
   String? _id;
   String? _title;
   double _zoom = 1;
+  bool _exporting = false;
   late final _images = DocumentImages(
-    (number, edge) async => (await channel.invokeMethod<Uint8List>(
+    (number, edge, texts) async => (await channel.invokeMethod<Uint8List>(
       MethodNames.renderDocumentPage,
-      {'id': _id, 'number': number, 'longestEdge': edge},
+      {'id': _id, 'number': number, 'longestEdge': edge, 'texts': ?texts},
     ))!,
   );
   late final _session = DocumentSession(
@@ -176,14 +177,26 @@ class _DocumentWindowState extends State<_DocumentWindow> {
     }
     if (!mounted) return;
     final stem = _name.replaceFirst(RegExp(r'\.[^.]+$'), '');
+    final suggestedName = '$stem-译文.${format.extension}';
+    setState(() => _exporting = true);
     try {
-      await channel.invokeMethod<String>(MethodNames.saveTextFile, {
-        'suggestedName': '$stem-译文.${format.extension}',
-        'text': _session.export(format),
-      });
+      if (format == DocumentExport.pdf) {
+        await channel.invokeMethod<String>(MethodNames.exportDocument, {
+          'id': _id,
+          'suggestedName': suggestedName,
+          'pages': _session.translatedPages,
+        });
+      } else {
+        await channel.invokeMethod<String>(MethodNames.saveTextFile, {
+          'suggestedName': suggestedName,
+          'text': _session.export(format),
+        });
+      }
       if (mounted) setState(() => _error = null);
     } on PlatformException catch (error) {
       if (mounted) setState(() => _error = error.message ?? error.code);
+    } finally {
+      if (mounted) setState(() => _exporting = false);
     }
   }
 
@@ -345,7 +358,7 @@ class _DocumentWindowState extends State<_DocumentWindow> {
                 ResultExport(
                   actions: {
                     for (final format in DocumentExport.values)
-                      format.label: _session.hasResults
+                      format.label: _session.hasResults && !_exporting
                           ? () => _export(format)
                           : null,
                   },

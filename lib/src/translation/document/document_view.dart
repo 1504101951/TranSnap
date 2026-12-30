@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -9,7 +10,6 @@ import '../../common/constants/style/glass_metrics.dart';
 import '../../common/utils/geometry.dart';
 import '../../common/widgets/glass/native_glass.dart';
 import '../../common/widgets/motion/app_motion.dart';
-import '../../common/widgets/recognition/ocr_overlay.dart';
 import 'document_images.dart';
 import 'document_session.dart';
 
@@ -40,8 +40,24 @@ class _DocumentViewState extends State<DocumentView> {
   final _hovered = ValueNotifier<Rect?>(null);
   final _pan = ValueNotifier(Offset.zero);
 
-  void _show() =>
-      widget.images.show(_numbers, widget.index, widget.edge, widget.zoom);
+  List<Map<int, String>?> _texts = const [];
+
+  List<Map<int, String>?> _changes() => [
+    for (final (index, page) in widget.pages.indexed)
+      (index - widget.index).abs() <= 1 &&
+              page.result != null &&
+              page.changes.isNotEmpty
+          ? page.changes
+          : null,
+  ];
+
+  void _show() => widget.images.show(
+    _numbers,
+    widget.index,
+    widget.edge,
+    widget.zoom,
+    _texts = _changes(),
+  );
 
   @override
   void initState() {
@@ -61,7 +77,8 @@ class _DocumentViewState extends State<DocumentView> {
     if (widget.zoom == 1) _pan.value = Offset.zero;
     if (oldWidget.index != widget.index ||
         oldWidget.zoom != widget.zoom ||
-        oldWidget.edge != widget.edge) {
+        oldWidget.edge != widget.edge ||
+        !listEquals(_texts, _changes())) {
       _show();
     }
   }
@@ -124,6 +141,7 @@ class _DocumentViewState extends State<DocumentView> {
                   constraints.maxHeight,
                 );
                 final image = widget.images.image;
+                final translation = widget.images.translated;
                 final content = image == null
                     ? Size.zero
                     : applyBoxFit(
@@ -163,10 +181,9 @@ class _DocumentViewState extends State<DocumentView> {
                             ValueListenableBuilder(
                               valueListenable: _pan,
                               child: _surface(
-                                image,
+                                translated ? translation ?? image : image,
                                 page,
                                 content,
-                                translated,
                                 dark,
                               ),
                               builder: (_, pan, child) => Positioned.fromRect(
@@ -183,7 +200,11 @@ class _DocumentViewState extends State<DocumentView> {
                               child: IgnorePointer(
                                 child: BusyRing(
                                   key: ValueKey(page.number),
-                                  active: page.pending && error == null,
+                                  active:
+                                      error == null &&
+                                      (page.pending ||
+                                          (page.changes.isNotEmpty &&
+                                              translation == null)),
                                   color: NativeGlassTheme.accentOf(context),
                                   child: const SizedBox.square(
                                     dimension: GlassMetrics.hitSize,
@@ -205,18 +226,11 @@ class _DocumentViewState extends State<DocumentView> {
     },
   );
 
-  Widget _surface(
-    ui.Image image,
-    DocumentPage page,
-    Size size,
-    bool translated,
-    bool dark,
-  ) {
+  Widget _surface(ui.Image image, DocumentPage page, Size size, bool dark) {
     final radius = BorderRadius.circular(4);
     final accent = NativeGlassTheme.accentOf(context);
     final bounds = Offset.zero & size;
     final layout = page.layout;
-    final texts = page.result?.texts;
     return DecoratedBox(
       position: DecorationPosition.foreground,
       decoration: BoxDecoration(
@@ -239,12 +253,7 @@ class _DocumentViewState extends State<DocumentView> {
                     onExit: (_) {
                       if (_hovered.value == block.rect) _hovered.value = null;
                     },
-                    child:
-                        translated &&
-                            texts != null &&
-                            texts[index] != block.text
-                        ? OcrTranslationPlate(texts[index])
-                        : const SizedBox.expand(),
+                    child: const SizedBox.expand(),
                   ),
                 ),
             if (layout != null)

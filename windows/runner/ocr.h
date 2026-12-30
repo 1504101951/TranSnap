@@ -14,13 +14,14 @@ namespace ocr {
 class Recognizer {
  public:
   Recognizer();
+  std::vector<TextLine> Lines(PixelImage& image, double origin_x = 0, double origin_y = 0) const;
   std::vector<Block> Recognize(PixelImage& image, double origin_x = 0, double origin_y = 0) const;
 
  private:
   winrt::Windows::Media::Ocr::OcrEngine engine_{nullptr};
 };
 
-flutter::EncodableList Encode(const std::vector<Block>& blocks, bool include_segments = true);
+flutter::EncodableList Encode(const std::vector<Block>& blocks);
 
 }
 

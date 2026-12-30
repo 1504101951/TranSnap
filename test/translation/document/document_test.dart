@@ -9,7 +9,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:transnap/src/common/constants/protocol/channel_names.dart';
 import 'package:transnap/src/common/constants/protocol/method_names.dart';
 import 'package:transnap/src/common/widgets/motion/app_motion.dart';
-import 'package:transnap/src/common/widgets/recognition/ocr_overlay.dart';
 import 'package:transnap/src/translation/document/document_app.dart';
 import 'package:transnap/src/translation/document/document_images.dart';
 import 'package:transnap/src/translation/document/document_view.dart';
@@ -39,6 +38,12 @@ Future<Uint8List> _png(int width, int height) async {
   }
 }
 
+Future<void> _settle(WidgetTester tester) async {
+  await tester.pump();
+  await awaitCaptureSource(tester);
+  await tester.pumpAndSettle();
+}
+
 DocumentLayout _layout(List<String> texts) => DocumentLayout.fromMap({
   'width': 320,
   'height': 480,
@@ -55,6 +60,7 @@ void main() {
     addTearDown(() => folder.deleteSync(recursive: true));
     final bytes = await tester.runAsync(() => _png(320, 480));
     var offline = true;
+    final translated = <int, Map>{};
     mockChannel(const MethodChannel(ChannelNames.settings), (call) async {
       final args = call.arguments as Map?;
       switch (call.method) {
@@ -77,7 +83,14 @@ void main() {
             ],
           };
         case MethodNames.renderDocumentPage:
+          if (args!['texts'] case final Map texts) {
+            translated[args['number'] as int] = texts;
+          }
           return bytes;
+        case MethodNames.exportDocument:
+          final file = File('${folder.path}/${args!['suggestedName']}');
+          file.writeAsStringSync('${args['pages']}');
+          return file.path;
         case DartEngineMethodNames.translateDocumentPage:
           final text = (args!['texts'] as List).single;
           if (offline && text == 'page 501') {
@@ -100,9 +113,7 @@ void main() {
     expect(find.textContaining('使用 API 服务会产生调用费用'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '501,1');
     await tester.tap(find.text('开始翻译'));
-    await tester.pumpAndSettle();
-    await awaitCaptureSource(tester);
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(find.text('第 1 / 2 页'), findsOneWidget);
     expect(find.text('连接已中断'), findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
@@ -122,18 +133,14 @@ void main() {
     );
     offline = false;
     await tester.tap(find.text('重试失败的页'));
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(find.text('连接已中断'), findsNothing);
-    expect(
-      tester.widget<OcrTranslationPlate>(find.byType(OcrTranslationPlate)).text,
-      '尾页',
-    );
+    expect(translated, {
+      1: {0: '首页'},
+      501: {0: '尾页'},
+    });
     await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<OcrTranslationPlate>(find.byType(OcrTranslationPlate)).text,
-      '首页',
-    );
     await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
     await tester.pumpAndSettle();
     expect(find.text('第 2 / 2 页'), findsOneWidget);
@@ -148,7 +155,7 @@ void main() {
     final original = tester.getSize(pictures.first);
     expect(
       tester.widget<RawImage>(pictures.first).image,
-      same(tester.widget<RawImage>(pictures.last).image),
+      isNot(same(tester.widget<RawImage>(pictures.last).image)),
     );
     Future<void> shortcut(LogicalKeyboardKey key, {bool ctrl = false}) async {
       final modifier = ctrl
@@ -188,6 +195,14 @@ void main() {
     await tester.tap(find.text('纯文本（仅译文）'));
     await tester.pumpAndSettle();
     expect(File('${folder.path}/示例-译文.txt').readAsStringSync(), '首页\n\n尾页');
+    await tester.tap(find.text('导出'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('译文 PDF'));
+    await tester.pumpAndSettle();
+    expect(
+      File('${folder.path}/示例-译文.pdf').readAsStringSync(),
+      '[{number: 1, texts: {0: 首页}}, {number: 501, texts: {0: 尾页}}]',
+    );
   });
   testWidgets('未完成显示原页与等待环，悬停两侧对应高亮，目标语言页不盖住原文', (tester) async {
     setTestWindowSize(tester, const Size(1120, 760));
@@ -258,7 +273,10 @@ void main() {
     });
     await tester.pumpAndSettle();
     expect(find.text('本页已是目标语言'), findsOneWidget);
-    expect(find.byType(OcrTranslationPlate), findsNothing);
+    expect(
+      tester.widget<RawImage>(images.first).image,
+      same(tester.widget<RawImage>(images.last).image),
+    );
     expect(ring, findsNothing);
   });
 
@@ -283,7 +301,7 @@ void main() {
     final started = Completer<void>();
     final slow = Completer<Uint8List>();
     final visible = Completer<void>();
-    final images = DocumentImages((number, edge) async {
+    final images = DocumentImages((number, edge, _) async {
       if (number != 2) return _png(number * 10, 2);
       if (!started.isCompleted) started.complete();
       return slow.future;
@@ -313,7 +331,7 @@ void main() {
   test('快速翻页丢弃迟到的旧图，邻页可立即显示，关闭后释放图像', () async {
     final lateFirst = Completer<Uint8List>();
     final ready = Completer<void>();
-    final images = DocumentImages((number, edge) async {
+    final images = DocumentImages((number, edge, _) async {
       if (number == 1) return lateFirst.future;
       return _png(number * 10, 2);
     });
@@ -529,6 +547,21 @@ void main() {
     session.dispose();
   });
 
+  test('被过滤的段落不改变译文对应的原生序号，未变化的段落不重排', () {
+    final page = DocumentPage(1)
+      ..layout = DocumentLayout.fromMap({
+        'width': 100,
+        'height': 100,
+        'blocks': [
+          {'text': '图外', 'x': 120, 'y': 0, 'width': 10, 'height': 10},
+          {'text': 'Hello', 'x': 0, 'y': 0, 'width': 50, 'height': 10},
+          {'text': '不变', 'x': 0, 'y': 20, 'width': 50, 'height': 10},
+        ],
+      })
+      ..result = (texts: ['你好', '不变'], alreadyTarget: false);
+    expect(page.changes, {1: '你好'});
+  });
+
   test('解码图按宽高乘 4 计入 500 MB，保留当前与相邻页，按最近使用顺序淘汰', () {
     expect(documentImageBudget, 500000000);
     final cache = DocumentImageCache(limit: 5 * 2 * 2 * 4);
@@ -575,8 +608,29 @@ void main() {
     cache.dispose();
   });
 
+  test('译文图与原图各自缓存，共用同一上限并随翻页释放放大图', () {
+    final cache = DocumentImageCache(limit: 4 * 2 * 2 * 4);
+    cache.show(0, zoomed: true);
+    final original = _image(2, 2);
+    final translated = _image(2, 2);
+    final detail = _image(2, 2);
+    expect(cache.put(0, original, 2), isTrue);
+    expect(cache.translated, isNull);
+    expect(cache.put(0, translated, 2, translated: true), isTrue);
+    expect(cache.put(0, detail, 4, zoomed: true, translated: true), isTrue);
+    expect(cache.visible, same(original));
+    expect(cache.translated, same(detail));
+    expect(cache.bytes, 48);
+    cache.show(1, zoomed: false);
+    expect(detail.debugDisposed, isTrue);
+    expect(cache.translated, isNull);
+    cache.show(0, zoomed: false);
+    expect(cache.translated, same(translated));
+    cache.dispose();
+  });
+
   test('放大仅显示当前页长边不超过 3072 的清晰图，恢复整页释放放大图', () async {
-    final images = DocumentImages((number, edge) => _png(edge, 2));
+    final images = DocumentImages((number, edge, _) => _png(edge, 2));
     final ready = Completer<void>();
     images.addListener(() {
       if (images.image?.width == 3072 && !ready.isCompleted) ready.complete();

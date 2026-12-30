@@ -18,6 +18,8 @@ set(WRAPPER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../flutter/ephemeral/cpp_client_wra
 
 add_executable(native_tests
   "bubble_layout_test.cpp"
+  "document_page_test.cpp"
+  "document_render_test.cpp"
   "json_codec_test.cpp"
   "image_pixels_test.cpp"
   "key_names_test.cpp"
@@ -42,6 +44,8 @@ add_executable(native_tests
   "text_file_test.cpp"
   "web_link_test.cpp"
   "${RUNNER_DIR}/bubble_layout.cpp"
+  "${RUNNER_DIR}/document_page.cpp"
+  "${RUNNER_DIR}/document_render.cpp"
   "${RUNNER_DIR}/json_codec.cpp"
   "${RUNNER_DIR}/image_pixels.cpp"
   "${RUNNER_DIR}/key_names.cpp"
@@ -73,6 +77,7 @@ target_compile_definitions(native_tests PRIVATE NOMINMAX UNICODE _UNICODE)
 target_compile_features(native_tests PRIVATE cxx_std_20)
 target_compile_options(native_tests PRIVATE /W4 /WX /utf-8 $<$<CXX_COMPILER_ID:MSVC>:/MP>)
 target_link_libraries(native_tests PRIVATE GTest::gtest_main elscore.lib windowsapp.lib windowscodecs.lib
+  d2d1.lib d3d11.lib dwrite.lib shlwapi.lib
   mf.lib mfplat.lib mfreadwrite.lib mfuuid.lib)
 
 enable_testing()

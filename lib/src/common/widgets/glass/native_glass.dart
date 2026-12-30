@@ -33,6 +33,7 @@ export 'glass_typography.dart';
 part 'native_glass_inputs.dart';
 part 'native_glass_menu.dart';
 part 'native_glass_layout.dart';
+part 'native_glass_rows.dart';
 part 'native_glass_dialogs.dart';
 part 'native_glass_theme.dart';
 

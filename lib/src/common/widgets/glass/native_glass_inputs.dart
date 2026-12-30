@@ -140,6 +140,7 @@ class NativeGlassSwitchTile extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.leading,
+    this.action,
     this.busy = false,
   });
   final String title;
@@ -147,6 +148,7 @@ class NativeGlassSwitchTile extends StatelessWidget {
   final bool value;
   final ValueChanged<bool>? onChanged;
   final Widget? leading;
+  final Widget? action;
   final bool busy;
 
   @override
@@ -164,11 +166,18 @@ class NativeGlassSwitchTile extends StatelessWidget {
     minTileHeight: subtitle == null
         ? GlassMetrics.rowHeight
         : GlassMetrics.captionRowHeight,
-    trailing: NativeGlassSwitch(
-      value: value,
-      onChanged: onChanged,
-      label: title,
-      busy: busy,
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: GlassMetrics.space8,
+      children: [
+        ?action,
+        NativeGlassSwitch(
+          value: value,
+          onChanged: onChanged,
+          label: title,
+          busy: busy,
+        ),
+      ],
     ),
   );
 }

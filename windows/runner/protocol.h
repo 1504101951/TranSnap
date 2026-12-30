@@ -34,6 +34,7 @@ inline constexpr char kScanSpeech[] = "scanSpeech";
 inline constexpr char kDocumentInfo[] = "documentInfo";
 inline constexpr char kReadDocumentPage[] = "readDocumentPage";
 inline constexpr char kRenderDocumentPage[] = "renderDocumentPage";
+inline constexpr char kExportDocument[] = "exportDocument";
 inline constexpr char kCloseDocument[] = "closeDocument";
 inline constexpr char kCancelDocument[] = "cancelDocument";
 

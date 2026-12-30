@@ -32,6 +32,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             let drop = MenuDropView(frame: button.bounds)
             drop.autoresizingMask = [.width, .height]
             drop.registerForDraggedTypes([.fileURL, .png, .tiff, .string])
+            let hint = MenuDropHint { [weak button] in button?.window }
+            drop.hint = hint.over
             drop.receive = { [weak self] payload, anchor in self?.receive(payload, anchor) }
             button.addSubview(drop)
         }
@@ -287,8 +289,9 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         DispatchQueue.main.async { [weak self] in
             guard let text = NSPasteboard.general.string(forType: .string),
                   !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                NSApp.activate()
-                AlertPresenter.present(style: .informational, title: "剪贴板中没有文字", info: "请先复制文字，再从菜单翻译。")
+                FrontPrompt.run {
+                    AlertPresenter.present(style: .informational, title: "剪贴板中没有文字", info: "请先复制文字，再从菜单翻译。")
+                }
                 return
             }
             self?.bridge?.emitProvidedText(text, sourceAppName: "剪贴板", at: location)

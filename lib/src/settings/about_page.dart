@@ -147,33 +147,32 @@ extension _AboutPage on _SettingsPageState {
     String? note,
     double inset = GlassMetrics.space8,
   }) {
-    final colors = Theme.of(context).colorScheme;
-    return NativeGlassButtonFeedback(
-      enabled: true,
-      radius: GlassMetrics.controlRadius,
-      inset: const EdgeInsets.symmetric(vertical: GlassMetrics.space4),
-      child: TextButton(
-        onPressed: onPressed,
-        style: TextButton.styleFrom(
+    return NativeGlassTapRow(
+      onTap: onPressed,
+      builder: (context, detail) => SizedBox(
+        height: GlassMetrics.rowHeight,
+        child: Padding(
           padding: EdgeInsets.symmetric(horizontal: inset),
-          minimumSize: const Size.fromHeight(GlassMetrics.rowHeight),
-          foregroundColor: colors.onSurface,
-        ),
-        child: Row(
-          children: [
-            NativeGlassRowIcon(icon: icon),
-            const SizedBox(width: GlassMetrics.rowIconGap),
-            Expanded(child: Text(label)),
-            if (note != null) ...[
-              GlassText.caption(note),
-              const SizedBox(width: GlassMetrics.space8),
+          child: Row(
+            children: [
+              NativeGlassRowIcon(icon: icon),
+              const SizedBox(width: GlassMetrics.rowIconGap),
+              Expanded(child: Text(label)),
+              if (note != null) ...[
+                Text(
+                  note,
+                  style: GlassTextStyles.caption(context)
+                      .copyWith(color: detail),
+                ),
+                const SizedBox(width: GlassMetrics.space8),
+              ],
+              LineIcon(
+                trailing,
+                size: GlassMetrics.icon,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ],
-            LineIcon(
-              trailing,
-              size: GlassMetrics.icon,
-              color: colors.onSurfaceVariant,
-            ),
-          ],
+          ),
         ),
       ),
     );

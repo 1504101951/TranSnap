@@ -57,7 +57,7 @@ gh secret set MACOS_SIGNING_P12_PASSWORD
 
 ## 本地签名证书
 
-macOS 按 Bundle ID 和签名证书记住辅助功能与屏幕录制授权。使用固定证书，重装后通常不用重新授权。
+macOS 按 Bundle ID 和签名证书记住辅助功能、屏幕录制与系统音频录制授权。使用固定证书，重装后通常不用重新授权。
 
 ### 创建并信任证书
 

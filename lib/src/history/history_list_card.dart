@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../common/constants/style/glass_metrics.dart';
 import '../common/constants/style/interaction_metrics.dart';
+import '../common/widgets/glass/native_glass.dart';
 import '../common/widgets/motion/app_motion.dart';
 import '../common/widgets/feedback/app_tooltip.dart';
 import '../common/widgets/feedback/focus_visibility.dart';
@@ -26,25 +27,7 @@ class HistoryGroupCard extends StatelessWidget {
       ),
       child: Material(
         type: MaterialType.transparency,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: GlassMetrics.panelPadding,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < children.length; i++) ...[
-                if (i > 0)
-                  Divider(
-                    height: GlassMetrics.groupDividerThickness,
-                    thickness: GlassMetrics.groupDividerThickness,
-                    color: line,
-                  ),
-                children[i],
-              ],
-            ],
-          ),
-        ),
+        child: NativeGlassCardRows(children: children),
       ),
     );
   }
@@ -142,7 +125,15 @@ class _HistoryHoverIconButtonState extends State<HistoryHoverIconButton> {
 }
 
 class HistoryHoverRow extends StatefulWidget {
-  const HistoryHoverRow({super.key, required this.builder});
+  const HistoryHoverRow({
+    super.key,
+    this.padding = const EdgeInsets.symmetric(vertical: verticalPadding),
+    required this.builder,
+  });
+
+  static const verticalPadding = 10.0;
+
+  final EdgeInsets padding;
 
   final Widget Function(BuildContext context, bool showActions) builder;
 
@@ -166,7 +157,7 @@ class _HistoryHoverRowState extends State<HistoryHoverRow> {
           if (_focused != hasFocus) setState(() => _focused = hasFocus);
         },
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
+          padding: widget.padding,
           child: widget.builder(context, visible),
         ),
       ),

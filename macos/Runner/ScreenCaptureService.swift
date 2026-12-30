@@ -394,34 +394,39 @@ enum ScreenCaptureService {
         return escapePipes ? single.replacingOccurrences(of: "|", with: "\\|") : single
     }
 
-    static func recognizeParagraphs(image: CGImage, forDocument: Bool = false) async throws -> [OCRBlock] {
+    static func recognizeParagraphs(image: CGImage) async throws -> [OCRBlock] {
+        let observations = try await paragraphRequest().perform(on: image)
+        return paragraphBlocks(
+            observations.flatMap { $0.document.paragraphs }, width: Double(image.width), height: Double(image.height)
+        )
+    }
+
+    static func documentParagraphs(image: CGImage) async throws -> [DocumentParagraph] {
         let observations = try await paragraphRequest().perform(on: image)
         let width = Double(image.width)
         let height = Double(image.height)
-        var blocks = paragraphBlocks(
-            observations.flatMap { $0.document.paragraphs }, width: width, height: height, includeSegments: !forDocument
-        )
-        guard forDocument else { return blocks }
-        for table in observations.flatMap({ $0.document.tables }) {
-            let rect = pixelRect(table.boundingRegion.boundingBox.cgRect, width: width, height: height)
-            var rows: [OCRBlock] = []
-            for (index, row) in table.rows.enumerated() {
-                var box = CGRect.null
-                var cells: [String] = []
-                for (column, cell) in row.enumerated()
-                    where cell.rowRange.lowerBound == index && cell.columnRange.lowerBound == column {
-                    let value = cell.content.text
-                    cells.append(cellText(value.transcript, escapePipes: false))
-                    box = box.union(pixelRect(value.boundingRegion.boundingBox.cgRect, width: width, height: height))
-                }
-                let text = cells.joined(separator: "\t").trimmingCharacters(in: .whitespacesAndNewlines)
-                if !text.isEmpty && !box.isEmpty { rows.append(OCRBlock(text: text, rect: box)) }
+        func paragraph(_ text: DocumentObservation.Container.Text) -> DocumentParagraph? {
+            let lines = text.lines.map { pixelRect($0.boundingRegion.boundingBox.cgRect, width: width, height: height) }
+            guard !lines.isEmpty, !text.transcript.isEmpty else { return nil }
+            let value = text.transcript.split(whereSeparator: \.isNewline).map(String.init).reduce(into: "") {
+                $0 = $0.isEmpty ? $1 : DocumentParagraph.join($0, $1)
             }
-            if rows.isEmpty { continue }
-            blocks.removeAll { rect.contains(CGPoint(x: $0.rect.midX, y: $0.rect.midY)) }
-            blocks.append(contentsOf: rows)
+            return DocumentParagraph(text: value, lines: lines, size: DocumentParagraph.fontSize(value, lines: lines))
         }
-        return blocks.sorted { ($0.rect.minY, $0.rect.minX) < ($1.rect.minY, $1.rect.minX) }
+        var groups = observations.flatMap { $0.document.paragraphs }.compactMap(paragraph).map { [$0] }
+        for table in observations.flatMap({ $0.document.tables }) {
+            let cells = table.rows.enumerated().flatMap { index, row in
+                row.enumerated().compactMap { column, cell in
+                    cell.rowRange.lowerBound == index && cell.columnRange.lowerBound == column
+                        ? paragraph(cell.content.text) : nil
+                }
+            }
+            if cells.isEmpty { continue }
+            let rect = pixelRect(table.boundingRegion.boundingBox.cgRect, width: width, height: height)
+            groups.removeAll { rect.contains(CGPoint(x: $0[0].rect.midX, y: $0[0].rect.midY)) }
+            groups.append(cells)
+        }
+        return groups.sorted { ($0[0].rect.minY, $0[0].rect.minX) < ($1[0].rect.minY, $1[0].rect.minX) }.flatMap(\.self)
     }
 
     private static func paragraphRequest() -> RecognizeDocumentsRequest {
@@ -436,8 +441,7 @@ enum ScreenCaptureService {
     private static func paragraphBlocks(
         _ paragraphs: [DocumentObservation.Container.Text],
         width: Double,
-        height: Double,
-        includeSegments: Bool
+        height: Double
     ) -> [OCRBlock] {
         paragraphs.compactMap { paragraph in
             let text = paragraph.transcript
@@ -445,14 +449,14 @@ enum ScreenCaptureService {
             return OCRBlock(
                 text: text,
                 rect: pixelRect(paragraph.boundingRegion.boundingBox.cgRect, width: width, height: height),
-                segments: includeSegments ? segmentRanges(text).compactMap { range in
+                segments: segmentRanges(text).compactMap { range in
                     guard let region = paragraph.boundingRegion(for: range) else { return nil }
                     return OCRSegment(
                         start: text.utf16.distance(from: text.startIndex, to: range.lowerBound),
                         end: text.utf16.distance(from: text.startIndex, to: range.upperBound),
                         rect: pixelRect(region.boundingBox.cgRect, width: width, height: height)
                     )
-                } : []
+                }
             )
         }
     }

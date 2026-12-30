@@ -10,27 +10,39 @@ class DocumentImageCache {
   DocumentImageCache({this.limit = documentImageBudget});
 
   final int limit;
-  final _items = <(int, bool), ({ui.Image image, int edge})>{};
+  final _items = <(int, bool, bool), ({ui.Image image, int edge})>{};
   int _index = 0;
   int _bytes = 0;
 
   int get bytes => _bytes;
-  ui.Image? get visible =>
-      _items[(_index, true)]?.image ?? _items[(_index, false)]?.image;
+  ui.Image? get visible => _visible(false);
+  ui.Image? get translated => _visible(true);
 
-  int edge(int index, {bool zoomed = false}) =>
-      _items[(index, zoomed)]?.edge ?? 0;
+  ui.Image? _visible(bool translated) =>
+      _items[(_index, true, translated)]?.image ??
+      _items[(_index, false, translated)]?.image;
+
+  int edge(int index, {bool zoomed = false, bool translated = false}) =>
+      _items[(index, zoomed, translated)]?.edge ?? 0;
 
   void show(int index, {required bool zoomed}) {
-    if (index != _index || !zoomed) _remove((_index, true));
+    for (final translated in [false, true]) {
+      if (index != _index || !zoomed) _remove((_index, true, translated));
+      final key = (index, false, translated);
+      final hit = _items.remove(key);
+      if (hit != null) _items[key] = hit;
+    }
     _index = index;
-    final key = (index, false);
-    final hit = _items.remove(key);
-    if (hit != null) _items[key] = hit;
   }
 
-  bool put(int index, ui.Image image, int edge, {bool zoomed = false}) {
-    final key = (index, zoomed);
+  bool put(
+    int index,
+    ui.Image image,
+    int edge, {
+    bool zoomed = false,
+    bool translated = false,
+  }) {
+    final key = (index, zoomed, translated);
     final size = image.width * image.height * 4;
     if (size > limit || (zoomed && index != _index)) {
       image.dispose();
@@ -56,7 +68,7 @@ class DocumentImageCache {
     return true;
   }
 
-  void _remove((int, bool) key) {
+  void _remove((int, bool, bool) key) {
     final image = _items.remove(key)?.image;
     if (image == null) return;
     _bytes -= image.width * image.height * 4;
@@ -72,30 +84,57 @@ class DocumentImageCache {
   }
 }
 
-typedef _ImageRequest = ({int index, int number, int edge, bool zoomed});
+typedef _ImageRequest = ({
+  int index,
+  int number,
+  int edge,
+  bool zoomed,
+  Map<int, String>? texts,
+});
 
 class DocumentImages extends ChangeNotifier {
   DocumentImages(this.render);
 
-  final Future<Uint8List> Function(int number, int longestEdge) render;
+  final Future<Uint8List> Function(
+    int number,
+    int longestEdge,
+    Map<int, String>? texts,
+  )
+  render;
   final _cache = DocumentImageCache();
   final _loading = <_ImageRequest>{};
   String? error;
   ui.Image? get image => _cache.visible;
+  ui.Image? get translated => _cache.translated;
   List<_ImageRequest> _requests = [];
 
-  void show(List<int> pages, int index, int edge, double zoom) {
+  void show(
+    List<int> pages,
+    int index,
+    int edge,
+    double zoom, [
+    List<Map<int, String>?>? texts,
+  ]) {
     final base = edge.clamp(1, documentMaxEdge);
     final detail = (base * zoom).ceil().clamp(base, documentMaxEdge);
     _cache.show(index, zoomed: detail > base);
     error = null;
+    List<_ImageRequest> request(int page, int edge, {bool zoomed = false}) => [
+      for (final text in [null, ?texts?[page]])
+        (
+          index: page,
+          number: pages[page],
+          edge: edge,
+          zoomed: zoomed,
+          texts: text,
+        ),
+    ];
     _requests = [
-      (index: index, number: pages[index], edge: base, zoomed: false),
-      if (detail > base)
-        (index: index, number: pages[index], edge: detail, zoomed: true),
+      ...request(index, base),
+      if (detail > base) ...request(index, detail, zoomed: true),
       for (final adjacent in [index - 1, index + 1])
         if (adjacent >= 0 && adjacent < pages.length)
-          (index: adjacent, number: pages[adjacent], edge: base, zoomed: false),
+          ...request(adjacent, base),
     ];
     _schedule();
   }
@@ -103,7 +142,12 @@ class DocumentImages extends ChangeNotifier {
   void _schedule() {
     while (_requests.isNotEmpty) {
       final request = _requests.first;
-      if (_cache.edge(request.index, zoomed: request.zoomed) >= request.edge) {
+      final cached = _cache.edge(
+        request.index,
+        zoomed: request.zoomed,
+        translated: request.texts != null,
+      );
+      if (cached >= request.edge) {
         _requests.removeAt(0);
         continue;
       }
@@ -119,14 +163,20 @@ class DocumentImages extends ChangeNotifier {
     final index = request.index;
     String? failure;
     try {
-      final bytes = await render(request.number, request.edge);
+      final bytes = await render(request.number, request.edge, request.texts);
       if (!_requests.contains(request)) return;
       final image = await _decode(bytes);
       if (!_requests.contains(request)) {
         image.dispose();
         return;
       }
-      if (!_cache.put(index, image, request.edge, zoomed: request.zoomed)) {
+      if (!_cache.put(
+        index,
+        image,
+        request.edge,
+        zoomed: request.zoomed,
+        translated: request.texts != null,
+      )) {
         throw const FormatException('页面图像超出显示上限。');
       }
     } on PlatformException catch (e) {

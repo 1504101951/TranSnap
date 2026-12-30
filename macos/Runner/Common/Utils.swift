@@ -433,6 +433,21 @@ enum AlertPresenter {
     }
 }
 
+@MainActor
+enum FrontPrompt {
+    @discardableResult
+    static func run(_ present: () -> NSApplication.ModalResponse) -> NSApplication.ModalResponse {
+        let previous = NSWorkspace.shared.frontmostApplication
+        NSApp.activate(ignoringOtherApps: true)
+        let response = present()
+        if response != .OK, let previous, previous != .current {
+            NSApp.yieldActivation(to: previous)
+            previous.activate(from: .current)
+        }
+        return response
+    }
+}
+
 enum OverlayWindowStyle {
     static func apply(
         _ window: NSWindow,

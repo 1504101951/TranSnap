@@ -274,14 +274,11 @@ extension _SpeechPages on _SettingsPageState {
     final label = day == '今天' || day == '昨天'
         ? '$day ${timeText(time)}'
         : '${padZero(time.month)}-${padZero(time.day)}';
-    final detail = GlassTextStyles.caption(context);
-    return NativeGlassButtonFeedback(
-      enabled: true,
-      radius: GlassMetrics.controlRadius,
-      child: InkWell(
-        onTap: () => _session.openRecording(item.id),
-        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-        child: ConstrainedBox(
+    return NativeGlassTapRow(
+      onTap: () => _session.openRecording(item.id),
+      builder: (context, color) {
+        final detail = GlassTextStyles.caption(context).copyWith(color: color);
+        return ConstrainedBox(
           constraints: const BoxConstraints(
             minHeight: GlassMetrics.captionRowHeight,
           ),
@@ -320,8 +317,8 @@ extension _SpeechPages on _SettingsPageState {
               ],
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 

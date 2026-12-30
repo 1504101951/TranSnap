@@ -5,7 +5,6 @@
 #include <cwctype>
 
 namespace ocr {
-namespace {
 
 Box Union(Box a, Box b) {
   const double x = std::min(a.x, b.x);
@@ -14,14 +13,9 @@ Box Union(Box a, Box b) {
           std::max(a.y + a.height, b.y + b.height) - y};
 }
 
-enum class Kind { kSpace, kCjk, kWord, kPunctuation };
-
-Kind Category(wchar_t ch) {
-  if (std::iswspace(ch)) return Kind::kSpace;
-  if ((ch >= 0x3040 && ch <= 0x30FF) || (ch >= 0x3400 && ch <= 0x9FFF) ||
-      (ch >= 0xAC00 && ch <= 0xD7AF) || (ch >= 0xF900 && ch <= 0xFAFF)) return Kind::kCjk;
-  if (std::iswalnum(ch) || (ch >= 0x00C0 && ch < 0x2000)) return Kind::kWord;
-  return Kind::kPunctuation;
+bool IsCjk(wchar_t ch) {
+  return (ch >= 0x3040 && ch <= 0x30FF) || (ch >= 0x3400 && ch <= 0x9FFF) ||
+      (ch >= 0xAC00 && ch <= 0xD7AF) || (ch >= 0xF900 && ch <= 0xFAFF);
 }
 
 size_t Marker(const std::wstring& text) {
@@ -33,6 +27,17 @@ size_t Marker(const std::wstring& text) {
   if (text[end] == L')') return end + 1;
   if (text[end] != L'.' || (end + 1 < text.size() && std::iswdigit(text[end + 1]))) return 0;
   return end + 1;
+}
+
+namespace {
+
+enum class Kind { kSpace, kCjk, kWord, kPunctuation };
+
+Kind Category(wchar_t ch) {
+  if (std::iswspace(ch)) return Kind::kSpace;
+  if (IsCjk(ch)) return Kind::kCjk;
+  if (std::iswalnum(ch) || (ch >= 0x00C0 && ch < 0x2000)) return Kind::kWord;
+  return Kind::kPunctuation;
 }
 
 bool HasColumns(const Block& line) {

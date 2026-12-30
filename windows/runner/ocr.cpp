@@ -35,7 +35,7 @@ Recognizer::Recognizer() {
   if (!engine_) throw std::runtime_error("请先在 Windows 语言设置中安装文字识别语言包。");
 }
 
-std::vector<Block> Recognizer::Recognize(PixelImage& source, double origin_x, double origin_y) const {
+std::vector<TextLine> Recognizer::Lines(PixelImage& source, double origin_x, double origin_y) const {
   using namespace winrt::Windows::Graphics::Imaging;
   const int limit = static_cast<int>(OcrEngine::MaxImageDimension());
   const double scale = std::min(1.0, static_cast<double>(limit) / std::max(source.width, source.height));
@@ -55,7 +55,7 @@ std::vector<Block> Recognizer::Recognize(PixelImage& source, double origin_x, do
   auto input = SoftwareBitmap::CreateCopyFromBuffer(
       writer.DetachBuffer(), BitmapPixelFormat::Bgra8, width, height, BitmapAlphaMode::Premultiplied);
   const auto result = engine_.RecognizeAsync(input).get();
-  std::vector<Block> lines;
+  std::vector<TextLine> lines;
   for (const auto& line : result.Lines()) {
     std::vector<Word> words;
     for (const auto& word : line.Words()) {
@@ -63,12 +63,18 @@ std::vector<Block> Recognizer::Recognize(PixelImage& source, double origin_x, do
       words.push_back({std::wstring(word.Text()),
                        {origin_x + rect.X * sx, origin_y + rect.Y * sy, rect.Width * sx, rect.Height * sy}});
     }
-    if (!words.empty()) lines.push_back(Line(std::wstring(line.Text()), words));
+    if (!words.empty()) lines.push_back({std::wstring(line.Text()), std::move(words)});
   }
+  return lines;
+}
+
+std::vector<Block> Recognizer::Recognize(PixelImage& source, double origin_x, double origin_y) const {
+  std::vector<Block> lines;
+  for (const auto& line : Lines(source, origin_x, origin_y)) lines.push_back(Line(line.text, line.words));
   return Paragraphs(std::move(lines));
 }
 
-flutter::EncodableList Encode(const std::vector<Block>& blocks, bool include_segments) {
+flutter::EncodableList Encode(const std::vector<Block>& blocks) {
   using V = flutter::EncodableValue;
   auto rectangle = [](Box box) {
     return flutter::EncodableMap{{V("x"), V(box.x)}, {V("y"), V(box.y)},
@@ -78,16 +84,14 @@ flutter::EncodableList Encode(const std::vector<Block>& blocks, bool include_seg
   for (const auto& block : blocks) {
     auto entry = rectangle(block.box);
     entry.emplace(V("text"), V(Utf8FromUtf16(block.text.c_str())));
-    if (include_segments) {
-      flutter::EncodableList segments;
-      for (const auto& segment : block.segments) {
-        auto item = rectangle(segment.box);
-        item.emplace(V("start"), V(segment.start));
-        item.emplace(V("end"), V(segment.end));
-        segments.emplace_back(std::move(item));
-      }
-      entry.emplace(V("segments"), V(std::move(segments)));
+    flutter::EncodableList segments;
+    for (const auto& segment : block.segments) {
+      auto item = rectangle(segment.box);
+      item.emplace(V("start"), V(segment.start));
+      item.emplace(V("end"), V(segment.end));
+      segments.emplace_back(std::move(item));
     }
+    entry.emplace(V("segments"), V(std::move(segments)));
     result.emplace_back(std::move(entry));
   }
   return result;

@@ -946,4 +946,178 @@ void main() {
     expect(retries, 1);
     expect(find.byType(TextButton), findsOneWidget);
   });
+
+  testWidgets('整行悬停：底色内缩 4 且不改行高，两侧分隔线淡出，移出复原', (tester) async {
+    const accent = Color(0xFFB45309);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: NativeGlassTheme.data(
+          Brightness.light,
+          const GlassAppearance(accentLight: accent),
+        ),
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 400,
+              child: NativeGlassGroup(
+                children: [
+                  for (var i = 0; i < 4; i++)
+                    NativeGlassTapRow(
+                      onTap: () {},
+                      builder: (_, detail) => SizedBox(
+                        height: 48,
+                        child: Text('行 $i', style: TextStyle(color: detail)),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final rows = find.byType(NativeGlassTapRow);
+    final card = tester.getRect(find.byType(NativeGlassGroup));
+    final fill = find.descendant(
+      of: rows.at(1),
+      matching: find.byWidgetPredicate(
+        (w) => w is DecoratedBox && w.decoration is ShapeDecoration,
+      ),
+    );
+    double alpha() =>
+        (tester.widget<DecoratedBox>(fill).decoration as ShapeDecoration)
+            .color!
+            .a;
+    List<double> dividers() => [
+      for (final item in tester.widgetList<AnimatedOpacity>(
+        find.ancestor(
+          of: find.byType(Divider),
+          matching: find.byType(AnimatedOpacity),
+        ),
+      ))
+        item.opacity,
+    ];
+    Color? detail() => tester.widget<Text>(find.text('行 1')).style!.color;
+    expect(alpha(), 0);
+    expect(dividers(), [1, 1, 1]);
+    expect(detail(), AppColors.onSurfaceTertiary(false));
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(rows.at(1)));
+    await tester.pumpAndSettle();
+    expect(alpha(), closeTo(0.09, 0.001));
+    expect(dividers(), [0, 0, 1]);
+    expect(detail(), AppColors.onSurfaceVariant(false));
+    expect(tester.getRect(find.byType(NativeGlassGroup)), card);
+    final row = tester.getRect(rows.at(1));
+    final box = tester.getRect(fill);
+    expect(box.left - card.left, 4);
+    expect(card.right - box.right, 4);
+    expect(box.top - row.top, 4);
+    expect(row.bottom - box.bottom, 4);
+
+    await mouse.moveTo(Offset.zero);
+    await tester.pumpAndSettle();
+    expect(alpha(), 0);
+    expect(dividers(), [1, 1, 1]);
+  });
+
+  testWidgets('整行悬停在减弱动态效果时一帧内切换，按下不缩放', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: NativeGlassTheme.data(Brightness.dark),
+        home: MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: Scaffold(
+            body: NativeGlassGroup(
+              children: [
+                NativeGlassTapRow(
+                  onTap: () {},
+                  builder: (_, _) => const SizedBox(height: 48),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final row = find.byType(NativeGlassTapRow);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(row));
+    addTearDown(mouse.removePointer);
+    await tester.pump();
+    await tester.pump();
+    final fill = tester.widget<DecoratedBox>(
+      find.descendant(
+        of: row,
+        matching: find.byWidgetPredicate(
+          (w) => w is DecoratedBox && w.decoration is ShapeDecoration,
+        ),
+      ),
+    );
+    expect((fill.decoration as ShapeDecoration).color!.a, closeTo(0.2, 0.001));
+    await mouse.down(tester.getCenter(row));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(
+      tester
+          .widget<AnimatedScale>(
+            find.descendant(of: row, matching: find.byType(AnimatedScale)),
+          )
+          .scale,
+      1,
+    );
+    await mouse.up();
+    await tester.pump();
+  });
+
+  test('悬停底色上的小字对预设色与系统强调色保持 4.5 对比度，深色系统黄为最低值', () {
+    for (final (dark, colors) in [
+      (
+        false,
+        [
+          0xFF007AFF,
+          0xFFFFCC00,
+          0xFF8E8E93,
+          0xFF2F6FE4,
+          0xFF6E56CF,
+          0xFFC9356E,
+          0xFFC2560F,
+          0xFF0B7F72,
+          0xFF57606C,
+        ],
+      ),
+      (
+        true,
+        [
+          0xFF0A84FF,
+          0xFFFFD60A,
+          0xFF98989D,
+          0xFF4C8DFF,
+          0xFF9B8AFB,
+          0xFFF06A97,
+          0xFFFF8F4D,
+          0xFF2EC4AE,
+          0xFFA3AAB4,
+        ],
+      ),
+    ]) {
+      for (final color in colors) {
+        final fill = Color.alphaBlend(
+          Color(color)
+              .withValues(alpha: InteractionMetrics.rowHoverOpacity(dark)),
+          AppColors.face(dark),
+        );
+        expect(
+          NativeGlassTheme.contrastRatio(
+            AppColors.onSurfaceVariant(dark),
+            fill,
+          ),
+          greaterThanOrEqualTo(4.5),
+          reason: 'dark=$dark ${color.toRadixString(16)}',
+        );
+      }
+    }
+  });
 }

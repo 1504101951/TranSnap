@@ -1,7 +1,7 @@
 import AVFoundation
-import ScreenCaptureKit
+import CoreMedia
 
-final class SpeechCapture: NSObject, SCStreamOutput, SCStreamDelegate {
+final class SpeechCapture {
     final class Subscription {
         let id: String
         let sources: [SoundSource]
@@ -26,7 +26,7 @@ final class SpeechCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     private var subscriptions: [String: Subscription] = [:]
     private var timer: DispatchSourceTimer?
     private var microphone: AVAudioEngine?
-    private var system: SCStream?
+    @MainActor private var system: SystemAudioTap?
     @MainActor private var pendingSystem: Task<Void, Error>?
     @MainActor private var starting: [String: [SoundSource]] = [:]
     var samples: ((String, SoundSource, Data) -> Void)?
@@ -44,11 +44,7 @@ final class SpeechCapture: NSObject, SCStreamOutput, SCStreamDelegate {
                 try startMicrophone()
             }
             if sources.contains(.system), system == nil {
-                if pendingSystem == nil {
-                    pendingSystem = Task { try await startSystem() }
-                }
-                defer { pendingSystem = nil }
-                try await pendingSystem!.value
+                try await openSystem()
             }
             starting[id] = nil
             try Task.checkCancellation()
@@ -115,7 +111,7 @@ final class SpeechCapture: NSObject, SCStreamOutput, SCStreamDelegate {
         }
         if !used.contains(.system), let system {
             self.system = nil
-            try? await system.stopCapture()
+            system.stop()
         }
     }
 
@@ -196,45 +192,41 @@ final class SpeechCapture: NSObject, SCStreamOutput, SCStreamDelegate {
         queue.async { [weak self] in self?.receive(buffer, source: .microphone, time: time) }
     }
 
+    private func systemInput(_ buffer: AVAudioPCMBuffer, at time: TimeInterval) {
+        queue.async { [weak self] in self?.receive(buffer, source: .system, time: time) }
+    }
+
+    @MainActor
+    private func openSystem() async throws {
+        if pendingSystem == nil {
+            pendingSystem = Task { try await startSystem() }
+        }
+        defer { pendingSystem = nil }
+        try await pendingSystem!.value
+    }
+
     @MainActor
     private func startSystem() async throws {
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        guard let display = content.displays.first else { throw SpeechProblem("没有可采集系统声音的显示器。") }
-        let filter = SCContentFilter(display: display, excludingWindows: [])
-        let config = SCStreamConfiguration()
-        config.capturesAudio = true
-        config.excludesCurrentProcessAudio = true
-        config.sampleRate = AppConstants.meetingRate
-        config.channelCount = 1
-        config.width = 2
-        config.height = 2
-        config.minimumFrameInterval = CMTime(value: 1, timescale: 1)
-        let stream = SCStream(filter: filter, configuration: config, delegate: self)
-        try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: queue)
-        try await stream.startCapture()
-        system = stream
-    }
-
-    func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .audio, sampleBuffer.isValid, sampleBuffer.numSamples > 0,
-              let description = sampleBuffer.formatDescription else { return }
-        let format = AVAudioFormat(cmAudioFormatDescription: description)
-        let count = AVAudioFrameCount(sampleBuffer.numSamples)
-        guard let audio = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: count) else { return }
-        audio.frameLength = count
-        do {
-            try sampleBuffer.copyPCMData(fromRange: 0..<Int(count), into: audio.mutableAudioBufferList)
-            receive(audio, source: .system, time: sampleBuffer.presentationTimeStamp.seconds)
-        } catch {
-            fail(.system, error)
+        let tap = SystemAudioTap { [weak self] audio, time in
+            self?.systemInput(audio, at: time)
+        } changed: { [weak self] in
+            Task { @MainActor [weak self] in await self?.restartSystem() }
         }
+        try await Task.detached { try tap.start() }.value
+        system = tap
     }
 
-    func stream(_ stream: SCStream, didStopWithError error: Error) {
-        Task { @MainActor in
-            guard self.system === stream else { return }
-            self.system = nil
-            self.queue.sync { self.fail(.system, error) }
+    @MainActor
+    private func restartSystem() async {
+        try? await pendingSystem?.value
+        guard let tap = system else { return }
+        system = nil
+        tap.stop()
+        do {
+            try await openSystem()
+            await releaseUnused()
+        } catch {
+            queue.sync { fail(.system, error) }
         }
     }
 }

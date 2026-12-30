@@ -100,7 +100,7 @@ List<int> documentPages(String input, int total) {
 }
 
 class DocumentLayout {
-  const DocumentLayout(this.size, this.blocks);
+  const DocumentLayout(this.size, this.blocks, this.indices);
 
   factory DocumentLayout.fromMap(Map data) {
     final size = Size(
@@ -110,17 +110,21 @@ class DocumentLayout {
     if (size.isEmpty || !size.isFinite) throw const FormatException('页面尺寸无效。');
     final bounds = Offset.zero & size;
     final blocks = <OcrOverlay>[];
-    for (final raw in data['blocks'] as List) {
+    final indices = <int>[];
+    for (final (index, raw) in (data['blocks'] as List).indexed) {
       final block = OcrOverlay.fromMap(raw as Map, Offset.zero);
       if (!block.rect.isFinite || block.text.trim().isEmpty) continue;
       final rect = block.rect.intersect(bounds);
-      if (!rect.isEmpty) blocks.add(OcrOverlay(text: block.text, rect: rect));
+      if (rect.isEmpty) continue;
+      blocks.add(OcrOverlay(text: block.text, rect: rect));
+      indices.add(index);
     }
-    return DocumentLayout(size, blocks);
+    return DocumentLayout(size, blocks, indices);
   }
 
   final Size size;
   final List<OcrOverlay> blocks;
+  final List<int> indices;
 }
 
 class DocumentPage {
@@ -130,6 +134,10 @@ class DocumentPage {
   DocumentLayout? layout;
   ParagraphResult? result;
   String? error;
+  late final Map<int, String> changes = {
+    for (final (index, text) in result!.texts.indexed)
+      if (text != layout!.blocks[index].text) layout!.indices[index]: text,
+  };
 
   bool get pending => result == null && error == null;
 }
@@ -277,6 +285,11 @@ class DocumentSession extends ChangeNotifier {
     }
     if (!_closed) notifyListeners();
   }
+
+  List<Map<String, Object>> get translatedPages => [
+    for (final page in pages)
+      if (page.result != null) {'number': page.number, 'texts': page.changes},
+  ];
 
   String export(DocumentExport format) {
     final output = <String>[];

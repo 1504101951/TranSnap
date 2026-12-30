@@ -302,26 +302,10 @@ class NativeGlassGroup extends StatelessWidget {
       ),
       child: Material(
         type: MaterialType.transparency,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: GlassMetrics.panelPadding,
-            vertical: GlassMetrics.groupPaddingY,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < children.length; i++) ...[
-                if (i > 0)
-                  Divider(
-                    height: GlassMetrics.groupDividerThickness,
-                    thickness: GlassMetrics.groupDividerThickness,
-                    indent: dividerIndent,
-                    color: line,
-                  ),
-                children[i],
-              ],
-            ],
-          ),
+        child: NativeGlassCardRows(
+          dividerIndent: dividerIndent,
+          verticalPadding: GlassMetrics.groupPaddingY,
+          children: children,
         ),
       ),
     );

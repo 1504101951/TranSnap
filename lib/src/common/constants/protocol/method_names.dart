@@ -29,6 +29,7 @@ abstract final class MethodNames {
   static const documentInfo = 'documentInfo';
   static const readDocumentPage = 'readDocumentPage';
   static const renderDocumentPage = 'renderDocumentPage';
+  static const exportDocument = 'exportDocument';
   static const closeDocument = 'closeDocument';
   static const cancelDocument = 'cancelDocument';
   static const windowReady = 'windowReady';

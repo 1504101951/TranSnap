@@ -81,6 +81,7 @@ enum AppConstants {
     static let documentInfoMethod = "documentInfo"
     static let readDocumentPageMethod = "readDocumentPage"
     static let renderDocumentPageMethod = "renderDocumentPage"
+    static let exportDocumentMethod = "exportDocument"
     static let closeDocumentMethod = "closeDocument"
     static let cancelDocumentMethod = "cancelDocument"
     static let windowStartupChannel = "transnap/window_startup"

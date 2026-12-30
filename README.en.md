@@ -163,7 +163,7 @@ Record a region with click effects, trim it in the result window, then save MP4 
 
 Open **History** (历史记录) from the menu bar, the macOS app menu, or the Windows tray. Its sections are **Translation**, **Vocabulary**, **Screenshots**, and **Recordings**, depending on platform support. **Settings → Speech → Recording** shows the two most recent recordings. Select a recording to open its details or choose **View All** to view the full list.
 
-Live captions show the previous sentence above the current one. A partial sentence is finalized after five seconds or when it exceeds one line. Windows on-device recognition displays complete phrases after a pause or at the five-second limit.
+On macOS, the first capture of system audio prompts for permission to record it. Allow it, or captions and recordings will have no system audio. Live captions show the previous sentence above the current one. A partial sentence is finalized after five seconds or when it exceeds one line. Windows on-device recognition displays complete phrases after a pause or at the five-second limit.
 
 ### 3. Local MCP Server
 

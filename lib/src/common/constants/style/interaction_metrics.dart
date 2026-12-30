@@ -3,6 +3,11 @@ import 'package:material_ui/material_ui.dart';
 abstract final class InteractionMetrics {
   static const pressedScale = 0.96;
   static const rowPressedScale = 0.98;
+  static const rowHoverGap = 4.0;
+  static const rowHoverRadius = 6.0;
+
+  static double rowHoverOpacity(bool dark) => dark ? 0.20 : 0.09;
+
   static const swatchHoverScale = 1.08;
   static const accentHoverContrast = 1.2;
   static const accentHoverShadow = BoxShadow(

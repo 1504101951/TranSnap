@@ -38,6 +38,9 @@
 		3C53CED059CAC9B042C99C1C /* SpeechRecognition.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC28B9BFB674CA9A20C951B5 /* SpeechRecognition.swift */; };
 		670CE3CB0DDA87C93234F8EF /* MeetingAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 039DE9DF1B5399CA55907908 /* MeetingAudio.swift */; };
 		F673B9CB94BB36C3A15610A9 /* DocumentWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF0ED5DEF7F7029BE4782653 /* DocumentWindow.swift */; };
+		E3ADA8510AE1F979441DB799 /* DocumentPageLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA6680A948E49E7FB257D0C7 /* DocumentPageLayout.swift */; };
+		A31BB6CAAE62741123D280F9 /* MenuDrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71C2817535DAADE224F33882 /* MenuDrop.swift */; };
+		68B93111375C098DAA9E948C /* SystemAudioTap.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC074365A722BD60D966C42C /* SystemAudioTap.swift */; };
 		33CC10F32044A3C60003C045 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 33CC10F22044A3C60003C045 /* AppIcon.icon */; };
 		33CC10F62044A3C60003C045 /* MainMenu.xib in Resources */ = {isa = PBXBuildFile; fileRef = 33CC10F42044A3C60003C045 /* MainMenu.xib */; };
 		33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC11122044BFA00003C045 /* MainFlutterWindow.swift */; };
@@ -169,6 +172,9 @@
 		CC28B9BFB674CA9A20C951B5 /* SpeechRecognition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechRecognition.swift; sourceTree = "<group>"; };
 		039DE9DF1B5399CA55907908 /* MeetingAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingAudio.swift; sourceTree = "<group>"; };
 		FF0ED5DEF7F7029BE4782653 /* DocumentWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentWindow.swift; sourceTree = "<group>"; };
+		EA6680A948E49E7FB257D0C7 /* DocumentPageLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentPageLayout.swift; sourceTree = "<group>"; };
+		71C2817535DAADE224F33882 /* MenuDrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuDrop.swift; sourceTree = "<group>"; };
+		AC074365A722BD60D966C42C /* SystemAudioTap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemAudioTap.swift; sourceTree = "<group>"; };
 		33CC10F22044A3C60003C045 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = AppIcon.icon; path = Runner/AppIcon.icon; sourceTree = "<group>"; };
 		33CC10F52044A3C60003C045 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Base.lproj/MainMenu.xib; sourceTree = "<group>"; };
 		33CC10F72044A3C60003C045 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = Runner/Info.plist; sourceTree = "<group>"; };
@@ -359,6 +365,9 @@
 				CC28B9BFB674CA9A20C951B5 /* SpeechRecognition.swift */,
 				039DE9DF1B5399CA55907908 /* MeetingAudio.swift */,
 				FF0ED5DEF7F7029BE4782653 /* DocumentWindow.swift */,
+				EA6680A948E49E7FB257D0C7 /* DocumentPageLayout.swift */,
+				71C2817535DAADE224F33882 /* MenuDrop.swift */,
+				AC074365A722BD60D966C42C /* SystemAudioTap.swift */,
 				A26000000000000000000001 /* NativeGlass.swift */,
 				33CC11122044BFA00003C045 /* MainFlutterWindow.swift */,
 				A13A00000000000000000001 /* OverlayPanel.swift */,
@@ -652,6 +661,9 @@
 				3C53CED059CAC9B042C99C1C /* SpeechRecognition.swift in Sources */,
 				670CE3CB0DDA87C93234F8EF /* MeetingAudio.swift in Sources */,
 				F673B9CB94BB36C3A15610A9 /* DocumentWindow.swift in Sources */,
+				E3ADA8510AE1F979441DB799 /* DocumentPageLayout.swift in Sources */,
+				A31BB6CAAE62741123D280F9 /* MenuDrop.swift in Sources */,
+				68B93111375C098DAA9E948C /* SystemAudioTap.swift in Sources */,
 				A26000000000000000000002 /* NativeGlass.swift in Sources */,
 				A13A00000000000000000002 /* OverlayPanel.swift in Sources */,
 				A14C00000000000000000004 /* ScreenshotWindowController.swift in Sources */,
