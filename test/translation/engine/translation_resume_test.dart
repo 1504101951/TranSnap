@@ -34,7 +34,7 @@ void main() {
             'choices': [
               {
                 'index': 0,
-                
+
                 'delta': {'content': inputs.length == 1 ? '[1] ${'译' * 1200}' : '[1] 续译'},
               },
             ],

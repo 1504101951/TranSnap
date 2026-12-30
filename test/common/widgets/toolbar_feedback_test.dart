@@ -7,6 +7,7 @@ import 'package:transnap/src/common/constants/style/glass_metrics.dart';
 import 'package:transnap/src/common/widgets/icon/line_icon.dart';
 import 'package:transnap/src/common/widgets/glass/native_glass.dart';
 import 'package:transnap/src/common/widgets/feedback/toolbar_feedback.dart';
+
 import '../../support/line_icons.dart';
 
 void main() {
@@ -89,7 +90,10 @@ void main() {
     await tester.pump();
     expect(findLineIcon(LucideIcons.circleAlert), findsOneWidget);
     expect(find.byKey(const Key('toolbar-feedback-dismiss')), findsOneWidget);
-    expect(GlassMetrics.errorFeedbackDuration, const Duration(milliseconds: 2000));
+    expect(
+      GlassMetrics.errorFeedbackDuration,
+      const Duration(milliseconds: 2000),
+    );
 
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
@@ -108,7 +112,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('极窄视口与 liveRegion=false 不抛异常且关闭即时播报语义（U-15、U-24）', (tester) async {
+  testWidgets('极窄视口与 liveRegion=false 不抛异常且关闭即时播报语义（U-15、U-24）', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: NativeGlassTheme.data(Brightness.light),

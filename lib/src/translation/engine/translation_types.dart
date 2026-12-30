@@ -121,15 +121,7 @@ class BatchTranslationRequest {
   final String? previousTranslationTail;
 }
 
-enum TranslationFailureKind {
-  service,
-
-  rateLimited,
-
-  paragraph,
-
-  transient,
-}
+enum TranslationFailureKind { service, rateLimited, paragraph, transient }
 
 sealed class BatchTranslationEvent {
   const BatchTranslationEvent();
@@ -166,4 +158,9 @@ Duration? parseRetryAfter(String? value) {
   return seconds == null || seconds < 0 ? null : Duration(seconds: seconds);
 }
 
-typedef ServiceChoice = ({String id, String name, bool isModel, bool isDefault});
+typedef ServiceChoice = ({
+  String id,
+  String name,
+  bool isModel,
+  bool isDefault,
+});

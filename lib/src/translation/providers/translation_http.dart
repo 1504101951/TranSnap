@@ -11,6 +11,5 @@ Future<void> prewarmTranslationConnection(Uri origin) async {
     final request = await translationHttpClient.headUrl(origin);
     final response = await request.close();
     await response.drain<void>();
-  } catch (_) {
-  }
+  } catch (_) {}
 }

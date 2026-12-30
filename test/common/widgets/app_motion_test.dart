@@ -6,6 +6,7 @@ import 'package:transnap/src/common/constants/style/motion_metrics.dart';
 import 'package:transnap/src/common/constants/translation/translation_phase.dart';
 import 'package:transnap/src/common/widgets/motion/app_motion.dart';
 import 'package:transnap/src/common/widgets/glass/native_glass.dart';
+
 import '../../support/line_icons.dart';
 
 void main() {
@@ -488,28 +489,25 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('InviteCue 使用无粗外框底部氛围光浮托，并在减少动态效果下保持静态底光', (
-    tester,
-  ) async {
-    Widget buildCue({required bool active, bool reduced = false}) =>
-        MediaQuery(
-          data: MediaQueryData(disableAnimations: reduced),
-          child: MaterialApp(
-            home: Scaffold(
-              body: Center(
-                child: InviteCue(
-                  active: active,
-                  color: const Color(0xFFB85D19),
-                  child: const SizedBox(
-                    key: ValueKey('cue-target'),
-                    width: 48,
-                    height: 28,
-                  ),
-                ),
+  testWidgets('InviteCue 使用无粗外框底部氛围光浮托，并在减少动态效果下保持静态底光', (tester) async {
+    Widget buildCue({required bool active, bool reduced = false}) => MediaQuery(
+      data: MediaQueryData(disableAnimations: reduced),
+      child: MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: InviteCue(
+              active: active,
+              color: const Color(0xFFB85D19),
+              child: const SizedBox(
+                key: ValueKey('cue-target'),
+                width: 48,
+                height: 28,
               ),
             ),
           ),
-        );
+        ),
+      ),
+    );
 
     await tester.pumpWidget(buildCue(active: false));
     expect(

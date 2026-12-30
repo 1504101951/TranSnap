@@ -143,7 +143,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('font-set-legible')));
     await tester.pumpAndSettle();
     expect(
-      calls.where((call) => call.method == DartEngineMethodNames.downloadFontSet).single,
+      calls
+          .where((call) => call.method == DartEngineMethodNames.downloadFontSet)
+          .single,
       isMethodCall(DartEngineMethodNames.downloadFontSet, arguments: 'legible'),
     );
 
@@ -171,8 +173,15 @@ void main() {
     await tester.tap(uninstallButton);
     await tester.pumpAndSettle();
     expect(
-      calls.where((call) => call.method == DartEngineMethodNames.uninstallFontSet).single,
-      isMethodCall(DartEngineMethodNames.uninstallFontSet, arguments: 'geometric'),
+      calls
+          .where(
+            (call) => call.method == DartEngineMethodNames.uninstallFontSet,
+          )
+          .single,
+      isMethodCall(
+        DartEngineMethodNames.uninstallFontSet,
+        arguments: 'geometric',
+      ),
     );
   });
 

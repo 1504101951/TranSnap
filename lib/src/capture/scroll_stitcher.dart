@@ -94,8 +94,11 @@ class ScrollStitcher {
     if (old.texture(edges.top, body) < 3) {
       throw const ScrollFailure('正文缺少可识别细节，无法确认接缝。请调整选区。');
     }
-    if (height + advance > _maxSide || width * (height + advance) > _maxPixels) {
-      throw const ScrollFailure('长图达到资源上限：最长边$_maxSide像素、总像素$_maxPixels。已保留确认部分。');
+    if (height + advance > _maxSide ||
+        width * (height + advance) > _maxPixels) {
+      throw const ScrollFailure(
+        '长图达到资源上限：最长边$_maxSide像素、总像素$_maxPixels。已保留确认部分。',
+      );
     }
     _edges = edges;
     _previous = current;

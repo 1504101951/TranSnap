@@ -1,15 +1,5 @@
 const offlineTranslationLanguagePacks = '离线翻译语言包';
 
-enum SystemTranslationStatus {
-  installed,
+enum SystemTranslationStatus { installed, supported, unsupported }
 
-  supported,
-
-  unsupported,
-}
-
-enum SystemTranslationStrategy {
-  highFidelity,
-
-  lowLatency,
-}
+enum SystemTranslationStrategy { highFidelity, lowLatency }

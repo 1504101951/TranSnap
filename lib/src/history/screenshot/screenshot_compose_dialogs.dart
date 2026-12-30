@@ -77,15 +77,14 @@ class _SplitDialogState extends State<SplitDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (!canSplit)
-            const NativeGlassBanner(
-              message: '截图高度不足 2 像素，无法拆分。',
-            )
+            const NativeGlassBanner(message: '截图高度不足 2 像素，无法拆分。')
           else ...[
             NativeGlassDropdown<int>(
               label: '段数',
               value: selected,
               items: {
-                for (var parts = 2; parts <= maxParts; parts++) parts: '$parts 段',
+                for (var parts = 2; parts <= maxParts; parts++)
+                  parts: '$parts 段',
               },
               onChanged: (value) => setState(() => _parts = value),
             ),
@@ -140,7 +139,10 @@ class _ScreenshotCompareDialogState extends State<ScreenshotCompareDialog> {
   bool _highlight = true;
 
   Widget _side(String label, ScreenshotRecord record) {
-    final width = math.max(1, math.max(widget.first.width, widget.second.width));
+    final width = math.max(
+      1,
+      math.max(widget.first.width, widget.second.width),
+    );
     final height = math.max(
       1,
       math.max(widget.first.height, widget.second.height),
@@ -180,9 +182,9 @@ class _ScreenshotCompareDialogState extends State<ScreenshotCompareDialog> {
                             fit: BoxFit.fill,
                             errorBuilder: (context, error, stackTrace) =>
                                 ColoredBox(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.surfaceContainerHighest,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .surfaceContainerHighest,
                                   child: Center(
                                     child: FittedBox(
                                       fit: BoxFit.scaleDown,
@@ -192,9 +194,9 @@ class _ScreenshotCompareDialogState extends State<ScreenshotCompareDialog> {
                                         ),
                                         child: Text(
                                           '截图文件不可用',
-                                          style: Theme.of(
-                                            context,
-                                          ).textTheme.bodySmall,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall,
                                         ),
                                       ),
                                     ),

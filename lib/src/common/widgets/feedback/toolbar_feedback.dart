@@ -51,12 +51,7 @@ class ToolbarFeedback extends StatelessWidget {
         radius: GlassMetrics.controlRadius,
         child: SingleChildScrollView(
           primary: false,
-          padding: EdgeInsets.fromLTRB(
-            12,
-            5,
-            onDismiss == null ? 12 : 6,
-            5,
-          ),
+          padding: EdgeInsets.fromLTRB(12, 5, onDismiss == null ? 12 : 6, 5),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -102,9 +97,7 @@ class ToolbarFeedback extends StatelessWidget {
     return Positioned.fill(
       child: CustomSingleChildLayout(
         delegate: _FeedbackLayout(toolbar),
-        child: liveRegion
-            ? Semantics(liveRegion: true, child: bubble)
-            : bubble,
+        child: liveRegion ? Semantics(liveRegion: true, child: bubble) : bubble,
       ),
     );
   }

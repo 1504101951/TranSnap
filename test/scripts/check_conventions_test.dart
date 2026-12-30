@@ -525,11 +525,7 @@ void plainMain() {}
       ('lib/src/x/a_page.dart', 'final f = FocusNode();', null),
       ('lib/src/history/a.dart', 'Timer.periodic(d, f);', '历史刷新'),
       ('lib/src/history/a.dart', 'Timer(d, f);', null),
-      (
-        'macos/Runner/A.swift',
-        'CGEvent(scrollWheelEvent2Source: nil)',
-        '合成滚轮',
-      ),
+      ('macos/Runner/A.swift', 'CGEvent(scrollWheelEvent2Source: nil)', '合成滚轮'),
       (
         'macos/Runner/MCP/A.swift',
         'CGEvent(scrollWheelEvent2Source: nil)',
@@ -556,11 +552,7 @@ void plainMain() {}
         null,
       ),
       ('macos/Runner/A.swift', 'open("https://example.org")', '网址字面量'),
-      (
-        'macos/Runner/A.swift',
-        'post(Notification.Name("changed"))',
-        '通知名称',
-      ),
+      ('macos/Runner/A.swift', 'post(Notification.Name("changed"))', '通知名称'),
       (
         'macos/Runner/A.swift',
         'post(NSNotification.Name(rawValue: "changed"))',

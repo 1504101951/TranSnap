@@ -28,10 +28,9 @@ void main() {
 
     expect(find.text('卡片内容'), findsOneWidget);
     final box = tester.widget<DecoratedBox>(
-      find.ancestor(
-        of: find.text('卡片内容'),
-        matching: find.byType(DecoratedBox),
-      ).first,
+      find
+          .ancestor(of: find.text('卡片内容'), matching: find.byType(DecoratedBox))
+          .first,
     );
     final decoration = box.decoration as ShapeDecoration;
     final shape = decoration.shape as RoundedSuperellipseBorder;
@@ -40,17 +39,14 @@ void main() {
     expect(shape.side.width, 2);
 
     final padding = tester.widget<Padding>(
-      find.ancestor(
-        of: find.text('卡片内容'),
-        matching: find.byType(Padding),
-      ).first,
+      find
+          .ancestor(of: find.text('卡片内容'), matching: find.byType(Padding))
+          .first,
     );
     expect(padding.padding, const EdgeInsets.all(20));
   });
 
-  testWidgets('GlassButton 三种变体分别渲染对应底层按钮并支持点击、禁用与忙碌环状态', (
-    tester,
-  ) async {
+  testWidgets('GlassButton 三种变体分别渲染对应底层按钮并支持点击、禁用与忙碌环状态', (tester) async {
     var primaryTaps = 0;
     var secondaryTaps = 0;
     var textTaps = 0;
@@ -127,7 +123,11 @@ void main() {
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
     for (final (accent, foreground, hover) in [
-      (const Color(0xFFC2560F), AccentForegrounds.auto, const Color(0xFFAD4D0D)),
+      (
+        const Color(0xFFC2560F),
+        AccentForegrounds.auto,
+        const Color(0xFFAD4D0D),
+      ),
       (Colors.black, AccentForegrounds.auto, const Color(0xFF1A1A1A)),
       (Colors.black, AccentForegrounds.black, null),
       (Colors.white, '#737373', null),
@@ -215,9 +215,7 @@ void main() {
     }
   });
 
-  testWidgets('ShortcutRecordRow 正确展示快捷键、录制态文案并在禁用时阻止触发录制', (
-    tester,
-  ) async {
+  testWidgets('ShortcutRecordRow 正确展示快捷键、录制态文案并在禁用时阻止触发录制', (tester) async {
     var recordCalls = 0;
 
     await tester.pumpWidget(

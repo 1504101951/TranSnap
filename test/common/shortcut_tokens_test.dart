@@ -15,7 +15,11 @@ void main() {
     );
     expect(shortcutTokens((key: 'F1', modifiers: 0, label: 'F1')), ['F1']);
     expect(
-      shortcutTokens((key: 'KeyA', modifiers: ShortcutModifiers.meta, label: '')),
+      shortcutTokens((
+        key: 'KeyA',
+        modifiers: ShortcutModifiers.meta,
+        label: '',
+      )),
       ['⌘'],
     );
     expect(
@@ -52,7 +56,9 @@ void main() {
 
   test('修饰键名称与位互转：按 control、alt、shift、meta 顺序输出，未知名称报错', () {
     expect(
-      ShortcutModifiers.encode(ShortcutModifiers.meta | ShortcutModifiers.control),
+      ShortcutModifiers.encode(
+        ShortcutModifiers.meta | ShortcutModifiers.control,
+      ),
       ['control', 'meta'],
     );
     expect(ShortcutModifiers.encode(0), isEmpty);
@@ -60,7 +66,10 @@ void main() {
       ShortcutModifiers.parse(['meta', 'shift']),
       ShortcutModifiers.meta | ShortcutModifiers.shift,
     );
-    expect(() => ShortcutModifiers.parse(['command']), throwsA(isA<TypeError>()));
+    expect(
+      () => ShortcutModifiers.parse(['command']),
+      throwsA(isA<TypeError>()),
+    );
     expect(ShortcutKeys.parse(null), isNull);
     const Shortcut shortcut = (
       key: 'KeyS',

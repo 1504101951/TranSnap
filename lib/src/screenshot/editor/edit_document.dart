@@ -147,16 +147,15 @@ ui.Paragraph layoutTextBox({
   Color color = DrawingMetrics.defaultText,
   Paint? foreground,
 }) {
-  final builder =
-      ui.ParagraphBuilder(ui.ParagraphStyle(fontSize: fontSize))
-        ..pushStyle(
-          ui.TextStyle(
-            color: foreground == null ? color : null,
-            foreground: foreground,
-            fontSize: fontSize,
-          ),
-        )
-        ..addText(text.isEmpty ? ' ' : text);
+  final builder = ui.ParagraphBuilder(ui.ParagraphStyle(fontSize: fontSize))
+    ..pushStyle(
+      ui.TextStyle(
+        color: foreground == null ? color : null,
+        foreground: foreground,
+        fontSize: fontSize,
+      ),
+    )
+    ..addText(text.isEmpty ? ' ' : text);
   return builder.build()
     ..layout(ui.ParagraphConstraints(width: width.clamp(1, 4000).toDouble()));
 }
@@ -400,10 +399,7 @@ class EditDocument extends ChangeNotifier {
                 if (annotation.kind == AnnotationKind.sticker) annotation,
             ],
             stickerImages: stickerImages,
-            origin: Offset(
-              padding - srcRect.left,
-              padding - srcRect.top,
-            ),
+            origin: Offset(padding - srcRect.left, padding - srcRect.top),
           );
     ui.Image? image;
     try {
@@ -538,7 +534,11 @@ class EditDocument extends ChangeNotifier {
       math.min((area.right / block).ceil() * block, sourceRect.right),
       math.min((area.bottom / block).ceil() * block, sourceRect.bottom),
     );
-    final tiles = _mosaicImages[source] ??= _rasterMosaic(source, sourceRect, block);
+    final tiles = _mosaicImages[source] ??= _rasterMosaic(
+      source,
+      sourceRect,
+      block,
+    );
     canvas.save();
     canvas.clipPath(clip);
     canvas.drawImageRect(
@@ -605,8 +605,7 @@ class EditDocument extends ChangeNotifier {
     Rect bounds, {
     double opacity = 1,
   }) {
-    final paint = Paint()
-      ..color = annotation.color.withValues(alpha: opacity);
+    final paint = Paint()..color = annotation.color.withValues(alpha: opacity);
     final gradient = annotation.style.gradient;
     if (gradient != null) {
       paint.shader = gradient.shader(
@@ -725,18 +724,17 @@ class EditDocument extends ChangeNotifier {
         final paint =
             _fillPaint(
                 annotation,
-                boundsForPoints(
-                  annotation.points,
-                ).inflate(annotation.strokeWidth / 2),
+                boundsForPoints(annotation.points)
+                    .inflate(annotation.strokeWidth / 2),
                 opacity: annotation.shapeMode == ShapeMode.highlighter
                     ? DrawingMetrics.highlighterOpacity
                     : 1,
               )
               ..strokeWidth = annotation.strokeWidth
-          ..style = PaintingStyle.stroke
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round
-          ..isAntiAlias = true;
+              ..style = PaintingStyle.stroke
+              ..strokeCap = StrokeCap.round
+              ..strokeJoin = StrokeJoin.round
+              ..isAntiAlias = true;
         final path = Path()
           ..moveTo(annotation.points.first.dx, annotation.points.first.dy);
         for (final point in annotation.points.skip(1)) {
@@ -795,7 +793,10 @@ class EditDocument extends ChangeNotifier {
           ..layout(const ui.ParagraphConstraints(width: double.infinity));
     final size = Size(paragraph.maxIntrinsicWidth, paragraph.height);
     if (size.isEmpty) return;
-    final scale = math.min(bounds.width / size.width, bounds.height / size.height);
+    final scale = math.min(
+      bounds.width / size.width,
+      bounds.height / size.height,
+    );
     canvas.save();
     canvas.translate(bounds.center.dx, bounds.center.dy);
     canvas.scale(scale);

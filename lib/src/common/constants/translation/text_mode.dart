@@ -1,12 +1,4 @@
-enum TextMode {
-  translate,
-
-  polish,
-
-  correct,
-
-  explain,
-}
+enum TextMode { translate, polish, correct, explain }
 
 const defaultPrompts = <TextMode, String>{
   TextMode.translate:

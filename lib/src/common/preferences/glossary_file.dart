@@ -77,7 +77,8 @@ GlossaryImport parseGlossaryFile(String text, {required String format}) {
         }
         records = [
           for (final row in csv.skip(1))
-            if (row.$2.length != 1 || row.$2.single.isNotEmpty) (row.$1, row.$2),
+            if (row.$2.length != 1 || row.$2.single.isNotEmpty)
+              (row.$1, row.$2),
         ];
       case 'json':
         final decoded = jsonDecode(source);
