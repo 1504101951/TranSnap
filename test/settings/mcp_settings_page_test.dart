@@ -16,7 +16,7 @@ import 'package:transnap/src/common/widgets/glass/native_glass.dart';
 import 'package:transnap/src/settings/mcp/mcp_platforms.dart';
 import 'package:transnap/src/settings/mcp/mcp_settings_page.dart';
 import 'package:transnap/src/settings/settings_app.dart';
-import 'package:transnap/src/settings/settings_session.dart';
+import 'package:transnap/src/common/constants/settings_page.dart';
 
 import '../support/settings_pages.dart';
 import '../support/mock_channel.dart';
@@ -130,8 +130,8 @@ void main() {
     matching: find.text(text),
   );
 
-  testWidgets('通用分组最后展示，包含服务列表、MCP 和关于，保存与导出子页独立', (tester) async {
-    await open(tester, section: '保存与导出');
+  testWidgets('通用分组最后展示，包含服务列表、MCP 和关于，保存与录制子页独立', (tester) async {
+    await open(tester, section: '保存与录制');
     final general = tester
         .widget<NativeGlassSidebar<SettingsPage>>(
           find.byKey(const ValueKey('settings-sidebar')),
@@ -142,6 +142,7 @@ void main() {
     expect(general.value, isNull);
     expect(general.children.keys, [
       SettingsPage.general,
+      SettingsPage.shortcuts,
       SettingsPage.personalization,
       SettingsPage.services,
       SettingsPage.mcp,
@@ -272,7 +273,7 @@ void main() {
     await tester.tap(copy);
     await tester.pump();
     expect(find.text('已复制'), findsOneWidget);
-    await openSettingsPage(tester, '保存与导出');
+    await openSettingsPage(tester, '保存与录制');
     await tester.tap(settingsSidebarRow('MCP'));
     await tester.pump();
     expect(enabled(tester, 'mcp-copy-config'), isFalse);

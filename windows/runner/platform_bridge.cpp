@@ -21,6 +21,7 @@
 #include "capture_controller.h"
 #include "channel_values.h"
 #include "channel_work.h"
+#include "clipboard.h"
 #include "mcp_host.h"
 #include "credentials.h"
 #include "file_dialogs.h"
@@ -329,13 +330,23 @@ void PlatformBridge::Emit(const EncodableMap& event) {
   }
 }
 
+void PlatformBridge::TranslateClipboard() {
+  const auto text = clipboard::ReadText();
+  if (!uia_selection::IsUsable(text)) {
+    message_window::Show(L"剪贴板中没有文字", L"请先复制文字，再从菜单翻译。", protocol::kAcknowledgeButton,
+                         PrefersDark());
+    return;
+  }
+  capture_->Translate(*text, "剪贴板");
+}
+
 bool PlatformBridge::Automatic() const {
   return Get<bool>(preferences_, protocol::kAutomaticKey).value_or(true);
 }
 
 void PlatformBridge::SetWindowHandlers(std::function<void()> settings_changed,
                                        std::function<void()> history_changed,
-                                       std::function<void()> open_settings,
+                                       std::function<void(std::optional<std::string>)> open_settings,
                                        std::function<void()> appearance_changed,
                                        std::function<void()> app_ready) {
   settings_changed_ = std::move(settings_changed);
@@ -356,23 +367,6 @@ void PlatformBridge::CheckForUpdates() {
           nullptr,
           [this](const std::string& code, const std::string& message, const EncodableValue*) {
             message_window::Show(L"无法检查更新", Utf16FromUtf8(message.empty() ? code : message),
-                                 protocol::kAcknowledgeButton, PrefersDark());
-          },
-          nullptr));
-}
-
-void PlatformBridge::ToggleAutomatic() {
-  platform_->InvokeMethod(
-      protocol::kToggleAutomatic, nullptr,
-      std::make_unique<flutter::MethodResultFunctions<EncodableValue>>(
-          [this](const EncodableValue*) {
-            if (settings_changed_) {
-              settings_changed_();
-            }
-          },
-          [this](const std::string& code, const std::string& message,
-                 const EncodableValue*) {
-            message_window::Show(L"设置未保存", Utf16FromUtf8(message.empty() ? code : message),
                                  protocol::kAcknowledgeButton, PrefersDark());
           },
           nullptr));
@@ -536,7 +530,16 @@ bool PlatformBridge::HandleLocal(const Call& call, Result& result) {
     }
     result->Success(EncodableValue(Utf8FromUtf16(data_directory_.wstring().c_str())));
   } else if (method == protocol::kOpenSettings) {
-    open_settings_();
+    open_settings_(Get<std::string>(args, "page"));
+    result->Success();
+  } else if (method == protocol::kTranslateText) {
+    auto text = Get<std::string>(args, "text");
+    auto source = Get<std::string>(args, "sourceAppName");
+    if (!text || !source) {
+      result->Error(protocol::kBadArgsError, "translateText 需要 text/sourceAppName");
+      return true;
+    }
+    capture_->Translate(*text, *source);
     result->Success();
   } else if (method == protocol::kApplySettings) {
     ApplySettings(args, result);
@@ -648,12 +651,13 @@ bool PlatformBridge::HandleLocal(const Call& call, Result& result) {
   } else if (method == protocol::kReplaceSelection) {
     auto session = Get<std::string>(args, "sessionId");
     auto text = Get<std::string>(args, "text");
-    if (!session || !text) {
-      result->Error(protocol::kBadArgsError, "替换选区需要 sessionId/text");
+    auto focused_only = Get<bool>(args, "focusedOnly");
+    if (!session || !text || !focused_only) {
+      result->Error(protocol::kBadArgsError, "替换选区需要 sessionId/text/focusedOnly");
       return true;
     }
     std::shared_ptr<flutter::MethodResult<EncodableValue>> shared(std::move(result));
-    capture_->Replace(*session, *text, [shared](std::optional<std::string> failure) {
+    capture_->Replace(*session, *text, *focused_only, [shared](std::optional<std::string> failure) {
       shared->Success(failure ? EncodableValue(*failure) : EncodableValue());
     });
   } else if (method == protocol::kShowInputFailure) {
@@ -756,6 +760,10 @@ void PlatformBridge::HandleAppearance(const Call& call, Result result, HWND__* w
 }
 
 EncodableMap PlatformBridge::LoadSettings() const {
+  if (preferences_.empty() && preferences_error_.empty()) {
+    std::string error;
+    windows_system::SetLaunchAtLogin(true, error);
+  }
   EncodableMap settings = preferences_;
   settings[EncodableValue(protocol::kSystemLanguageKey)] =
       EncodableValue(windows_system::SystemLanguage());

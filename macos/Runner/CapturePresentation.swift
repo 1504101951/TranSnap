@@ -9,6 +9,10 @@ enum CapturePresentation {
         live || countingDown || [.recording, .scrolling, .paused].contains(phase)
     }
 
+    static func confirmsDiscard(phase: CapturePhase, kept: Bool) -> Bool {
+        resultPhases.contains(phase) && !kept
+    }
+
     static func hasPendingCapture(discarding: Bool, phase: CapturePhase) -> Bool {
         discarding || ![.idle, .failed].contains(phase)
     }

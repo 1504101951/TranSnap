@@ -500,10 +500,18 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
             onLiveCancel?()
             return false
         }
+        guard acceptsDiscard() else { return false }
         Task { @MainActor in
             await discard()
         }
         return false
+    }
+
+    private func acceptsDiscard() -> Bool {
+        guard CapturePresentation.confirmsDiscard(phase: service.phase, kept: service.resultKept) else { return true }
+        return AlertPresenter.present(
+            title: "放弃这次结果？", info: "结果还没有保存、导出或复制，放弃后无法找回。", buttons: ["返回", "放弃"]
+        ) == .alertSecondButtonReturn
     }
 
     private func discard() async {
@@ -690,7 +698,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
                 case AppConstants.stopCaptureMethod:
                     try await service.stop()
                 case AppConstants.cancelCaptureMethod:
-                    await discard()
+                    if acceptsDiscard() { await discard() }
                 case AppConstants.saveRecordingMethod:
                     let target = try outputURL(.mp4, date: Date())
                     try service.saveVideo(to: target)
@@ -730,6 +738,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
                     guard PNGPasteboard.write(png) else {
                         throw GIFExporter.ExportError(message: "无法复制长图，请重试。")
                     }
+                    service.noteCopied()
                 case AppConstants.saveScreenshotMethod:
                     guard let png = scrollPNG() else {
                         throw GIFExporter.ExportError(message: "当前没有可保存的长图。")
@@ -874,6 +883,7 @@ final class CaptureWindowController: NSObject, NSWindowDelegate {
             try? FileManager.default.removeItem(at: target)
             throw GIFExporter.ExportError(message: "无法复制视频，请重试。")
         }
+        service.noteCopied()
     }
 }
 

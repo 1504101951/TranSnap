@@ -23,7 +23,7 @@ class SpeechPreferences {
   bool autoSummary = false;
   String? summaryServiceId;
   String summaryPrompt = SpeechDefaults.summaryPrompt;
-  bool identifySpeakers = false;
+  bool identifySpeakers = true;
   bool skipRecordingConsent = false;
 
   factory SpeechPreferences.fromMap(Map<Object?, Object?> map) {

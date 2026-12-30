@@ -31,7 +31,7 @@ class AuxiliaryWindow : public Win32Window {
   AuxiliaryWindow(PlatformBridge& bridge, Options options);
   ~AuxiliaryWindow() override;
 
-  bool Open(const char* on_ready = nullptr);
+  bool Open(const char* on_ready = nullptr, flutter::EncodableValue arguments = {});
 
   void Invoke(const char* method, flutter::EncodableValue arguments,
               PlatformBridge::Result result = nullptr);
@@ -65,6 +65,7 @@ class AuxiliaryWindow : public Win32Window {
   std::shared_ptr<char> alive_;
   bool ready_ = false;
   const char* on_ready_ = nullptr;
+  flutter::EncodableValue on_ready_arguments_;
   int appearance_token_ = 0;
   std::unique_ptr<flutter::FlutterViewController> controller_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> startup_;

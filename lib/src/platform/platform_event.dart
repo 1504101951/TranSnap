@@ -33,6 +33,8 @@ sealed class PlatformEvent {
         );
       case BridgeEventTypes.selectionInvalidated:
         return SelectionInvalidated(sessionId: sessionId);
+      case BridgeEventTypes.outsidePressed:
+        return OutsidePressed(sessionId: sessionId);
       case MethodNames.escapePressed:
         return EscapePressed(sessionId: sessionId);
       default:
@@ -68,6 +70,10 @@ final class SelectionCaptured extends PlatformEvent {
 
 final class SelectionInvalidated extends PlatformEvent {
   const SelectionInvalidated({required super.sessionId});
+}
+
+final class OutsidePressed extends PlatformEvent {
+  const OutsidePressed({required super.sessionId});
 }
 
 final class EscapePressed extends PlatformEvent {

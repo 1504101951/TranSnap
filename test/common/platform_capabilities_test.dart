@@ -72,7 +72,7 @@ void main() {
     expect(settingsSidebarRow('翻译'), findsOneWidget);
     expect(find.text('权限'), findsNothing);
     expect(find.byKey(const ValueKey('离线翻译语言')), findsNothing);
-    expect(find.text('登录时启动'), findsOneWidget);
+    expect(settingsSidebarRow('录制'), findsNothing);
 
     await openSettingsPage(tester, '个性化');
     expect(find.text('录制点击特效'), findsNothing);

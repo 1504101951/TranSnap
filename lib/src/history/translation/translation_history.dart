@@ -79,10 +79,6 @@ CREATE TABLE IF NOT EXISTS history_meta (
       CREATE INDEX IF NOT EXISTS history_source_order
       ON translation_history(source_label, completed_at)''');
     database.execute('''
-INSERT INTO history_meta(key, value) VALUES('recording', '1')
-ON CONFLICT(key) DO NOTHING
-''');
-    database.execute('''
 INSERT INTO history_meta(key, value) VALUES('retention_days', '30')
 ON CONFLICT(key) DO NOTHING;
 INSERT INTO history_meta(key, value) VALUES('retention_confirmed', '0')
@@ -201,20 +197,6 @@ ON CONFLICT(key) DO NOTHING;
 
   final void Function()? onChanged;
 
-  bool get recordingEnabled {
-    final rows = database.select(
-      "SELECT value FROM history_meta WHERE key = 'recording'",
-    );
-    return rows.first['value'] == '1';
-  }
-
-  set recordingEnabled(bool value) {
-    database.execute(
-      "INSERT INTO history_meta(key, value) VALUES('recording', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-      [value ? '1' : '0'],
-    );
-  }
-
   @override
   void insert({
     required String sourceText,
@@ -226,7 +208,6 @@ ON CONFLICT(key) DO NOTHING;
     required int completedAt,
     String? sourceLabel,
   }) {
-    if (!recordingEnabled) return;
     try {
       database.execute(
         '''INSERT INTO translation_history(

@@ -58,6 +58,7 @@ Future<ScreenshotSession> _session(
       prepareToolbarMotion: (_) {},
       editDrawingStyle: (_) {},
       openStickerPanel: () {},
+      confirmDiscard: () async => false,
     ),
   );
   addTearDown(session.dispose);

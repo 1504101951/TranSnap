@@ -47,7 +47,7 @@ Windows omits system translation, dictionary definitions, vocabulary, QR and bar
 curl -fsSL https://raw.githubusercontent.com/1504101951/TranSnap/main/scripts/install.sh | bash
 ```
 
-2. Alternatively, download `TranSnap.zip` from GitHub Releases, unzip it, and move `TranSnap.app` to `/Applications/TranSnap.app`, or build and install it with `./scripts/package-and-install-macos.sh`. Grant **Accessibility** and **Screen Recording** permissions in **Settings → General → Permissions & Startup**.
+2. Alternatively, download `TranSnap.zip` from GitHub Releases, unzip it, and move `TranSnap.app` to `/Applications/TranSnap.app`, or build and install it with `./scripts/package-and-install-macos.sh`. Grant **Accessibility** and **Screen Recording** permissions in **Settings → General → Permissions**.
 3. Release builds downloaded in a browser are signed with a local certificate and are not notarized by Apple, so macOS blocks the first launch. Click **Done**, open **System Settings → Privacy & Security**, click **Open Anyway** next to TranSnap under **Security**, enter your login password, and click **Open Anyway** again. Alternatively, remove the download quarantine flag in Terminal and launch the app directly:
 
 ```bash
@@ -56,7 +56,7 @@ xattr -dr com.apple.quarantine /Applications/TranSnap.app
 
 ### In-App Updates
 
-Open **Settings → System Settings → About** to see the installed version, toggle automatic checks, or select **Check for Updates**. You can also check from the macOS menu bar or Windows tray. By default, TranSnap checks GitHub at startup and every 24 hours. Turn automatic checks off to check only on request.
+Open **Settings → General → About** to see the installed version or select **Check for Updates**. You can also check from the macOS menu bar or Windows tray. TranSnap also checks GitHub automatically at startup and every 24 hours.
 
 Select Update to download, verify, install, and restart. Finish any capture and save or discard recordings and scrolling screenshots first. Windows blocks installation while a capture or result is pending. On macOS, handle pending work yourself before updating.
 
@@ -72,6 +72,8 @@ The defaults below apply to macOS. On Windows, set global shortcuts and toolbar 
 | Replace input / Translate selection | `⌃ + ⌥ + R` |
 | Region capture & recording | `⌃ + ⌥ + S` |
 
+Change every global shortcut in **Settings → General → Shortcuts** (设置 → 通用 → 快捷键).
+
 ---
 
 ## See It in Action
@@ -84,7 +86,7 @@ The defaults below apply to macOS. On Windows, set global shortcuts and toolbar 
 
 ![Selection translation](docs/media/feature-selection-translation.gif)
 
-Select text and press the global shortcut. The card appears next to the selection without taking focus; `Esc` closes it.
+Select text and press the global shortcut. The card appears next to the selection without taking focus. Click outside it or press `Esc` to close it. Once pinned, it closes only with `Esc` or the close button.
 
 </td>
 <td width="50%" valign="top">
@@ -146,19 +148,20 @@ Record a region with click effects, trim it in the result window, then save MP4 
 
 ### 1. Global Selection Translation & Writing Tools
 - **Zero-Focus Disruption**: Trigger translation from any app via mouse selection or global hotkeys—results appear in a non-activating floating card near your selection.
-- **Four Processing Modes**: Switch seamlessly between **Translate**, **Polish**, **Correct**, and **Explain**, or retry with an alternate translation service per card.
+- **Four Processing Modes**: Switch seamlessly between **Translate**, **Polish**, **Correct**, and **Explain**, or retry with an alternate translation service per card. After Polish or Correct, choose **替换原文** (replace source) to write the result back to the input.
+- **Clipboard Translation**: For text you cannot select, copy it and choose **翻译剪贴板文字** (translate clipboard text) from the menu bar or tray.
 - **Adaptive Card Layouts**: Side-by-side comparison with paragraph alignment (`720×420`) for sentences and a dedicated dictionary view for single words, complete with offline TTS and **Vocabulary** bookmarking.
 - **Inline Input Translation**: Trigger the shortcut in an editable field and the finished translation replaces the source in place; on failure the text stays unchanged and the reason appears near the selection.
 - **Flexible Providers**: Works out of the box with on-device system translation and zero-config web translation, plus configurable OpenAI-compatible endpoints, cloud translation APIs, and custom glossaries.
 
 ### 2. Screen Capture, Editing & Live Translation
 - **Region Capture & Annotation**: Interactive cropping, outlined or filled rectangles and circles, arrows, numbered markers, pens/highlighter/mosaic, rich text, color picker, ruler, custom stickers, and gradient beautification. Pin captures to your desktop or run local **Vision OCR** and barcode/QR decoding.
-- **Favorites & Full Toolbar** Each capture opens with Favorites. Each group has 12 slots mapped to the physical number-row keys `1–9`, `0`, `-`, and `=`. The first 11 favorites run from Capture to Save, leaving `=` empty. Empty slots and hidden tools take up no space. Other tools keep their assigned keys. Drag tools and edit submenus and modifier groups in **Settings → Screenshot → Toolbar**. The default macOS groups (`⌘` and `⌥`) start empty. When a modifier group has visible tools, press `Tab` once or double-click the drag handle to expand or collapse the full toolbar.
+- **Favorites & Full Toolbar** Each capture opens with Favorites. Each group has 12 slots mapped to the physical number-row keys `1–9`, `0`, `-`, and `=`. The first 11 favorites run from Capture to Save, leaving `=` empty. Empty slots and hidden tools take up no space. Other tools keep their assigned keys. Drag tools and edit submenus and modifier groups in **Settings → Screenshot → Actions & Toolbar** (操作与工具栏). The default macOS groups (`⌘` and `⌥`) start empty. When a modifier group has visible tools, press `Tab` once or double-click the drag handle to expand or collapse the full toolbar.
 - **Screen Recording & Export**: Record regions, windows, or entire apps with countdown timers, trim clips in a unified 52pt result window, and export to **MP4**, **GIF**, or **APNG**. **WebM** export is available on macOS only.
 - **Scrolling Capture & Image Tools**: Stitch long pages manually or with accessibility auto-scrolling, and stitch, split, or pixel-diff images in **History → Screenshots** (历史记录 → 截图).
 - **Live Region Translation**: Continuously OCR and render real-time translated overlays above an active region or window, skipping recognition while the picture stays the same.
 
-Open **History** (历史记录) from the menu bar, the macOS app menu, or the Windows tray. Its sections are **Translation**, **Vocabulary**, **Screenshots**, and **Recordings**, depending on platform support. **Settings → Speech → Recording** shows the three most recent recordings. Select a recording to open its details or choose **All Recordings** to view the full list.
+Open **History** (历史记录) from the menu bar, the macOS app menu, or the Windows tray. Its sections are **Translation**, **Vocabulary**, **Screenshots**, and **Recordings**, depending on platform support. **Settings → Speech → Recording** shows the two most recent recordings. Select a recording to open its details or choose **All Recordings** to view the full list.
 
 Live captions show the previous sentence above the current one. A partial sentence is finalized after five seconds or when it exceeds one line. Windows on-device recognition displays complete phrases after a pause or at the five-second limit.
 
@@ -197,7 +200,7 @@ Where no UI elements are exposed, such as a canvas, the model clicks and drags b
 | `act` | Use `click`, `type_text`, `press_key`, or `scroll` to interact with the UI. |
 | `drag` | Drag between endpoints or draw curves and multiple strokes along an SVG path. |
 
-**Settings → System Settings → MCP → Allow computer control** has three modes.
+**Settings → General → MCP → Allow computer control** has three modes.
 
 - **Off (default)** allows discovery, capture, OCR, and accessibility queries. App launches, quits, and input actions are blocked.
 - **Ask** prompts once per app per session before opening, quitting, or controlling it. The prompt expires after 30 seconds.
@@ -207,7 +210,7 @@ Captures and queries filter excluded and sensitive apps. Core system apps are pr
 
 Setup:
 
-1. Choose the control mode in **Settings → System Settings → MCP**. On macOS, capture, OCR, and UI inspection require Screen Recording or Accessibility permission.
+1. Choose the control mode in **Settings → General → MCP**. On macOS, capture, OCR, and UI inspection require Screen Recording or Accessibility permission.
 2. Click **复制客户端配置** (copy client config), or click **安装** (install) for your client on the **接入平台** (platforms) card. Claude Code, Codex, and Grok register through their CLIs. Claude Desktop and Pi Agent use `mcpServers.transnap` in `claude_desktop_config.json` and `~/.pi/agent/mcp.json`, respectively. DeepSeek Harness uses `$DSH_HOME/cordis.patch.yml`, under `~/.dsh/` by default. File-based installs back up existing configs as `.bak`.
 3. If the page shows **路径已变化** (path changed) after you move the app, click **重新安装** (reinstall) to refresh the config.
 4. For clients that support Agent Skills, copy the repository’s `skills/transnap/` folder into the client’s skills directory. In Pi Agent, you can also run `pi --skill ./skills/transnap` from the repository root. With MCP connected, invoke the `transnap` skill and ask, for example, “Draw a circle on the current canvas and show me the result.” For coordinate mapping and multi-stroke examples, see the [TranSnap skill](skills/transnap/SKILL.md).

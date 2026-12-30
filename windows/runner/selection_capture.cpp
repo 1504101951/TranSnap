@@ -34,7 +34,8 @@ void CALLBACK ForegroundProc(HWINEVENTHOOK, DWORD, HWND window, LONG, LONG, DWOR
 }
 
 bool IsExplicit(const std::string& gesture) {
-  return gesture == protocol::kHotkeyGesture || gesture == protocol::kInputHotkeyGesture;
+  return gesture == protocol::kHotkeyGesture || gesture == protocol::kInputHotkeyGesture ||
+         gesture == protocol::kProvidedTextGesture;
 }
 
 std::string NewSessionId() {
@@ -61,6 +62,15 @@ SelectionCapture::SelectionCapture(Delegate delegate)
       delegate_.request,
       delegate_.automatic,
       [this](const std::string& gesture) { Capture(gesture); },
+      [this]() {
+        if (!retains_result_ || recognition_ || !session_) {
+          return;
+        }
+        delegate_.emit(EncodableMap{
+            {EncodableValue("type"), EncodableValue(protocol::kOutsidePressedEvent)},
+            {EncodableValue("sessionId"), EncodableValue(*session_)},
+        });
+      },
       [this](const char* event_type) { Cancel(event_type); },
       [this]() { Validate(); },
       delegate_.overlay_contains,
@@ -265,6 +275,12 @@ void SelectionCapture::Recognized(const std::string& capture_id, const std::stri
   Emit(protocol::kShowRecognizedText, ::GetCurrentProcessId(), {}, text, nullptr, {}, {}, capture_id);
 }
 
+void SelectionCapture::Translate(const std::string& text, const std::string& source_name) {
+  ++generation_;
+  StopObserving();
+  Emit(protocol::kProvidedTextGesture, ::GetCurrentProcessId(), source_name, text, nullptr, {}, {});
+}
+
 void SelectionCapture::Emit(const std::string& gesture, unsigned long process,
                             const std::string& source_name, const std::string& text,
                             const char* read_failure,
@@ -278,7 +294,7 @@ void SelectionCapture::Emit(const std::string& gesture, unsigned long process,
   session_ = std::make_shared<const std::string>(NewSessionId());
   source_process_ = process;
   recognition_ = !capture_id.empty();
-  retains_result_ = recognition_;
+  retains_result_ = recognition_ || gesture == protocol::kProvidedTextGesture;
   input_anchor_ = anchor;
   input_selection_ = input_selection;
   if (anchor) {
@@ -421,18 +437,18 @@ struct SelectionCapture::Replacement {
   }
 };
 
-void SelectionCapture::Replace(const std::string& session_id, const std::string& text,
+void SelectionCapture::Replace(const std::string& session_id, const std::string& text, bool focused_only,
                                std::function<void(std::optional<std::string> failure)> done) {
   Replacement replacement{{session_, session_id, source_process_}, alive_, text, std::move(done)};
   if (!replacement.Ready()) {
     return;
   }
-  main_thread::Background([this, replacement, selection = input_selection_]() {
+  main_thread::Background([this, replacement, focused_only, selection = input_selection_]() {
     if (!replacement.Ready()) {
       return;
     }
     auto facts = uia_selection::Facts(replacement.target.process, selection);
-    main_thread::Post([this, replacement, facts]() {
+    main_thread::Post([this, replacement, focused_only, facts]() {
       if (!replacement.Ready()) {
         return;
       }
@@ -446,6 +462,7 @@ void SelectionCapture::Replace(const std::string& session_id, const std::string&
           {EncodableValue("focusIsSelection"), EncodableValue(facts.focus_is_selection)},
           {EncodableValue("focusIsTextInput"), EncodableValue(facts.focus_is_text_input)},
           {EncodableValue("focusIsSecure"), EncodableValue(facts.focus_is_secure)},
+          {EncodableValue("focusedOnly"), EncodableValue(focused_only)},
       };
       delegate_.request(
           protocol::kPasteTarget, EncodableValue(request),

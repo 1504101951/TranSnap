@@ -53,7 +53,7 @@ void main() {
     initial.primaryLanguage = 'en';
     initial.excludedApps.clear();
     final draft = controller.current;
-    draft.automatic = false;
+    draft.automatic = true;
     draft.excludedApps.clear();
     final snapshot = await controller.handle(
       const MethodCall(DartEngineMethodNames.getSettings),
@@ -61,16 +61,19 @@ void main() {
     (snapshot[PreferenceKeys.excludedApps] as Map).clear();
 
     expect(controller.current.primaryLanguage, 'zh-CN');
-    expect(controller.current.automatic, isTrue);
+    expect(controller.current.automatic, isFalse);
     expect(controller.current.excludedApps, {'com.example.editor': '编辑器'});
     expect(snapshot['revision'], 0);
     expect(saved.existsSync(), isFalse);
 
     final committed = await controller.handle(
-      const MethodCall(MethodNames.toggleAutomatic),
+      MethodCall(MethodNames.saveRecordingOptions, {
+        PreferenceKeys.recordingDelay: 5,
+        PreferenceKeys.recordingClickEffectEnabled: true,
+      }),
     ) as Map;
     expect(committed['revision'], 1);
-    expect(controller.current.automatic, isFalse);
+    expect(controller.current.recordingDelay, 5);
     expect(controller.current.primaryLanguage, 'zh-CN');
     expect(controller.current.excludedApps, {'com.example.editor': '编辑器'});
     final persisted = jsonDecode(saved.readAsStringSync()) as Map;
@@ -283,10 +286,15 @@ void main() {
     saved.parent.deleteSync();
     final obstruction = File(saved.parent.path)..writeAsStringSync('occupied');
     await expectLater(
-      controller.handle(const MethodCall(MethodNames.toggleAutomatic)),
+      controller.handle(
+        MethodCall(MethodNames.saveRecordingOptions, {
+          PreferenceKeys.recordingDelay: 5,
+          PreferenceKeys.recordingClickEffectEnabled: true,
+        }),
+      ),
       throwsA(isA<FileSystemException>()),
     );
-    expect(controller.current.automatic, isTrue);
+    expect(controller.current.recordingDelay, 0);
     final failed = await controller.handle(
       const MethodCall(DartEngineMethodNames.getSettings),
     ) as Map;
@@ -296,13 +304,16 @@ void main() {
     obstruction.deleteSync();
     saved.parent.createSync();
     final recovered = await controller.handle(
-      const MethodCall(MethodNames.toggleAutomatic),
+      MethodCall(MethodNames.saveRecordingOptions, {
+        PreferenceKeys.recordingDelay: 5,
+        PreferenceKeys.recordingClickEffectEnabled: true,
+      }),
     ) as Map;
     expect(recovered['revision'], 1);
-    expect(controller.current.automatic, isFalse);
+    expect(controller.current.recordingDelay, 5);
     expect(
-      jsonDecode(saved.readAsStringSync())[PreferenceKeys.automatic],
-      isFalse,
+      jsonDecode(saved.readAsStringSync())[PreferenceKeys.recordingDelay],
+      5,
     );
   });
 
@@ -339,13 +350,21 @@ void main() {
     );
   });
 
-  test('连续菜单切换按提交顺序读取最新状态，失败校验不占用修订', () async {
+  test('连续提交按顺序读取最新状态，失败校验不占用修订', () async {
     final changes = await Future.wait([
-      controller.handle(const MethodCall(MethodNames.toggleAutomatic)),
-      controller.handle(const MethodCall(MethodNames.toggleAutomatic)),
+      controller.handle(
+        MethodCall(MethodNames.saveRecordingOptions, {
+          PreferenceKeys.recordingDelay: 5,
+          PreferenceKeys.recordingClickEffectEnabled: true,
+        }),
+      ),
+      controller.handle(
+        const MethodCall(DartEngineMethodNames.selectFontSet, 'bookish'),
+      ),
     ]);
-    expect((changes[0] as Map)[PreferenceKeys.automatic], isFalse);
-    expect((changes[1] as Map)[PreferenceKeys.automatic], isTrue);
+    expect((changes[0] as Map)[PreferenceKeys.recordingDelay], 5);
+    expect((changes[1] as Map)[PreferenceKeys.recordingDelay], 5);
+    expect((changes[1] as Map)[PreferenceKeys.fontSet], 'bookish');
     expect((changes[1] as Map)['revision'], 2);
 
     await expectLater(
@@ -397,7 +416,9 @@ void main() {
           platform: _FileSettingsPlatform(saved),
           verifier: const DefaultTranslationServiceVerifier(),
           onSaved: (_) {},
-        ).handle(const MethodCall(DartEngineMethodNames.checkSystemTranslation));
+        ).handle(
+          const MethodCall(DartEngineMethodNames.checkSystemTranslation),
+        );
 
     test('设置次要语言时检查双向，只列出未安装的语言对并给出下载位置', () async {
       nativeStatuses({'en>zh-CN': 'supported'});
@@ -493,5 +514,6 @@ class _PendingVerifier implements TranslationServiceVerifier {
     required Map<String, String> credentials,
     required String prompt,
     required bool thinking,
+    required bool semanticPairs,
   }) => result.future;
 }

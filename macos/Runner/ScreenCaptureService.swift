@@ -43,12 +43,9 @@ enum ScreenCaptureService {
     }
 
     @MainActor
-    static func captureActiveDisplay(displayID: CGDirectDisplayID?, showsCursor: Bool) async throws -> FreezeFrame {
+    static func captureActiveDisplay(showsCursor: Bool) async throws -> FreezeFrame {
         let mouse = NSEvent.mouseLocation
-        let screen = displayID == nil
-            ? (NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main)
-            : NSScreen.screens.first { $0.displayID == displayID }
-        guard let screen else {
+        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main else {
             throw NSError(
                 domain: AppConstants.errorDomain,
                 code: 10,
@@ -74,17 +71,14 @@ enum ScreenCaptureService {
                 userInfo: [NSLocalizedDescriptionKey: "截图像素格式不受支持。"]
             )
         }
-        var windowCrop: NSRect?
-        if displayID == nil {
-            let cropStart = ContinuousClock.now
-            windowCrop = CaptureGeometry.frontmostWindowPixelCrop(
-                displayFrame: screen.frame,
-                pixelWidth: image.width,
-                pixelHeight: image.height,
-                excludedWindowIDs: DisplayCapture.excludedWindowIDs(includingLiveOverlay: true)
-            )
-            PerformanceLog.record("screenshot-window-crop", since: cropStart)
-        }
+        let cropStart = ContinuousClock.now
+        let windowCrop = CaptureGeometry.frontmostWindowPixelCrop(
+            displayFrame: screen.frame,
+            pixelWidth: image.width,
+            pixelHeight: image.height,
+            excludedWindowIDs: DisplayCapture.excludedWindowIDs(includingLiveOverlay: true)
+        )
+        PerformanceLog.record("screenshot-window-crop", since: cropStart)
         return FreezeFrame(
             displayID: screenNumber,
             scale: scale,

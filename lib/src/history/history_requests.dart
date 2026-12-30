@@ -55,12 +55,6 @@ Object? handleHistoryRequest(TranslationHistoryStore history, MethodCall call) {
     case DartEngineMethodNames.clearHistory:
       history.clear();
       return null;
-    case DartEngineMethodNames.historyRecording:
-      return history.recordingEnabled;
-    case DartEngineMethodNames.setHistoryRecording:
-      final map = Map<Object?, Object?>.from(call.arguments as Map);
-      history.recordingEnabled = map['enabled'] == true;
-      return null;
     default:
       throw MissingPluginException('未知历史操作：${call.method}');
   }

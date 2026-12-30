@@ -20,10 +20,18 @@ Finder settingsContentScrollable() => find
     .first;
 
 Future<void> openSettingsPage(WidgetTester tester, String label) async {
-  if (label == '录制') {
+  if (label == '保存与录制') {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+  }
+  if (label == '开发者模式') {
+    await openSettingsPage(tester, '关于');
+    final header = find.text(label);
+    await tester.ensureVisible(header);
+    await tester.tap(header);
+    await tester.pumpAndSettle();
+    return;
   }
   final row = settingsSidebarRow(label);
   if (row.hitTestable().evaluate().isEmpty) {

@@ -144,14 +144,6 @@ class SettingsController {
             }),
             {},
           );
-        case MethodNames.toggleAutomatic:
-          return _save(
-            AppSettings.fromMap({
-              ..._current.toMap(),
-              PreferenceKeys.automatic: !_current.automatic,
-            }),
-            {},
-          );
         default:
           throw MissingPluginException('未知设置操作：${call.method}');
       }
@@ -188,12 +180,14 @@ class SettingsController {
       final saved = savedService();
       final prompt = _current.prompts[TextMode.translate]!;
       final thinking = _current.thinking[TextMode.translate]!;
+      final semanticPairs = _current.semanticPairs;
       return (
         run: () => serviceVerifier.testService(
           config: config,
           credentials: credentials,
           prompt: prompt,
           thinking: thinking,
+          semanticPairs: semanticPairs,
         ),
         applicable: () => mapEquals(saved, savedService()),
       );

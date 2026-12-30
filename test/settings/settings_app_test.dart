@@ -51,7 +51,7 @@ void main() {
         _ => null,
       },
     );
-    setTestWindowSize(tester, const Size(800, 480));
+    setTestWindowSize(tester, const Size(800, 400));
     final capabilities = PlatformCapability.values.toSet();
     await tester.pumpWidget(SettingsApp(capabilities: capabilities));
     await tester.pumpAndSettle();
@@ -111,7 +111,7 @@ void main() {
       SettingsApp(capabilities: PlatformCapability.values.toSet()),
     );
     await tester.pumpAndSettle();
-    await openSettingsPage(tester, '快捷键');
+    await openSettingsPage(tester, '开发者模式');
     await tester.tap(
       find.descendant(
         of: find.byWidgetPredicate(
@@ -136,9 +136,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester
-          .widget<NativeGlassSwitch>(find.byType(NativeGlassSwitch).first)
+          .widget<NativeGlassSwitchTile>(
+            find.byWidgetPredicate(
+              (w) => w is NativeGlassSwitchTile && w.title == '仅使用快捷键',
+            ),
+          )
           .value,
-      isTrue,
+      isFalse,
     );
     await openSettingsPage(tester, '语言与服务');
     expect(find.text('简体中文'), findsOneWidget);
@@ -157,12 +161,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('日本語'), findsOneWidget);
     expect(await _windowState(), isNotNull);
-    await openSettingsPage(tester, '快捷键');
+    await openSettingsPage(tester, '开发者模式');
     expect(
       tester
-          .widget<NativeGlassSwitch>(find.byType(NativeGlassSwitch).first)
+          .widget<NativeGlassSwitchTile>(
+            find.byWidgetPredicate(
+              (w) => w is NativeGlassSwitchTile && w.title == '仅使用快捷键',
+            ),
+          )
           .value,
-      isFalse,
+      isTrue,
     );
   });
 
@@ -191,7 +199,7 @@ void main() {
       SettingsApp(capabilities: PlatformCapability.values.toSet()),
     );
     await tester.pumpAndSettle();
-    await openSettingsPage(tester, '工具栏');
+    await openSettingsPage(tester, '操作与工具栏');
     final purpose = find.byTooltip('已用于全局翻译');
     expect(purpose, findsOneWidget);
     expect(
@@ -288,8 +296,9 @@ void main() {
 
     await tester.pumpWidget(const SettingsApp(capabilities: {}));
     await tester.pumpAndSettle();
-    expect(find.text('启动'), findsNWidgets(2));
-    expect(find.text('权限与启动'), findsNothing);
+    expect(find.text('语言与服务'), findsNWidgets(2));
+    expect(settingsSidebarRow('权限'), findsNothing);
+    expect(settingsSidebarRow('录制'), findsNothing);
     await openSettingsPage(tester, '快捷键');
     for (final button in [global, input]) {
       expect(
@@ -330,7 +339,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await openSettingsPage(tester, '快捷键');
-    expect(find.text('清除'), findsNothing);
+    expect(clearInput, findsNothing);
   });
 
   testWidgets('添加服务、测试草稿、默认切换和删除通过保存形成实际状态', (tester) async {
@@ -400,7 +409,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(MenuItemButton, '百度翻译'));
     await tester.pumpAndSettle();
-    await openSettingsPage(tester, '快捷键');
+    await openSettingsPage(tester, '开发者模式');
     await tester.tap(
       find.descendant(
         of: find.byWidgetPredicate(
@@ -411,7 +420,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(state[PreferenceKeys.defaultServiceId], credentialIds.single);
-    expect(state[PreferenceKeys.automatic], false);
+    expect(state[PreferenceKeys.automatic], true);
     expect(find.text('已自动保存'), findsNothing);
     await openSettingsPage(tester, '服务列表');
     await tester.ensureVisible(find.byTooltip('删除 百度翻译'));
@@ -428,63 +437,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(state[PreferenceKeys.services], isEmpty);
     expect(state[PreferenceKeys.defaultServiceId], ServiceConfig.builtinId);
-  });
-
-  testWidgets('侧边栏底部「在 GitHub 点星」打开仓库且不切换子页，打不开或被拒绝时提示「无法打开链接」', (
-    tester,
-  ) async {
-    const channel = MethodChannel(ChannelNames.settings);
-    Object? outcome = true;
-    Object? opened;
-    mockChannel(channel, (call) async {
-      if (call.method == MethodNames.openLink) {
-        opened = call.arguments;
-        if (outcome case final PlatformException error) throw error;
-        return outcome;
-      }
-      if (call.method == DartEngineMethodNames.checkSystemTranslation) {
-        return languagePackInstalledStatus;
-      }
-      if (call.method == MethodNames.systemStatus) {
-        return {'accessibility': true, 'loginItems': 'enabled'};
-      }
-      if (call.method == DartEngineMethodNames.getSettings) {
-        return defaultSettingsSnapshot;
-      }
-      return null;
-    });
-    tester.view.physicalSize = const Size(680, 480);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      SettingsApp(capabilities: PlatformCapability.values.toSet()),
-    );
-    await tester.pumpAndSettle();
-
-    final star = find.widgetWithText(TextButton, '在 GitHub 点星');
-    final rect = tester.getRect(star);
-    expect(rect, const Rect.fromLTWH(12, 480 - 12 - 28, 200 - 24, 28));
-    await tester.drag(find.text('快捷键'), const Offset(0, -200));
-    await tester.pumpAndSettle();
-    expect(tester.getRect(star), rect);
-    expect(tester.getSemantics(star).flagsCollection.isButton, isTrue);
-
-    await tester.tap(star);
-    await tester.pumpAndSettle();
-    expect(opened, {'url': 'https://github.com/1504101951/TranSnap'});
-    expect(find.text('登录时启动'), findsOneWidget);
-    expect(find.text('无法打开链接'), findsNothing);
-
-    for (final failure in [false, PlatformException(code: 'bad_args')]) {
-      outcome = failure;
-      await openSettingsPage(tester, '个性化');
-      await openSettingsPage(tester, '排除应用');
-      expect(find.text('无法打开链接'), findsNothing);
-      await tester.tap(star);
-      await tester.pumpAndSettle();
-      expect(find.text('无法打开链接'), findsOneWidget);
-    }
-    expect(tester.takeException(), isNull);
   });
 
   testWidgets('侧边栏：点选二级行切换子页并显示标题，一级标签不切换，切换保留未保存草稿', (tester) async {
@@ -519,27 +471,24 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('权限与启动'), findsNWidgets(2));
+    expect(find.text('权限'), findsNWidgets(3));
     expect(find.text('通用'), findsOneWidget);
-    expect(find.text('登录时启动'), findsOneWidget);
+    expect(find.text('登录时启动'), findsNothing);
     expect(find.text('屏幕录制'), findsOneWidget);
     expect(find.text('翻译语言'), findsNothing);
     expect(find.text('截图目录'), findsNothing);
     for (final label in [
       '通用',
-      '权限与启动',
+      '权限',
       '个性化',
       '翻译',
       '语言与服务',
       '服务列表',
       '快捷键',
-      '排除应用',
       '截图',
-      '保存与导出',
-      '录制',
-      '操作',
+      '保存与录制',
+      '操作与工具栏',
       '贴纸',
-      '工具栏',
       'MCP',
       '关于',
     ]) {
@@ -552,16 +501,38 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(settingsSidebarRow('截图'));
     await tester.pumpAndSettle();
-    expect(find.text('登录时启动'), findsOneWidget);
+    expect(find.text('屏幕录制'), findsOneWidget);
     expect(find.text('翻译'), findsOneWidget);
     expect(find.text('截图'), findsOneWidget);
 
     await openSettingsPage(tester, '快捷键');
     expect(find.text('快捷键'), findsNWidgets(2));
-    expect(find.text('登录时启动'), findsNothing);
-    expect(find.text('仅使用快捷键'), findsOneWidget);
-    expect(find.byKey(const ValueKey('全局翻译快捷键')), findsOneWidget);
+    expect(find.text('屏幕录制'), findsNothing);
+    expect(find.text('仅使用快捷键'), findsNothing);
+    for (final shortcut in [
+      '全局翻译快捷键',
+      '输入翻译快捷键',
+      '区域截图快捷键',
+      '实时字幕快捷键',
+      '开始/停止录音快捷键',
+    ]) {
+      expect(find.byKey(ValueKey(shortcut)), findsOneWidget);
+    }
     expect(find.text('翻译语言'), findsNothing);
+
+    await openSettingsPage(tester, '开发者模式');
+    for (final title in [
+      '登录时启动',
+      '仅使用快捷键',
+      '记录截图历史',
+      '实时翻译时同时录制',
+      '截图包含鼠标指针',
+      '录制包含点击特效',
+      '录音后自动转文字',
+      '说话人区分',
+    ]) {
+      expect(find.text(title), findsOneWidget);
+    }
     await tester.tap(
       find.descendant(
         of: find.byWidgetPredicate(
@@ -576,8 +547,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('仅使用快捷键'), findsOneWidget);
 
-    await openSettingsPage(tester, '保存与导出');
-    expect(find.text('保存与导出'), findsNWidgets(2));
+    await openSettingsPage(tester, '保存与录制');
+    expect(find.text('保存与录制'), findsNWidgets(2));
     expect(find.text('截图目录'), findsOneWidget);
     expect(find.text('/tmp/shots'), findsOneWidget);
     expect(find.text('仅使用快捷键'), findsNothing);
@@ -585,14 +556,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('/tmp/chosen'), findsOneWidget);
 
-    await openSettingsPage(tester, '录制');
-    expect(find.text('实时翻译时同时录制'), findsOneWidget);
-    expect(find.text('截图目录'), findsNothing);
+    expect(find.text('录制点击特效'), findsOneWidget);
 
-    await openSettingsPage(tester, '操作');
-    expect(find.byKey(const ValueKey('区域截图快捷键')), findsOneWidget);
-
-    await openSettingsPage(tester, '工具栏');
+    await openSettingsPage(tester, '操作与工具栏');
+    expect(find.byKey(const ValueKey('区域截图快捷键')), findsNothing);
     expect(find.byType(Dialog), findsNothing);
     expect(
       find.byKey(const ValueKey('toolbar-favorite-cell-screenshot-tool-text')),
@@ -601,12 +568,16 @@ void main() {
     expect(find.text('增大字号'), findsNothing);
     expect(find.text('在 Finder 中显示'), findsNothing);
 
-    await openSettingsPage(tester, '快捷键');
+    await openSettingsPage(tester, '开发者模式');
     expect(
       tester
-          .widget<NativeGlassSwitch>(find.byType(NativeGlassSwitch).first)
+          .widget<NativeGlassSwitchTile>(
+            find.byWidgetPredicate(
+              (w) => w is NativeGlassSwitchTile && w.title == '仅使用快捷键',
+            ),
+          )
           .value,
-      isTrue,
+      isFalse,
     );
     await openSettingsPage(tester, '语言与服务');
     expect(find.text('翻译语言'), findsOneWidget);
@@ -637,7 +608,7 @@ void main() {
       SettingsApp(capabilities: PlatformCapability.values.toSet()),
     );
     await tester.pumpAndSettle();
-    await openSettingsPage(tester, '保存与导出');
+    await openSettingsPage(tester, '保存与录制');
     expect(find.text('截图目录'), findsOneWidget);
     expect(find.text('系统图片目录/截图'), findsOneWidget);
     expect(find.text('每次询问'), findsNothing);
@@ -678,7 +649,7 @@ void main() {
       SettingsApp(capabilities: PlatformCapability.values.toSet()),
     );
     await tester.pumpAndSettle();
-    await openSettingsPage(tester, '保存与导出');
+    await openSettingsPage(tester, '保存与录制');
     expect(find.text('15 fps'), findsOneWidget);
     expect(tester.widget<TextField>(width).controller!.text, isEmpty);
     expect(tester.takeException(), isNull);
@@ -914,7 +885,7 @@ void main() {
       SettingsApp(capabilities: PlatformCapability.values.toSet()),
     );
     await tester.pumpAndSettle();
-    await openSettingsPage(tester, '操作');
+    await openSettingsPage(tester, '操作与工具栏');
     final scrollable = settingsContentScrollable();
     await tester.scrollUntilVisible(
       find.text('复制图片'),
@@ -1048,7 +1019,7 @@ void main() {
       SettingsApp(capabilities: PlatformCapability.values.toSet()),
     );
     await tester.pumpAndSettle();
-    await openSettingsPage(tester, '操作');
+    await openSettingsPage(tester, '操作与工具栏');
     await tester.scrollUntilVisible(
       find.text('手动滚动'),
       150,
@@ -1063,7 +1034,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
   testWidgets(
-    '截图录制页：指针开关默认关闭，「录制包含点击特效」默认关闭可自动保存，同页下方 6 种样式可选并保存，个性化页不再出现（#105、#143）',
+    '开发者模式：指针开关默认关闭，「录制包含点击特效」默认开启，修改自动保存；录制页 6 种样式可选并保存（#105、#143）',
     (tester) async {
       const channel = MethodChannel(ChannelNames.settings);
       var state = {...defaultSettingsSnapshot};
@@ -1089,7 +1060,7 @@ void main() {
         SettingsApp(capabilities: PlatformCapability.values.toSet()),
       );
       await tester.pumpAndSettle();
-      await openSettingsPage(tester, '录制');
+      await openSettingsPage(tester, '开发者模式');
 
       final cursorTile = find.byWidgetPredicate(
         (w) => w is NativeGlassSwitchTile && w.title == '截图包含鼠标指针',
@@ -1117,7 +1088,7 @@ void main() {
         200,
         scrollable: settingsContentScrollable(),
       );
-      expect(tester.widget<NativeGlassSwitchTile>(effectTile).value, isFalse);
+      expect(tester.widget<NativeGlassSwitchTile>(effectTile).value, isTrue);
       expect(find.text('区分右键与拖动轨迹'), findsNothing);
       await tester.tap(
         find.descendant(
@@ -1126,8 +1097,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(state[PreferenceKeys.recordingClickEffectEnabled], isTrue);
+      expect(state[PreferenceKeys.recordingClickEffectEnabled], isFalse);
 
+      await openSettingsPage(tester, '保存与录制');
       await tester.scrollUntilVisible(
         find.byKey(const Key('click-effect-liquid')),
         200,
@@ -1224,7 +1196,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('内置说话人模型可离线启用，菜单不提供下载、导入和卸载', (tester) async {
+  testWidgets('内置说话人模型默认启用，关闭后可重新启用，菜单不提供下载、导入和卸载', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
     setTestWindowSize(tester, const Size(960, 800));
     var state = <String, Object?>{...defaultSettingsSnapshot};
@@ -1263,8 +1235,18 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await openSettingsPage(tester, '录音');
-    await tester.tap(find.byKey(const ValueKey('diarization-set-trigger')));
+    await openSettingsPage(tester, '开发者模式');
+    final trigger = find.byKey(const ValueKey('diarization-set-trigger'));
+    expect(
+      find.descendant(of: trigger, matching: find.text('FluidAudio')),
+      findsOneWidget,
+    );
+    await tester.tap(trigger);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('按录音来源标注'));
+    await tester.pumpAndSettle();
+    expect(state[PreferenceKeys.identifySpeakers], isFalse);
+    await tester.tap(trigger);
     await tester.pumpAndSettle();
     expect(find.text('内置'), findsOneWidget);
     expect(find.text('从文件夹导入…'), findsNothing);
@@ -1367,7 +1349,7 @@ void main() {
       const SettingsApp(capabilities: {PlatformCapability.speech}),
     );
     await tester.pumpAndSettle();
-    await openSettingsPage(tester, '实时字幕');
+    await openSettingsPage(tester, '识别与字幕');
     expect(find.text('自动（English）'), findsOneWidget);
     await tester.tap(find.text('自动（English）'));
     await tester.pumpAndSettle();
@@ -1409,7 +1391,7 @@ void main() {
 
     reply = Completer<String>();
     await openSettingsPage(tester, '快捷键');
-    await openSettingsPage(tester, '权限与启动');
+    await openSettingsPage(tester, '权限');
     expect(find.text('正在检查语言包…'), findsOneWidget);
     reply.completeError(
       PlatformException(
@@ -1461,7 +1443,7 @@ void main() {
     await refocus();
     await tester.pumpAndSettle();
     reply = Completer<String>();
-    await openSettingsPage(tester, '权限与启动');
+    await openSettingsPage(tester, '权限');
     expect(find.text('正在检查语言包…'), findsOneWidget);
     expect(find.text('不应显示'), findsNothing);
   });
@@ -1503,7 +1485,7 @@ void main() {
       isNull,
     );
 
-    await openSettingsPage(tester, '权限与启动');
+    await openSettingsPage(tester, '权限');
     expect(
       tester
           .widget<TextButton>(find.widgetWithText(TextButton, '授权'))
@@ -1524,7 +1506,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('服务与排除应用空态提示、录屏特效联动禁用及 GIF 最大宽度就地校验（#144）', (tester) async {
+  testWidgets('服务空态提示、排除应用在弹窗内添加与移除、录屏特效联动禁用及 GIF 最大宽度就地校验（#144）', (
+    tester,
+  ) async {
     const channel = MethodChannel(ChannelNames.settings);
     var state = {...defaultSettingsSnapshot};
     mockChannel(channel, (call) async {
@@ -1535,6 +1519,8 @@ void main() {
           return {'accessibility': true, 'screenAccess': true};
         case DartEngineMethodNames.getSettings:
           return state;
+        case MethodNames.chooseExcludedApp:
+          return {'id': 'com.apple.TextEdit', 'name': '文本编辑'};
         case DartEngineMethodNames.saveSettings:
           final draft = Map<String, Object?>.from(call.arguments as Map)
             ..remove('credentials');
@@ -1552,10 +1538,23 @@ void main() {
     await openSettingsPage(tester, '服务列表');
     expect(find.text('默认使用谷歌翻译或系统翻译'), findsOneWidget);
 
-    await openSettingsPage(tester, '排除应用');
+    await openSettingsPage(tester, '语言与服务');
+    await tester.ensureVisible(find.text('管理应用（0）'));
+    await tester.tap(find.text('管理应用（0）'));
+    await tester.pumpAndSettle();
     expect(find.text('添加后，在这些应用中不会自动触发选区翻译'), findsOneWidget);
+    await tester.tap(find.text('添加应用'));
+    await tester.pumpAndSettle();
+    expect(find.text('文本编辑'), findsOneWidget);
+    expect(state[PreferenceKeys.excludedApps], {'com.apple.TextEdit': '文本编辑'});
+    await tester.tap(find.byTooltip('移除 文本编辑'));
+    await tester.pumpAndSettle();
+    expect(find.text('还没有排除应用'), findsOneWidget);
+    expect(state[PreferenceKeys.excludedApps], isEmpty);
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
 
-    await openSettingsPage(tester, '保存与导出');
+    await openSettingsPage(tester, '保存与录制');
     final width = find.byKey(const Key('gif-maximum-width'));
     await tester.ensureVisible(width);
     await tester.enterText(width, '0');
@@ -1564,7 +1563,7 @@ void main() {
       find.byWidgetPredicate(
         (w) =>
             w is NativeGlassField &&
-            w.label == '最大宽度（像素）' &&
+            w.label == 'GIF 最大宽度（像素）' &&
             w.errorText == '请输入大于 0 的整数像素宽度，留空表示不限制。',
       ),
       findsOneWidget,
@@ -1618,9 +1617,8 @@ void main() {
     expect((globalRect.right - inputRect.right).abs(), lessThanOrEqualTo(0.01));
   });
 
-  testWidgets('翻译历史与截图历史记录开关在设置页加载并可切换', (tester) async {
+  testWidgets('截图历史记录开关在设置页加载并可切换', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
-    var translationHistoryRecording = true;
     var screenshotHistoryRecording = false;
     mockChannel(channel, (call) async {
       switch (call.method) {
@@ -1630,12 +1628,6 @@ void main() {
           return {'accessibility': true, 'screenAccess': true};
         case DartEngineMethodNames.getSettings:
           return defaultSettingsSnapshot;
-        case DartEngineMethodNames.historyRecording:
-          return translationHistoryRecording;
-        case DartEngineMethodNames.setHistoryRecording:
-          translationHistoryRecording =
-              (call.arguments as Map)['enabled'] as bool;
-          return null;
         case MethodNames.screenshotHistoryRecording:
           return screenshotHistoryRecording;
         case DartEngineMethodNames.setScreenshotHistoryRecording:
@@ -1651,34 +1643,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await openSettingsPage(tester, '语言与服务');
-    final translationTile = find.byWidgetPredicate(
-      (w) => w is NativeGlassSwitchTile && w.title == '记录翻译历史',
+    await openSettingsPage(tester, '开发者模式');
+    final screenshotTile = find.byWidgetPredicate(
+      (w) => w is NativeGlassSwitchTile && w.title == '记录截图历史',
     );
     await tester.scrollUntilVisible(
-      translationTile,
+      screenshotTile,
       300,
       scrollable: settingsContentScrollable(),
     );
     await tester.pumpAndSettle();
-    expect(tester.widget<NativeGlassSwitchTile>(translationTile).value, isTrue);
-    await tester.tap(
-      find.descendant(
-        of: translationTile,
-        matching: find.byType(NativeGlassSwitch),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(translationHistoryRecording, isFalse);
-    expect(
-      tester.widget<NativeGlassSwitchTile>(translationTile).value,
-      isFalse,
-    );
-
-    await openSettingsPage(tester, '保存与导出');
-    final screenshotTile = find.byWidgetPredicate(
-      (w) => w is NativeGlassSwitchTile && w.title == '记录截图历史',
-    );
     expect(tester.widget<NativeGlassSwitchTile>(screenshotTile).value, isFalse);
     await tester.tap(
       find.descendant(
@@ -1690,5 +1664,93 @@ void main() {
     expect(screenshotHistoryRecording, isTrue);
     expect(tester.widget<NativeGlassSwitchTile>(screenshotTile).value, isTrue);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('开发者模式默认折叠在关于页，展开后显示开关，再点收起，重新进入关于页仍是折叠', (tester) async {
+    mockChannel(
+      const MethodChannel(ChannelNames.settings),
+      (call) async => switch (call.method) {
+        DartEngineMethodNames.getSettings => defaultSettingsSnapshot,
+        MethodNames.systemStatus => <String, Object>{},
+        _ => null,
+      },
+    );
+    setTestWindowSize(tester, const Size(760, 640));
+    await tester.pumpWidget(const SettingsApp(capabilities: {}));
+    await tester.pumpAndSettle();
+    await openSettingsPage(tester, '关于');
+    expect(find.text('登录时启动'), findsNothing);
+    expect(find.text('检查更新'), findsOneWidget);
+
+    await tester.tap(find.text('开发者模式'));
+    await tester.pumpAndSettle();
+    expect(find.text('登录时启动'), findsOneWidget);
+    expect(find.text('关于'), findsNWidgets(2));
+
+    await tester.tap(find.text('开发者模式'));
+    await tester.pumpAndSettle();
+    expect(find.text('登录时启动'), findsNothing);
+    expect(find.text('检查更新'), findsOneWidget);
+
+    await openSettingsPage(tester, '开发者模式');
+    await openSettingsPage(tester, '快捷键');
+    await openSettingsPage(tester, '关于');
+    expect(find.text('登录时启动'), findsNothing);
+  });
+
+  testWidgets('按段落双语对照默认开启，一个开关管理全部模型服务，没有模型服务时不显示', (tester) async {
+    const channel = MethodChannel(ChannelNames.settings);
+    ServiceConfig service(String id, String kind) => ServiceConfig(
+      id: id,
+      kind: kind,
+      name: id,
+      baseUrl: 'https://example.com',
+      model: 'model',
+    );
+    var state = <String, Object?>{
+      ...defaultSettingsSnapshot,
+      PreferenceKeys.services: [
+        service('百度', 'baidu').toMap(),
+        service('甲', 'openai').toMap(),
+        service('乙', 'anthropic').toMap(),
+      ],
+    };
+    mockChannel(channel, (call) async {
+      switch (call.method) {
+        case MethodNames.systemStatus:
+          return <String, Object>{};
+        case DartEngineMethodNames.getSettings:
+          return state;
+        case DartEngineMethodNames.saveSettings:
+          return state = {
+            ...Map<String, Object?>.from(call.arguments as Map),
+            'revision': (state['revision'] as int) + 1,
+          };
+      }
+      return null;
+    });
+    setTestWindowSize(tester, const Size(800, 800));
+    await tester.pumpWidget(const SettingsApp(capabilities: {}));
+    await tester.pumpAndSettle();
+    await openSettingsPage(tester, '开发者模式');
+    final tile = find.byWidgetPredicate(
+      (w) => w is NativeGlassSwitchTile && w.title == '按段落双语对照',
+    );
+    expect(tester.widget<NativeGlassSwitchTile>(tile).value, isTrue);
+    await tester.tap(
+      find.descendant(of: tile, matching: find.byType(NativeGlassSwitch)),
+    );
+    await tester.pumpAndSettle();
+    expect(state[PreferenceKeys.semanticPairs], isFalse);
+
+    state = {
+      ...state,
+      PreferenceKeys.services: [service('百度', 'baidu').toMap()],
+    };
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(const SettingsApp(capabilities: {}));
+    await tester.pumpAndSettle();
+    await openSettingsPage(tester, '开发者模式');
+    expect(tile, findsNothing);
   });
 }

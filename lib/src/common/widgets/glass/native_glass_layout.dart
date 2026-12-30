@@ -356,25 +356,17 @@ typedef NativeGlassSidebarSection<T> = ({
   Map<T, String> children,
 });
 
-typedef NativeGlassSidebarFooter = ({
-  String label,
-  IconData icon,
-  VoidCallback onPressed,
-});
-
 class NativeGlassSidebar<T> extends StatelessWidget {
   const NativeGlassSidebar({
     super.key,
     required this.value,
     required this.sections,
     required this.onChanged,
-    this.footers = const [],
     this.selectedRowKey,
     this.topPadding = GlassMetrics.sidebarPadding,
   });
   final T value;
   final List<NativeGlassSidebarSection<T>> sections;
-  final List<NativeGlassSidebarFooter> footers;
   final Key? selectedRowKey;
   final ValueChanged<T> onChanged;
   final double topPadding;
@@ -478,59 +470,30 @@ class NativeGlassSidebar<T> extends StatelessWidget {
             ),
           ),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: ListView(
+          padding: EdgeInsets.only(
+            top: topPadding,
+            bottom: GlassMetrics.sidebarPadding,
+          ),
           children: [
-            Expanded(
-              child: ListView(
-                padding: EdgeInsets.only(
-                  top: topPadding,
-                  bottom: GlassMetrics.sidebarPadding,
-                ),
-                children: [
-                  Stack(
-                    children: [
-                      if (selection != null && reduced)
-                        indicator(selection.top, selection.height)
-                      else if (selection != null)
-                        SingleMotionBuilder(
-                          value: selection.top,
-                          motion: AppMotion.bouncy(context),
-                          builder: (context, animatedTop, _) =>
-                              SingleMotionBuilder(
-                                value: selection.height,
-                                motion: AppMotion.bouncy(context),
-                                builder: (context, animatedHeight, _) =>
-                                    indicator(animatedTop, animatedHeight),
-                              ),
-                        ),
-                      rows,
-                    ],
+            Stack(
+              children: [
+                if (selection != null && reduced)
+                  indicator(selection.top, selection.height)
+                else if (selection != null)
+                  SingleMotionBuilder(
+                    value: selection.top,
+                    motion: AppMotion.bouncy(context),
+                    builder: (context, animatedTop, _) => SingleMotionBuilder(
+                      value: selection.height,
+                      motion: AppMotion.bouncy(context),
+                      builder: (context, animatedHeight, _) =>
+                          indicator(animatedTop, animatedHeight),
+                    ),
                   ),
-                ],
-              ),
+                rows,
+              ],
             ),
-            if (footers.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(
-                  top: GlassMetrics.space8,
-                  bottom: GlassMetrics.sidebarPadding,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final footer in footers)
-                      _row(
-                        context,
-                        height: GlassMetrics.sidebarItemHeight,
-                        indent: 0,
-                        icon: footer.icon,
-                        label: footer.label,
-                        onPressed: footer.onPressed,
-                      ),
-                  ],
-                ),
-              ),
           ],
         ),
       ),
@@ -545,7 +508,6 @@ class NativeGlassSidebar<T> extends StatelessWidget {
     IconData? icon,
     bool bold = false,
     T? target,
-    VoidCallback? onPressed,
   }) {
     final colors = Theme.of(context).colorScheme;
     final selected = target != null && target == value;
@@ -554,8 +516,7 @@ class NativeGlassSidebar<T> extends StatelessWidget {
         : bold
         ? colors.onSurface
         : colors.onSurfaceVariant;
-    final action =
-        onPressed ?? (target == null ? null : () => onChanged(target));
+    final action = target == null ? null : () => onChanged(target);
     final content = Row(
       children: [
         if (icon != null) ...[
@@ -582,7 +543,7 @@ class NativeGlassSidebar<T> extends StatelessWidget {
       );
     } else {
       row = Semantics(
-        selected: target == null ? null : selected,
+        selected: selected,
         child: NativeGlassButtonFeedback(
           radius: GlassMetrics.controlRadius,
           enabled: true,

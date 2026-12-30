@@ -188,6 +188,7 @@ void main() {
       SettingsApp(capabilities: PlatformCapability.values.toSet()),
     );
     await tester.pumpAndSettle();
+    await openSettingsPage(tester, '开发者模式');
     await tester.tap(
       find.descendant(
         of: find.byWidgetPredicate(
@@ -210,7 +211,7 @@ void main() {
     expect(saved[PreferenceKeys.glossary], isEmpty);
     gate.complete();
     await tester.pumpAndSettle();
-    expect(saved[PreferenceKeys.launchAtLogin], true);
+    expect(saved[PreferenceKeys.launchAtLogin], false);
     expect(AppSettings.fromMap(saved).glossary.single.translation, '接口');
     expect(find.byType(GlossaryImportPreview), findsNothing);
     expect(find.text('API → 接口'), findsOneWidget);
@@ -259,6 +260,7 @@ void main() {
       SettingsApp(capabilities: PlatformCapability.values.toSet()),
     );
     await tester.pumpAndSettle();
+    await openSettingsPage(tester, '开发者模式');
     await tester.tap(
       find.descendant(
         of: find.byWidgetPredicate(
@@ -304,7 +306,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(MenuItemButton, '简体中文'));
     await tester.pumpAndSettle();
-    expect(saved[PreferenceKeys.launchAtLogin], true);
+    expect(saved[PreferenceKeys.launchAtLogin], false);
     expect(saved[PreferenceKeys.primaryLanguage], 'zh-CN');
     expect(saved[PreferenceKeys.glossary], isEmpty);
   });

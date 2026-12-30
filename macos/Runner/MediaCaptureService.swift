@@ -46,6 +46,8 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
     private(set) var region: Region?
     private(set) var captureFrame: NSRect?
     private var details: [String: Any] = [:]
+    private(set) var resultKept = false
+    private static let outputKeys: Set<String> = ["savedPath", "gifPath", "apngPath", "webmPath"]
     var onChange: (([String: Any]) -> Void)?
     var onActiveChanged: ((Bool) -> Void)?
     var onScrollPreview: ((ScrollStitcher.Preview, CGFloat) -> Void)?
@@ -74,6 +76,7 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
         if [.idle, .failed].contains(next) { recordingRequestedAt = nil }
         phase = next
         details.merge(values) { _, new in new }
+        if !Self.outputKeys.isDisjoint(with: values.keys) { resultKept = true }
         onChange?(snapshot())
     }
 
@@ -164,6 +167,7 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
         }
         id = UUID().uuidString
         details = [:]
+        resultKept = false
         captureFrame = nil
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("TranSnap-Capture-\(id)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
@@ -457,6 +461,7 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
         if let temporaryDirectory { try? FileManager.default.removeItem(at: temporaryDirectory) }
         temporaryDirectory = nil
         details = [:]
+        resultKept = false
         trim = nil
         id = UUID().uuidString
         onActiveChanged?(false)
@@ -841,6 +846,8 @@ final class MediaCaptureService: NSObject, SCStreamDelegate, SCRecordingOutputDe
         if let scrollWheelMonitor { NSEvent.removeMonitor(scrollWheelMonitor) }
         scrollWheelMonitor = nil
     }
+
+    func noteCopied() { resultKept = true }
 
     func noteSavedScroll(_ path: String) {
         guard phase == .imageReady else { return }

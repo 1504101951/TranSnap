@@ -19,8 +19,11 @@ AuxiliaryWindow::~AuxiliaryWindow() {
   Destroy();
 }
 
-bool AuxiliaryWindow::Open(const char* on_ready) {
-  if (on_ready) on_ready_ = on_ready;
+bool AuxiliaryWindow::Open(const char* on_ready, flutter::EncodableValue arguments) {
+  if (on_ready) {
+    on_ready_ = on_ready;
+    on_ready_arguments_ = std::move(arguments);
+  }
   if (GetHandle()) {
     if (ready_) {
       Refresh();
@@ -156,7 +159,7 @@ void AuxiliaryWindow::SetMinimumSize(int width, int height) {
 
 void AuxiliaryWindow::Present() {
   if (const auto* method = std::exchange(on_ready_, nullptr)) {
-    Invoke(method, flutter::EncodableValue());
+    Invoke(method, std::exchange(on_ready_arguments_, {}));
   }
   HWND window = GetHandle();
   if (options_.present) {

@@ -35,6 +35,7 @@ extension ScreenshotSessionExport on ScreenshotSession {
     };
     _setFeedback(null);
     _changed();
+    final annotations = [...document.annotations];
     String? saved;
     try {
       final render = Stopwatch()..start();
@@ -67,6 +68,7 @@ extension ScreenshotSessionExport on ScreenshotSession {
         });
         if (saved == null || !_isCurrent(id)) return;
         _savedPath = saved;
+        _exportedAnnotations = annotations;
         _setFeedback('已保存截图', tone: ToolbarFeedbackTone.success);
         _changed();
         if (action == 'save') return;
@@ -78,6 +80,7 @@ extension ScreenshotSessionExport on ScreenshotSession {
       if (action == 'copy') {
         await channel.invokeMethod<void>(MethodNames.copyScreenshot, payload);
         if (!_isCurrent(id)) return;
+        _exportedAnnotations = annotations;
       }
       _showSuccess('已复制图片');
       if (closeAfterCopy) {
@@ -184,6 +187,19 @@ extension ScreenshotSessionExport on ScreenshotSession {
         _changed();
       }
     }
+  }
+
+  bool get hasUnexportedAnnotations =>
+      document.annotations.isNotEmpty &&
+      !listEquals(document.annotations, _exportedAnnotations);
+
+  Future<void> requestClose() async {
+    if (hasUnexportedAnnotations && !_feedback.awaitsRepeat) {
+      _setFeedback('再按一次放弃标注', awaitsRepeat: true);
+      _changed();
+      return;
+    }
+    await close();
   }
 
   Future<void> close() => command(MethodNames.closeScreenshot);

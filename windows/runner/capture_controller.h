@@ -52,6 +52,8 @@ class CaptureController {
   void Finished(CaptureResult result);
   void Fail(std::string message);
   void Reset(bool restore);
+  void Discard();
+  bool AcceptsDiscard();
   void ScheduleRelease();
   void Tick();
   void Notify();
@@ -78,6 +80,7 @@ class CaptureController {
   std::string error_;
   std::string saved_;
   std::string saved_key_;
+  bool kept_ = false;
   std::shared_ptr<CaptureRun> run_;
   std::unique_ptr<CaptureDecorations> decorations_;
   std::optional<ScrollExclusion> scroll_exclusion_;

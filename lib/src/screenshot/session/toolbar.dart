@@ -50,12 +50,14 @@ extension ScreenshotSessionToolbar on ScreenshotSession {
     String? message, {
     ToolbarFeedbackTone tone = ToolbarFeedbackTone.neutral,
     bool autoDismiss = true,
+    bool awaitsRepeat = false,
   }) {
     _feedback = ToolbarFeedbackRules.show(
       _feedback,
       message,
       tone: tone,
       autoDismiss: autoDismiss,
+      awaitsRepeat: awaitsRepeat,
     );
     _scheduleFeedbackDismiss();
   }

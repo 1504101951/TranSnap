@@ -24,7 +24,7 @@ final class RecordingClickOverlay {
     static func resolvedConfig(preferences: [String: Any]) -> (enabled: Bool, effect: RecordingClickEffect) {
         let raw = preferences[AppConstants.recordingClickEffectKey] as? String
         let effect = raw.flatMap(RecordingClickEffect.init(rawValue:)) ?? .optical
-        let enabled = preferences[AppConstants.recordingClickEffectEnabledKey] as? Bool ?? false
+        let enabled = preferences[AppConstants.recordingClickEffectEnabledKey] as? Bool ?? true
         return (enabled, effect)
     }
 

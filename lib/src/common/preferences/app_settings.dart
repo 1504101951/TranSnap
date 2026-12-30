@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../constants/translation/pronunciation.dart';
 import 'drawing_preferences.dart';
 import 'speech_preferences.dart';
@@ -20,15 +22,15 @@ class AppSettings {
     this.secondaryLanguage,
     String? inputPrimaryLanguage,
     String? inputSecondaryLanguage,
-    this.automatic = true,
+    bool? automatic,
     this.shortcut,
     this.inputShortcut,
     this.screenshotShortcut,
     this.screenshotSaveDirectory = '',
     this.gifFramesPerSecond = 10,
-    this.liveRecording = false,
+    this.liveRecording = true,
     this.screenshotIncludesCursor = false,
-    this.recordingClickEffectEnabled = false,
+    this.recordingClickEffectEnabled = true,
     this.recordingClickEffect = RecordingClickEffect.optical,
     this.recordingDelay = 0,
     this.screenshotConfirmAction = ScreenshotConfirmAction.copy,
@@ -42,8 +44,8 @@ class AppSettings {
     this.fontSet = FontSet.fallback,
     this.accentColor = AccentColors.system,
     this.accentForeground = AccentForegrounds.auto,
-    this.launchAtLogin = false,
-    this.automaticUpdates = true,
+    this.launchAtLogin = true,
+    this.semanticPairs = true,
     Map<String, String>? excludedApps,
     List<GlossaryEntry>? glossary,
     Map<TextMode, String>? prompts,
@@ -54,7 +56,8 @@ class AppSettings {
     ScreenshotToolbarPreferences? screenshotToolbar,
     SpeechPreferences? speech,
     DrawingPreferences? drawing,
-  }) : inputPrimaryLanguage = inputPrimaryLanguage ?? primaryLanguage,
+  }) : automatic = automatic ?? defaultAutomatic,
+       inputPrimaryLanguage = inputPrimaryLanguage ?? primaryLanguage,
        inputSecondaryLanguage = inputPrimaryLanguage == null
            ? secondaryLanguage
            : inputSecondaryLanguage,
@@ -71,13 +74,16 @@ class AppSettings {
        speech = speech ?? SpeechPreferences(),
        drawing = drawing ?? DrawingPreferences();
 
+  static bool get defaultAutomatic =>
+      defaultTargetPlatform == TargetPlatform.windows;
+
   final SpeechPreferences speech;
   DrawingPreferences drawing;
 
   String get defaultCaptionTarget =>
       LanguageDirection.normalize(primaryLanguage).startsWith('zh-')
-          ? 'en'
-          : 'zh-CN';
+      ? 'en'
+      : 'zh-CN';
 
   String get speechLanguage => speech.language ?? secondaryLanguage ?? 'en';
 
@@ -138,7 +144,7 @@ class AppSettings {
   String accentColor;
   String accentForeground;
   bool launchAtLogin;
-  bool automaticUpdates;
+  bool semanticPairs;
   final Map<String, String> excludedApps;
 
   final List<GlossaryEntry> glossary;
@@ -170,7 +176,7 @@ class AppSettings {
       inputPrimaryLanguage: map[PreferenceKeys.inputPrimaryLanguage] as String?,
       inputSecondaryLanguage:
           map[PreferenceKeys.inputSecondaryLanguage] as String?,
-      automatic: map[PreferenceKeys.automatic] as bool? ?? true,
+      automatic: map[PreferenceKeys.automatic] as bool?,
       defaultServiceId:
           map[PreferenceKeys.defaultServiceId] as String? ??
           ServiceConfig.builtinId,
@@ -189,11 +195,11 @@ class AppSettings {
       screenshotSaveDirectory:
           map[PreferenceKeys.screenshotSaveDirectory] as String? ?? '',
       gifFramesPerSecond: map[PreferenceKeys.gifFramesPerSecond] as int? ?? 10,
-      liveRecording: map[PreferenceKeys.liveRecording] as bool? ?? false,
+      liveRecording: map[PreferenceKeys.liveRecording] as bool? ?? true,
       screenshotIncludesCursor:
           map[PreferenceKeys.screenshotIncludesCursor] as bool? ?? false,
       recordingClickEffectEnabled:
-          map[PreferenceKeys.recordingClickEffectEnabled] as bool? ?? false,
+          map[PreferenceKeys.recordingClickEffectEnabled] as bool? ?? true,
       recordingClickEffect: RecordingClickEffect.parse(
         map[PreferenceKeys.recordingClickEffect] as String?,
       ),
@@ -225,8 +231,8 @@ class AppSettings {
       accentForeground:
           map[PreferenceKeys.accentForeground] as String? ??
           AccentForegrounds.auto,
-      automaticUpdates: map[PreferenceKeys.automaticUpdates] as bool? ?? true,
-      launchAtLogin: map[PreferenceKeys.launchAtLogin] as bool? ?? false,
+      launchAtLogin: map[PreferenceKeys.launchAtLogin] as bool? ?? true,
+      semanticPairs: map[PreferenceKeys.semanticPairs] as bool? ?? true,
       excludedApps: Map<String, String>.from(
         map[PreferenceKeys.excludedApps] as Map? ?? {},
       ),
@@ -363,7 +369,7 @@ class AppSettings {
     PreferenceKeys.accentColor: accentColor,
     PreferenceKeys.accentForeground: accentForeground,
     PreferenceKeys.launchAtLogin: launchAtLogin,
-    PreferenceKeys.automaticUpdates: automaticUpdates,
+    PreferenceKeys.semanticPairs: semanticPairs,
     PreferenceKeys.excludedApps: excludedApps,
     PreferenceKeys.glossary: [for (final entry in glossary) entry.toMap()],
     for (final entry in PreferenceKeys.prompts.entries)

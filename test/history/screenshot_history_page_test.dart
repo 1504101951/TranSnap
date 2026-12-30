@@ -16,7 +16,7 @@ import 'package:transnap/src/history/screenshot/screenshot_history_page.dart';
 import '../support/mock_channel.dart';
 
 void main() {
-  testWidgets('图片缺失的条目只能删除；删除与清空需确认', (tester) async {
+  testWidgets('图片缺失的条目只能删除；删除与清空需确认；未开启记录时空状态提供设置入口', (tester) async {
     final directory = Directory.systemTemp.createTempSync('screenshot-page-');
     addTearDown(() => directory.deleteSync(recursive: true));
     final existing = File('${directory.path}/a.png')
@@ -44,9 +44,12 @@ void main() {
         'exists': false,
       },
     ];
+    var recording = true;
     mockChannel(channel, (call) async {
       final arguments = call.arguments as Map?;
       switch (call.method) {
+        case MethodNames.screenshotHistoryRecording:
+          return recording;
         case DartEngineMethodNames.screenshotHistoryList:
           return rows;
         case DartEngineMethodNames.deleteScreenshotHistory:
@@ -58,14 +61,18 @@ void main() {
       }
       return null;
     });
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: NativeGlassTheme.data(Brightness.light),
-        home: Scaffold(
-          body: ScreenshotHistoryPage(channel: channel, version: 0),
+    var openedSettings = false;
+    Widget page(int version) => MaterialApp(
+      theme: NativeGlassTheme.data(Brightness.light),
+      home: Scaffold(
+        body: ScreenshotHistoryPage(
+          channel: channel,
+          version: version,
+          onOpenSettings: () => openedSettings = true,
         ),
       ),
     );
+    await tester.pumpWidget(page(0));
     await tester.pumpAndSettle();
     expect(find.text('800 × 600'), findsOneWidget);
     expect(find.text('图片文件已缺失'), findsOneWidget);
@@ -105,6 +112,14 @@ void main() {
           .onPressed,
       isNull,
     );
+    expect(find.text('打开设置'), findsNothing);
+
+    recording = false;
+    await tester.pumpWidget(page(1));
+    await tester.pumpAndSettle();
+    expect(find.byType(NativeGlassKeycaps), findsNothing);
+    await tester.tap(find.text('打开设置'));
+    expect(openedSettings, isTrue);
   });
 
   testWidgets('勾选决定拼接、拆分与比较是否可用；结果加入历史后清空勾选，比较显示差异摘要', (tester) async {
@@ -164,7 +179,11 @@ void main() {
       MaterialApp(
         theme: NativeGlassTheme.data(Brightness.light),
         home: Scaffold(
-          body: ScreenshotHistoryPage(channel: channel, version: 0),
+          body: ScreenshotHistoryPage(
+            channel: channel,
+            version: 0,
+            onOpenSettings: () {},
+          ),
         ),
       ),
     );
@@ -262,7 +281,11 @@ void main() {
       MaterialApp(
         theme: NativeGlassTheme.data(Brightness.light),
         home: Scaffold(
-          body: ScreenshotHistoryPage(channel: channel, version: 0),
+          body: ScreenshotHistoryPage(
+            channel: channel,
+            version: 0,
+            onOpenSettings: () {},
+          ),
         ),
       ),
     );
@@ -328,7 +351,11 @@ void main() {
       MaterialApp(
         theme: NativeGlassTheme.data(Brightness.light),
         home: Scaffold(
-          body: ScreenshotHistoryPage(channel: channel, version: 0),
+          body: ScreenshotHistoryPage(
+            channel: channel,
+            version: 0,
+            onOpenSettings: () {},
+          ),
         ),
       ),
     );
@@ -445,7 +472,11 @@ void main() {
       MaterialApp(
         theme: NativeGlassTheme.data(Brightness.light),
         home: Scaffold(
-          body: ScreenshotHistoryPage(channel: channel, version: 0),
+          body: ScreenshotHistoryPage(
+            channel: channel,
+            version: 0,
+            onOpenSettings: () {},
+          ),
         ),
       ),
     );

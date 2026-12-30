@@ -82,26 +82,6 @@ extension _GeneralPage on _SettingsPageState {
             ),
         ],
       ),
-    NativeGlassGroup(
-      children: [
-        NativeGlassSwitchTile(
-          leading: const NativeGlassRowIcon(icon: LucideIcons.zap),
-          title: '登录时启动',
-          value: settings.launchAtLogin,
-          onChanged: (v) => _session.edit(() => settings.launchAtLogin = v),
-        ),
-        if (_session.status['loginNeedsApproval'] == true)
-          NativeGlassSettingRow(
-            title: '登录项需要在系统设置中允许',
-            leading: const NativeGlassRowIcon(icon: LucideIcons.triangleAlert),
-            child: _grantButton(
-              label: '允许',
-              onPressed: () =>
-                  _session.openSystemPane(MethodNames.openLoginItems),
-            ),
-          ),
-      ],
-    ),
   ];
 
   Widget _permissionState({

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../common/constants/protocol/selection_gesture_types.dart';
+import '../../common/constants/settings_page.dart';
 import '../../common/constants/translation/text_mode.dart';
 import '../../common/ports/history_sinks.dart';
 import '../../common/widgets/feedback/app_tooltip.dart';
@@ -44,6 +45,10 @@ class _TranSnapAppState extends State<TranSnapApp> {
 
   String? _replaceSessionId;
 
+  bool _fromSelection = false;
+  bool _replacing = false;
+  String? _replaceFailure;
+
   bool? _speakingSource;
   int _speechRequest = 0;
 
@@ -77,7 +82,8 @@ class _TranSnapAppState extends State<TranSnapApp> {
         final explicit =
             captureId != null ||
             gesture == SelectionGestureTypes.hotkey ||
-            gesture == SelectionGestureTypes.inputHotkey;
+            gesture == SelectionGestureTypes.inputHotkey ||
+            gesture == SelectionGestureTypes.providedText;
         if (widget.session.isExpanded && !explicit) {
           return;
         }
@@ -87,6 +93,12 @@ class _TranSnapAppState extends State<TranSnapApp> {
         _replaceSessionId = gesture == SelectionGestureTypes.inputHotkey
             ? sessionId
             : null;
+        setState(() {
+          _fromSelection =
+              captureId == null &&
+              gesture != SelectionGestureTypes.providedText;
+          _replaceFailure = null;
+        });
         widget.session.begin(
           sessionId: sessionId,
           text: text,
@@ -122,6 +134,17 @@ class _TranSnapAppState extends State<TranSnapApp> {
       case SelectionInvalidated(:final sessionId):
         if (widget.session.isExpanded ||
             widget.session.sessionId != sessionId) {
+          return;
+        }
+        _dismiss();
+      case OutsidePressed(:final sessionId):
+        final session = widget.session;
+        if (session.sessionId != sessionId ||
+            sessionId == _replaceSessionId ||
+            session.captureId != null ||
+            !session.isExpanded ||
+            session.isCollapsed ||
+            session.isPinned) {
           return;
         }
         _dismiss();
@@ -229,6 +252,42 @@ class _TranSnapAppState extends State<TranSnapApp> {
     _dismiss();
   }
 
+  Future<void> _replaceSource() async {
+    final session = widget.session;
+    final id = session.sessionId;
+    if (id == null || _replacing) return;
+    setState(() {
+      _replacing = true;
+      _replaceFailure = null;
+    });
+    final text = session.snapshot.translatedText;
+    final source = session.snapshot.sourceText.trim();
+    String? failure;
+    try {
+      final selected = await widget.bridge.readSelectionForTranslation(
+        sessionId: id,
+      );
+      if (session.sessionId == id) {
+        failure = selected?.trim() == source
+            ? await widget.bridge.replaceSelection(
+                sessionId: id,
+                text: text,
+                focusedOnly: true,
+              )
+            : '选区已变化，未替换原文。';
+      }
+    } on PlatformException catch (error) {
+      failure = error.message ?? error.code;
+    }
+    _replacing = false;
+    if (!mounted || session.sessionId != id) return;
+    if (failure == null) {
+      _dismiss();
+    } else {
+      setState(() => _replaceFailure = failure);
+    }
+  }
+
   void _addVocabulary() {
     final session = widget.session;
     final definition = session.definition;
@@ -287,6 +346,7 @@ class _TranSnapAppState extends State<TranSnapApp> {
     final id = widget.session.sessionId;
     if (id == null) return;
     _resetSpeech();
+    setState(() => _replaceFailure = null);
     final sourceLabel = _sourceAppName;
     await action();
     _record(
@@ -384,6 +444,11 @@ class _TranSnapAppState extends State<TranSnapApp> {
           onSwapLanguages: () => unawaited(_swapLanguages()),
           onSpeak: (source) => unawaited(_speak(source)),
           onAddVocabulary: _addVocabulary,
+          onTogglePinned: widget.session.togglePinned,
+          onReplace: _fromSelection ? () => unawaited(_replaceSource()) : null,
+          replaceFailure: _replaceFailure,
+          onAddModelService: () =>
+              unawaited(widget.bridge.openSettings(SettingsPage.services)),
           onOpenCodeLink: (url) =>
               widget.bridge.openRecognizedLink(widget.session.captureId!, url),
           onDrag: () {

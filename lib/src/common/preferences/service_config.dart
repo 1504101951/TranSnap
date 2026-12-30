@@ -9,7 +9,6 @@ class ServiceConfig {
     required this.name,
     required this.baseUrl,
     this.model = '',
-    this.semanticPairs = false,
     this.maxOutputTokens = 4096,
   });
   static String get credentialOwner =>
@@ -64,7 +63,6 @@ class ServiceConfig {
   final String name;
   final String baseUrl;
   final String model;
-  final bool semanticPairs;
   final int maxOutputTokens;
   bool get isModel => isModelKind(kind);
 
@@ -77,7 +75,6 @@ class ServiceConfig {
     name: map['name'] as String,
     baseUrl: map['baseUrl'] as String,
     model: map['model'] as String? ?? '',
-    semanticPairs: map['semanticPairs'] as bool? ?? false,
     maxOutputTokens: map['maxOutputTokens'] as int? ?? 4096,
   );
 
@@ -87,7 +84,6 @@ class ServiceConfig {
     'name': name,
     'baseUrl': baseUrl,
     'model': model,
-    'semanticPairs': semanticPairs,
     'maxOutputTokens': maxOutputTokens,
   };
 

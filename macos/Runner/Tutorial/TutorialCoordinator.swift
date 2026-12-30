@@ -116,16 +116,7 @@ final class TutorialCoordinator: NSObject {
                     ))
                     return true
                 }
-                let anchor = NSEvent.mouseLocation
-                bridge?.emitSelectionCaptured(
-                    text: text,
-                    gesture: SelectionGesture.hotkey.rawValue,
-                    readFailure: nil,
-                    x: anchor.x,
-                    y: anchor.y,
-                    sourcePID: getpid(),
-                    sourceAppName: "TranSnap"
-                )
+                bridge?.emitProvidedText(text, sourceAppName: "TranSnap", at: NSEvent.mouseLocation)
                 result(nil)
                 return true
             default:

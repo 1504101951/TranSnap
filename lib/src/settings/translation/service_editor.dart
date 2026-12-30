@@ -37,7 +37,6 @@ class _ServiceEditorState extends State<ServiceEditor> {
   final _tokens = TextEditingController();
   late String _id;
   late String _kind;
-  bool _semantic = false;
   bool _testing = false;
   bool _nameEdited = false;
   bool _baseEdited = false;
@@ -58,7 +57,6 @@ class _ServiceEditorState extends State<ServiceEditor> {
     _base.text = config?.baseUrl ?? ServiceConfig.endpoints[_kind]!;
     _model.text = config?.model ?? '';
     _tokens.text = '${config?.maxOutputTokens ?? 4096}';
-    _semantic = config?.semanticPairs ?? false;
     _key.text = widget.credentials['apiKey'] ?? '';
     _appId.text = widget.credentials['appId'] ?? '';
   }
@@ -78,7 +76,6 @@ class _ServiceEditorState extends State<ServiceEditor> {
       name: _name.text.trim(),
       baseUrl: _base.text.trim(),
       model: _model.text.trim(),
-      semanticPairs: _semantic,
       maxOutputTokens: int.tryParse(_tokens.text) ?? 0,
     );
     config.validate();
@@ -263,16 +260,6 @@ class _ServiceEditorState extends State<ServiceEditor> {
                   ),
                 ),
               ),
-              if (isModel) ...[
-                NativeGlassSwitchTile(
-                  title: '按段落双语对照',
-                  subtitle: '结合全文逐段翻译；段落缺失或乱序时提示重试。',
-                  value: _semantic,
-                  onChanged: _testing
-                      ? null
-                      : (value) => setState(() => _semantic = value),
-                ),
-              ],
               if (_kind == 'anthropic')
                 NativeGlassField(
                   label: '最大输出 Token 数',

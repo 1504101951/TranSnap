@@ -11,20 +11,11 @@ class AppUpdates implements UpdaterListener {
   AppUpdates(this._bridge);
 
   final ChannelPlatformBridge _bridge;
-  Timer? _timer;
   ({bool background, Completer<bool> found})? _checking;
   bool _initialized = false;
 
-  static Duration interval(bool enabled) =>
-      enabled ? const Duration(days: 1) : Duration.zero;
-
-  void schedule(bool enabled) {
-    if (enabled == (_timer != null)) return;
-    _timer?.cancel();
-    _timer = null;
-    final period = interval(enabled);
-    if (period == Duration.zero) return;
-    _timer = Timer.periodic(period, (_) => _backgroundCheck());
+  void start() {
+    Timer.periodic(const Duration(days: 1), (_) => _backgroundCheck());
     unawaited(_backgroundCheck());
   }
 
@@ -55,7 +46,6 @@ class AppUpdates implements UpdaterListener {
         autoUpdater.addListener(this);
         _initialized = true;
       }
-      if (background && _timer == null) return;
       await autoUpdater.checkForUpdates(inBackground: background);
       await completion.future.timeout(
         const Duration(minutes: 1),

@@ -10,10 +10,9 @@ class TrayIcon {
  public:
   struct Actions {
     std::function<void()> open_settings;
+    std::function<void()> translate_clipboard;
     std::function<void()> open_history;
-    std::function<bool()> automatic;
-    std::function<void()> toggle_automatic;
-    std::function<void(HMONITOR)> screenshot;
+    std::function<void()> screenshot;
     std::function<void(bool)> open_image;
     std::function<void()> stop_capture;
     std::function<void()> stop_control;
@@ -36,9 +35,9 @@ class TrayIcon {
 
  private:
   enum Command : UINT {
-    kOpenSettings = 1, kOpenHistory, kToggleAutomatic, kQuit, kRegion, kOpenImage,
+    kOpenSettings = 1, kOpenHistory, kQuit, kRegion, kOpenImage,
     kOpenClipboard, kStopCapture, kStopControl, kCheckForUpdates, kDocument, kCaption,
-    kMeeting, kPause, kDiscard, kSource, kBoth, kMic, kSystem, kMonitor = 100
+    kMeeting, kPause, kDiscard, kSource, kBoth, kMic, kSystem, kTranslateClipboard
   };
 
   void Add(bool modify = false);

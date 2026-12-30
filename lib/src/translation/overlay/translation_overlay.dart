@@ -43,6 +43,10 @@ class TranslationOverlay extends StatefulWidget {
     required this.onSwapLanguages,
     required this.onSpeak,
     required this.onAddVocabulary,
+    this.onTogglePinned,
+    this.onReplace,
+    this.replaceFailure,
+    this.onAddModelService,
     this.onOpenCodeLink,
     this.onCollapse,
     this.onExpand,
@@ -70,6 +74,11 @@ class TranslationOverlay extends StatefulWidget {
   final ValueChanged<bool> onSpeak;
 
   final VoidCallback onAddVocabulary;
+
+  final VoidCallback? onTogglePinned;
+  final VoidCallback? onReplace;
+  final String? replaceFailure;
+  final VoidCallback? onAddModelService;
 
   final bool? speakingSource;
 
@@ -417,6 +426,20 @@ class _TranslationOverlayState extends State<TranslationOverlay>
     };
     final resultLabel = mode == TextMode.translate ? '译文' : modeLabel;
     final skeleton = busy && snap.translatedText.isEmpty;
+    final (String, VoidCallback?)? failureAction;
+    if (widget.session.needsModelService) {
+      final model = widget.session
+          .serviceChoices()
+          .where((choice) => choice.isModel)
+          .firstOrNull;
+      failureAction = model == null
+          ? ('添加模型服务', widget.onAddModelService)
+          : ('换用${model.name}', () => widget.onService(model.id));
+    } else {
+      failureAction = widget.session.canRetry
+          ? ('重试', widget.onActivate)
+          : null;
+    }
     final recognized = widget.session.captureId != null;
     final codesOnly = widget.session.codesOnly;
     final sourceOnly = widget.session.sourceIsTarget || codesOnly;
@@ -485,9 +508,11 @@ class _TranslationOverlayState extends State<TranslationOverlay>
                   tone: snap.phase == TranslationPhase.sizeLimited
                       ? NativeGlassBannerTone.warning
                       : NativeGlassBannerTone.error,
-                  actionLabel: widget.session.canRetry ? '重试' : null,
-                  onAction: widget.onActivate,
+                  actionLabel: failureAction?.$1,
+                  onAction: failureAction?.$2,
                 ),
+              if (widget.replaceFailure case final failure?)
+                NativeGlassBanner(message: failure),
             ],
           );
     Widget revealedResult([List<double>? heights]) => AnimatedSwitcher(
@@ -582,8 +607,19 @@ class _TranslationOverlayState extends State<TranslationOverlay>
           speaking: widget.speakingSource == false,
           size: GlassMetrics.iconButtonIcon,
         ),
-        onPressed: snap.translatedText.isEmpty ? null : () => widget.onSpeak(false),
+        onPressed: snap.translatedText.isEmpty
+            ? null
+            : () => widget.onSpeak(false),
       ),
+      if (widget.onReplace != null &&
+          snap.phase == TranslationPhase.completed &&
+          (mode == TextMode.polish || mode == TextMode.correct))
+        GlassIconButton(
+          key: const ValueKey('card-replace'),
+          tooltip: '替换原文',
+          icon: const LineIcon(LucideIcons.replace),
+          onPressed: snap.translatedText.isEmpty ? null : widget.onReplace,
+        ),
     ];
     final faceRadius = appearance.overlayRadius(GlassMetrics.readingFaceRadius);
     final List<Widget> panes;
@@ -1009,6 +1045,22 @@ class _TranslationOverlayState extends State<TranslationOverlay>
                     children: [
                       menuSpace(target, serviceMenu),
                       const SizedBox(width: GlassMetrics.space4),
+                      if (widget.session.captureId == null)
+                        Semantics(
+                          selected: widget.session.isPinned,
+                          child: GlassIconButton(
+                            key: const ValueKey('card-pin'),
+                            tooltip: widget.session.isPinned ? '取消固定' : '固定卡片',
+                            icon: LineIcon(
+                              LucideIcons.pin,
+                              color: widget.session.isPinned
+                                  ? Theme.of(context).colorScheme.primary
+                                  : null,
+                            ),
+                            onPressed: widget.onTogglePinned,
+                            iconSize: GlassMetrics.icon,
+                          ),
+                        ),
                       GlassIconButton(
                         key: const ValueKey('overlay-close-button'),
                         tooltip: '关闭',

@@ -28,6 +28,7 @@ import '../common/widgets/glass/native_glass.dart';
 
 import '../common/preferences/app_settings.dart';
 import '../common/preferences/speech_preferences.dart';
+import '../common/constants/settings_page.dart';
 import '../common/constants/speech.dart';
 import '../common/utils/date_text.dart';
 import '../history/recordings/meeting.dart';
@@ -51,6 +52,9 @@ part 'personalization/personalization_page.dart';
 part 'translation/translation_pages.dart';
 part 'screenshot/screenshot_pages.dart';
 part 'recording/recording_page.dart';
+part 'developer/developer_page.dart';
+
+typedef SettingsLink = ({String label, IconData icon, VoidCallback onPressed});
 
 class SettingsApp extends StatelessWidget {
   const SettingsApp({
@@ -58,27 +62,29 @@ class SettingsApp extends StatelessWidget {
     required this.capabilities,
     this.windowState,
     this.createMcpService = McpPlatformsCard.defaultService,
-    this.extraSidebarFooters = const [],
+    this.aboutLinks = const [],
   });
 
   final Set<PlatformCapability> capabilities;
   final Map<String, Object?>? windowState;
   final McpPlatformService Function(String helperPath) createMcpService;
-  final List<NativeGlassSidebarFooter> extraSidebarFooters;
+  final List<SettingsLink> aboutLinks;
 
-  static String generalTitle(Set<PlatformCapability> capabilities) =>
-      capabilities.contains(PlatformCapability.permissions) ? '权限与启动' : '启动';
+  static const permissionsTitle = '权限';
+  static const languagesTitle = '语言与服务';
 
   @override
   Widget build(BuildContext context) => NativeGlassApp(
-    title: generalTitle(capabilities),
+    title: capabilities.contains(PlatformCapability.permissions)
+        ? permissionsTitle
+        : languagesTitle,
     home: NativeGlassWindowPage(
       glass: true,
       child: _SettingsPage(
         capabilities: capabilities,
         windowState: windowState,
         createMcpService: createMcpService,
-        extraSidebarFooters: extraSidebarFooters,
+        aboutLinks: aboutLinks,
       ),
     ),
   );
@@ -89,13 +95,13 @@ class _SettingsPage extends StatefulWidget {
     required this.capabilities,
     required this.windowState,
     required this.createMcpService,
-    required this.extraSidebarFooters,
+    required this.aboutLinks,
   });
 
   final Set<PlatformCapability> capabilities;
   final Map<String, Object?>? windowState;
   final McpPlatformService Function(String helperPath) createMcpService;
-  final List<NativeGlassSidebarFooter> extraSidebarFooters;
+  final List<SettingsLink> aboutLinks;
   @override
   State<_SettingsPage> createState() => _SettingsPageState();
 }
@@ -116,11 +122,7 @@ class _SettingsPageState extends State<_SettingsPage>
       title: '翻译',
       icon: LucideIcons.languages,
       value: null,
-      children: {
-        SettingsPage.languages: '语言与服务',
-        SettingsPage.shortcuts: '快捷键',
-        SettingsPage.exclusions: '排除应用',
-      },
+      children: {SettingsPage.languages: SettingsApp.languagesTitle},
     ),
     if (_has(PlatformCapability.screenshot))
       (
@@ -128,11 +130,11 @@ class _SettingsPageState extends State<_SettingsPage>
         icon: LucideIcons.scan,
         value: null,
         children: {
-          SettingsPage.screenshotSave: '保存与导出',
-          SettingsPage.recording: '录制',
-          SettingsPage.screenshotActions: '操作',
+          SettingsPage.screenshotOutput: _has(PlatformCapability.recording)
+              ? '保存与录制'
+              : '保存',
+          SettingsPage.toolbar: '操作与工具栏',
           SettingsPage.stickers: '贴纸',
-          SettingsPage.toolbar: '工具栏',
         },
       ),
     if (_has(PlatformCapability.speech))
@@ -141,8 +143,7 @@ class _SettingsPageState extends State<_SettingsPage>
         icon: LucideIcons.mic,
         value: null,
         children: {
-          SettingsPage.speechRecognition: '识别',
-          SettingsPage.captions: '实时字幕',
+          SettingsPage.speechRecognition: '识别与字幕',
           SettingsPage.meetings: '录音',
         },
       ),
@@ -151,7 +152,9 @@ class _SettingsPageState extends State<_SettingsPage>
       icon: LucideIcons.sliders,
       value: null,
       children: {
-        SettingsPage.general: SettingsApp.generalTitle(widget.capabilities),
+        if (_has(PlatformCapability.permissions))
+          SettingsPage.general: SettingsApp.permissionsTitle,
+        SettingsPage.shortcuts: '快捷键',
         SettingsPage.personalization: '个性化',
         SettingsPage.services: '服务列表',
         if (_has(PlatformCapability.mcp)) SettingsPage.mcp: 'MCP',
@@ -160,7 +163,11 @@ class _SettingsPageState extends State<_SettingsPage>
     ),
   ];
 
-  String _pageTitle(SettingsPage page) {
+  SettingsPage _sidebarPage(SettingsPage page) =>
+      page == SettingsPage.developer ? SettingsPage.about : page;
+
+  String _pageTitle(SettingsPage current) {
+    final page = _sidebarPage(current);
     for (final section in _sidebarSections) {
       if (section.value == page) return section.title;
       final title = section.children[page];
@@ -172,7 +179,6 @@ class _SettingsPageState extends State<_SettingsPage>
   Widget? _pageAction(SettingsPage page) => switch (page) {
     SettingsPage.mcp => McpCopyConfigButton(helperPath: _mcpHelperPath),
     SettingsPage.services => _addButton('添加服务', _editService),
-    SettingsPage.exclusions => _addButton('添加应用', _session.addExclusion),
     SettingsPage.stickers => _addButton('添加图片', _addSticker),
     _ => null,
   };
@@ -200,9 +206,8 @@ class _SettingsPageState extends State<_SettingsPage>
       capabilities: widget.capabilities,
       gifMaximumWidth: _gifMaximumWidth,
       onUnhandledCall: (call) async {
-        if (call.method == MethodNames.showSpeechSettings &&
-            _has(PlatformCapability.speech)) {
-          _openPage(SettingsPage.speechRecognition);
+        if (call.method == MethodNames.showSettingsPage) {
+          _openPage(SettingsPage.values.byName(call.arguments as String));
           if (_contentScroll.hasClients) _contentScroll.jumpTo(0);
         }
         if (call.method == MethodNames.showAbout) {
@@ -218,7 +223,7 @@ class _SettingsPageState extends State<_SettingsPage>
     if (state != null) {
       _session.showInputLanguages(state['inputLanguages'] as bool);
       final page = SettingsPage.values.byName(state['page'] as String);
-      if (page != SettingsPage.general) _openPage(page);
+      if (page != _session.page) _openPage(page);
     }
     _session.addListener(_rebuild);
   }
@@ -391,18 +396,10 @@ class _SettingsPageState extends State<_SettingsPage>
           NativeGlassSidebar<SettingsPage>(
             key: const ValueKey('settings-sidebar'),
             selectedRowKey: _selectedRow,
-            value: _session.page,
+            value: _sidebarPage(_session.page),
             sections: _sidebarSections,
             topPadding: GlassMetrics.sidebarTopInset,
             onChanged: _openPage,
-            footers: [
-              ...widget.extraSidebarFooters,
-              (
-                label: '在 GitHub 点星',
-                icon: LucideIcons.star,
-                onPressed: () => _session.openLink(ProjectLinks.repository),
-              ),
-            ],
           ),
           Expanded(
             child: Column(
@@ -457,23 +454,25 @@ class _SettingsPageState extends State<_SettingsPage>
                               SettingsPage.shortcuts => _shortcutsPage(
                                 settings,
                               ),
-                              SettingsPage.exclusions => _exclusionsPage(
-                                settings,
-                              ),
-                              SettingsPage.screenshotSave =>
-                                _screenshotSavePage(settings),
-                              SettingsPage.recording => _recordingPage(
-                                settings,
-                              ),
-                              SettingsPage.screenshotActions =>
-                                _screenshotActionsPage(settings),
+                              SettingsPage.screenshotOutput => [
+                                _screenshotSaveGroup(settings),
+                                if (_has(PlatformCapability.recording))
+                                  _clickEffectGroup(settings),
+                              ],
                               SettingsPage.stickers => _stickersPage(settings),
-                              SettingsPage.toolbar => _toolbarPage(settings),
-                              SettingsPage.speechRecognition =>
-                                _recognitionPage(settings),
-                              SettingsPage.captions => _captionsPage(settings),
+                              SettingsPage.toolbar => [
+                                _screenshotActionsGroup(settings),
+                                _toolbarGroup(settings),
+                              ],
+                              SettingsPage.speechRecognition => [
+                                _recognitionGroup(settings),
+                                _captionsGroup(settings),
+                              ],
                               SettingsPage.meetings => _meetingsPage(settings),
                               SettingsPage.about => _aboutPage(settings),
+                              SettingsPage.developer => _developerPage(
+                                settings,
+                              ),
                               SettingsPage.mcp => [
                                 McpSettingsPage(
                                   previewFrameRate:

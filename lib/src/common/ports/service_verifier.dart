@@ -7,6 +7,7 @@ abstract interface class TranslationServiceVerifier {
     required Map<String, String> credentials,
     required String prompt,
     required bool thinking,
+    required bool semanticPairs,
   });
 
   Future<String> checkSystemTranslation(LanguageDirection direction);

@@ -21,7 +21,7 @@ class ScreenshotController {
   ~ScreenshotController();
 
   CaptureController& Media();
-  void Freeze(HMONITOR selected = nullptr);
+  void Freeze();
   void OpenImage(bool from_clipboard);
   void OpenFile(const std::filesystem::path& path);
   bool Active() const;

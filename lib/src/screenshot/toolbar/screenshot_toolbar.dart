@@ -50,6 +50,7 @@ extension _ScreenshotToolbar on _ScreenshotAppState {
         message: [
           ScreenshotActions.labels[id]!,
           ?_session.toolbar.shortcutLabel(id),
+          if (_session.returnsToSelection(id)) '· 再点一次返回选择',
         ].join(' '),
         child: Semantics(
           selected: selected,
@@ -351,7 +352,9 @@ extension _ScreenshotToolbar on _ScreenshotAppState {
       final hintControl = !dragHandlePlaced
           ? ToolbarDragHandle(
               key: ValueKey('toolbar-drag-handle-${_session.capture['id']}'),
-              tooltip: _session.toolbarExpanded
+              tooltip: ToolbarLayout.grid(_session.toolbar).isEmpty
+                  ? '拖动移动工具栏'
+                  : _session.toolbarExpanded
                   ? '拖动移动工具栏，双击图标或按 Tab 收起为常用工具栏'
                   : '拖动移动工具栏，双击图标或按 Tab 展开完整工具栏',
               lifted: _session.toolbarLifted,

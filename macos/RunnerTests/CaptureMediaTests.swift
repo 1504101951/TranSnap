@@ -1733,13 +1733,13 @@ final class CaptureMediaTests: XCTestCase {
     @MainActor
     func testRecordingClickOverlayConfigAndLifecycle() throws {
         let defaults = RecordingClickOverlay.resolvedConfig(preferences: [:])
-        XCTAssertFalse(defaults.enabled)
+        XCTAssertTrue(defaults.enabled)
         XCTAssertEqual(defaults.effect, .optical)
         let invalid = RecordingClickOverlay.resolvedConfig(preferences: [
             AppConstants.recordingClickEffectKey: "unknown",
-            AppConstants.recordingClickEffectEnabledKey: true,
+            AppConstants.recordingClickEffectEnabledKey: false,
         ])
-        XCTAssertTrue(invalid.enabled)
+        XCTAssertFalse(invalid.enabled)
         XCTAssertEqual(invalid.effect, .optical)
 
         XCTAssertFalse(RecordingClickOverlay.shouldRenderOverlay(enabled: false, effect: .optical, isApplicationTarget: false))

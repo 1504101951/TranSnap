@@ -407,7 +407,7 @@ void main() {
     );
     await tester.pumpWidget(const SettingsApp(capabilities: windows));
     await tester.pumpAndSettle();
-    await openSettingsPage(tester, '识别');
+    await openSettingsPage(tester, '识别与字幕');
     expect(find.text(SpeechDefaults.needsModel), findsOneWidget);
     await tester.tap(find.text('本机语音识别'));
     await tester.pumpAndSettle();

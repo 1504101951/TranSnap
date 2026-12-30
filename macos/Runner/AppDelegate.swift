@@ -89,7 +89,9 @@ class AppDelegate: FlutterAppDelegate {
         StatusBarController.shared.showHistory = { [weak self] in self?.historyWindow.show() }
         StatusBarController.shared.install()
         bridge.showSpeechPermissions = { [weak self] in self?.permissionWizard.show() }
-        bridge.showSpeechSettings = { [weak self] in self?.settingsWindow.show(then: AppConstants.showSpeechSettingsMethod) }
+        bridge.showSettingsPage = { [weak self] page in
+            self?.settingsWindow.show(then: AppConstants.showSettingsPageMethod, arguments: page)
+        }
         bridge.showRecordings = { [weak self] in
             self?.historyWindow.show(then: AppConstants.showRecordingsMethod)
         }

@@ -196,13 +196,17 @@ function Test-Trigger {
   @(Get-AppWindows | Where-Object { $_.Title -eq 'TranSnap' -and $_.Visible }).Count -eq 1
 }
 
-function Open-FromTray([int] $downs) {
+function Open-FromTray([int] $ups, [int] $child = 0) {
   $main = Get-AppWindows | Where-Object Title -eq 'TranSnap' | Select-Object -First 1
   [Native]::SetCursorPos(400, 300) | Out-Null
   [Native]::PostMessage($main.Handle, 0x8001, [IntPtr]::Zero, [IntPtr]0x400) | Out-Null
   Start-Sleep -Seconds 1
-  for ($index = 0; $index -lt $downs; $index++) { [Native]::Press(0x28) }
-  Save-Screen "tray-menu-$downs"
+  for ($index = 0; $index -lt $ups; $index++) { [Native]::Press(0x26) }
+  if ($child -gt 0) {
+    [Native]::Press(0x27)
+    for ($index = 1; $index -lt $child; $index++) { [Native]::Press(0x28) }
+  }
+  Save-Screen "tray-menu-$ups"
   [Native]::Press(0x0D)
 }
 
@@ -223,7 +227,7 @@ Close-AppWindows
 $login = Start-Process -FilePath $Executable -ArgumentList '--launched-at-login' -PassThru
 Assert-That '登录启动遇到已有实例时退出且不打开窗口' ($login.WaitForExit(10000) -and -not (Wait-Until { @(Get-AppWindows | Where-Object Visible).Count -gt 0 } 4))
 
-Open-FromTray 1
+Open-FromTray 3
 $opened = Wait-Until { @(Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' }).Count -ge 1 } 15
 Assert-That '托盘菜单打开设置窗口' $opened
 Start-Sleep -Seconds 3
@@ -232,47 +236,50 @@ Get-AppWindows | ForEach-Object { Write-Host "window $_" }
 
 $settings = Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' } | Select-Object -First 1
 foreach ($page in @(
-  @('personal', '个性化', 547),
+  @('personal', '个性化', 407),
   @('language', '语言与服务', 115),
-  @('services', '服务列表', 575),
-  @('shortcuts', '快捷键', 143),
-  @('exclusions', '排除应用', 171)
+  @('services', '服务列表', 435),
+  @('shortcuts', '快捷键', 379)
 )) {
   Open-SettingsPage $page[1] $page[2]
   Save-Screen "02-settings-$($page[0])"
 }
 
-Open-SettingsPage '启动' 519
-Click-Settings 694 137 -WaitForState
-Assert-That '打开登录时启动写入启动项' (Wait-Until { Test-LoginItem } 5)
-Click-Settings 694 137 -WaitForState
+Assert-That '首次启动写入登录启动项' (Test-LoginItem)
+Open-SettingsPage '关于' 491
+Save-Screen '02-settings-about'
+Click-Settings 486 523
+Save-Screen '02-settings-developer'
+Click-Settings 694 182 -WaitForState
 Assert-That '关闭登录时启动移除启动项' (Wait-Until { -not (Test-LoginItem) } 5)
+Click-Settings 694 182 -WaitForState
+Assert-That '打开登录时启动写入启动项' (Wait-Until { Test-LoginItem } 5)
 
-Open-SettingsPage '个性化' 547
+Open-SettingsPage '个性化' 407
 Click-Settings 674 161
 Assert-That '深色外观写入偏好' (Wait-Until { (Get-Preferences).glassAppearance -eq 'dark' } 5)
 Save-Screen '02-settings-dark'
 Click-Settings 522 161
 
-Open-SettingsPage '快捷键' 143
-Click-Settings 576 237
+Open-SettingsPage '快捷键' 379
+Click-Settings 576 161
 Save-Screen '02-settings-recording'
 [Native]::Press(0x11, 0x41)
 Start-Sleep -Seconds 2
 Save-Screen '02-settings-reserved'
 Assert-That '保留的组合键不写入偏好' ($null -eq (Get-Preferences).shortcut)
-Click-Settings 576 237
+Click-Settings 576 161
 [Native]::Press(0x11, 0x12, 0x47)
 Assert-That '录制全局翻译快捷键' (Wait-Until { (Get-Preferences).shortcut.key -eq 'KeyG' } 5)
-Click-Settings 576 282
+Click-Settings 576 205
 [Native]::Press(0x11, 0x12, 0x49)
 Assert-That '录制输入翻译快捷键' (Wait-Until { (Get-Preferences).inputShortcut.key -eq 'KeyI' } 5)
 Start-Sleep -Seconds 1
 Save-Screen '02-settings-recorded'
 
-Open-FromTray 2
+Open-FromTray 4
 $opened = Wait-Until { @(Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' }).Count -ge 2 } 15
-Assert-That '托盘菜单打开翻译历史窗口' $opened
+Assert-That '托盘菜单打开历史记录窗口' $opened
 Start-Sleep -Seconds 3
 Save-Screen '03-history'
 Get-AppWindows | ForEach-Object { Write-Host "window $_" }
@@ -365,20 +372,20 @@ Start-Sleep -Seconds 4
 Assert-That '密码框不做输入翻译' ((Get-BrowserTitle) -like 'password*')
 Close-Browser
 
-Open-FromTray 1
+Open-FromTray 3
 Wait-Until { @(Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' }).Count -ge 1 } 15 | Out-Null
 Start-Sleep -Seconds 3
 $settings = Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' } | Select-Object -First 1
-Open-SettingsPage '快捷键' 143
-Click-Settings 676 237 -WaitForState
+Open-SettingsPage '快捷键' 379
+Click-Settings 676 161 -WaitForState
 Assert-That '清除全局翻译快捷键' (Wait-Until { $null -eq (Get-Preferences).shortcut } 5)
 Save-Screen '13-cleared'
-Click-Settings 676 282 -WaitForState
+Click-Settings 676 205 -WaitForState
 Assert-That '清除输入翻译快捷键' (Wait-Until { $null -eq (Get-Preferences).inputShortcut } 5)
 [Native]::PostMessage($settings.Handle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
 Start-Sleep -Seconds 2
 
-Open-FromTray 2
+Open-FromTray 4
 Wait-Until { @(Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' }).Count -ge 1 } 15 | Out-Null
 Start-Sleep -Seconds 3
 Save-Screen '14-history'
@@ -401,9 +408,9 @@ Assert-That '清除后组合键不替换文字' ([Native]::EditText($notepad.Mai
 Start-Sleep -Seconds 1
 
 Set-ItemProperty $preferences IsReadOnly $true
-Open-FromTray 3
+Open-FromTray 5 2
 $reported = Wait-Until { @([Native]::Windows($script:app.Id, 'TranSnapMessage') | Where-Object Visible).Count -eq 1 } 10
-Assert-That '偏好文件只读时提示设置未保存' $reported
+Assert-That '偏好文件只读时修改录音来源提示未保存' $reported
 Start-Sleep -Seconds 1
 Save-Screen '08-message'
 if ($reported) {

@@ -77,7 +77,7 @@ class _TutorialPageState extends State<_TutorialPage>
   final _inputResultController = TextEditingController();
   late final SettingsSession _session;
 
-  int _step = 0;
+  TutorialStep _step = TutorialStep.values.first;
   bool _sameLangConfirmed = false;
   _SelectionGuideStage _inputStage = _SelectionGuideStage.select;
   _SelectionGuideStage _selectionStage = _SelectionGuideStage.select;
@@ -137,17 +137,10 @@ class _TutorialPageState extends State<_TutorialPage>
   }
 
   Future<void> _syncHostStep() async {
-    final stepName = switch (_step) {
-      2 => TutorialSteps.input,
-      3 => TutorialSteps.selection,
-      5 => TutorialSteps.ocr,
-      6 => TutorialSteps.recording,
-      _ => null,
-    };
     try {
       await _session.channel.invokeMethod<void>(
         TutorialMethods.setTutorialStep,
-        {'step': stepName},
+        {'step': _step.usesHost ? _step.name : null},
       );
     } on MissingPluginException catch (_) {
       return;
@@ -156,21 +149,20 @@ class _TutorialPageState extends State<_TutorialPage>
     }
   }
 
-  void _goToStep(int next) {
-    final clamped = next.clamp(0, TutorialSteps.titles.length - 1);
+  void _goToStep(TutorialStep next) {
     setState(() {
-      _step = clamped;
+      _step = next;
       _mcpHelperPath = null;
       _stepError = null;
-      if (clamped == 2) {
+      if (next == TutorialStep.input) {
         _sameLangConfirmed = false;
         _inputStage = _SelectionGuideStage.select;
         _inputResultController.clear();
-      } else if (clamped == 3) {
+      } else if (next == TutorialStep.selection) {
         _selectionStage = _SelectionGuideStage.select;
       }
     });
-    if (clamped == 4) {
+    if (next == TutorialStep.toolbar) {
       unawaited(_session.loadSystemShortcuts());
     }
     unawaited(_syncHostStep());
@@ -193,16 +185,18 @@ class _TutorialPageState extends State<_TutorialPage>
     final type = event['type'] as String?;
     switch (type) {
       case 'inputHotkey':
-        if (_step != 2 || _translatingInput) return;
+        if (_step != TutorialStep.input || _translatingInput) return;
         await _executeInputTutorial();
       case 'selectionHotkey':
-        if (_step != 3) return;
+        if (_step != TutorialStep.selection) return;
         await _executeSelectionTutorial();
       case 'ocrCompleted':
       case 'ocrTranslateCompleted':
-        if (_step == 5) setState(() => _ocrCompleted = true);
+        if (_step == TutorialStep.ocr) setState(() => _ocrCompleted = true);
       case 'liveStarted':
-        if (_step == 6) setState(() => _liveCompleted = true);
+        if (_step == TutorialStep.recording) {
+          setState(() => _liveCompleted = true);
+        }
     }
   }
 
@@ -265,17 +259,18 @@ class _TutorialPageState extends State<_TutorialPage>
   }
 
   bool _canAdvance(AppSettings settings) => switch (_step) {
-    0 || 1 || 7 => true,
-    2 =>
+    TutorialStep.services ||
+    TutorialStep.personalization ||
+    TutorialStep.mcp => true,
+    TutorialStep.input =>
       _inputStage == _SelectionGuideStage.done ||
           (LanguageDirection.normalize(settings.inputPrimaryLanguage) ==
                   LanguageDirection.normalize(_session.systemLanguage) &&
               _sameLangConfirmed),
-    3 => _selectionStage == _SelectionGuideStage.done,
-    4 => settings.screenshotShortcut != null,
-    5 => _ocrCompleted,
-    6 => _liveCompleted,
-    _ => false,
+    TutorialStep.selection => _selectionStage == _SelectionGuideStage.done,
+    TutorialStep.toolbar => settings.screenshotShortcut != null,
+    TutorialStep.ocr => _ocrCompleted,
+    TutorialStep.recording => _liveCompleted,
   };
 
   Future<void> _finishAndClose() async {
@@ -304,7 +299,7 @@ class _TutorialPageState extends State<_TutorialPage>
     }
 
     final canNext = _canAdvance(settings);
-    final isLast = _step == TutorialSteps.titles.length - 1;
+    final isLast = _step == TutorialStep.values.last;
     final accentFill = NativeGlassTheme.accentFillOf(context);
 
     return Scaffold(
@@ -327,11 +322,9 @@ class _TutorialPageState extends State<_TutorialPage>
               children: [
                 Row(
                   children: [
-                    Expanded(
-                      child: GlassText.pageTitle(TutorialSteps.titles[_step]),
-                    ),
+                    Expanded(child: GlassText.pageTitle(_step.title)),
                     Text(
-                      '第 ${_step + 1} / ${TutorialSteps.titles.length} 步',
+                      '第 ${_step.index + 1} / ${TutorialStep.values.length} 步',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
@@ -342,7 +335,7 @@ class _TutorialPageState extends State<_TutorialPage>
                 ClipRRect(
                   borderRadius: BorderRadius.circular(GlassMetrics.smallRadius),
                   child: LinearProgressIndicator(
-                    value: (_step + 1) / TutorialSteps.titles.length,
+                    value: (_step.index + 1) / TutorialStep.values.length,
                     minHeight: 4,
                     valueColor: AlwaysStoppedAnimation<Color>(accentFill),
                   ),
@@ -383,9 +376,10 @@ class _TutorialPageState extends State<_TutorialPage>
             ),
             child: Row(
               children: [
-                if (_step > 0) ...[
+                if (_step.index > 0) ...[
                   GlassButton.secondary(
-                    onPressed: () => _goToStep(_step - 1),
+                    onPressed: () =>
+                        _goToStep(TutorialStep.values[_step.index - 1]),
                     child: const Text('上一步'),
                   ),
                   const SizedBox(width: GlassMetrics.actionGap),
@@ -399,7 +393,9 @@ class _TutorialPageState extends State<_TutorialPage>
                   onPressed: canNext
                       ? (isLast
                             ? _finishAndClose
-                            : () => _goToStep(_step + 1))
+                            : () => _goToStep(
+                                TutorialStep.values[_step.index + 1],
+                              ))
                       : null,
                   child: Text(isLast ? '完成教程' : '下一步'),
                 ),

@@ -213,20 +213,18 @@ bool ScreenshotController::Escape() {
   return pins_.CloseSelected();
 }
 
-void ScreenshotController::Freeze(HMONITOR selected) {
-  const bool cursor = !selected && Get<bool>(bridge_.preferences_, protocol::kScreenshotIncludesCursorKey)
-                                       .value_or(false);
+void ScreenshotController::Freeze() {
+  const bool cursor = Get<bool>(bridge_.preferences_, protocol::kScreenshotIncludesCursorKey).value_or(false);
   const auto displays = Displays();
   const HWND foreground = ::GetForegroundWindow();
   RECT focused{};
   if (foreground && foreground != bridge_.overlay_window_) {
     ::DwmGetWindowAttribute(foreground, DWMWA_EXTENDED_FRAME_BOUNDS, &focused, sizeof(focused));
   }
-  Load([displays, selected, cursor, focused]() {
+  Load([displays, cursor, focused]() {
     std::vector<Source> frames;
     std::vector<std::pair<Display, std::unique_ptr<ScreenCapture>>> captures;
     for (const auto& display : displays) {
-      if (selected && selected != display.handle) continue;
       captures.emplace_back(display, std::make_unique<ScreenCapture>(display.handle, cursor));
     }
     for (const auto& [display, capture] : captures) {
@@ -238,13 +236,13 @@ void ScreenshotController::Freeze(HMONITOR selected) {
       }
       std::optional<RECT> initial;
       RECT clipped{};
-      if (!selected && ::IntersectRect(&clipped, &focused, &bounds)) {
+      if (::IntersectRect(&clipped, &focused, &bounds)) {
         ::OffsetRect(&clipped, -bounds.left, -bounds.top);
         initial = clipped;
       }
-      frames.push_back({display, std::move(*frame), false, selected != nullptr, initial});
+      frames.push_back({display, std::move(*frame), false, false, initial});
     }
-    if (frames.empty()) throw std::runtime_error("显示器已断开，请重新选择。");
+    if (frames.empty()) throw std::runtime_error("未找到可用显示器。");
     return frames;
   }, true);
 }
@@ -510,7 +508,7 @@ bool ScreenshotController::Handle(Editor& editor, const PlatformBridge::Call& ca
   } else if (method == protocol::kCloseScreenshot || method == protocol::kOpenStickerSettings) {
     result->Success();
     Dismiss();
-    if (method == protocol::kOpenStickerSettings) bridge_.open_settings_();
+    if (method == protocol::kOpenStickerSettings) bridge_.open_settings_(std::nullopt);
   } else if (method == protocol::kScreenshotTextInput) {
     editor.editing = Require<bool>(args, "active");
     result->Success();

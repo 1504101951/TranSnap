@@ -60,8 +60,8 @@ abstract final class PreferenceKeys {
 
   static const accentForeground = 'accentForeground';
 
-  static const automaticUpdates = 'automaticUpdates';
   static const launchAtLogin = 'launchAtLogin';
+  static const semanticPairs = 'semanticPairs';
 
   static const primaryLanguage = 'primaryLanguage';
 

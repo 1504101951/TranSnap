@@ -47,7 +47,7 @@ void main() {
     screenshotShortcut: (key: 'KeyS', modifiers: 3, label: 'S'),
   );
 
-  testWidgets('步骤 1 个性化直入且跳过教程记录完成并关窗', (tester) async {
+  testWidgets('步骤 1 直接进入划词翻译，跳过教程记录完成并关窗', (tester) async {
     setTestWindowSize(tester, const Size(960, 760));
 
     const channel = MethodChannel(ChannelNames.settings);
@@ -81,7 +81,7 @@ void main() {
     );
     await pumpFrames(tester, 4);
 
-    expect(find.text('个性化'), findsOneWidget);
+    expect(find.text('划词翻译'), findsOneWidget);
     expect(find.text('第 1 / 8 步'), findsOneWidget);
     expect(find.text('上一步'), findsNothing);
     expect(find.text('跳过教程'), findsOneWidget);
@@ -92,9 +92,7 @@ void main() {
     expect(closed, isTrue);
   });
 
-  testWidgets('步骤 2 默认内置谷歌翻译、展示最新 Tips、切换到系统翻译时提供语言包入口，并完成步骤 3 至 8 全流程与返回', (
-    tester,
-  ) async {
+  testWidgets('依次完成 8 步：先划词翻译，再选服务与语言，切换到系统翻译时提供语言包入口，可返回上一步', (tester) async {
     setTestWindowSize(tester, const Size(960, 760));
 
     const channel = MethodChannel(ChannelNames.settings);
@@ -157,6 +155,23 @@ void main() {
     );
     await pumpFrames(tester, 4);
 
+    expect(find.text('第 1 / 8 步'), findsOneWidget);
+    expect(recordedSteps.last, TutorialStep.selection.name);
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, '下一步'))
+          .onPressed,
+      isNull,
+    );
+
+    expect(find.text('Welcome to TranSnap'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('tutorial-selection-sample')));
+    await pumpFrames(tester, 2);
+    await emitTutorialEvent(channel, {'type': 'selectionHotkey'});
+    await pumpFrames(tester, 4);
+    expect(showSelectionText, 'Welcome to TranSnap');
+    expect(find.text('快捷键是否生效？'), findsOneWidget);
+
     await tester.tap(find.text('下一步'));
     await pumpFrames(tester, 4);
 
@@ -185,7 +200,7 @@ void main() {
     await tester.tap(find.text('下一步'));
     await pumpFrames(tester, 4);
     expect(find.text('第 3 / 8 步'), findsOneWidget);
-    expect(recordedSteps.last, TutorialSteps.input);
+    expect(recordedSteps.last, TutorialStep.input.name);
     expect(find.text('检测到输入翻译主要语言与系统语言一致，请确认。'), findsOneWidget);
     expect(
       tester
@@ -210,7 +225,9 @@ void main() {
     expect(find.byKey(const ValueKey('tutorial-input-result')), findsOneWidget);
     expect(
       tester
-          .widget<TextField>(find.byKey(const ValueKey('tutorial-input-result')))
+          .widget<TextField>(
+            find.byKey(const ValueKey('tutorial-input-result')),
+          )
           .controller!
           .text,
       'Welcome',
@@ -226,25 +243,6 @@ void main() {
     await tester.tap(find.text('下一步'));
     await pumpFrames(tester, 4);
     expect(find.text('第 4 / 8 步'), findsOneWidget);
-    expect(recordedSteps.last, TutorialSteps.selection);
-    expect(
-      tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, '下一步'))
-          .onPressed,
-      isNull,
-    );
-
-    expect(find.text('Welcome to TranSnap'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('tutorial-selection-sample')));
-    await pumpFrames(tester, 2);
-    await emitTutorialEvent(channel, {'type': 'selectionHotkey'});
-    await pumpFrames(tester, 4);
-    expect(showSelectionText, 'Welcome to TranSnap');
-    expect(find.text('快捷键是否生效？'), findsOneWidget);
-
-    await tester.tap(find.text('下一步'));
-    await pumpFrames(tester, 4);
-    expect(find.text('第 5 / 8 步'), findsOneWidget);
     expect(find.byType(ScreenshotToolbarEditor), findsOneWidget);
     expect(find.byKey(const ValueKey('toolbar-favorite-11')), findsOneWidget);
     expect(find.byKey(const ValueKey('toolbar-slot-1-11')), findsOneWidget);
@@ -257,16 +255,16 @@ void main() {
 
     await tester.tap(find.text('上一步'));
     await pumpFrames(tester, 4);
-    expect(find.text('第 4 / 8 步'), findsOneWidget);
-    await emitTutorialEvent(channel, {'type': 'selectionHotkey'});
+    expect(find.text('第 3 / 8 步'), findsOneWidget);
+    await emitTutorialEvent(channel, {'type': 'inputHotkey'});
     await pumpFrames(tester, 3);
     await tester.tap(find.text('下一步'));
     await pumpFrames(tester, 4);
     await tester.tap(find.text('下一步'));
     await pumpFrames(tester, 4);
 
-    expect(find.text('第 6 / 8 步'), findsOneWidget);
-    expect(recordedSteps.last, TutorialSteps.ocr);
+    expect(find.text('第 5 / 8 步'), findsOneWidget);
+    expect(recordedSteps.last, TutorialStep.ocr.name);
     expect(
       tester
           .widget<FilledButton>(find.widgetWithText(FilledButton, '下一步'))
@@ -279,8 +277,8 @@ void main() {
 
     await tester.tap(find.text('下一步'));
     await pumpFrames(tester, 4);
-    expect(find.text('第 7 / 8 步'), findsOneWidget);
-    expect(recordedSteps.last, TutorialSteps.recording);
+    expect(find.text('第 6 / 8 步'), findsOneWidget);
+    expect(recordedSteps.last, TutorialStep.recording.name);
     expect(
       tester
           .widget<FilledButton>(find.widgetWithText(FilledButton, '下一步'))
@@ -291,6 +289,10 @@ void main() {
     await emitTutorialEvent(channel, {'type': 'liveStarted'});
     await pumpFrames(tester, 4);
     expect(find.text('快捷键是否生效？'), findsOneWidget);
+    await tester.tap(find.text('下一步'));
+    await pumpFrames(tester, 4);
+    expect(find.text('第 7 / 8 步'), findsOneWidget);
+    expect(find.text('个性化'), findsOneWidget);
     await tester.tap(find.text('下一步'));
     await pumpFrames(tester, 4);
     expect(find.text('第 8 / 8 步'), findsOneWidget);
@@ -314,7 +316,7 @@ void main() {
     expect(closed, isTrue);
   });
 
-  testWidgets('步骤 3 同语言气泡点击确认即可解锁下一步，步骤 6 恢复工具后可在默认窗口一屏查看并跳过 MCP 接入', (tester) async {
+  testWidgets('同语言提示点确认即可解锁下一步，识图步骤恢复工具后可在默认窗口一屏查看并跳过 MCP 接入', (tester) async {
     setTestWindowSize(tester, const Size(960, 760));
 
     const channel = MethodChannel(ChannelNames.settings);
@@ -363,6 +365,8 @@ void main() {
       ),
     );
     await pumpFrames(tester, 4);
+    await emitTutorialEvent(channel, {'type': 'selectionHotkey'});
+    await pumpFrames(tester, 3);
     await tester.tap(find.text('下一步'));
     await pumpFrames(tester, 4);
     await tester.tap(find.text('下一步'));
@@ -379,10 +383,6 @@ void main() {
 
     await tester.tap(find.text('下一步'));
     await pumpFrames(tester, 4);
-    await emitTutorialEvent(channel, {'type': 'selectionHotkey'});
-    await pumpFrames(tester, 3);
-    await tester.tap(find.text('下一步'));
-    await pumpFrames(tester, 4);
     await tester.tap(find.text('下一步'));
     await pumpFrames(tester, 4);
 
@@ -390,10 +390,7 @@ void main() {
     await tester.tap(find.text('在工具栏中恢复显示'));
     await pumpFrames(tester, 4);
     expect(find.text('在工具栏中恢复显示'), findsNothing);
-    expect(
-      (state[PreferenceKeys.screenshotToolbarHidden] as List),
-      isEmpty,
-    );
+    expect((state[PreferenceKeys.screenshotToolbarHidden] as List), isEmpty);
     await emitTutorialEvent(channel, {'type': 'ocrCompleted'});
     await pumpFrames(tester, 2);
     await tester.tap(find.text('下一步'));
@@ -403,13 +400,21 @@ void main() {
     await pumpFrames(tester, 2);
     await tester.tap(find.text('下一步'));
     await pumpFrames(tester, 2);
+    await tester.tap(find.text('下一步'));
+    await pumpFrames(tester, 2);
     expect(find.text('第 8 / 8 步'), findsOneWidget);
     final position = Scrollable.of(tester.element(find.text('接入平台'))).position;
     expect(position.maxScrollExtent, 0);
     for (final label in [
-      '允许操控电脑', '关闭', '确认后允许', '完全允许', '复制客户端配置',
+      '允许操控电脑',
+      '关闭',
+      '确认后允许',
+      '完全允许',
+      '复制客户端配置',
       for (final platform in mcpPlatforms) platform.name,
-      '上一步', '跳过此步', '完成教程',
+      '上一步',
+      '跳过此步',
+      '完成教程',
     ]) {
       expect(find.text(label).hitTestable(), findsOneWidget);
     }
@@ -419,7 +424,7 @@ void main() {
     expect(closed, isTrue);
   });
 
-  testWidgets('步骤 4 当全局主语言为英文时展示中文示例文本', (tester) async {
+  testWidgets('全局主语言为英文时划词翻译展示中文示例文本', (tester) async {
     setTestWindowSize(tester, const Size(960, 760));
 
     const channel = MethodChannel(ChannelNames.settings);
@@ -440,12 +445,6 @@ void main() {
           return state;
         case DartEngineMethodNames.checkSystemTranslation:
           return '已安装';
-        case TutorialMethods.tutorialTranslate:
-          return {
-            'translatedText': '欢迎使用',
-            'targetLanguage': 'zh-CN',
-            'detectedLanguage': 'en',
-          };
         case TutorialMethods.tutorialShowSelectionCard:
           showSelectionText = (call.arguments as Map)['text'] as String;
           return null;
@@ -457,18 +456,8 @@ void main() {
       TutorialApp(capabilities: PlatformCapability.values.toSet()),
     );
     await pumpFrames(tester, 4);
-    await tester.tap(find.text('下一步'));
-    await pumpFrames(tester, 4);
-    await tester.tap(find.text('下一步'));
-    await pumpFrames(tester, 4);
-    await tester.tap(find.byKey(const ValueKey('tutorial-input-sample')));
-    await pumpFrames(tester, 2);
-    await emitTutorialEvent(channel, {'type': 'inputHotkey'});
-    await pumpFrames(tester, 4);
-    await tester.tap(find.text('下一步'));
-    await pumpFrames(tester, 4);
 
-    expect(find.text('第 4 / 8 步'), findsOneWidget);
+    expect(find.text('第 1 / 8 步'), findsOneWidget);
     expect(find.text('欢迎您的使用'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('tutorial-selection-sample')));
     await pumpFrames(tester, 2);
@@ -477,7 +466,7 @@ void main() {
     expect(showSelectionText, '欢迎您的使用');
   });
 
-  testWidgets('设置侧边栏底部在在 GitHub 点星上方注入使用教程入口且按权限能力显隐', (tester) async {
+  testWidgets('设置关于页提供使用教程入口且按权限能力显隐', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
     var openedTutorial = false;
     mockChannel(channel, (call) async {
@@ -499,25 +488,23 @@ void main() {
     await tester.pumpWidget(
       SettingsApp(
         capabilities: fullCaps,
-        extraSidebarFooters: TutorialHost.settingsFooters(fullCaps),
+        aboutLinks: TutorialHost.aboutLinks(fullCaps),
       ),
     );
     await pumpFrames(tester, 4);
 
     final tutorialFinder = find.text('使用教程');
-    final starFinder = find.text('在 GitHub 点星');
+    expect(tutorialFinder, findsNothing);
+    await tester.tap(find.text('关于'));
+    await pumpFrames(tester, 20);
     expect(tutorialFinder, findsOneWidget);
-    expect(starFinder, findsOneWidget);
-    expect(
-      tester.getTopLeft(tutorialFinder).dy,
-      lessThan(tester.getTopLeft(starFinder).dy),
-    );
+    await tester.ensureVisible(tutorialFinder);
 
     await tester.tap(tutorialFinder);
     await pumpFrames(tester, 2);
     expect(openedTutorial, isTrue);
 
     final windowsCaps = fullCaps.difference({PlatformCapability.permissions});
-    expect(TutorialHost.settingsFooters(windowsCaps), isEmpty);
+    expect(TutorialHost.aboutLinks(windowsCaps), isEmpty);
   });
 }

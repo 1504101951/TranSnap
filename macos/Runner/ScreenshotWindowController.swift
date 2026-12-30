@@ -258,7 +258,7 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
         window?.makeKeyAndOrderFront(nil)
     }
 
-    func capture(_ target: ScreenshotTarget = .pointerDisplay, tracking menu: NSMenu? = nil) {
+    func capture(tracking menu: NSMenu? = nil) {
         MainActor.assumeIsolated { bridge?.capture.cancelCountdown() }
         guard !capturing, window?.attachedSheet == nil else { return }
         captureId = nil
@@ -293,10 +293,9 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
             }
             do {
                 let showsCursor = AppPreferencesSnapshot.current.screenshotIncludesCursor
-                let frame = try await ScreenCaptureService.captureActiveDisplay(displayID: target.displayID, showsCursor: showsCursor)
+                let frame = try await ScreenCaptureService.captureActiveDisplay(showsCursor: showsCursor)
                 try Task.checkCancellation()
                 menu?.cancelTrackingWithoutAnimation()
-                let selection = target.selection(in: frame)
                 self.selectedDisplayID = frame.displayID
                 self.selectedScale = frame.scale
                 self.image = frame.image
@@ -304,8 +303,8 @@ final class ScreenshotWindowController: NSObject, NSWindowDelegate {
                 self.capturedAt = Int64(Date().timeIntervalSince1970 * 1000)
                 self.pixels = NSSize(width: frame.pixelWidth, height: frame.pixelHeight)
                 self.displayFrame = frame.displayFrame
-                self.initialCrop = selection.crop
-                self.initialCropSelected = selection.selected
+                self.initialCrop = frame.windowCrop
+                self.initialCropSelected = false
                 self.message = nil
                 let showStart = ContinuousClock.now
                 self.show(compact: false)
@@ -1161,26 +1160,5 @@ extension ScreenshotWindowController {
         if let window = notification.object as? NSWindow { DockPresence.leave(window) }
         cancelCapture()
         scheduleIdleRelease()
-    }
-}
-
-enum ScreenshotTarget {
-    case pointerDisplay
-    case display(CGDirectDisplayID)
-
-    var displayID: CGDirectDisplayID? {
-        switch self {
-        case .pointerDisplay: nil
-        case .display(let id): id
-        }
-    }
-
-    func selection(in frame: ScreenCaptureService.FreezeFrame) -> (crop: NSRect?, selected: Bool) {
-        switch self {
-        case .pointerDisplay:
-            return (frame.windowCrop, false)
-        case .display:
-            return (NSRect(x: 0, y: 0, width: frame.pixelWidth, height: frame.pixelHeight), true)
-        }
     }
 }

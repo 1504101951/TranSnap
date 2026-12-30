@@ -235,6 +235,11 @@ bool SetFile(const std::wstring& path) {
   return opened && ::EmptyClipboard() && Put(CF_HDROP, data.data(), data.size());
 }
 
+std::optional<std::string> ReadText() {
+  OpenedClipboard opened;
+  return opened ? TextFrom(opened) : std::nullopt;
+}
+
 bool SetText(const std::string& text) {
   std::wstring wide = Utf16FromUtf8(text);
   OpenedClipboard opened;

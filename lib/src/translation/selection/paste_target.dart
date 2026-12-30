@@ -8,8 +8,14 @@ abstract final class PasteTarget {
     required bool focusIsSelection,
     required bool focusIsTextInput,
     required bool focusIsSecure,
+    bool focusedOnly = false,
     int? candidates,
   }) {
+    if (focusedOnly) {
+      return focusIsTextInput && !focusIsSecure
+          ? PasteTargetActions.paste
+          : PasteTargetActions.none;
+    }
     if (!hasFocus || focusIsSelection || focusIsTextInput && !focusIsSecure) {
       return PasteTargetActions.paste;
     }
@@ -26,6 +32,7 @@ abstract final class PasteTarget {
       focusIsSelection: facts['focusIsSelection'] as bool,
       focusIsTextInput: facts['focusIsTextInput'] as bool,
       focusIsSecure: facts['focusIsSecure'] as bool,
+      focusedOnly: facts['focusedOnly'] as bool,
       candidates: facts['candidates'] as int?,
     );
   }

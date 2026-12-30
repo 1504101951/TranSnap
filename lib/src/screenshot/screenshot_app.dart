@@ -83,6 +83,13 @@ class _ScreenshotAppState extends State<ScreenshotApp> {
         ),
         editDrawingStyle: (color) => _editDrawingStyle(color: color),
         openStickerPanel: _openStickerPanel,
+        confirmDiscard: () => NativeGlassDialog.confirm(
+          context: _editorKey.currentContext!,
+          title: '放弃标注？',
+          message: '打开设置会关闭这张截图，尚未导出的标注不会保留。',
+          confirmLabel: '放弃标注',
+          destructive: true,
+        ),
       ),
     )..addListener(_rebuild);
     _lifecycle = AppLifecycleListener(
@@ -197,7 +204,7 @@ class _ScreenshotAppState extends State<ScreenshotApp> {
       if (_session.textInputOpen) {
         _session.commitText();
       } else {
-        _session.close();
+        _session.requestClose();
       }
       return KeyEventResult.handled;
     }

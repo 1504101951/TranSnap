@@ -62,8 +62,7 @@ extension _AboutPage on _SettingsPageState {
   }
 
   List<Widget> _aboutPage(AppSettings settings) {
-    final colors = Theme.of(context).colorScheme;
-    final secondary = colors.onSurfaceVariant;
+    final secondary = Theme.of(context).colorScheme.onSurfaceVariant;
     final version = _session.status[SystemStatusKeys.appVersion] as String?;
     return [
       NativeGlassGroup(
@@ -97,12 +96,6 @@ extension _AboutPage on _SettingsPageState {
       ),
       NativeGlassGroup(
         children: [
-          NativeGlassSwitchTile(
-            title: '自动检查更新',
-            value: settings.automaticUpdates,
-            onChanged: (v) =>
-                _session.edit(() => settings.automaticUpdates = v),
-          ),
           NativeGlassSettingRow(
             title: '软件更新',
             child: GlassButton.text(
@@ -126,43 +119,67 @@ extension _AboutPage on _SettingsPageState {
             (LucideIcons.scale, '开源许可', ProjectLinks.license),
             (LucideIcons.bookOpen, '语音与注音开源许可', null),
           ])
-            NativeGlassButtonFeedback(
-              enabled: true,
-              radius: GlassMetrics.controlRadius,
-              inset: const EdgeInsets.symmetric(vertical: GlassMetrics.space4),
-              child: TextButton(
-                onPressed: url == null
-                    ? _showLicenses
-                    : () => _session.openLink(url),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: GlassMetrics.space8,
-                  ),
-                  minimumSize: const Size.fromHeight(GlassMetrics.rowHeight),
-                  foregroundColor: colors.onSurface,
-                ),
-                child: Row(
-                  children: [
-                    NativeGlassRowIcon(icon: icon),
-                    const SizedBox(width: GlassMetrics.rowIconGap),
-                    Expanded(child: Text(label)),
-                    if (url == ProjectLinks.license) ...[
-                      GlassText.caption('Apache License 2.0', color: secondary),
-                      const SizedBox(width: GlassMetrics.space8),
-                    ],
-                    LineIcon(
-                      url == null
-                          ? LucideIcons.chevronRight
-                          : LucideIcons.externalLink,
-                      size: GlassMetrics.icon,
-                      color: secondary,
-                    ),
-                  ],
-                ),
-              ),
+            _aboutRow(
+              icon: icon,
+              label: label,
+              note: url == ProjectLinks.license ? 'Apache License 2.0' : null,
+              trailing: url == null
+                  ? LucideIcons.chevronRight
+                  : LucideIcons.externalLink,
+              onPressed: url == null
+                  ? _showLicenses
+                  : () => _session.openLink(url),
+            ),
+          for (final link in widget.aboutLinks)
+            _aboutRow(
+              icon: link.icon,
+              label: link.label,
+              trailing: LucideIcons.chevronRight,
+              onPressed: link.onPressed,
             ),
         ],
       ),
+      NativeGlassGroup(children: [_developerHeader(expanded: false)]),
     ];
+  }
+
+  Widget _aboutRow({
+    required IconData icon,
+    required String label,
+    required IconData trailing,
+    required VoidCallback onPressed,
+    String? note,
+    double inset = GlassMetrics.space8,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    return NativeGlassButtonFeedback(
+      enabled: true,
+      radius: GlassMetrics.controlRadius,
+      inset: const EdgeInsets.symmetric(vertical: GlassMetrics.space4),
+      child: TextButton(
+        onPressed: onPressed,
+        style: TextButton.styleFrom(
+          padding: EdgeInsets.symmetric(horizontal: inset),
+          minimumSize: const Size.fromHeight(GlassMetrics.rowHeight),
+          foregroundColor: colors.onSurface,
+        ),
+        child: Row(
+          children: [
+            NativeGlassRowIcon(icon: icon),
+            const SizedBox(width: GlassMetrics.rowIconGap),
+            Expanded(child: Text(label)),
+            if (note != null) ...[
+              GlassText.caption(note, color: colors.onSurfaceVariant),
+              const SizedBox(width: GlassMetrics.space8),
+            ],
+            LineIcon(
+              trailing,
+              size: GlassMetrics.icon,
+              color: colors.onSurfaceVariant,
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

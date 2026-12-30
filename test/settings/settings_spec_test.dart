@@ -61,10 +61,6 @@ void main() {
       matching: find.byType(NativeGlassGroup),
     );
     expect(tester.element(accessibilityGroup), tester.element(screenGroup));
-    expect(
-      find.descendant(of: accessibilityGroup, matching: find.text('登录时启动')),
-      findsNothing,
-    );
     final languagesRow = find.byKey(const ValueKey('离线翻译语言'));
     expect(tester.getSize(languagesRow).height, greaterThanOrEqualTo(60));
     expect(
@@ -75,12 +71,8 @@ void main() {
       tester.getRect(languagesRow).top,
       greaterThanOrEqualTo(tester.getRect(find.text('屏幕录制')).bottom),
     );
-    expect(
-      tester.getRect(find.text('登录时启动').first).top,
-      greaterThan(tester.getRect(languagesRow).bottom),
-    );
 
-    await openSettingsPage(tester, '操作');
+    await openSettingsPage(tester, '快捷键');
     expect(find.text('屏幕录制'), findsNothing);
     final shortcutLabel = find.text('区域截图快捷键');
     final shortcutButton = find.byKey(const ValueKey('区域截图快捷键'));
@@ -293,7 +285,7 @@ void main() {
     expect(find.text('点击录制；录制完成后自动保存；检查系统保留组合和可识别的全局占用。'), findsNothing);
     expect(find.byKey(const ValueKey('全局翻译快捷键')).hitTestable(), findsOneWidget);
     expect(maxScroll(), 0);
-    await openSettingsPage(tester, '权限与启动');
+    await openSettingsPage(tester, '权限');
     expect(find.text('外观'), findsNothing);
     expect(find.text('强调色'), findsNothing);
     expect(maxScroll(), 0, reason: '通用');
@@ -304,16 +296,11 @@ void main() {
     expect(find.text('字体'), findsOneWidget);
     expect(find.byKey(const Key('click-effect-stage')), findsNothing);
     expect(maxScroll(), 0, reason: '个性化');
-    await openSettingsPage(tester, '录制');
+    await openSettingsPage(tester, '保存与录制');
     expect(find.byKey(const Key('click-effect-stage')), findsOneWidget);
-    expect(maxScroll(), 0, reason: '录制');
-    for (final page in ['保存与导出', '操作', '工具栏']) {
-      await openSettingsPage(tester, page);
-      if (page == '录制') {
-        expect(find.byKey(const Key('click-effect-stage')), findsOneWidget);
-      }
-      expect(maxScroll(), 0, reason: page);
-    }
+    expect(maxScroll(), 0, reason: '保存与录制');
+    await openSettingsPage(tester, '操作与工具栏');
+    expect(maxScroll(), 0, reason: '操作与工具栏');
   });
 
   test('展示名称调整不改写持久化配置或自定义名称', () {

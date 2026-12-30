@@ -14,25 +14,20 @@ abstract final class TutorialMethods {
   static const tutorialShowSelectionCard = 'tutorialShowSelectionCard';
 }
 
-abstract final class TutorialSteps {
-  static const titles = [
-    '个性化',
-    '翻译服务与语言',
-    '输入翻译',
-    '划词翻译',
-    '截图与工具栏',
-    '截图与识图翻译',
-    '录制与实时翻译',
-    'MCP 接入',
-  ];
+enum TutorialStep {
+  selection('划词翻译', usesHost: true),
+  services('翻译服务与语言'),
+  input('输入翻译', usesHost: true),
+  toolbar('截图与工具栏'),
+  ocr('截图与识图翻译', usesHost: true),
+  recording('录制与实时翻译', usesHost: true),
+  personalization('个性化'),
+  mcp('MCP 接入');
 
-  static const input = 'input';
+  const TutorialStep(this.title, {this.usesHost = false});
 
-  static const selection = 'selection';
-
-  static const ocr = 'ocr';
-
-  static const recording = 'recording';
+  final String title;
+  final bool usesHost;
 }
 
 abstract final class TutorialMotionMetrics {

@@ -11,6 +11,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -40,15 +41,15 @@ class PlatformBridge {
 
   bool Automatic() const;
 
-  void ToggleAutomatic();
-
   static constexpr unsigned kCanInstallUpdate = 0x8003;
 
   void CheckForUpdates();
 
+  void TranslateClipboard();
+
   void SetWindowHandlers(std::function<void()> settings_changed,
                          std::function<void()> history_changed,
-                         std::function<void()> open_settings,
+                         std::function<void(std::optional<std::string>)> open_settings,
                          std::function<void()> appearance_changed,
                          std::function<void()> app_ready);
 
@@ -109,7 +110,7 @@ class PlatformBridge {
   int next_appearance_token_ = 1;
   std::function<void()> settings_changed_;
   std::function<void()> history_changed_;
-  std::function<void()> open_settings_;
+  std::function<void(std::optional<std::string>)> open_settings_;
   std::function<void()> appearance_changed_;
   std::function<void()> app_ready_;
   std::unique_ptr<SpeechService> speech_;

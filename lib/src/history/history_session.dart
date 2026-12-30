@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../common/constants/protocol/method_names.dart';
 import '../common/constants/protocol/preference_keys.dart';
 import '../common/constants/protocol/shortcut_keys.dart';
+import '../common/constants/settings_page.dart';
 import '../common/utils/shortcut_tokens.dart';
 import 'history_rules.dart';
 import 'translation/translation_history.dart';
@@ -350,8 +351,16 @@ class HistorySession extends ChangeNotifier {
     _changed();
   }
 
-  Future<void> openSettings() =>
-      channel.invokeMethod<void>(MethodNames.openSettings);
+  Future<void> retranslate(TranslationRecord item) =>
+      channel.invokeMethod<void>(MethodNames.translateText, {
+        'text': item.sourceText,
+        'sourceAppName': item.sourceLabel,
+      });
+
+  Future<void> openSettings([SettingsPage? page]) => channel.invokeMethod<void>(
+    MethodNames.openSettings,
+    {'page': page?.name},
+  );
 
   @override
   void dispose() {

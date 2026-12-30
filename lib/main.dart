@@ -121,7 +121,6 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
     platform: bridge,
     verifier: const DefaultTranslationServiceVerifier(),
     onSaved: (candidate) {
-      updates.schedule(candidate.automaticUpdates);
       final closedId = session.dismissIfServiceRemoved({
         for (final service in candidate.services) service.id,
       });
@@ -243,7 +242,6 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
       case DartEngineMethodNames.saveSettings:
       case MethodNames.saveDrawingPreferences:
       case MethodNames.saveRecordingOptions:
-      case MethodNames.toggleAutomatic:
       case DartEngineMethodNames.testService:
       case DartEngineMethodNames.checkSystemTranslation:
         return settings.handle(call);
@@ -262,8 +260,6 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
       case MethodNames.acceptsCopiedSelection:
         return handleSelectionContextRequest(call);
       case DartEngineMethodNames.historyPage:
-      case DartEngineMethodNames.historyRecording:
-      case DartEngineMethodNames.setHistoryRecording:
       case DartEngineMethodNames.historySources:
       case DartEngineMethodNames.historyRetention:
       case DartEngineMethodNames.setHistoryRetention:
@@ -381,7 +377,7 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
   );
   await bridge.appReady();
   unawaited(speech?.resume());
-  updates.schedule(settings.current.automaticUpdates);
+  updates.start();
   unawaited(bridge.perfMark('launch-dart-ready', total));
 }
 
@@ -397,7 +393,7 @@ Future<void> settingsMain() async {
     SettingsApp(
       capabilities: capabilities,
       windowState: windowState,
-      extraSidebarFooters: TutorialHost.settingsFooters(capabilities),
+      aboutLinks: TutorialHost.aboutLinks(capabilities),
     ),
   );
 }

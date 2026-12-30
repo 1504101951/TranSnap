@@ -181,7 +181,7 @@ void main() {
     await command(SpeechAction.captions);
   });
 
-  testWidgets('最近录音从 0、1、3 到 4 条只展示最新三条，改名和删除刷新，点击进入详情和全部录音', (tester) async {
+  testWidgets('最近录音从 0、1、2 到 3 条只展示最新两条，改名和删除刷新，点击进入详情和全部录音', (tester) async {
     setTestWindowSize(tester, const Size(960, 1060));
     const channel = MethodChannel(ChannelNames.settings);
     const history = MethodChannel('test/history-recordings');
@@ -268,21 +268,20 @@ void main() {
     expect(find.text('最近录音'), findsOneWidget);
     expect(find.text('最早一条'), findsOneWidget);
     expect(find.text('01:32 · 我'), findsOneWidget);
-    save('前天会议', 2);
     save('昨日会议', 1);
     await tester.pumpAndSettle();
-    expect(find.text('01:32 · 我'), findsNWidgets(3));
+    expect(find.text('01:32 · 我'), findsNWidgets(2));
+    expect(
+      find.text(
+        dateText(DateTime(today.year, today.month, today.day - 3)).substring(5),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('昨天 09:07'), findsOneWidget);
     save('今日会议', 0);
     await tester.pumpAndSettle();
     expect(find.text('最早一条'), findsNothing);
     expect(find.text('今天 09:07'), findsOneWidget);
-    expect(
-      find.text(
-        dateText(DateTime(today.year, today.month, today.day - 2)).substring(5),
-      ),
-      findsOneWidget,
-    );
     expect(
       tester.getTopLeft(find.text('今日会议')).dy,
       lessThan(tester.getTopLeft(find.text('昨日会议')).dy),
@@ -322,6 +321,18 @@ void main() {
     expect(detail?['path'], store.audio(id).path);
     expect(File(detail!['path'] as String).readAsBytesSync(), [1, 3, 5]);
     expect(store.list().single.id, id);
+  });
+
+  test('说话人区分已开启但没有模型时，录音按来源标注，不等待区分也不报错', () async {
+    settings.speech.autoTranscribe = false;
+    settings.speech.identifySpeakers = true;
+    accept = true;
+    await command(SpeechAction.meeting);
+    final id = voice.recording.id!;
+    await command(SpeechAction.meeting);
+    final meeting = store.get(id)!;
+    expect(meeting.speakersPending, isFalse);
+    expect(meeting.speakerError, isNull);
   });
 
   test('停止时录音文件为空，提示未录到音频，不打开空白详情', () async {

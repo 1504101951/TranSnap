@@ -7,14 +7,14 @@ import '../common/constants/protocol/channel_names.dart';
 import '../common/constants/protocol/error_codes.dart';
 import '../common/constants/protocol/platform_capabilities.dart';
 import '../common/preferences/app_settings.dart';
-import '../common/widgets/glass/native_glass.dart';
 import '../platform/settings_platform.dart';
+import '../settings/settings_app.dart';
 import '../translation/engine/translation_types.dart';
 import '../translation/providers/provider_selection.dart';
 import 'tutorial_constants.dart';
 
 abstract final class TutorialHost {
-  static List<NativeGlassSidebarFooter> settingsFooters(
+  static List<SettingsLink> aboutLinks(
     Set<PlatformCapability> capabilities, {
     MethodChannel channel = const MethodChannel(ChannelNames.settings),
   }) {

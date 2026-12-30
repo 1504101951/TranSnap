@@ -9,16 +9,9 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private var recordingTimer: Timer?
     private var installed = false
-    private var automaticItem: NSMenuItem?
-    private var accessItem: NSMenuItem?
-    private var screenRecordingItem: NSMenuItem?
-    private var screenshotItem: NSMenuItem?
-    private var stopCaptureItem: NSMenuItem?
-    private var displayMenu: NSMenu?
     private var countdown: Int?
     private var liveAbort = false
     private var captureActive = false
-    private var automaticEnabled = true
     private var mcpCaptures = 0
     private var stopControl: (() -> Void)?
     private var abortLiveTranslation: (() -> Void)?
@@ -57,111 +50,70 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
         menu.autoenablesItems = false
-        let update = NSMenuItem(title: "检查更新", action: #selector(checkForUpdates), keyEquivalent: "")
-        update.target = self
-        let history = NSMenuItem(title: "历史记录", action: #selector(openHistory), keyEquivalent: "")
-        history.target = self
-        if liveAbort {
-            automaticItem = nil
-            accessItem = nil
-            screenRecordingItem = nil
-            screenshotItem = nil
-            stopCaptureItem = nil
-            displayMenu = nil
-
-            let abortItem = NSMenuItem(title: "停止实时翻译", action: #selector(abortLive), keyEquivalent: "")
-            abortItem.target = self
-            abortItem.image = NSImage(systemSymbolName: "stop.circle.fill", accessibilityDescription: "停止实时翻译")
-            menu.addItem(abortItem)
-            addDocument(to: menu)
-            addSpeech(to: menu)
-
-            if stopControl != nil {
-                let stop = NSMenuItem(title: "停止操控", action: #selector(stopComputerControl), keyEquivalent: "")
-                stop.target = self
-                stop.image = NSImage(systemSymbolName: AppConstants.controlSymbol, accessibilityDescription: "停止操控")
-                menu.addItem(stop)
-            }
-
-            menu.addItem(.separator())
-            let settings = NSMenuItem(title: "设置", action: #selector(openSettings), keyEquivalent: ",")
-            settings.target = self
-            menu.addItem(settings)
-            menu.addItem(history)
-            menu.addItem(.separator())
-            menu.addItem(update)
-            let quit = NSMenuItem(title: "退出", action: #selector(quit), keyEquivalent: "q")
-            quit.target = self
-            menu.addItem(quit)
-            return menu
-        }
-
-        if stopControl != nil {
-            let stop = NSMenuItem(title: "停止操控", action: #selector(stopComputerControl), keyEquivalent: "")
-            stop.target = self
-            stop.image = NSImage(systemSymbolName: AppConstants.controlSymbol, accessibilityDescription: "停止操控")
-            menu.addItem(stop)
-            menu.addItem(.separator())
-        }
-        let settings = NSMenuItem(title: "设置", action: #selector(openSettings), keyEquivalent: ",")
-        settings.target = self
-        menu.addItem(settings)
-
-        menu.addItem(.separator())
-        let screenshot = NSMenuItem(title: "区域截图", action: #selector(captureScreenshot), keyEquivalent: "")
-        screenshot.target = self
-        screenshotItem = screenshot
-        applyScreenshotShortcut()
-        menu.addItem(screenshot)
-
-        let displays = NSMenuItem(title: "截取显示器", action: nil, keyEquivalent: "")
-        let displayMenu = NSMenu()
-        displayMenu.autoenablesItems = false
-        displays.submenu = displayMenu
-        self.displayMenu = displayMenu
-        menu.addItem(displays)
-        let image = NSMenuItem(title: "打开图片", action: #selector(openImage), keyEquivalent: "")
-        image.target = self
-        menu.addItem(image)
-        let clipboard = NSMenuItem(title: "从剪贴板打开图片", action: #selector(openClipboardImage), keyEquivalent: "")
-        clipboard.target = self
-        menu.addItem(clipboard)
-        addDocument(to: menu)
-        addSpeech(to: menu)
-        let stop = NSMenuItem(title: "停止采集", action: #selector(stopCapture), keyEquivalent: "")
-        stop.target = self
-        stop.isEnabled = bridge?.capture.canStop == true
-        stopCaptureItem = stop
-        menu.addItem(stop)
-        menu.addItem(.separator())
-        menu.addItem(history)
-        let automatic = NSMenuItem(title: "仅使用快捷键", action: #selector(toggleAutomatic), keyEquivalent: "")
-        automatic.target = self
-        automatic.state = automaticEnabled ? .off : .on
-        automaticItem = automatic
-        menu.addItem(automatic)
-        menu.addItem(.separator())
-
-        let trusted = AccessibilitySelection.isTrusted(prompt: false)
-        let access = NSMenuItem(title: "", action: #selector(requestAccess), keyEquivalent: "")
-        accessItem = access
-        access.target = self
-        applyAccessState(to: access, trusted: trusted)
-        menu.addItem(access)
-
-        let screenAuthorized = ScreenCaptureService.isAuthorized()
-        let screenItem = NSMenuItem(title: "", action: #selector(requestScreenCapture), keyEquivalent: "")
-        screenRecordingItem = screenItem
-        screenItem.target = self
-        applyScreenCaptureState(to: screenItem, authorized: screenAuthorized)
-        menu.addItem(screenItem)
-
-        menu.addItem(NSMenuItem.separator())
-        menu.addItem(update)
-        let quit = NSMenuItem(title: "退出", action: #selector(quit), keyEquivalent: "q")
-        quit.target = self
-        menu.addItem(quit)
+        fill(menu)
         return menu
+    }
+
+    private func fill(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let groups = [
+            runningItems(), translationItems(), liveAbort ? [] : imageItems(), speechItems(),
+            applicationItems(), liveAbort ? [] : permissionItems(),
+            [item("检查更新", #selector(checkForUpdates)), item("退出", #selector(quit), key: "q")],
+        ]
+        for group in groups where !group.isEmpty {
+            if menu.numberOfItems > 0 { menu.addItem(.separator()) }
+            group.forEach(menu.addItem)
+        }
+    }
+
+    private func item(_ title: String, _ action: Selector, key: String = "", hotKey: GlobalHotKey? = nil,
+                      symbol: String? = nil) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.target = self
+        if let symbol { item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title) }
+        if let shortcut = hotKey?.formattedShortcut(in: AppPreferences.current) {
+            item.title += shortcut.titleSuffix
+            item.keyEquivalent = shortcut.keyEquivalent
+            item.keyEquivalentModifierMask = shortcut.modifiers
+        }
+        return item
+    }
+
+    private func runningItems() -> [NSMenuItem] {
+        var items: [NSMenuItem] = []
+        if stopControl != nil {
+            items.append(item("停止操控", #selector(stopComputerControl), symbol: AppConstants.controlSymbol))
+        }
+        if liveAbort {
+            items.append(item("停止实时翻译", #selector(abortLive), symbol: "stop.circle.fill"))
+        } else if bridge?.capture.canStop == true {
+            items.append(item("停止采集", #selector(stopCapture)))
+        }
+        return items
+    }
+
+    private func translationItems() -> [NSMenuItem] {
+        [item("翻译剪贴板文字", #selector(translateClipboard)), item("翻译文档…", #selector(translateDocument))]
+    }
+
+    private func imageItems() -> [NSMenuItem] {
+        [item("打开图片", #selector(openImage)), item("从剪贴板打开图片", #selector(openClipboardImage))]
+    }
+
+    private func applicationItems() -> [NSMenuItem] {
+        [item("历史记录", #selector(openHistory)), item("设置", #selector(openSettings), key: ",")]
+    }
+
+    private func permissionItems() -> [NSMenuItem] {
+        var items: [NSMenuItem] = []
+        if !AccessibilitySelection.isTrusted(prompt: false) {
+            items.append(item("授予辅助功能权限", #selector(requestAccess)))
+        }
+        if !ScreenCaptureService.isAuthorized() {
+            items.append(item("授予屏幕录制权限", #selector(requestScreenCapture)))
+        }
+        return items
     }
 
     func setLiveAbort(_ active: Bool, abort: (() -> Void)? = nil) {
@@ -234,41 +186,35 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         button.setAccessibilityLabel(description)
     }
 
-    private func addSpeech(to menu: NSMenu) {
-        guard let voice = bridge?.voice else { return }
-        menu.addItem(.separator())
-        func add(_ title: String, _ action: SpeechAction, key: GlobalHotKey? = nil) -> NSMenuItem {
-            let item = menu.addItem(withTitle: title, action: #selector(voiceCommand(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = action
-            if let shortcut = key?.formattedShortcut(in: AppPreferences.current) {
-                item.title += shortcut.titleSuffix
-                item.keyEquivalent = shortcut.keyEquivalent
-                item.keyEquivalentModifierMask = shortcut.modifiers
-            }
-            return item
+    private func speechItems() -> [NSMenuItem] {
+        guard let voice = bridge?.voice else { return [] }
+        func command(_ title: String, _ action: SpeechAction, hotKey: GlobalHotKey? = nil) -> NSMenuItem {
+            let command = item(title, #selector(voiceCommand(_:)), hotKey: hotKey)
+            command.representedObject = action
+            return command
         }
-        let captions = add("实时字幕", .captions, key: .captions)
+        let captions = command("实时字幕", .captions, hotKey: .captions)
         captions.state = voice.windows.captionOpen ? .on : .off
-        _ = add(voice.isRecording ? "停止录音" : "开始录音", .meeting, key: .meeting)
         if voice.isRecording {
-            _ = add(voice.paused ? "继续录音" : "暂停录音", .pauseMeeting)
-            _ = add("结束录音", .meeting)
-            _ = add("放弃录音", .discardMeeting)
+            return [
+                captions,
+                command("结束录音", .meeting, hotKey: .meeting),
+                command(voice.paused ? "继续录音" : "暂停录音", .pauseMeeting),
+                command("放弃录音", .discardMeeting),
+            ]
         }
-        let source = menu.addItem(withTitle: "录音来源", action: nil, keyEquivalent: "")
+        let source = NSMenuItem(title: "录音来源", action: nil, keyEquivalent: "")
         let submenu = NSMenu()
         let selected = AppPreferences.current[AppConstants.meetingSourceKey] as? String ?? "both"
         for (value, title) in [("both", "麦克风与系统声音"), (SoundSource.microphone.rawValue, "仅麦克风"),
                                (SoundSource.system.rawValue, "仅系统声音")] {
-            let item = submenu.addItem(withTitle: title, action: #selector(voiceCommand(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = value
-            item.state = selected == value ? .on : .off
+            let option = item(title, #selector(voiceCommand(_:)))
+            option.representedObject = value
+            option.state = selected == value ? .on : .off
+            submenu.addItem(option)
         }
         source.submenu = submenu
-        source.isEnabled = !voice.isRecording
-        menu.addItem(.separator())
+        return [captions, command("开始录音", .meeting, hotKey: .meeting), source]
     }
 
     @objc private func voiceCommand(_ item: NSMenuItem) {
@@ -328,68 +274,25 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         abortLiveTranslation?()
     }
 
-    func updateAutomatic(_ enabled: Bool) {
-        automaticEnabled = enabled
-        automaticItem?.state = enabled ? .off : .on
-    }
+    func menuNeedsUpdate(_ menu: NSMenu) { fill(menu) }
 
-    func menuWillOpen(_ menu: NSMenu) {
-        AppFonts.apply(to: menu)
-        guard !liveAbort else { return }
-        stopCaptureItem?.isEnabled = bridge?.capture.canStop == true
-        applyScreenshotShortcut()
-        displayMenu?.removeAllItems()
-        for screen in NSScreen.screens {
-            guard let id = screen.displayID else { continue }
-            let item = NSMenuItem(title: screen.localizedName, action: #selector(captureDisplay(_:)), keyEquivalent: "")
-            item.target = self
-            item.tag = Int(id)
-            displayMenu?.addItem(item)
-        }
-        let trusted = AccessibilitySelection.isTrusted(prompt: false)
-        if let accessItem { applyAccessState(to: accessItem, trusted: trusted) }
-        let screenAuthorized = ScreenCaptureService.isAuthorized()
-        if let screenRecordingItem { applyScreenCaptureState(to: screenRecordingItem, authorized: screenAuthorized) }
-    }
-
-    private func applyAccessState(to item: NSMenuItem, trusted: Bool) {
-        item.title = trusted ? "辅助功能已开启" : "授予辅助功能权限"
-        item.isEnabled = !trusted
-    }
-
-    private func applyScreenCaptureState(to item: NSMenuItem, authorized: Bool) {
-        item.title = authorized ? "屏幕录制已开启" : "授予屏幕录制权限"
-        item.isEnabled = !authorized
-    }
-
-    private func applyScreenshotShortcut() {
-        guard let screenshotItem else { return }
-        screenshotItem.title = "区域截图"
-        screenshotItem.keyEquivalent = ""
-        screenshotItem.keyEquivalentModifierMask = []
-        guard let formatted = GlobalHotKey.screenshot.formattedShortcut(in: AppPreferences.current) else {
-            return
-        }
-        if !formatted.titleSuffix.isEmpty {
-            screenshotItem.title = "区域截图\(formatted.titleSuffix)"
-        } else {
-            screenshotItem.keyEquivalent = formatted.keyEquivalent
-            screenshotItem.keyEquivalentModifierMask = formatted.modifiers
-        }
-    }
+    func menuWillOpen(_ menu: NSMenu) { AppFonts.apply(to: menu) }
 
     @objc private func openSettings() { showSettings?() }
 
     @objc private func openHistory() { showHistory?() }
 
-    @objc private func captureScreenshot() {
-        DispatchQueue.main.async { [weak self] in self?.bridge?.screenshot.capture() }
-    }
-
-    private func addDocument(to menu: NSMenu) {
-        let document = NSMenuItem(title: "翻译文档…", action: #selector(translateDocument), keyEquivalent: "")
-        document.target = self
-        menu.addItem(document)
+    @objc private func translateClipboard() {
+        let location = NSEvent.mouseLocation
+        DispatchQueue.main.async { [weak self] in
+            guard let text = NSPasteboard.general.string(forType: .string),
+                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                NSApp.activate()
+                AlertPresenter.present(style: .informational, title: "剪贴板中没有文字", info: "请先复制文字，再从菜单翻译。")
+                return
+            }
+            self?.bridge?.emitProvidedText(text, sourceAppName: "剪贴板", at: location)
+        }
     }
 
     @objc private func translateDocument() {
@@ -400,10 +303,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         guard let bridge else { return }
         switch item {
         case .text(let text):
-            bridge.emitSelectionCaptured(
-                text: text, gesture: SelectionGesture.hotkey.rawValue, x: anchor.x, y: anchor.y,
-                sourcePID: ProcessInfo.processInfo.processIdentifier, sourceAppName: "拖放"
-            )
+            bridge.emitProvidedText(text, sourceAppName: "拖放", at: anchor)
         case .image(let url):
             bridge.screenshot.openDroppedImage { try Data(contentsOf: url) }
         case .imageData(let data):
@@ -421,11 +321,6 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         DispatchQueue.main.async { [weak self] in self?.bridge?.screenshot.openClipboardImage() }
     }
 
-    @objc private func captureDisplay(_ sender: NSMenuItem) {
-        let id = CGDirectDisplayID(sender.tag)
-        DispatchQueue.main.async { [weak self] in self?.bridge?.screenshot.capture(.display(id)) }
-    }
-
     func showCountdown(_ remaining: Int?) {
         guard countdown != remaining else { return }
         countdown = remaining
@@ -435,26 +330,18 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     func setCaptureActive(_ active: Bool) {
         captureActive = active
         syncStatusButton()
-        stopCaptureItem?.isEnabled = bridge?.capture.canStop == true
     }
 
-    @objc private func stopCapture() { bridge?.capture.stop() }
+    @objc private func stopCapture() {
+        guard let capture = bridge?.capture, capture.canStop else { return }
+        capture.stop()
+    }
 
     @objc func checkForUpdates() {
         bridge?.requestApplication(AppConstants.checkForUpdatesMethod) { value in
             if let error = value as? FlutterError {
                 AlertPresenter.present(title: "无法检查更新", info: error.message ?? error.code)
             }
-        }
-    }
-
-    @objc private func toggleAutomatic() {
-        bridge?.requestApplication(AppConstants.toggleAutomaticMethod) { [weak self] value in
-            if let error = value as? FlutterError {
-                AlertPresenter.present(title: "设置未保存", info: error.message ?? error.code)
-                return
-            }
-            self?.refreshSettings?()
         }
     }
 

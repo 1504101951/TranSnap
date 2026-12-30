@@ -2,7 +2,8 @@
 #define RUNNER_PROTOCOL_H_
 
 namespace protocol {
-inline constexpr char kShowSpeechSettings[] = "showSpeechSettings";
+inline constexpr char kShowSettingsPage[] = "showSettingsPage";
+inline constexpr char kTranslateText[] = "translateText";
 inline constexpr char kShowRecordings[] = "showRecordings";
 inline constexpr char kCaptionShortcutKey[] = "captionShortcut";
 inline constexpr char kMeetingShortcutKey[] = "meetingShortcut";
@@ -112,7 +113,6 @@ inline constexpr char kPerfMark[] = "perfMark";
 inline constexpr char kAppStartFailed[] = "appStartFailed";
 inline constexpr char kGetAppearance[] = "getAppearance";
 inline constexpr char kAppearanceChanged[] = "appearanceChanged";
-inline constexpr char kToggleAutomatic[] = "toggleAutomatic";
 inline constexpr char kPreviewAppearance[] = "previewAppearance";
 inline constexpr char kSystemStatus[] = "systemStatus";
 inline constexpr char kLanguageCandidates[] = "languageCandidates";
@@ -147,6 +147,7 @@ inline constexpr char kSetWindowTitle[] = "setWindowTitle";
 inline constexpr char kStartWindowDrag[] = "startWindowDrag";
 inline constexpr char kSelectionCapturedEvent[] = "selectionCaptured";
 inline constexpr char kSelectionInvalidatedEvent[] = "selectionInvalidated";
+inline constexpr char kOutsidePressedEvent[] = "outsidePressed";
 inline constexpr char kEscapePressedEvent[] = "escapePressed";
 
 inline namespace values {
@@ -164,7 +165,6 @@ inline constexpr char kSpeechMicrophone[] = "microphone";
 inline constexpr char kSpeechSystem[] = "system";
 inline constexpr char kSpeechBoth[] = "both";
 inline constexpr char kSpeechLocal[] = "local";
-inline constexpr char kSpeechSettings[] = "speechRecognition";
 inline constexpr char kBilingualCaption[] = "bilingual";
 inline constexpr char kTranslatedCaption[] = "translated";
 inline constexpr char kOriginalCaption[] = "original";
@@ -279,6 +279,7 @@ inline constexpr char kShortcutInvalidError[] = "shortcut_invalid";
 
 inline constexpr char kHotkeyGesture[] = "hotkey";
 inline constexpr char kInputHotkeyGesture[] = "inputHotkey";
+inline constexpr char kProvidedTextGesture[] = "providedText";
 inline constexpr char kSelectAllGesture[] = "selectAll";
 inline constexpr char kKeyboardGesture[] = "keyboard";
 inline constexpr char kSecureFieldFailure[] = "secureField";

@@ -128,21 +128,21 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await openSettingsPage(tester, '快捷键');
     TextStyle resolvedStyleOf(String text) {
       final element = tester.element(find.text(text));
       final widget = tester.widget<Text>(find.text(text));
       return DefaultTextStyle.of(element).style.merge(widget.style);
     }
 
+    await openSettingsPage(tester, '开发者模式');
     final switchTitle = resolvedStyleOf('仅使用快捷键');
+    await openSettingsPage(tester, '快捷键');
     final globalShortcutTitle = resolvedStyleOf('全局翻译快捷键');
     final inputShortcutTitle = resolvedStyleOf('输入翻译快捷键');
     expect(globalShortcutTitle.fontWeight, switchTitle.fontWeight);
     expect(inputShortcutTitle.fontWeight, switchTitle.fontWeight);
     expect(globalShortcutTitle.fontWeight, isNot(FontWeight.w600));
 
-    await openSettingsPage(tester, '操作');
     final screenshotShortcutTitle = resolvedStyleOf('区域截图快捷键');
     expect(screenshotShortcutTitle.fontWeight, switchTitle.fontWeight);
     expect(screenshotShortcutTitle.fontWeight, isNot(FontWeight.w600));
@@ -156,11 +156,7 @@ void main() {
       findsOneWidget,
     );
 
-    for (final (page, action) in [
-      ('服务列表', '添加服务'),
-      ('排除应用', '添加应用'),
-      ('贴纸', '添加图片'),
-    ]) {
+    for (final (page, action) in [('服务列表', '添加服务'), ('贴纸', '添加图片')]) {
       await openSettingsPage(tester, page);
       expect(find.byType(NativeGlassCardHeader), findsNothing);
       final title = find.descendant(

@@ -352,6 +352,7 @@ enum AccessibilitySelection {
     static func focusWritableInput(
         sourcePID: pid_t,
         selection: AXUIElement?,
+        focusedOnly: Bool = false,
         requestApplication: (@MainActor (String, Any?) async -> Any?)? = nil
     ) async -> Bool {
         let app = AXUIElementCreateApplication(sourcePID)
@@ -361,6 +362,7 @@ enum AccessibilitySelection {
             "focusIsSelection": focused.map { focused in selection.map { CFEqual($0, focused) } ?? false } ?? false,
             "focusIsTextInput": focused.flatMap(role(of:)).map(AppConstants.axTextInputRoles.contains) ?? false,
             "focusIsSecure": isSecure(focused),
+            "focusedOnly": focusedOnly,
         ]
         let action = await requestApplication?(AppConstants.pasteTargetMethod, facts) as? String
         if action == AppConstants.pasteTargetPaste { return true }

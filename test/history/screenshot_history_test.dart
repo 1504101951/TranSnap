@@ -37,7 +37,9 @@ void main() {
     directory.deleteSync(recursive: true);
   });
 
-  test('默认不记录；开启后写入图片与尺寸，同一截图再次导出只保留最后一次', () async {
+  test('关闭时不记录；默认开启，写入图片与尺寸，同一截图再次导出只保留最后一次', () async {
+    expect(store.recordingEnabled, isTrue);
+    store.recordingEnabled = false;
     await store.record(
       captureId: 'a',
       png: fakePng(10, 20),

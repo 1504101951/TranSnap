@@ -34,7 +34,7 @@ CaptureTarget Resolve(const Display& display, const flutter::EncodableMap& args,
   const auto kind = Require<std::string>(args, "kind");
   target.scrolling = Require<bool>(args, "scrolling");
   target.live = Require<bool>(args, "live");
-  target.recording = !target.scrolling && (!target.live || Get<bool>(preferences, protocol::kLiveRecordingKey).value_or(false));
+  target.recording = !target.scrolling && (!target.live || Get<bool>(preferences, protocol::kLiveRecordingKey).value_or(true));
   target.automatic = target.scrolling &&
       Get<std::string>(preferences, protocol::kScrollCaptureModeKey) == protocol::kScrollAutomatic;
   if (target.scrolling && (kind != protocol::kTargetRegion || target.live)) {
@@ -65,7 +65,7 @@ CaptureTarget Resolve(const Display& display, const flutter::EncodableMap& args,
     }
   }
   if (target.recording && target.application.empty() &&
-      Get<bool>(preferences, protocol::kRecordingClickEffectEnabledKey).value_or(false)) {
+      Get<bool>(preferences, protocol::kRecordingClickEffectEnabledKey).value_or(true)) {
     target.click_effect = Get<std::string>(preferences, protocol::kRecordingClickEffectKey)
                               .value_or(protocol::kEffectOptical);
   }
@@ -76,6 +76,26 @@ std::string NewID() {
   GUID guid{};
   winrt::check_hresult(::CoCreateGuid(&guid));
   return winrt::to_string(winrt::to_hstring(winrt::guid(guid)));
+}
+
+bool Confirmed(HWND owner, const wchar_t* title, const wchar_t* content, const wchar_t* stay,
+               const wchar_t* leave) {
+  TASKDIALOGCONFIG config{};
+  config.cbSize = sizeof(config);
+  config.hwndParent = owner;
+  config.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_SIZE_TO_CONTENT;
+  config.pszWindowTitle = L"TranSnap";
+  config.pszMainInstruction = title;
+  config.pszContent = content;
+  const TASKDIALOG_BUTTON buttons[] = {{IDCANCEL, stay}, {IDYES, leave}};
+  config.pButtons = buttons;
+  config.cButtons = static_cast<UINT>(std::size(buttons));
+  config.nDefaultButton = IDCANCEL;
+  int choice = IDCANCEL;
+  if (FAILED(::TaskDialogIndirect(&config, &choice, nullptr, nullptr))) {
+    choice = ::MessageBoxW(owner, content, title, MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING);
+  }
+  return choice == IDYES;
 }
 
 }
@@ -129,7 +149,7 @@ void CaptureController::WarmUp() {
     main_thread::Post([this, active, id]() {
       if (active.expired() || id != id_) return;
       if (!ready_) window_.reset();
-      Reset(true);
+      Discard();
     });
   };
   options.present = [this](HWND) {
@@ -433,6 +453,7 @@ void CaptureController::Reset(bool restore) {
   waiting_for_editor_ = false;
   error_.clear();
   saved_.clear();
+  kept_ = false;
   id_.clear();
   if (window_) {
     ::ShowWindow(window_->GetHandle(), SW_HIDE);
@@ -521,24 +542,23 @@ void CaptureController::Refresh() {
   }
 }
 
+void CaptureController::Discard() {
+  const std::weak_ptr<CaptureRun> run = run_;
+  if (AcceptsDiscard() && run.lock() == run_) Reset(true);
+}
+
+bool CaptureController::AcceptsDiscard() {
+  const bool result = phase_ == protocol::kPhaseVideoReady || phase_ == protocol::kPhaseConverting ||
+                      phase_ == protocol::kPhaseImageReady;
+  return !result || kept_ ||
+         Confirmed(window_->GetHandle(), L"放弃这次结果？", L"结果还没有保存、导出或复制，放弃后无法找回。",
+                   L"返回", L"放弃");
+}
+
 bool CaptureController::ConfirmQuit() {
   if (!Pending()) return true;
-  TASKDIALOGCONFIG config{};
-  config.cbSize = sizeof(config);
-  config.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_SIZE_TO_CONTENT;
-  config.pszWindowTitle = L"TranSnap";
-  config.pszMainInstruction = Active() ? L"当前采集仍在进行" : L"还有未处理的采集结果";
-  config.pszContent = L"退出将放弃本次采集和未保存的结果，已保存的文件不受影响。";
-  const TASKDIALOG_BUTTON buttons[] = {{IDCANCEL, L"返回采集"}, {IDYES, L"退出并丢弃"}};
-  config.pButtons = buttons;
-  config.cButtons = static_cast<UINT>(std::size(buttons));
-  config.nDefaultButton = IDCANCEL;
-  int choice = IDCANCEL;
-  if (FAILED(::TaskDialogIndirect(&config, &choice, nullptr, nullptr))) {
-    choice = ::MessageBoxW(nullptr, L"退出并丢弃当前采集？已保存的文件不受影响。", L"TranSnap",
-                            MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING);
-  }
-  if (choice == IDYES) {
+  if (Confirmed(nullptr, Active() ? L"当前采集仍在进行" : L"还有未处理的采集结果",
+                L"退出将放弃本次采集和未保存的结果，已保存的文件不受影响。", L"返回采集", L"退出并丢弃")) {
     Reset(false);
     return true;
   }
@@ -708,6 +728,7 @@ void CaptureController::EndExport(const std::shared_ptr<video_io::Export>& job,
       if (clipboard::SetFile(path.wstring())) job->Copied();
       else error_ = "无法将视频文件写入剪贴板。";
     }
+    kept_ = kept_ || error_.empty();
     auto reply = std::move(copy_reply_);
     if (!error_.empty()) reply->Error(protocol::kCopyFailedError, error_);
     else reply->Success(V(State()));
@@ -715,6 +736,7 @@ void CaptureController::EndExport(const std::shared_ptr<video_io::Export>& job,
     saved_key_ = job->format == protocol::kExportGIF ? "gifPath" :
                  job->format == protocol::kExportAPNG ? "apngPath" : "savedPath";
     saved_ = Utf8FromUtf16(path.c_str());
+    kept_ = true;
   }
   Notify();
 }
@@ -743,6 +765,7 @@ void CaptureController::SaveImage(const Map& args, PlatformBridge::Result result
       reply->Error(protocol::kStaleCaptureError, "采集已结束。");
       return;
     }
+    kept_ = true;
     reply->Success();
   });
 }
@@ -784,7 +807,7 @@ bool CaptureController::Handle(const PlatformBridge::Call& call, PlatformBridge:
     return true;
   }
   if (method == protocol::kCancelCapture) {
-    Reset(true);
+    Discard();
   } else if (method == protocol::kStopCapture) {
     Stop();
   } else if (method == protocol::kSetCapturePaused &&
@@ -801,8 +824,12 @@ bool CaptureController::Handle(const PlatformBridge::Call& call, PlatformBridge:
   } else if (method == protocol::kCancelRecordingExport && exporting_) {
     CancelExport();
   } else if (method == protocol::kCopyScreenshot && result_.image) {
-    if (clipboard::SetImage(*result_.png, *result_.image)) result->Success();
-    else result->Error(protocol::kCopyFailedError, "无法复制长截图。");
+    if (clipboard::SetImage(*result_.png, *result_.image)) {
+      kept_ = true;
+      result->Success();
+    } else {
+      result->Error(protocol::kCopyFailedError, "无法复制长截图。");
+    }
     return true;
   } else if (method == protocol::kSaveScreenshot && result_.image) {
     SaveImage(args, std::move(result));

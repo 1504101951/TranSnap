@@ -166,6 +166,14 @@ extension ScreenshotSessionStyle on ScreenshotSession {
           text: emoji,
         );
       case ManageStickers():
+        if (hasUnexportedAnnotations) {
+          beginStickerPanel();
+          final discards = await hooks.confirmDiscard();
+          _dialogOpen = false;
+          if (!_isCurrent(captureId)) return;
+          _notifyTextInput(_textInputOpen);
+          if (!discards) return;
+        }
         unawaited(channel.invokeMethod<void>(MethodNames.openStickerSettings));
       case null:
         break;

@@ -99,6 +99,7 @@ void main() {
       SettingsApp(capabilities: PlatformCapability.values.toSet()),
     );
     await tester.pumpAndSettle();
+    await openSettingsPage(tester, '开发者模式');
     await tester.tap(loginSwitch);
     await tester.pumpAndSettle();
     await openSettingsPage(tester, '个性化');
@@ -108,12 +109,12 @@ void main() {
     expect(find.text('已自动保存'), findsNothing);
     gate.complete();
     await tester.pumpAndSettle();
-    expect(saved[PreferenceKeys.launchAtLogin], true);
+    expect(saved[PreferenceKeys.launchAtLogin], false);
     expect(saved[PreferenceKeys.glassAppearance], 'dark');
     expect(find.text('深色'), findsOneWidget);
     expect(find.text('保存设置'), findsNothing);
-    await openSettingsPage(tester, '权限与启动');
-    expect(tester.widget<NativeGlassSwitch>(loginSwitch).value, true);
+    await openSettingsPage(tester, '开发者模式');
+    expect(tester.widget<NativeGlassSwitch>(loginSwitch).value, false);
   });
 
   testWidgets('无效语言组合保留草稿，修正后自动保存', (tester) async {
@@ -212,6 +213,7 @@ void main() {
       SettingsApp(capabilities: PlatformCapability.values.toSet()),
     );
     await tester.pumpAndSettle();
+    await openSettingsPage(tester, '开发者模式');
     delayStatus = true;
     final loading = messenger.handlePlatformMessage(
       ChannelNames.settings,
@@ -223,14 +225,14 @@ void main() {
     await tester.pump();
     await tester.tap(loginSwitch);
     await tester.pumpAndSettle();
-    expect(saved[PreferenceKeys.launchAtLogin], true);
+    expect(saved[PreferenceKeys.launchAtLogin], false);
     statusGate.complete();
     await loading;
     await tester.pumpAndSettle();
-    expect(tester.widget<NativeGlassSwitch>(loginSwitch).value, true);
+    expect(tester.widget<NativeGlassSwitch>(loginSwitch).value, false);
     await tester.tap(loginSwitch);
     await tester.pumpAndSettle();
-    expect(saved[PreferenceKeys.launchAtLogin], false);
+    expect(saved[PreferenceKeys.launchAtLogin], true);
     expect(find.text('重新加载设置'), findsNothing);
   });
 }

@@ -1,5 +1,6 @@
 abstract final class MethodNames {
-  static const showSpeechSettings = 'showSpeechSettings';
+  static const showSettingsPage = 'showSettingsPage';
+  static const translateText = 'translateText';
   static const showRecordings = 'showRecordings';
   static const requestMicrophoneAccess = 'requestMicrophoneAccess';
   static const speechCatalog = 'speechCatalog';
@@ -248,8 +249,6 @@ abstract final class MethodNames {
 
   static const systemTranslationStatus = 'systemTranslationStatus';
 
-  static const toggleAutomatic = 'toggleAutomatic';
-
   static const showRecognizedText = 'showRecognizedText';
   static const peekScreenshotOriginal = 'peekScreenshotOriginal';
   static const translateScreenshotBlocks = 'translateScreenshotBlocks';
@@ -288,10 +287,8 @@ abstract final class DartEngineMethodNames {
   static const uninstallFontSet = 'uninstallFontSet';
   static const selectFontSet = 'selectFontSet';
   static const historyPage = 'historyPage';
-  static const historyRecording = 'historyRecording';
   static const getSettings = 'getSettings';
   static const saveSettings = 'saveSettings';
-  static const setHistoryRecording = 'setHistoryRecording';
   static const historySources = 'historySources';
   static const historyRetention = 'historyRetention';
   static const setHistoryRetention = 'setHistoryRetention';

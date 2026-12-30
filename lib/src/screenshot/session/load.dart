@@ -72,7 +72,7 @@ extension ScreenshotSessionLoad on ScreenshotSession {
     );
     _recordingDelay = map[PreferenceKeys.recordingDelay] as int? ?? 0;
     _recordingClickEffectEnabled =
-        map[PreferenceKeys.recordingClickEffectEnabled] as bool? ?? false;
+        map[PreferenceKeys.recordingClickEffectEnabled] as bool? ?? true;
     _stickers = [
       for (final entry in map[PreferenceKeys.stickers] as List? ?? [])
         StickerEntry.fromMap(entry as Map),
@@ -118,7 +118,7 @@ extension ScreenshotSessionLoad on ScreenshotSession {
     if (_textInputOpen) {
       commitText();
     } else {
-      await close();
+      await requestClose();
     }
   }
 
@@ -175,6 +175,7 @@ extension ScreenshotSessionLoad on ScreenshotSession {
       autoDismiss: value['pixelToken'] != null || value['pixels'] != null,
     );
     _savedPath = null;
+    _exportedAnnotations = const [];
     _busy = false;
     _dragStart = null;
     _dragCurrent = null;

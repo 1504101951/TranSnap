@@ -1,4 +1,5 @@
 import 'package:transnap/src/common/constants/protocol/platform_capabilities.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -36,7 +37,6 @@ void main() {
       name: 'Test',
       baseUrl: 'http://127.0.0.1:${server.port}',
       model: 'test-model',
-      semanticPairs: semantic,
     ),
     credentials: () async => secrets,
     semanticPairs: semantic,
@@ -392,7 +392,6 @@ void main() {
                 name: 'Test',
                 baseUrl: 'http://127.0.0.1:${server.port}',
                 model: 'test-model',
-                semanticPairs: true,
               ),
               credentials: () async => secrets,
               mode: TextMode.polish,
@@ -497,7 +496,6 @@ void main() {
           name: 'Semantic',
           baseUrl: 'http://127.0.0.1:${server.port}',
           model: 'test-model',
-          semanticPairs: true,
         ),
       ],
     );

@@ -1,112 +1,86 @@
 part of '../settings_app.dart';
 
 extension _ScreenshotPages on _SettingsPageState {
-  List<Widget> _screenshotSavePage(AppSettings settings) => [
-    NativeGlassGroup(
-      children: [
-        ListTile(
-          key: const ValueKey('截图目录'),
-          contentPadding: EdgeInsets.zero,
-          leading: const NativeGlassRowIcon(icon: LucideIcons.folder),
-          title: const Text('截图目录'),
-          subtitle: Text(
-            settings.screenshotSaveDirectory.isEmpty
-                ? '系统图片目录/截图'
-                : settings.screenshotSaveDirectory,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          trailing: Wrap(
-            spacing: 4,
-            children: [
-              GlassButton.text(
-                onPressed: _session.chooseScreenshotDirectory,
-                child: const Text('选择路径'),
-              ),
-            ],
-          ),
+  Widget _screenshotSaveGroup(AppSettings settings) => NativeGlassGroup(
+    children: [
+      ListTile(
+        key: const ValueKey('截图目录'),
+        contentPadding: EdgeInsets.zero,
+        leading: const NativeGlassRowIcon(icon: LucideIcons.folder),
+        title: const Text('截图目录'),
+        subtitle: Text(
+          settings.screenshotSaveDirectory.isEmpty
+              ? '系统图片目录/截图'
+              : settings.screenshotSaveDirectory,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.bodySmall,
         ),
-        NativeGlassSwitchTile(
-          leading: const NativeGlassRowIcon(icon: LucideIcons.history),
-          title: '记录截图历史',
-          value: _session.screenshotHistoryRecording ?? false,
-          busy: _session.savingScreenshotHistoryRecording,
-          onChanged:
-              _session.screenshotHistoryRecording == null ||
-                  _session.savingScreenshotHistoryRecording
-              ? null
-              : _session.setScreenshotHistoryRecording,
+        trailing: Wrap(
+          spacing: 4,
+          children: [
+            GlassButton.text(
+              onPressed: _session.chooseScreenshotDirectory,
+              child: const Text('选择路径'),
+            ),
+          ],
         ),
-      ],
-    ),
-    NativeGlassGroup(
-      title: 'GIF 导出',
-      children: [
-        NativeGlassDropdown<int>(
-          label: '帧率',
-          leading: const NativeGlassRowIcon(icon: LucideIcons.film),
-          value: settings.gifFramesPerSecond,
-          items: {for (var fps = 1; fps <= 30; fps++) fps: '$fps fps'},
-          onChanged: (fps) =>
-              _session.edit(() => settings.gifFramesPerSecond = fps),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(top: GlassMetrics.space12),
-          child: NativeGlassField(
-            label: '最大宽度（像素）',
-            errorText: _gifWidthError,
-            child: TextField(
-              key: const Key('gif-maximum-width'),
-              controller: _gifMaximumWidth,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(hintText: '不限制'),
-              onChanged: (text) => _session.edit(
-                () => settings.gifMaximumWidth = text.trim().isEmpty
-                    ? null
-                    : int.tryParse(text) ?? 0,
-              ),
+      ),
+      NativeGlassDropdown<int>(
+        label: 'GIF 帧率',
+        leading: const NativeGlassRowIcon(icon: LucideIcons.film),
+        value: settings.gifFramesPerSecond,
+        items: {for (var fps = 1; fps <= 30; fps++) fps: '$fps fps'},
+        onChanged: (fps) =>
+            _session.edit(() => settings.gifFramesPerSecond = fps),
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: GlassMetrics.space12),
+        child: NativeGlassField(
+          label: 'GIF 最大宽度（像素）',
+          errorText: _gifWidthError,
+          child: TextField(
+            key: const Key('gif-maximum-width'),
+            controller: _gifMaximumWidth,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(hintText: '不限制'),
+            onChanged: (text) => _session.edit(
+              () => settings.gifMaximumWidth = text.trim().isEmpty
+                  ? null
+                  : int.tryParse(text) ?? 0,
             ),
           ),
         ),
-      ],
-    ),
-  ];
+      ),
+    ],
+  );
 
-  List<Widget> _screenshotActionsPage(AppSettings settings) => [
-    NativeGlassGroup(
-      children: [
-        ..._shortcutBlock(
-          leading: const NativeGlassRowIcon(icon: LucideIcons.crop),
-          title: '区域截图快捷键',
-          shortcut: settings.screenshotShortcut,
-          apply: (target, shortcut) => target.screenshotShortcut = shortcut,
-        ),
-        NativeGlassDropdown<ScreenshotConfirmAction>(
-          label: '回车或双击确认时',
-          leading: const NativeGlassRowIcon(icon: LucideIcons.circleCheck),
-          value: settings.screenshotConfirmAction,
-          items: const {
-            ScreenshotConfirmAction.copy: '复制图片',
-            ScreenshotConfirmAction.copyAndSave: '复制并保存',
-          },
-          onChanged: (action) =>
-              _session.edit(() => settings.screenshotConfirmAction = action),
-        ),
-        NativeGlassDropdown<ScrollCaptureMode>(
-          label: '滚动方式',
-          leading: const NativeGlassRowIcon(icon: LucideIcons.arrowUpDown),
-          value: settings.scrollCaptureMode,
-          items: const {
-            ScrollCaptureMode.manual: '手动滚动',
-            ScrollCaptureMode.automatic: '自动滚动',
-          },
-          onChanged: (mode) =>
-              _session.edit(() => settings.scrollCaptureMode = mode),
-        ),
-      ],
-    ),
-  ];
+  Widget _screenshotActionsGroup(AppSettings settings) => NativeGlassGroup(
+    children: [
+      NativeGlassDropdown<ScreenshotConfirmAction>(
+        label: '回车或双击确认时',
+        leading: const NativeGlassRowIcon(icon: LucideIcons.circleCheck),
+        value: settings.screenshotConfirmAction,
+        items: const {
+          ScreenshotConfirmAction.copy: '复制图片',
+          ScreenshotConfirmAction.copyAndSave: '复制并保存',
+        },
+        onChanged: (action) =>
+            _session.edit(() => settings.screenshotConfirmAction = action),
+      ),
+      NativeGlassDropdown<ScrollCaptureMode>(
+        label: '滚动方式',
+        leading: const NativeGlassRowIcon(icon: LucideIcons.arrowUpDown),
+        value: settings.scrollCaptureMode,
+        items: const {
+          ScrollCaptureMode.manual: '手动滚动',
+          ScrollCaptureMode.automatic: '自动滚动',
+        },
+        onChanged: (mode) =>
+            _session.edit(() => settings.scrollCaptureMode = mode),
+      ),
+    ],
+  );
 
   List<Widget> _stickersPage(AppSettings settings) => [
     NativeGlassGroup(
@@ -142,20 +116,19 @@ extension _ScreenshotPages on _SettingsPageState {
     ),
   ];
 
-  List<Widget> _toolbarPage(AppSettings settings) => [
-    NativeGlassGroup(
-      dividerIndent: 0,
-      children: [
-        ScreenshotToolbarEditor(
-          value: settings.screenshotToolbar,
-          onChanged: (value) =>
-              _session.edit(() => settings.screenshotToolbar = value),
-          systemSlots: _session.systemShortcutSlots,
-          globalSlots: _session.globalShortcutSlots,
-        ),
-      ],
-    ),
-  ];
+  Widget _toolbarGroup(AppSettings settings) => NativeGlassGroup(
+    bottomSpacing: 0,
+    dividerIndent: 0,
+    children: [
+      ScreenshotToolbarEditor(
+        value: settings.screenshotToolbar,
+        onChanged: (value) =>
+            _session.edit(() => settings.screenshotToolbar = value),
+        systemSlots: _session.systemShortcutSlots,
+        globalSlots: _session.globalShortcutSlots,
+      ),
+    ],
+  );
 
   String? get _gifWidthError {
     final text = _gifMaximumWidth.text.trim();

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -54,6 +55,7 @@ typedef ScreenshotViewHooks = ({
   ValueChanged<bool> prepareToolbarMotion,
   ValueChanged<bool> editDrawingStyle,
   VoidCallback openStickerPanel,
+  Future<bool> Function() confirmDiscard,
 });
 
 typedef DrawingStyleEdit = ({
@@ -133,6 +135,7 @@ class ScreenshotSession extends ChangeNotifier {
   bool _textInputOpen = false;
   bool _dialogOpen = false;
   String? _savedPath;
+  List<EditAnnotation> _exportedAnnotations = const [];
   List<OcrOverlay> _ocrOverlays = [];
   Offset _translationOrigin = Offset.zero;
   ({Offset start, Offset end})? _ruler;
@@ -227,6 +230,12 @@ class ScreenshotSession extends ChangeNotifier {
   bool get cropSelected => _cropSelected;
 
   String get activeId => ToolbarRules.activeId(_expandedRow, _tool);
+  bool returnsToSelection(String id) =>
+      id == activeId &&
+      _tool != ScreenshotTool.cursor &&
+      ToolbarRules.toolIds.containsKey(id) &&
+      (_childrenRevealed ||
+          ToolbarRules.visibleChildrenOf(_toolbar, id).isEmpty);
   String? get group => ToolbarRules.group(_toolbar, activeId);
   List<String> get _visibleChildren => _childrenRevealed
       ? ToolbarRules.visibleChildrenOf(_toolbar, group)

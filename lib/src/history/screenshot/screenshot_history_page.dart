@@ -24,11 +24,13 @@ class ScreenshotHistoryPage extends StatefulWidget {
     super.key,
     required this.channel,
     required this.version,
+    required this.onOpenSettings,
     this.screenshotShortcutTokens = const ['⌥', '⌃', 'S'],
   });
   final MethodChannel channel;
   final int version;
   final List<String> screenshotShortcutTokens;
+  final VoidCallback onOpenSettings;
 
   static const thumbnailWidth = 240.0;
   static const thumbnailMaxHeight = 180.0;
@@ -38,6 +40,7 @@ class ScreenshotHistoryPage extends StatefulWidget {
 }
 
 class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
+  bool _recording = false;
   List<ScreenshotRecord>? _records;
   String? _loadError;
   String? _errorMessage;
@@ -79,10 +82,14 @@ class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
       final rows = await widget.channel.invokeListMethod<Map<Object?, Object?>>(
         DartEngineMethodNames.screenshotHistoryList,
       );
+      final recording = await widget.channel.invokeMethod<bool>(
+        MethodNames.screenshotHistoryRecording,
+      );
       if (!mounted) return;
       final records = (rows ?? const []).map(ScreenshotRecord.fromMap).toList();
       setState(() {
         _records = records;
+        _recording = recording!;
         _loading = false;
         _loadError = null;
         _selected = {
@@ -408,9 +415,17 @@ class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
               ? GlassEmptyState(
                   icon: LucideIcons.scan,
                   title: '还没有截图记录',
-                  prefix: '按',
-                  shortcutTokens: widget.screenshotShortcutTokens,
-                  suffix: '截图后自动记录',
+                  prefix: _recording ? '按' : '开启“记录截图历史”后，导出的截图会显示在这里',
+                  shortcutTokens: _recording
+                      ? widget.screenshotShortcutTokens
+                      : const [],
+                  suffix: _recording ? '截图后，导出的图片会显示在这里' : '',
+                  action: _recording
+                      ? null
+                      : GlassButton.text(
+                          onPressed: widget.onOpenSettings,
+                          child: const Text('打开设置'),
+                        ),
                 )
               : ListView.builder(
                   padding: const EdgeInsets.all(GlassMetrics.pagePadding),

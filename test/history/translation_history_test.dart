@@ -111,7 +111,7 @@ INSERT INTO pinned SELECT id FROM translation_history;
     expect(store.page().single.translatedText, '新译文');
   });
 
-  test('关闭并重开数据库后保留记录及关闭开关，重新启用后可继续记录', () {
+  test('关闭并重开数据库后保留记录，并可继续记录', () {
     final directory = Directory.systemTemp.createTempSync(
       'translation-history-',
     );
@@ -131,7 +131,6 @@ INSERT INTO pinned SELECT id FROM translation_history;
       completedAt: 1000,
       sourceLabel: 'Safari',
     );
-    store.recordingEnabled = false;
     database.close();
     database = sqlite3.open(path);
     addTearDown(database.close);
@@ -139,22 +138,12 @@ INSERT INTO pinned SELECT id FROM translation_history;
       database,
       now: () => DateTime.fromMillisecondsSinceEpoch(0),
     );
-    expect(store.recordingEnabled, isFalse);
-    store.insert(
-      sourceText: 'ignored',
-      translatedText: 'ignored',
-      detectedLanguage: 'en',
-      targetLanguage: 'zh-CN',
-      providerId: 'google',
-      completedAt: 2000,
-    );
     expect(store.page().single.sourceText, 'Hello');
     expect(store.page().single.sourceLabel, 'Safari');
     expect(store.page().single.detectedLanguage, 'en');
     expect(store.page().single.targetLanguage, 'zh-CN');
     expect(store.page().single.providerId, 'google');
     expect(store.page().single.completedAt, 1000);
-    store.recordingEnabled = true;
     store.insert(
       sourceText: 'Hello',
       translatedText: '你好',
@@ -166,7 +155,7 @@ INSERT INTO pinned SELECT id FROM translation_history;
     expect(store.page(), hasLength(2));
   });
 
-  test('新增来源字段保留已有记录和关闭偏好，不猜测旧记录来源', () {
+  test('新增来源字段保留已有记录，不猜测旧记录来源', () {
     final database = sqlite3.openInMemory();
     addTearDown(database.close);
     database.execute('''
@@ -177,8 +166,6 @@ INSERT INTO pinned SELECT id FROM translation_history;
         model TEXT, completed_at INTEGER NOT NULL
       );
       INSERT INTO translation_history VALUES(1, 'old', '旧译文', 'en', 'zh-CN', 'google', NULL, 1000);
-      CREATE TABLE history_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-      INSERT INTO history_meta VALUES('recording', '0');
     ''');
     final store = TranslationHistoryStore(
       database,
@@ -186,7 +173,6 @@ INSERT INTO pinned SELECT id FROM translation_history;
     );
     expect(store.page().single.translatedText, '旧译文');
     expect(store.page().single.sourceLabel, isNull);
-    expect(store.recordingEnabled, isFalse);
   });
 
   test('搜索原文译文、来源与日期交集，关键词符号不作为通配符', () {

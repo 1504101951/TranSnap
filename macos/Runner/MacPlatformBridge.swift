@@ -46,7 +46,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
     private var inputSelection: AXUIElement?
     var closePermissionWizard: (() -> Void)?
     var showSpeechPermissions: (() -> Void)?
-    var showSpeechSettings: (() -> Void)?
+    var showSettingsPage: ((String) -> Void)?
     var showRecordings: (() -> Void)?
     var recordingsChanged: ((Any?) -> Void)?
     var speechStateChanged: ((Any?) -> Void)?
@@ -253,8 +253,9 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
                 result(selection)
             }
         case AppConstants.replaceSelectionMethod:
-            guard let sessionId = args["sessionId"] as? String, let text = args["text"] as? String else {
-                result(FlutterMethodCall.badArgs("替换选区需要 sessionId/text")); return
+            guard let sessionId = args["sessionId"] as? String, let text = args["text"] as? String,
+                  let focusedOnly = args["focusedOnly"] as? Bool else {
+                result(FlutterMethodCall.badArgs("替换选区需要 sessionId/text/focusedOnly")); return
             }
             guard currentSessionId == sessionId, let pid = sourceProcessIdentifier else {
                 result("输入已结束，未替换原文。"); return
@@ -268,6 +269,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
                 guard await AccessibilitySelection.focusWritableInput(
                     sourcePID: pid,
                     selection: self?.inputSelection,
+                    focusedOnly: focusedOnly,
                     requestApplication: { method, args in
                         await self?.requestApplication(method, arguments: args)
                     }
@@ -291,6 +293,8 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             }
             result(nil)
         case AppConstants.loadSettingsMethod:
+            let firstLaunch = AppPreferences.store.object(forKey: AppConstants.preferencesKey) == nil
+            if firstLaunch, !AppPreferences.isTestHost { try? SMAppService.mainApp.register() }
             var settings = AppPreferences.withDefaultShortcuts(AppPreferences.current)
             settings["systemLanguage"] = Locale.preferredLanguages.first ?? "en"
             settings[AppConstants.launchAtLoginKey] = [.enabled, .requiresApproval].contains(SMAppService.mainApp.status)
@@ -300,11 +304,17 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
                     ?? (settings[AppConstants.screenshotSaveDirectoryKey] as? String)).path
             result(settings)
         case AppConstants.openSettingsMethod:
-            if args["page"] as? String == "speechRecognition" {
-                showSpeechSettings?()
+            if let page = args["page"] as? String {
+                showSettingsPage?(page)
             } else {
                 MainActor.assumeIsolated { StatusBarController.shared.showSettings?() }
             }
+            result(nil)
+        case AppConstants.translateTextMethod:
+            guard let text = args["text"] as? String, let source = args["sourceAppName"] as? String else {
+                result(FlutterMethodCall.badArgs("translateText 需要 text/sourceAppName")); return
+            }
+            emitProvidedText(text, sourceAppName: source, at: NSEvent.mouseLocation)
             result(nil)
         case AppConstants.chooseDirectoryMethod:
             let panel = NSOpenPanel()
@@ -740,7 +750,6 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             NotificationCenter.default.post(name: AppConstants.appearanceChangedNotification, object: nil)
             screenshot.toolbarPreferencesChanged()
             DispatchQueue.main.async {
-                StatusBarController.shared.updateAutomatic(automatic)
                 StatusBarController.shared.reloadMenu()
             }
             result(nil)
@@ -855,7 +864,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
         let sessionId = UUID().uuidString
         currentSessionId = sessionId
         recognitionCaptureId = captureId
-        retainsResult = captureId != nil
+        retainsResult = captureId != nil || gesture == SelectionGesture.providedText.rawValue
         sourceProcessIdentifier = sourcePID
         self.inputAnchor = inputAnchor
         self.inputSelection = inputSelection
@@ -874,6 +883,24 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             "x": x,
             "y": y,
         ])
+    }
+
+    func emitProvidedText(_ text: String, sourceAppName: String, at point: NSPoint) {
+        emitSelectionCaptured(
+            text: text, gesture: SelectionGesture.providedText.rawValue, x: point.x, y: point.y,
+            sourcePID: ProcessInfo.processInfo.processIdentifier, sourceAppName: sourceAppName
+        )
+    }
+
+    func reportOutsidePress() {
+        guard retainsResult, recognitionCaptureId == nil, let sessionId = currentSessionId else { return }
+        emit(["type": AppConstants.outsidePressedEvent, "sessionId": sessionId])
+    }
+
+    func closeVisibleCard() -> Bool {
+        guard retainsResult, recognitionCaptureId == nil, overlay.isPanelVisible else { return false }
+        invalidateSelection(eventType: AppConstants.escapePressedMethod)
+        return true
     }
 
     func sourceApplicationChanged(to processIdentifier: pid_t?) {

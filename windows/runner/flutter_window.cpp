@@ -43,7 +43,14 @@ bool FlutterWindow::OnCreate() {
                                          520, 640, protocol::kHistoryChanged});
   bridge_->SetWindowHandlers([this]() { settings_window_->Refresh(); },
                              [this]() { history_window_->Refresh(); },
-                             [this]() { settings_window_->Open(); },
+                             [this](std::optional<std::string> page) {
+                               if (page) {
+                                 settings_window_->Open(protocol::kShowSettingsPage,
+                                                        flutter::EncodableValue(*page));
+                               } else {
+                                 settings_window_->Open();
+                               }
+                             },
                              [this]() { ApplyTheme(); },
                              [this]() {
                                if (!launched_at_login_) {
@@ -60,10 +67,9 @@ bool FlutterWindow::OnCreate() {
   tray_ = std::make_unique<TrayIcon>(
       GetHandle(),
       TrayIcon::Actions{[this]() { settings_window_->Open(); },
+                        [this]() { bridge_->TranslateClipboard(); },
                         [this]() { history_window_->Open(); },
-                        [this]() { return bridge_->Automatic(); },
-                        [this]() { bridge_->ToggleAutomatic(); },
-                        [this](HMONITOR display) { bridge_->Screenshots().Freeze(display); },
+                        [this]() { bridge_->Screenshots().Freeze(); },
                         [this](bool clipboard) { bridge_->Screenshots().OpenImage(clipboard); },
                         [this]() { bridge_->Screenshots().Media().Stop(); },
                         [this]() { if (auto* host = bridge_->Mcp()) host->Stop(); },

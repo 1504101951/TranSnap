@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show Color;
 
+import 'package:flutter/foundation.dart';
 import 'package:transnap/src/common/constants/style/appearance_modes.dart';
 import 'package:transnap/src/common/utils/color_hex.dart';
 import 'package:transnap/src/common/preferences/service_config.dart';
@@ -381,21 +382,39 @@ void main() {
     expect(restored.direction.resolve('ja').targetLanguage, 'en');
   });
 
-  test('录屏点击特效默认关闭、样式默认光学涟漪，6 种样式与开关可往返保存，未知样式拒绝（#143）', () {
+  test('没有保存值时：macOS 只用快捷键，Windows 显示划词按钮', () {
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    for (final (platform, automatic) in [
+      (TargetPlatform.macOS, false),
+      (TargetPlatform.windows, true),
+    ]) {
+      debugDefaultTargetPlatformOverride = platform;
+      expect(AppSettings.fromMap(storedPreferences).automatic, automatic);
+      expect(
+        AppSettings.fromMap({
+          ...storedPreferences,
+          PreferenceKeys.automatic: !automatic,
+        }).automatic,
+        !automatic,
+      );
+    }
+  });
+
+  test('录屏点击特效默认开启、样式默认光学涟漪，6 种样式与开关可往返保存，未知样式拒绝（#143）', () {
     final defaults = AppSettings.fromMap(storedPreferences);
-    expect(defaults.recordingClickEffectEnabled, isFalse);
+    expect(defaults.recordingClickEffectEnabled, isTrue);
     expect(defaults.recordingClickEffect, RecordingClickEffect.optical);
     expect(RecordingClickEffect.values, hasLength(6));
 
     for (final effect in RecordingClickEffect.values) {
       final settings = AppSettings(
         primaryLanguage: 'zh-CN',
-        recordingClickEffectEnabled: true,
+        recordingClickEffectEnabled: false,
         recordingClickEffect: effect,
       );
       final restored = AppSettings.fromMap(settings.toMap());
       expect(restored.recordingClickEffect, effect);
-      expect(restored.recordingClickEffectEnabled, isTrue);
+      expect(restored.recordingClickEffectEnabled, isFalse);
     }
 
     expect(

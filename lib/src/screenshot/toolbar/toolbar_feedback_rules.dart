@@ -6,6 +6,7 @@ final class ToolbarFeedbackState {
     this.message,
     this.tone = ToolbarFeedbackTone.neutral,
     this.autoDismiss = false,
+    this.awaitsRepeat = false,
     this.hovered = false,
   });
 
@@ -14,6 +15,7 @@ final class ToolbarFeedbackState {
   final String? message;
   final ToolbarFeedbackTone tone;
   final bool autoDismiss;
+  final bool awaitsRepeat;
   final bool hovered;
 
   bool get failed => tone == ToolbarFeedbackTone.error;
@@ -25,12 +27,14 @@ abstract final class ToolbarFeedbackRules {
     String? message, {
     ToolbarFeedbackTone tone = ToolbarFeedbackTone.neutral,
     bool autoDismiss = true,
+    bool awaitsRepeat = false,
   }) => message == null
       ? ToolbarFeedbackState.hidden
       : ToolbarFeedbackState(
           message: message,
           tone: tone,
           autoDismiss: autoDismiss,
+          awaitsRepeat: awaitsRepeat,
           hovered: previous.hovered,
         );
 
@@ -39,6 +43,7 @@ abstract final class ToolbarFeedbackRules {
         message: state.message,
         tone: state.tone,
         autoDismiss: state.autoDismiss,
+        awaitsRepeat: state.awaitsRepeat,
         hovered: hovered,
       );
 
@@ -48,7 +53,7 @@ abstract final class ToolbarFeedbackRules {
         (state.failed && state.hovered)) {
       return null;
     }
-    return state.failed
+    return state.failed || state.awaitsRepeat
         ? GlassMetrics.errorFeedbackDuration
         : GlassMetrics.feedbackDuration;
   }

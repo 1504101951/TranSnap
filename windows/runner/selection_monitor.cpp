@@ -115,6 +115,7 @@ void SelectionMonitor::HandleMouse(unsigned message, long x, long y, unsigned lo
     return;
   }
   if (down) {
+    delegate_.outside_pressed();
     delegate_.invalidate(protocol::kSelectionInvalidatedEvent);
     ++pointer_generation_;
   }

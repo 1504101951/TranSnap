@@ -61,7 +61,7 @@ CREATE TABLE IF NOT EXISTS history_meta (
 );
 ''');
     database.execute('''
-INSERT INTO history_meta(key, value) VALUES('screenshotRecording', '0')
+INSERT INTO history_meta(key, value) VALUES('screenshotRecording', '1')
 ON CONFLICT(key) DO NOTHING
 ''');
   }

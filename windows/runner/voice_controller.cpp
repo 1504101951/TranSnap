@@ -224,10 +224,6 @@ bool VoiceController::Handle(const PlatformBridge::Call& call, PlatformBridge::R
       const auto id = Get<std::string>(args, "id");
       if (!id || *id == detail_id_) detail_.Refresh();
       result->Success();
-    } else if (method == protocol::kOpenSettings &&
-               Get<std::string>(args, "page") == protocol::kSpeechSettings && settings_) {
-      settings_->Open(protocol::kShowSpeechSettings);
-      result->Success();
     } else {
       return WindowRequest(call, result);
     }

@@ -230,7 +230,7 @@ void main() {
         title: '截图',
         icon: LucideIcons.scan,
         value: null,
-        children: {'save': '保存与导出', 'recording': '录制'},
+        children: {'save': '保存与录制', 'stickers': '贴纸'},
       ),
     ];
     await tester.pumpWidget(
@@ -248,9 +248,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('录制'));
+    await tester.tap(find.text('贴纸'));
     await tester.pumpAndSettle();
-    expect(current, 'recording');
+    expect(current, 'stickers');
     final semantics = tester.widgetList<Semantics>(
       find.byWidgetPredicate(
         (w) => w is Semantics && w.properties.selected == true,
@@ -264,7 +264,7 @@ void main() {
     );
     final selectedRowRect = tester.getRect(
       find.ancestor(
-        of: find.text('录制'),
+        of: find.text('贴纸'),
         matching: find.byWidgetPredicate(
           (w) => w is Semantics && w.properties.selected == true,
         ),

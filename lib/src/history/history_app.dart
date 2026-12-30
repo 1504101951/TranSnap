@@ -6,6 +6,7 @@ import 'recordings/meeting.dart';
 import '../common/widgets/icon/line_icon.dart';
 import '../common/constants/protocol/channel_names.dart';
 import '../common/constants/style/app_colors.dart';
+import '../common/constants/settings_page.dart';
 import '../common/constants/style/glass_metrics.dart';
 import '../common/widgets/glass/glass_icon_button.dart';
 import '../common/constants/protocol/platform_capabilities.dart';
@@ -453,6 +454,12 @@ class _HistoryAppState extends State<HistoryApp> {
                       ),
                     ),
                     HistoryHoverIconButton(
+                      tooltip: '重新翻译',
+                      semanticsLabel: '重新翻译 $timestamp 的原文',
+                      onPressed: () => _session.retranslate(item),
+                      icon: const LineIcon(LucideIcons.refreshCw),
+                    ),
+                    HistoryHoverIconButton(
                       tooltip: '删除翻译记录',
                       semanticsLabel: '删除 $timestamp 的翻译记录',
                       onPressed: _session.managing
@@ -670,6 +677,8 @@ class _HistoryAppState extends State<HistoryApp> {
                     version: _session.changeVersion,
                     screenshotShortcutTokens:
                         _session.shortcuts?.screenshot ?? const [],
+                    onOpenSettings: () =>
+                        _session.openSettings(SettingsPage.developer),
                   )
                 else
                   const SizedBox.shrink(),

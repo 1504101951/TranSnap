@@ -39,6 +39,7 @@ class SelectionCapture {
   SelectionCapture& operator=(const SelectionCapture&) = delete;
 
   void Recognized(const std::string& capture_id, const std::string& text);
+  void Translate(const std::string& text, const std::string& source_name);
   void Capture(const std::string& gesture);
   void Invalidate(const char* event_type);
   void Cancel(const char* event_type);
@@ -55,7 +56,7 @@ class SelectionCapture {
   };
 
   void ReadForTranslation(const std::string& session_id, std::function<void(const Outcome&)> done);
-  void Replace(const std::string& session_id, const std::string& text,
+  void Replace(const std::string& session_id, const std::string& text, bool focused_only,
                std::function<void(std::optional<std::string> failure)> done);
   void ShowInputFailure(const std::string& session_id, const std::string& message);
   void Record(SelectionMonitor::Recorder recorder);

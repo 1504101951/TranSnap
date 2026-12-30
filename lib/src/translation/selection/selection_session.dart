@@ -115,7 +115,21 @@ class SelectionSession extends ChangeNotifier {
       _progress?.request.detectedLanguage?.isNotEmpty == true;
 
   static const assistUnavailable =
-      '润色、纠错与解释需要模型服务（OpenAI、DeepSeek 或 Anthropic）；可在卡片上切换服务，或把默认翻译服务设为模型服务。';
+      '润色、纠错与解释需要模型服务（OpenAI、DeepSeek 或 Anthropic）。';
+
+  bool get needsModelService =>
+      mode != TextMode.translate &&
+      snapshot.phase == TranslationPhase.failed &&
+      _activeProvider == null;
+
+  bool _pinned = false;
+
+  bool get isPinned => _pinned;
+
+  void togglePinned() {
+    _pinned = !_pinned;
+    notifyListeners();
+  }
 
   bool _collapsed = false;
 
@@ -187,6 +201,7 @@ class SelectionSession extends ChangeNotifier {
     this.captureId = captureId;
     this.codes = codes;
     _collapsed = false;
+    _pinned = false;
     _input = input;
     _readFailure = readFailure;
     _cancelTranslation();
@@ -500,6 +515,7 @@ class SelectionSession extends ChangeNotifier {
     codes = const [];
     _cancelTranslation();
     _collapsed = false;
+    _pinned = false;
     sessionId = null;
     serviceOverride = null;
     sourceOverride = null;

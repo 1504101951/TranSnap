@@ -281,6 +281,38 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('重新翻译把记录原文与来源交给翻译卡片', (tester) async {
+    store.insert(
+      sourceText: 'Hello',
+      translatedText: '你好',
+      detectedLanguage: 'en',
+      targetLanguage: 'zh-CN',
+      providerId: 'google',
+      completedAt: DateTime(2026, 9, 19, 9, 30).millisecondsSinceEpoch,
+      sourceLabel: 'Notes',
+    );
+    Object? sent;
+    mockChannel(channel, (call) async {
+      if (call.method == MethodNames.translateText) {
+        sent = call.arguments;
+        return null;
+      }
+      return handleHistoryRequest(store, call);
+    });
+    await tester.pumpWidget(
+      const HistoryApp(
+        capabilities: {PlatformCapability.permissions},
+        channel: channel,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final mouse = await _startMouse(tester);
+    await _hoverRow(tester, mouse, find.text('Hello'));
+    await tester.tap(find.byTooltip('重新翻译'));
+    await tester.pumpAndSettle();
+    expect(sent, {'text': 'Hello', 'sourceAppName': 'Notes'});
+  });
+
   testWidgets('按日期分组共用一张卡片，译文在原文上方，滚动可读第三页', (tester) async {
     setTestWindowSize(tester, const Size(520, 640));
     for (var i = 0; i < 23; i++) {

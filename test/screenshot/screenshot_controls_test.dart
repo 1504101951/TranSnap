@@ -2160,7 +2160,7 @@ void main() {
       tester,
       'test/empty-toolbar',
     )).channel;
-    const hint = '拖动移动工具栏，双击图标或按 Tab 展开完整工具栏';
+    const hint = '拖动移动工具栏';
     final grouped = groupedToolbar();
     for (final toolbar in [
       ScreenshotToolbarPreferences(),

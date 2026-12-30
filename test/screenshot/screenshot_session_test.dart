@@ -8,6 +8,7 @@ import 'package:transnap/src/common/constants/protocol/method_names.dart';
 import 'package:transnap/src/common/constants/protocol/payload_keys.dart';
 import 'package:transnap/src/common/constants/protocol/preference_keys.dart';
 import 'package:transnap/src/common/constants/screenshot/screenshot_enums.dart';
+import 'package:transnap/src/common/constants/style/glass_metrics.dart';
 import 'package:transnap/src/screenshot/editor/edit_document.dart';
 import 'package:transnap/src/screenshot/session/screenshot_session.dart';
 
@@ -28,11 +29,23 @@ ScreenshotSession _session(MethodChannel channel) {
       prepareToolbarMotion: (_) {},
       editDrawingStyle: (_) {},
       openStickerPanel: () {},
+      confirmDiscard: () async => false,
     ),
   );
   addTearDown(session.dispose);
   return session;
 }
+
+Map<String, Object> _frame() => {
+  'id': 'display',
+  'pixels': Uint8List.fromList([
+    for (var i = 0; i < 40 * 30; i++) ...[255, 0, 0, 255],
+  ]),
+  'rowBytes': 40 * 4,
+  'width': 40,
+  'height': 30,
+  'capturedAt': 0,
+};
 
 void main() {
   testWidgets('冻结帧解码后释放通道像素，编辑文档保留原始颜色与选区', (tester) async {
@@ -137,4 +150,43 @@ void main() {
       TargetPlatform.windows,
     }),
   );
+
+  testWidgets('有未导出的标注时先提示，再按一次才关闭；导出后直接关闭，继续标注后重新提示', (tester) async {
+    const channel = MethodChannel('test/discard-annotations');
+    final calls = <String>[];
+    mockChannel(channel, (call) async {
+      calls.add(call.method);
+      return call.method == MethodNames.getScreenshot ? _frame() : null;
+    });
+    final session = _session(channel);
+    await tester.pump();
+    await awaitCaptureSource(tester);
+    session.document.setCrop(const Rect.fromLTWH(0, 0, 40, 30));
+    void annotate(double x) => session.document.addAnnotation(
+      EditAnnotation(
+        id: '',
+        kind: AnnotationKind.mask,
+        color: const Color(0xFF117AC2),
+        bounds: Rect.fromLTWH(x, 10, 8, 8),
+      ),
+    );
+
+    annotate(4);
+    await session.requestClose();
+    expect(session.feedback.message, '再按一次放弃标注');
+    expect(calls, isNot(contains(MethodNames.closeScreenshot)));
+    await tester.pump(GlassMetrics.errorFeedbackDuration);
+    await session.requestClose();
+    expect(calls, isNot(contains(MethodNames.closeScreenshot)));
+    await session.requestClose();
+    expect(calls, contains(MethodNames.closeScreenshot));
+
+    calls.clear();
+    await tester.runAsync(() => session.confirm());
+    expect(calls, contains(MethodNames.copyScreenshot));
+    expect(session.hasUnexportedAnnotations, isFalse);
+    annotate(20);
+    expect(session.hasUnexportedAnnotations, isTrue);
+    await tester.pump(GlassMetrics.errorFeedbackDuration);
+  });
 }

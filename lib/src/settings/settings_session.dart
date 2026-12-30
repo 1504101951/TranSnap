@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../common/constants/protocol/method_names.dart';
+import '../common/constants/settings_page.dart';
 import '../common/constants/speech.dart';
 import '../common/constants/protocol/platform_capabilities.dart';
 import '../common/constants/protocol/shortcut_keys.dart';
@@ -16,25 +17,6 @@ import '../common/preferences/service_config.dart';
 import '../common/preferences/stickers.dart';
 import '../history/recordings/meeting.dart';
 import 'settings_autosave.dart';
-
-enum SettingsPage {
-  general,
-  personalization,
-  languages,
-  services,
-  shortcuts,
-  exclusions,
-  screenshotSave,
-  recording,
-  screenshotActions,
-  stickers,
-  toolbar,
-  speechRecognition,
-  captions,
-  meetings,
-  mcp,
-  about,
-}
 
 typedef ServiceDraft = ({
   ServiceConfig config,
@@ -150,11 +132,11 @@ class SettingsSession extends ChangeNotifier {
   bool _adjustingOpacity = false;
   Set<String> _credentialIds = {};
   final Map<String, Map<String, String>?> _credentials = {};
-  SettingsPage _page = SettingsPage.general;
+  late SettingsPage _page = has(PlatformCapability.permissions)
+      ? SettingsPage.general
+      : SettingsPage.languages;
   bool _checkingUpdates = false;
   String? _languagePackStatus;
-  bool? _historyRecording;
-  bool _savingHistoryRecording = false;
   bool? _screenshotHistoryRecording;
   bool _savingScreenshotHistoryRecording = false;
   Set<ToolbarShortcut> _systemShortcutSlots = const {};
@@ -169,8 +151,6 @@ class SettingsSession extends ChangeNotifier {
   SettingsPage get page => _page;
   bool get checkingUpdates => _checkingUpdates;
   String? get languagePackStatus => _languagePackStatus;
-  bool? get historyRecording => _historyRecording;
-  bool get savingHistoryRecording => _savingHistoryRecording;
   bool? get screenshotHistoryRecording => _screenshotHistoryRecording;
   bool get savingScreenshotHistoryRecording =>
       _savingScreenshotHistoryRecording;
@@ -228,7 +208,6 @@ class SettingsSession extends ChangeNotifier {
           _autosave.saving ||
           _adjustingOpacity ||
           _recordingTarget != null ||
-          _savingHistoryRecording ||
           _savingScreenshotHistoryRecording) {
         return null;
       }
@@ -261,7 +240,8 @@ class SettingsSession extends ChangeNotifier {
     }
     if (page == SettingsPage.toolbar) unawaited(_loadSystemShortcuts());
     if (page == SettingsPage.speechRecognition ||
-        page == SettingsPage.meetings) {
+        page == SettingsPage.meetings ||
+        page == SettingsPage.developer) {
       unawaited(_loadSpeech());
     }
   }
@@ -367,43 +347,17 @@ class SettingsSession extends ChangeNotifier {
     _changed();
   }
 
-  Future<void> _refreshHistoryRecording() async {
-    bool? historyRecording;
+  Future<void> _refreshScreenshotHistoryRecording() async {
     bool? screenshotRecording;
-    try {
-      historyRecording = await channel.invokeMethod<bool>(
-        DartEngineMethodNames.historyRecording,
-      );
-    } on MissingPluginException catch (_) {
-    } on PlatformException catch (_) {}
     try {
       screenshotRecording = await channel.invokeMethod<bool>(
         MethodNames.screenshotHistoryRecording,
       );
     } on MissingPluginException catch (_) {
     } on PlatformException catch (_) {}
-    _historyRecording = historyRecording ?? _historyRecording;
     _screenshotHistoryRecording =
         screenshotRecording ?? _screenshotHistoryRecording;
     _changed();
-  }
-
-  Future<void> setHistoryRecording(bool enabled) async {
-    _savingHistoryRecording = true;
-    _autosave = AutosaveRules.cleared(_autosave);
-    _changed();
-    try {
-      await channel.invokeMethod<void>(
-        DartEngineMethodNames.setHistoryRecording,
-        {'enabled': enabled},
-      );
-      _historyRecording = enabled;
-    } on PlatformException catch (error) {
-      _autosave = AutosaveRules.report(_autosave, error.message ?? '无法保存记录设置');
-    } finally {
-      _savingHistoryRecording = false;
-      _changed();
-    }
   }
 
   Future<void> setScreenshotHistoryRecording(bool enabled) async {
@@ -439,7 +393,7 @@ class SettingsSession extends ChangeNotifier {
         DartEngineMethodNames.getSettings,
       ))!;
       await refreshStatus();
-      await _refreshHistoryRecording();
+      await _refreshScreenshotHistoryRecording();
       if (_disposed) return;
       final revision = map['revision'] as int;
       switch (AutosaveRules.loadDecision(_autosave, revision)) {

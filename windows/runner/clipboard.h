@@ -29,6 +29,8 @@ bool SetFile(const std::wstring& path);
 
 bool SetText(const std::string& text);
 
+std::optional<std::string> ReadText();
+
 void ReadCopiedText(std::function<void()> copy,
                     std::function<void(std::optional<std::string> text)> done);
 

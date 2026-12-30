@@ -1,6 +1,7 @@
 import '../common/constants/protocol/method_names.dart';
 import '../common/constants/protocol/channel_names.dart';
 import '../common/constants/protocol/platform_capabilities.dart';
+import '../common/constants/settings_page.dart';
 import '../common/utils/language_detection.dart';
 
 import 'package:flutter/services.dart';
@@ -119,10 +120,17 @@ class ChannelPlatformBridge implements SettingsPlatform {
   Future<String?> replaceSelection({
     required String sessionId,
     required String text,
+    bool focusedOnly = false,
   }) => _methods.invokeMethod<String>(MethodNames.replaceSelection, {
     'sessionId': sessionId,
     'text': text,
+    'focusedOnly': focusedOnly,
   });
+
+  Future<void> openSettings(SettingsPage page) => _methods.invokeMethod<void>(
+    MethodNames.openSettings,
+    {'page': page.name},
+  );
 
   Future<void> showInputFailure({
     required String sessionId,
@@ -132,13 +140,11 @@ class ChannelPlatformBridge implements SettingsPlatform {
     'message': message,
   });
 
-  Future<void> speak({
-    required String text,
-    required String language,
-  }) => _methods.invokeMethod<void>(MethodNames.speak, {
-    'text': text,
-    'language': language,
-  });
+  Future<void> speak({required String text, required String language}) =>
+      _methods.invokeMethod<void>(MethodNames.speak, {
+        'text': text,
+        'language': language,
+      });
 
   Future<void> stopSpeech() =>
       _methods.invokeMethod<void>(MethodNames.stopSpeech);

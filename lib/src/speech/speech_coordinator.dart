@@ -8,6 +8,7 @@ import '../common/constants/protocol/error_codes.dart';
 import '../common/constants/protocol/method_names.dart';
 import '../common/constants/protocol/payload_keys.dart';
 import '../common/constants/protocol/platform_capabilities.dart';
+import '../common/constants/settings_page.dart';
 import '../common/constants/speech.dart';
 import '../common/preferences/speech_preferences.dart';
 import '../history/recordings/meeting.dart';
@@ -242,7 +243,7 @@ class SpeechCoordinator {
             models[SpeechModel.local]?.installed != true) {
           _openingSettings = true;
           await _native.invokeMethod<void>(MethodNames.openSettings, {
-            'page': 'speechRecognition',
+            'page': SettingsPage.speechRecognition.name,
           });
           return;
         }
@@ -330,7 +331,7 @@ class SpeechCoordinator {
       source: prefs.meetingSource,
       options: _meetingOptions,
       autoTranscribe: automatic,
-      identifySpeakers: prefs.identifySpeakers,
+      identifySpeakers: jobs.identifiesSpeakers,
       autoSummary: settings().autoSummarize,
     );
     try {

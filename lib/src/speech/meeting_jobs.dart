@@ -27,6 +27,10 @@ class MeetingJobs {
   bool _current(String id) => !closing && _active.contains(id);
   bool get busy => _active.isNotEmpty;
 
+  bool get identifiesSpeakers =>
+      settings().speech.identifySpeakers &&
+      models[SpeechModel.diarization]?.installed == true;
+
   Future<String> recognize(RecognitionOptions options, Uint8List pcm) async {
     if (pcm.isEmpty) return '';
     if (options.engine == SpeechEngine.openAI) {
@@ -171,7 +175,7 @@ class MeetingJobs {
           id,
           replacement,
           segments,
-          identifySpeakers: current.speech.identifySpeakers,
+          identifySpeakers: identifiesSpeakers,
           autoSummary: current.autoSummarize,
         );
       }

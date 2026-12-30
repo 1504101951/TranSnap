@@ -3,14 +3,18 @@ part of 'tutorial_app.dart';
 extension _TutorialSteps on _TutorialPageState {
   List<Widget> _buildCurrentStep(BuildContext context, AppSettings settings) =>
       switch (_step) {
-        0 => buildPersonalizationGroups(context, settings, _session),
-        1 => _serviceAndLanguageStep(context, settings),
-        2 => _inputTranslationStep(context, settings),
-        3 => _selectionTranslationStep(context, settings),
-        4 => _screenshotToolbarStep(context, settings),
-        5 => _ocrStep(context, settings),
-        6 => _recordingStep(context, settings),
-        7 => [
+        TutorialStep.personalization => buildPersonalizationGroups(
+          context,
+          settings,
+          _session,
+        ),
+        TutorialStep.services => _serviceAndLanguageStep(context, settings),
+        TutorialStep.input => _inputTranslationStep(context, settings),
+        TutorialStep.selection => _selectionTranslationStep(context, settings),
+        TutorialStep.toolbar => _screenshotToolbarStep(context, settings),
+        TutorialStep.ocr => _ocrStep(context, settings),
+        TutorialStep.recording => _recordingStep(context, settings),
+        TutorialStep.mcp => [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -49,7 +53,6 @@ extension _TutorialSteps on _TutorialPageState {
             ],
           ),
         ],
-        _ => throw StateError('教程步骤越界：$_step'),
       };
 
   List<Widget> _serviceAndLanguageStep(
@@ -207,9 +210,8 @@ extension _TutorialSteps on _TutorialPageState {
               ),
               child: Text(
                 tips,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: accent),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: accent),
               ),
             ),
           ),
@@ -268,16 +270,13 @@ extension _TutorialSteps on _TutorialPageState {
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        switch (_inputStage) {
-                          _SelectionGuideStage.select =>
-                            '请选中下方的「$sampleText」（或直接点击）',
-                          _SelectionGuideStage.trigger =>
-                            '已选中「$sampleText」，请按下快捷键执行输入翻译',
-                          _SelectionGuideStage.done => '已完成输入翻译并填充到下方输入框：',
-                        },
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
+                      child: Text(switch (_inputStage) {
+                        _SelectionGuideStage.select =>
+                          '请选中下方的「$sampleText」（或直接点击）',
+                        _SelectionGuideStage.trigger =>
+                          '已选中「$sampleText」，请按下快捷键执行输入翻译',
+                        _SelectionGuideStage.done => '已完成输入翻译并填充到下方输入框：',
+                      }, style: Theme.of(context).textTheme.bodySmall),
                     ),
                     if (_inputStage == _SelectionGuideStage.trigger &&
                         shortcut != null)
@@ -367,7 +366,7 @@ extension _TutorialSteps on _TutorialPageState {
             const SizedBox(width: GlassMetrics.space8),
             const Expanded(child: Text('检测到输入翻译主要语言与系统语言一致，请确认。')),
             GlassButton.text(
-              onPressed: () => _goToStep(1),
+              onPressed: () => _goToStep(TutorialStep.services),
               child: const Text('修改'),
             ),
             const SizedBox(width: GlassMetrics.space8),
@@ -412,16 +411,13 @@ extension _TutorialSteps on _TutorialPageState {
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        switch (_selectionStage) {
-                          _SelectionGuideStage.select =>
-                            '请选中下方的「$sampleText」（或直接点击）',
-                          _SelectionGuideStage.trigger =>
-                            '已选中「$sampleText」，请按下全局翻译快捷键弹出翻译卡片',
-                          _SelectionGuideStage.done => '已触发划词翻译并弹出真实翻译卡片',
-                        },
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
+                      child: Text(switch (_selectionStage) {
+                        _SelectionGuideStage.select =>
+                          '请选中下方的「$sampleText」（或直接点击）',
+                        _SelectionGuideStage.trigger =>
+                          '已选中「$sampleText」，请按下全局翻译快捷键弹出翻译卡片',
+                        _SelectionGuideStage.done => '已触发划词翻译并弹出真实翻译卡片',
+                      }, style: Theme.of(context).textTheme.bodySmall),
                     ),
                     if (_selectionStage == _SelectionGuideStage.trigger &&
                         shortcut != null)
@@ -444,8 +440,7 @@ extension _TutorialSteps on _TutorialPageState {
                       animating:
                           _selectionStage == _SelectionGuideStage.select &&
                           shortcut != null,
-                      selected:
-                          _selectionStage != _SelectionGuideStage.select,
+                      selected: _selectionStage != _SelectionGuideStage.select,
                       onSelected: () => _updateState(
                         () => _selectionStage = _SelectionGuideStage.trigger,
                       ),
@@ -544,7 +539,9 @@ extension _TutorialSteps on _TutorialPageState {
                 Row(
                   children: [
                     const Expanded(
-                      child: Text('按下区域截图快捷键框选下方文本框，在工具栏中找到闪烁提示的「识别文字」或「翻译文字」。'),
+                      child: Text(
+                        '按下区域截图快捷键框选下方文本框，在工具栏中找到闪烁提示的「识别文字」或「翻译文字」。',
+                      ),
                     ),
                     if (shortcut != null && !_ocrCompleted)
                       _shortcutCuePill(context, shortcut),
@@ -597,8 +594,9 @@ extension _TutorialSteps on _TutorialPageState {
           message: '您在工具栏中隐藏了「录制」，请恢复显示后再体验。',
           tone: NativeGlassBannerTone.warning,
           actionLabel: '在工具栏中恢复显示',
-          onAction: () =>
-              _restoreToolbarActions(settings, const [ScreenshotActions.record]),
+          onAction: () => _restoreToolbarActions(settings, const [
+            ScreenshotActions.record,
+          ]),
         ),
       NativeGlassGroup(
         title: '录制与实时翻译演示',
@@ -644,18 +642,17 @@ extension _TutorialSteps on _TutorialPageState {
     ];
   }
 
-  Widget _shortcutCuePill(BuildContext context, Shortcut shortcut) =>
-      InviteCue(
-        active: true,
-        color: NativeGlassTheme.accentOf(context),
-        child: GlassCard(
-          padding: const EdgeInsets.symmetric(
-            horizontal: GlassMetrics.space8,
-            vertical: GlassMetrics.space4,
-          ),
-          child: NativeGlassKeycaps(tokens: shortcutTokens(shortcut)),
-        ),
-      );
+  Widget _shortcutCuePill(BuildContext context, Shortcut shortcut) => InviteCue(
+    active: true,
+    color: NativeGlassTheme.accentOf(context),
+    child: GlassCard(
+      padding: const EdgeInsets.symmetric(
+        horizontal: GlassMetrics.space8,
+        vertical: GlassMetrics.space4,
+      ),
+      child: NativeGlassKeycaps(tokens: shortcutTokens(shortcut)),
+    ),
+  );
 
   Widget _shortcutRow(
     BuildContext context, {

@@ -62,19 +62,20 @@ void main() {
     );
   }
 
-  test('最近录音在 0、1、3、4 条时按时间与 ID 倒序取前三条，重命名、删除和清空后更新', () {
+  test('最近录音在 0、1、2、4 条时按时间与 ID 倒序取前两条，重命名、删除和清空后更新', () {
     expect(store.recent, isEmpty);
     save('first');
     expect(store.recent.single.id, 'first');
     save('b', delay: 10);
+    expect(store.recent.map((item) => item.id), ['b', 'first']);
     save('a', delay: 10);
-    expect(store.recent.map((item) => item.id), ['b', 'a', 'first']);
+    expect(store.recent.map((item) => item.id), ['b', 'a']);
     save('last', delay: 20);
-    expect(store.recent.map((item) => item.id), ['last', 'b', 'a']);
+    expect(store.recent.map((item) => item.id), ['last', 'b']);
     store.rename('b', '改名');
     expect(store.recent[1].title, '改名');
     store.delete('last');
-    expect(store.recent.map((item) => item.id), ['b', 'a', 'first']);
+    expect(store.recent.map((item) => item.id), ['b', 'a']);
     store.delete();
     expect(store.recent, isEmpty);
   });

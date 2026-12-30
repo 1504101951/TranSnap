@@ -4,12 +4,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:transnap/src/common/constants/project_links.dart';
+import 'package:transnap/src/common/constants/settings_page.dart';
 import 'package:transnap/src/common/constants/protocol/channel_names.dart';
 import 'package:transnap/src/common/constants/protocol/method_names.dart';
 import 'package:transnap/src/common/constants/protocol/platform_capabilities.dart';
-import 'package:transnap/src/common/preferences/app_settings.dart';
 import 'package:transnap/src/common/widgets/glass/native_glass.dart';
-import 'package:transnap/src/platform/app_updates.dart';
 import 'package:transnap/src/settings/settings_app.dart';
 
 import '../support/mock_channel.dart';
@@ -17,26 +16,32 @@ import '../support/settings_pages.dart';
 import '../support/window_harness.dart';
 
 void main() {
-  test('缺省启动每日检查，手动关闭保存后重启为零间隔，重新开启恢复 86400 秒', () {
-    final settings = AppSettings.fromMap(defaultSettingsSnapshot);
-    expect(AppUpdates.interval(settings.automaticUpdates).inSeconds, 86400);
-    settings.automaticUpdates = false;
-    final restored = AppSettings.fromMap(settings.toMap());
-    expect(AppUpdates.interval(restored.automaticUpdates), Duration.zero);
-    restored.automaticUpdates = true;
-    expect(
-      AppUpdates.interval(
-        AppSettings.fromMap(restored.toMap()).automaticUpdates,
-      ).inSeconds,
-      86400,
-    );
-  });
-
   test('两个平台从固定的 appcast 发布读取各自的清单', () {
     const url =
         'https://github.com/1504101951/TranSnap/releases/download/appcast';
     expect(ProjectLinks.appcast(windows: false), '$url/appcast-macos.xml');
     expect(ProjectLinks.appcast(windows: true), '$url/appcast-windows.xml');
+  });
+
+  testWidgets('其他窗口可让设置页直接切换到指定子页', (tester) async {
+    const channel = MethodChannel(ChannelNames.settings);
+    mockChannel(channel, (call) async {
+      return switch (call.method) {
+        DartEngineMethodNames.getSettings => defaultSettingsSnapshot,
+        MethodNames.systemStatus => <String, Object?>{},
+        _ => null,
+      };
+    });
+    await tester.pumpWidget(const SettingsApp(capabilities: {}));
+    await tester.pumpAndSettle();
+    expect(find.text('添加服务'), findsNothing);
+    await emitChannelCall(
+      channel,
+      MethodNames.showSettingsPage,
+      SettingsPage.services.name,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('添加服务'), findsOneWidget);
   });
 
   testWidgets('主菜单从已打开的设置页进入关于，链接打开失败时保留关于页并提示', (tester) async {
@@ -85,7 +90,7 @@ void main() {
       SettingsApp(capabilities: PlatformCapability.values.toSet()),
     );
     await tester.pumpAndSettle();
-    expect(settingsSidebarRow('权限与启动').hitTestable(), findsOneWidget);
+    expect(settingsSidebarRow('权限').hitTestable(), findsOneWidget);
     await emitChannelCall(channel, MethodNames.showAbout);
     await tester.pumpAndSettle();
     expect(settingsSidebarRow('关于').hitTestable(), findsOneWidget);
@@ -123,16 +128,13 @@ void main() {
     expect(settingsSidebarRow('系统设置'), findsNothing);
     expect(settingsSidebarRow('通用'), findsOneWidget);
     expect(settingsSidebarRow('MCP'), findsNothing);
-    expect(find.text('登录时启动'), findsOneWidget);
     expect(find.textContaining('1.2.3'), findsNothing);
     expect(find.text('当前版本'), findsNothing);
-    expect(find.text('自动检查更新'), findsNothing);
     expect(find.text('检查更新'), findsNothing);
     await openSettingsPage(tester, '关于');
-    expect(find.byType(NativeGlassGroup), findsNWidgets(3));
+    expect(find.byType(NativeGlassGroup), findsNWidgets(4));
     expect(find.text('版本 1.2.3（42）'), findsOneWidget);
     expect(find.text('全局选区翻译、截图标注、录屏与实时翻译'), findsOneWidget);
-    expect(find.text('自动检查更新'), findsOneWidget);
     expect(find.text('软件更新'), findsOneWidget);
     await tester.tap(find.text('检查更新'));
     await tester.pumpAndSettle();

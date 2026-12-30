@@ -1108,23 +1108,6 @@ class RunnerTests: XCTestCase {
         XCTAssertEqual(NSPasteboard.general.changeCount, changeCount)
     }
 
-    func testScreenshotTargetInitialSelection() throws {
-        let frame = ScreenCaptureService.FreezeFrame(
-            displayID: 7, scale: 2, image: try ImageFixtures.solid(width: 200, height: 100, color: .white),
-            pixelWidth: 200, pixelHeight: 100,
-            displayFrame: NSRect(x: 0, y: 0, width: 100, height: 50),
-            windowCrop: NSRect(x: 20, y: 10, width: 40, height: 30)
-        )
-        let pointer = ScreenshotTarget.pointerDisplay.selection(in: frame)
-        XCTAssertEqual(pointer.crop, NSRect(x: 20, y: 10, width: 40, height: 30))
-        XCTAssertFalse(pointer.selected)
-        let display = ScreenshotTarget.display(7).selection(in: frame)
-        XCTAssertEqual(display.crop, NSRect(x: 0, y: 0, width: 200, height: 100))
-        XCTAssertTrue(display.selected)
-        XCTAssertEqual(ScreenshotTarget.display(7).displayID, 7)
-        XCTAssertNil(ScreenshotTarget.pointerDisplay.displayID)
-    }
-
     func testSpeechVoiceUsesDefaultRegion() {
         XCTAssertEqual(SpeechService.voice(for: "en")?.language, "en-US")
         XCTAssertEqual(SpeechService.voice(for: "zh-TW")?.language, "zh-TW")
@@ -1144,7 +1127,7 @@ class RunnerTests: XCTestCase {
         let bridge = MacPlatformBridge(overlay: OverlayPanelController(), selectionMonitor: SelectionMonitor())
         var response: Any?
         bridge.handle(FlutterMethodCall(methodName: AppConstants.replaceSelectionMethod, arguments: [
-            "sessionId": "stale", "text": "译文",
+            "sessionId": "stale", "text": "译文", "focusedOnly": false,
         ])) { response = $0 }
         XCTAssertEqual(response as? String, "输入已结束，未替换原文。")
     }
@@ -1409,7 +1392,7 @@ class RunnerTests: XCTestCase {
                 XCTAssertEqual(overlay.frame, frame)
                 XCTAssertTrue(bridge.hasSelection)
                 XCTAssertTrue(bridge.retainsResult)
-                bridge.invalidateSelection(eventType: AppConstants.escapePressedMethod)
+                XCTAssertTrue(bridge.closeVisibleCard())
             }
             XCTAssertFalse(overlay.isPanelVisible)
             XCTAssertFalse(bridge.hasSelection)
@@ -2086,6 +2069,76 @@ final class WindowStartupTests: XCTestCase {
     }
 
     @MainActor
+    func testStatusMenuGroupsByTaskAndLiveTranslationHidesImageEntries() {
+        let controller = StatusBarController()
+        let titles = { controller.makeMenu().items.map { $0.isSeparatorItem ? "-" : $0.title } }
+        let normal = titles()
+        XCTAssertEqual(Array(normal.prefix(6)), ["翻译剪贴板文字", "翻译文档…", "-", "打开图片", "从剪贴板打开图片", "-"])
+        XCTAssertFalse(normal.contains("停止采集"))
+        XCTAssertEqual(Array(normal.suffix(3)), ["-", "检查更新", "退出"])
+
+        controller.setLiveAbort(true)
+        XCTAssertEqual(titles(), [
+            "停止实时翻译", "-", "翻译剪贴板文字", "翻译文档…", "-", "历史记录", "设置", "-", "检查更新", "退出",
+        ])
+    }
+
+    @MainActor
+    func testOutsidePressReportsOnlyRetainedSelectionCard() {
+        let bridge = MacPlatformBridge(overlay: OverlayPanelController(), selectionMonitor: SelectionMonitor())
+        var events: [[String: Any]] = []
+        _ = bridge.onListen(withArguments: nil) { events.append($0 as! [String: Any]) }
+        bridge.emitSelectionCaptured(text: "Hello", gesture: SelectionGesture.drag.rawValue, x: 300, y: 500, sourcePID: 100, sourceAppName: "Fixture")
+        bridge.reportOutsidePress()
+        XCTAssertEqual(events.count, 1)
+
+        bridge.emitProvidedText("Clipboard", sourceAppName: "剪贴板", at: NSPoint(x: 300, y: 500))
+        XCTAssertTrue(bridge.retainsResult)
+        XCTAssertEqual(events.last?["gesture"] as? String, SelectionGesture.providedText.rawValue)
+        let sessionId = events.last?["sessionId"] as? String
+        bridge.sourceApplicationChanged(to: 200)
+        XCTAssertTrue(bridge.hasSelection)
+        bridge.reportOutsidePress()
+        XCTAssertEqual(events.last?["type"] as? String, AppConstants.outsidePressedEvent)
+        XCTAssertEqual(events.last?["sessionId"] as? String, sessionId)
+        XCTAssertFalse(bridge.closeVisibleCard())
+    }
+
+    @MainActor
+    func testPressInsideOwnWindowsKeepsCardAndPressInOtherAppsReportsOutside() async throws {
+        let monitor = SelectionMonitor()
+        let bridge = MacPlatformBridge(overlay: OverlayPanelController(), selectionMonitor: monitor)
+        monitor.bridge = bridge
+        monitor.start()
+        var types: [String] = []
+        _ = bridge.onListen(withArguments: nil) { types.append(($0 as! [String: Any])["type"] as! String) }
+        bridge.emitProvidedText("Clipboard", sourceAppName: "剪贴板", at: NSPoint(x: 300, y: 500))
+        XCTAssertTrue(bridge.retainsResult)
+
+        let press = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        ))
+        NSApp.sendEvent(press)
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertFalse(types.contains(AppConstants.outsidePressedEvent))
+        XCTAssertTrue(bridge.hasSelection)
+
+        monitor.consumeMouse(type: .leftMouseDown, clickCount: 1, location: .zero, inOwnWindow: false)
+        XCTAssertEqual(types.last, AppConstants.outsidePressedEvent)
+    }
+
+    @MainActor
+    func testUnkeptCaptureResultNeedsConfirmationBeforeDiscard() {
+        for phase in CapturePresentation.resultPhases {
+            XCTAssertTrue(CapturePresentation.confirmsDiscard(phase: phase, kept: false))
+            XCTAssertFalse(CapturePresentation.confirmsDiscard(phase: phase, kept: true))
+        }
+        XCTAssertFalse(CapturePresentation.confirmsDiscard(phase: .recording, kept: false))
+        XCTAssertFalse(CapturePresentation.confirmsDiscard(phase: .preparing, kept: false))
+    }
+
+    @MainActor
     func testEngineOutlivesShutdownUntilScheduledFramesExpire() async {
         weak var released: FlutterEngine?
         autoreleasepool {
@@ -2185,16 +2238,16 @@ final class WindowStartupTests: XCTestCase {
         settings.show()
         settings.shutdown()
         await Task.yield()
-        XCTAssertFalse(NSApp.windows.contains { $0.title == "权限与启动" && $0.isVisible })
+        XCTAssertFalse(NSApp.windows.contains { $0.title == "权限" && $0.isVisible })
         settings.show()
         settings.show()
-        let window = try await visibleWindow(title: "权限与启动")
+        let window = try await visibleWindow(title: "权限")
         let flutter = try XCTUnwrap(window.contentViewController?.children.first as? FlutterViewController)
-        XCTAssertEqual(NSApp.windows.filter { $0.title == "权限与启动" && $0.isVisible }.count, 1)
+        XCTAssertEqual(NSApp.windows.filter { $0.title == "权限" && $0.isVisible }.count, 1)
         window.close()
         XCTAssertFalse(window.isVisible)
         settings.show()
-        let reopened = try await visibleWindow(title: "权限与启动")
+        let reopened = try await visibleWindow(title: "权限")
         XCTAssertTrue(reopened === window)
         XCTAssertTrue((reopened.contentViewController?.children.first as? FlutterViewController)?.engine === flutter.engine)
         reopened.close()
@@ -2344,14 +2397,14 @@ final class WindowStartupTests: XCTestCase {
 
     func testAppPreferencesSnapshotDefaultsAndExplicitValues() {
         let empty = AppPreferencesSnapshot(raw: [:])
-        XCTAssertTrue(empty.automatic)
+        XCTAssertFalse(empty.automatic)
         XCTAssertTrue(empty.excludedApps.isEmpty)
         XCTAssertEqual(empty.mcpControlMode, .off)
         for mode in MCPControlMode.allCases {
             XCTAssertEqual(AppPreferencesSnapshot(raw: [AppConstants.mcpControlModeKey: mode.rawValue]).mcpControlMode, mode)
         }
         XCTAssertEqual(AppPreferencesSnapshot(raw: [AppConstants.mcpControlModeKey: "invalid"]).mcpControlMode, .off)
-        XCTAssertFalse(empty.liveRecording)
+        XCTAssertTrue(empty.liveRecording)
         XCTAssertFalse(empty.screenshotIncludesCursor)
         XCTAssertEqual(empty.scrollCaptureMode, .manual)
         XCTAssertEqual(empty.gifFramesPerSecond, 10)
@@ -2359,9 +2412,9 @@ final class WindowStartupTests: XCTestCase {
         XCTAssertTrue(empty.toolbarPayload.isEmpty)
 
         let populated = AppPreferencesSnapshot(raw: [
-            AppConstants.automaticKey: false,
+            AppConstants.automaticKey: true,
             AppConstants.excludedAppsKey: ["com.example.App": "App", "com.apple.Terminal": "Terminal"],
-            AppConstants.liveRecordingKey: true,
+            AppConstants.liveRecordingKey: false,
             AppConstants.screenshotIncludesCursorKey: true,
             AppConstants.scrollCaptureModeKey: ScrollCaptureMode.automatic.rawValue,
             AppConstants.gifFramesPerSecondKey: 24,
@@ -2370,9 +2423,9 @@ final class WindowStartupTests: XCTestCase {
             AppConstants.stickersKey: ["s1"],
             "unrelatedKey": "ignored",
         ])
-        XCTAssertFalse(populated.automatic)
+        XCTAssertTrue(populated.automatic)
         XCTAssertEqual(populated.excludedApps, ["com.example.App", "com.apple.Terminal"])
-        XCTAssertTrue(populated.liveRecording)
+        XCTAssertFalse(populated.liveRecording)
         XCTAssertTrue(populated.screenshotIncludesCursor)
         XCTAssertEqual(populated.scrollCaptureMode, .automatic)
         XCTAssertEqual(populated.gifFramesPerSecond, 24)

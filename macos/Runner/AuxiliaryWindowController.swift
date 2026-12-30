@@ -17,7 +17,7 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
     private let usesWindowGlass: Bool
     private let startFailureName: String
     private var idleTimer: Timer?
-    private var pendingMethod: String?
+    private var pendingCall: (method: String, arguments: Any?)?
     private var settingsWindowState: [String: Any]?
     let shortcutRecorder: ShortcutRecorder?
     private let onClose: (() -> Void)?
@@ -49,16 +49,16 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
         super.init()
     }
 
-    func show(then method: String? = nil) {
+    func show(then method: String? = nil, arguments: Any? = nil) {
         idleTimer?.invalidate()
         idleTimer = nil
         if let window {
             refresh()
-            if let method { invoke(method) }
+            if let method { invoke(method, arguments: arguments) }
             WindowEngine.present(window)
             return
         }
-        if let method { pendingMethod = method }
+        if let method { pendingCall = (method, arguments) }
         guard !host.isStarting else { return }
         host.start(
             name: engineName, entrypoint: entrypoint, channelName: AppConstants.settingsChannel,
@@ -97,7 +97,7 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
                 result(FlutterMethodNotImplemented)
             }, completion: { [weak self] started in
                 guard let self else { return }
-                defer { self.pendingMethod = nil }
+                defer { self.pendingCall = nil }
                 guard let started else {
                     WindowEngine.reportStartFailure(self.startFailureName)
                     return
@@ -108,7 +108,7 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
                     fullSizeTitlebar: self.fullSizeTitlebar, compactToolbar: self.compactToolbar,
                     usesWindowGlass: self.usesWindowGlass)
                 self.window = window
-                if let method = self.pendingMethod { self.invoke(method) }
+                if let call = self.pendingCall { self.invoke(call.method, arguments: call.arguments) }
                 WindowEngine.present(window)
             })
     }
@@ -132,7 +132,7 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
     }
 
     func close() {
-        pendingMethod = nil
+        pendingCall = nil
         host.cancelPending()
         window?.close()
     }
@@ -170,7 +170,7 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
     func shutdown() {
         idleTimer?.invalidate()
         idleTimer = nil
-        pendingMethod = nil
+        pendingCall = nil
         host.cancelPending()
         shortcutRecorder?.finish(nil)
         if let window { DockPresence.leave(window) }
@@ -189,7 +189,7 @@ extension AuxiliaryWindowController {
         AuxiliaryWindowController(
             engineName: AppConstants.settingsEngineName,
             entrypoint: AppConstants.settingsEntrypoint,
-            title: "权限与启动",
+            title: "权限",
             size: NSSize(width: 760, height: 640),
             minSize: NSSize(width: 680, height: 480),
             autosaveName: AppConstants.settingsWindowAutosaveName,

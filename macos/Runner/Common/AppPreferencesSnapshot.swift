@@ -8,7 +8,7 @@ struct AppPreferencesSnapshot {
     }
 
     var automatic: Bool {
-        raw[AppConstants.automaticKey] as? Bool ?? true
+        raw[AppConstants.automaticKey] as? Bool ?? false
     }
 
     var excludedApps: Set<String> {
@@ -26,7 +26,7 @@ struct AppPreferencesSnapshot {
     }
 
     var liveRecording: Bool {
-        raw[AppConstants.liveRecordingKey] as? Bool == true
+        raw[AppConstants.liveRecordingKey] as? Bool ?? true
     }
 
     var screenshotIncludesCursor: Bool {

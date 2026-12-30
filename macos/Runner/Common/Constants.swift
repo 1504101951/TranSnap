@@ -37,7 +37,9 @@ enum SpeechEngine: String { case system, openAI }
 enum SpeechEvent: String { case samples, text, status, error }
 
 enum AppConstants {
-    static let showSpeechSettingsMethod = "showSpeechSettings"
+    static let showSettingsPageMethod = "showSettingsPage"
+    static let translateTextMethod = "translateText"
+    static let outsidePressedEvent = "outsidePressed"
     static let showRecordingsMethod = "showRecordings"
     static let requestMicrophoneAccessMethod = "requestMicrophoneAccess"
     static let captionEntrypoint = "captionMain"
@@ -446,7 +448,6 @@ enum AppConstants {
     static let systemTranslationSupported = "supported"
     static let systemTranslationUnsupported = "unsupported"
     static let systemTranslationHighFidelity = "highFidelity"
-    static let toggleAutomaticMethod = "toggleAutomatic"
     static let showRecognizedTextMethod = "showRecognizedText"
     static let peekScreenshotOriginalMethod = "peekScreenshotOriginal"
     static let translateScreenshotBlocksMethod = "translateScreenshotBlocks"
@@ -791,8 +792,9 @@ enum SelectionGesture: String {
     case keyboard
     case hotkey
     case inputHotkey
+    case providedText
 
-    var isExplicit: Bool { self == .hotkey || self == .inputHotkey }
+    var isExplicit: Bool { [.hotkey, .inputHotkey, .providedText].contains(self) }
 
     static func keyName(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> String? {
         let flags = modifiers.intersection([.command, .shift, .option, .control])

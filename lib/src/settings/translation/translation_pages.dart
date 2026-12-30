@@ -83,32 +83,19 @@ extension _TranslationPages on _SettingsPageState {
     ),
     NativeGlassGroup(
       children: [
-        NativeGlassSwitchTile(
-          leading: const NativeGlassRowIcon(icon: LucideIcons.history),
-          title: '记录翻译历史',
-          value: _session.historyRecording ?? false,
-          busy: _session.savingHistoryRecording,
-          onChanged:
-              _session.historyRecording == null ||
-                  _session.savingHistoryRecording
-              ? null
-              : _session.setHistoryRecording,
+        NativeGlassSettingRow(
+          title: '排除应用',
+          leading: const NativeGlassRowIcon(icon: LucideIcons.appWindow),
+          child: GlassButton.text(
+            onPressed: _manageExclusions,
+            child: Text('管理应用（${settings.excludedApps.length}）'),
+          ),
         ),
       ],
     ),
   ];
 
   List<Widget> _shortcutsPage(AppSettings settings) => [
-    NativeGlassGroup(
-      children: [
-        NativeGlassSwitchTile(
-          leading: const NativeGlassRowIcon(icon: LucideIcons.zap),
-          title: '仅使用快捷键',
-          value: !settings.automatic,
-          onChanged: (v) => _session.edit(() => settings.automatic = !v),
-        ),
-      ],
-    ),
     NativeGlassGroup(
       title: '全局快捷键',
       children: [
@@ -124,39 +111,76 @@ extension _TranslationPages on _SettingsPageState {
           shortcut: settings.inputShortcut,
           apply: (target, shortcut) => target.inputShortcut = shortcut,
         ),
+        if (_has(PlatformCapability.screenshot))
+          ..._shortcutBlock(
+            leading: const NativeGlassRowIcon(icon: LucideIcons.crop),
+            title: '区域截图快捷键',
+            shortcut: settings.screenshotShortcut,
+            apply: (target, shortcut) => target.screenshotShortcut = shortcut,
+          ),
+        if (_has(PlatformCapability.speech)) ...[
+          ..._shortcutBlock(
+            leading: const NativeGlassRowIcon(icon: LucideIcons.captions),
+            title: '实时字幕快捷键',
+            shortcut: settings.speech.captionShortcut,
+            optional: true,
+            apply: (target, shortcut) =>
+                target.speech.captionShortcut = shortcut,
+          ),
+          ..._shortcutBlock(
+            leading: const NativeGlassRowIcon(icon: LucideIcons.mic),
+            title: '开始/停止录音快捷键',
+            shortcut: settings.speech.meetingShortcut,
+            optional: true,
+            apply: (target, shortcut) =>
+                target.speech.meetingShortcut = shortcut,
+          ),
+        ],
       ],
     ),
   ];
 
-  List<Widget> _exclusionsPage(AppSettings settings) => [
-    NativeGlassGroup(
-      dividerIndent: 0,
-      children: [
-        if (settings.excludedApps.isEmpty)
-          const GlassEmptyState(
-            icon: LucideIcons.appWindow,
-            title: '还没有排除应用',
-            prefix: '添加后，在这些应用中不会自动触发选区翻译',
-          ),
-        for (final app in settings.excludedApps.entries)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(app.value),
-            trailing: GlassIconActions(
-              children: [
-                GlassIconButton(
-                  tooltip: '移除排除项',
-                  icon: const LineIcon(LucideIcons.circleMinus),
-                  onPressed: () => _session.edit(
-                    () => settings.excludedApps.remove(app.key),
-                  ),
+  Future<void> _manageExclusions() => NativeGlassDialog.show<void>(
+    context: context,
+    builder: (context) => ListenableBuilder(
+      listenable: _session,
+      builder: (context, _) {
+        final apps = _session.settings!.excludedApps;
+        return NativeGlassDialog(
+          title: const Text('排除应用'),
+          content: apps.isEmpty
+              ? const GlassEmptyState(
+                  icon: LucideIcons.appWindow,
+                  title: '还没有排除应用',
+                  prefix: '添加后，在这些应用中不会自动触发选区翻译',
+                )
+              : ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final app in apps.entries)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(app.value),
+                        trailing: GlassIconButton(
+                          tooltip: '移除 ${app.value}',
+                          icon: const LineIcon(LucideIcons.circleMinus),
+                          onPressed: () =>
+                              _session.edit(() => apps.remove(app.key)),
+                        ),
+                      ),
+                  ],
                 ),
-              ],
+          actions: [
+            _addButton('添加应用', _session.addExclusion),
+            GlassButton.primary(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('完成'),
             ),
-          ),
-      ],
+          ],
+        );
+      },
     ),
-  ];
+  );
 
   Widget _language(
     String label,

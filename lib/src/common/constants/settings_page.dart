@@ -1,0 +1,15 @@
+enum SettingsPage {
+  general,
+  personalization,
+  languages,
+  services,
+  shortcuts,
+  screenshotOutput,
+  stickers,
+  toolbar,
+  speechRecognition,
+  meetings,
+  mcp,
+  developer,
+  about,
+}

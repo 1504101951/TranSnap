@@ -10,12 +10,14 @@ void main() {
     bool focusIsSelection = false,
     bool focusIsTextInput = false,
     bool focusIsSecure = false,
+    bool focusedOnly = false,
     int? candidates,
   }) => PasteTarget.decide(
     hasFocus: hasFocus,
     focusIsSelection: focusIsSelection,
     focusIsTextInput: focusIsTextInput,
     focusIsSecure: focusIsSecure,
+    focusedOnly: focusedOnly,
     candidates: candidates,
   );
 
@@ -40,6 +42,21 @@ void main() {
     expect(decide(candidates: 2), PasteTargetActions.none);
   });
 
+  test('只写回当前焦点时，仅非密码文本输入框可粘贴，其余情况不查找也不粘贴', () {
+    expect(
+      decide(focusedOnly: true, focusIsTextInput: true),
+      PasteTargetActions.paste,
+    );
+    for (final action in [
+      decide(focusedOnly: true, hasFocus: false),
+      decide(focusedOnly: true, focusIsSelection: true),
+      decide(focusedOnly: true, focusIsTextInput: true, focusIsSecure: true),
+      decide(focusedOnly: true, candidates: 1),
+    ]) {
+      expect(action, PasteTargetActions.none);
+    }
+  });
+
   test('原生请求的焦点事实与候选数量按同一规则判定', () {
     expect(
       PasteTarget.handle(
@@ -48,6 +65,7 @@ void main() {
           'focusIsSelection': false,
           'focusIsTextInput': false,
           'focusIsSecure': false,
+          'focusedOnly': false,
           'candidates': 1,
         }),
       ),

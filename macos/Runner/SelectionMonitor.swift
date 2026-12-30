@@ -166,6 +166,11 @@ final class SelectionMonitor {
     }
 
     @MainActor
+    private func handleCardEscape(_ event: NSEvent) -> Bool {
+        event.type == .keyDown && event.keyCode == AppConstants.escapeKeyCode && bridge?.closeVisibleCard() == true
+    }
+
+    @MainActor
     func handleScreenshotKey(_ event: NSEvent) -> Bool {
         guard event.type == .keyDown,
               let binding = hotKeys[.screenshot]?.binding,
@@ -181,7 +186,7 @@ final class SelectionMonitor {
     func start() {
         stopMonitors()
         screenshotKeys.onKeyEvent = { [weak self] event in
-            MainActor.assumeIsolated { self?.handleScreenshotKey(event) == true }
+            MainActor.assumeIsolated { self?.handleCardEscape(event) == true || self?.handleScreenshotKey(event) == true }
         }
         screenshotKeys.install(global: false)
         let center = NotificationCenter.default
@@ -206,7 +211,7 @@ final class SelectionMonitor {
             let clickCount = event.clickCount
             let location = NSEvent.mouseLocation
             Task { @MainActor in
-                self?.consumeMouse(type: type, clickCount: clickCount, location: location)
+                self?.consumeMouse(type: type, clickCount: clickCount, location: location, inOwnWindow: true)
             }
             return event
         }
@@ -217,7 +222,7 @@ final class SelectionMonitor {
             let clickCount = event.clickCount
             let location = NSEvent.mouseLocation
             Task { @MainActor in
-                self?.consumeMouse(type: type, clickCount: clickCount, location: location)
+                self?.consumeMouse(type: type, clickCount: clickCount, location: location, inOwnWindow: false)
             }
         }
         keyboardMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
@@ -273,8 +278,9 @@ final class SelectionMonitor {
     }
 
     @MainActor
-    private func consumeMouse(type: NSEvent.EventType, clickCount: Int, location: NSPoint) {
+    func consumeMouse(type: NSEvent.EventType, clickCount: Int, location: NSPoint, inOwnWindow: Bool) {
         guard !isCapturingScreenshot else { return }
+        if type == .leftMouseDown, !inOwnWindow { bridge?.reportOutsidePress() }
         let bridge = self.bridge
         if type == .leftMouseDown {
             clearPendingKey()

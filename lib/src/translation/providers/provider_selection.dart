@@ -51,7 +51,7 @@ BatchTranslationProvider providerForService(
     credentials: () => platform.readCredentials(serviceId),
     prompt: settings.prompts[TextMode.translate]!,
     thinking: settings.thinking[TextMode.translate]!,
-    semanticPairs: semanticPairs ?? config.semanticPairs,
+    semanticPairs: semanticPairs ?? settings.semanticPairs,
     glossary: settings.glossary,
   );
 }

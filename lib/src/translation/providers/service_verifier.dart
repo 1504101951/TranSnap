@@ -18,13 +18,14 @@ class DefaultTranslationServiceVerifier implements TranslationServiceVerifier {
     required Map<String, String> credentials,
     required String prompt,
     required bool thinking,
+    required bool semanticPairs,
   }) async {
     final provider = ApiTranslationProvider(
       config: config,
       credentials: () async => credentials,
       prompt: prompt,
       thinking: thinking,
-      semanticPairs: config.semanticPairs,
+      semanticPairs: semanticPairs,
     );
     final result = StringBuffer();
     var completed = false;

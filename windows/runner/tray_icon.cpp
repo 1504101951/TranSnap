@@ -16,7 +16,6 @@
 #include "layer_canvas.h"
 #include "resource.h"
 #include "protocol.h"
-#include "screen_capture.h"
 
 namespace {
 
@@ -246,26 +245,20 @@ void TrayIcon::DrawItem(const DRAWITEMSTRUCT& drawn) const {
 }
 
 void TrayIcon::ShowMenu() {
-  const auto displays = Displays();
   std::vector<Item> items;
   auto add = [&](std::wstring title = {}, UINT id = 0, bool checked = false) {
     items.push_back(Item{{}, std::move(title), id, checked});
   };
-  if (controlling_) {
-    add(L"停止操控", kStopControl);
-    add();
-  }
-  add(L"设置", kOpenSettings);
-  add(L"历史记录", kOpenHistory);
-  add(L"仅使用快捷键", kToggleAutomatic, !actions_.automatic());
-  add();
+  if (controlling_) add(L"停止操控", kStopControl);
   if (active_) add(live_ ? L"停止实时翻译" : L"停止采集", kStopCapture);
+  if (!items.empty()) add();
+  add(L"翻译剪贴板文字", kTranslateClipboard);
+  add(L"翻译文档…", kDocument);
+  add();
   add(L"区域截图", kRegion);
-  add(L"截取显示器", kMonitor);
   add(L"打开图片", kOpenImage);
   add(L"从剪贴板打开图片", kOpenClipboard);
   add();
-  add(L"翻译文档…", kDocument);
   add(L"实时字幕", kCaption, caption_);
   add(recording_ ? L"结束录音" : L"开始录音", kMeeting);
   if (recording_) {
@@ -275,16 +268,12 @@ void TrayIcon::ShowMenu() {
     add(L"录音来源", kSource);
   }
   add();
+  add(L"历史记录", kOpenHistory);
+  add(L"设置", kOpenSettings);
+  add();
   add(L"检查更新", kCheckForUpdates);
   add(L"退出", kQuit);
   HMENU menu = ::CreatePopupMenu();
-  HMENU monitors = ::CreatePopupMenu();
-  for (size_t i = 0; i < displays.size(); ++i) {
-    const auto& bounds = displays[i].bounds;
-    const auto label = L"显示器 " + std::to_wstring(i + 1) + L"  " +
-        std::to_wstring(bounds.right - bounds.left) + L" × " + std::to_wstring(bounds.bottom - bounds.top);
-    ::AppendMenuW(monitors, MF_STRING, kMonitor + 1 + i, label.c_str());
-  }
   HMENU sources = nullptr;
   if (!recording_) {
     sources = ::CreatePopupMenu();
@@ -306,9 +295,9 @@ void TrayIcon::ShowMenu() {
     info.fMask = MIIM_FTYPE | MIIM_ID | MIIM_DATA | MIIM_STATE;
     info.fType = MFT_OWNERDRAW | (separator ? MFT_SEPARATOR : 0u);
     info.fState = item.checked ? MFS_CHECKED : MFS_UNCHECKED;
-    if (item.command == kMonitor || item.command == kSource) {
+    if (item.command == kSource) {
       info.fMask |= MIIM_SUBMENU;
-      info.hSubMenu = item.command == kMonitor ? monitors : sources;
+      info.hSubMenu = sources;
     }
     info.wID = item.command;
     info.dwItemData = reinterpret_cast<ULONG_PTR>(&item);
@@ -325,9 +314,9 @@ void TrayIcon::ShowMenu() {
   ::DestroyMenu(menu);
   if (::IsWindow(previous) && ::GetForegroundWindow() == window_) ::SetForegroundWindow(previous);
   if (command == kRegion) {
-    actions_.screenshot(nullptr);
-  } else if (command > kMonitor && command - kMonitor <= displays.size()) {
-    actions_.screenshot(displays[command - kMonitor - 1].handle);
+    actions_.screenshot();
+  } else if (command == kTranslateClipboard) {
+    actions_.translate_clipboard();
   } else if (command == kOpenImage || command == kOpenClipboard) {
     actions_.open_image(command == kOpenClipboard);
   } else if (command == kDocument) {
@@ -347,8 +336,6 @@ void TrayIcon::ShowMenu() {
     actions_.open_settings();
   } else if (command == kOpenHistory) {
     actions_.open_history();
-  } else if (command == kToggleAutomatic) {
-    actions_.toggle_automatic();
   } else if (command == kStopCapture) {
     actions_.stop_capture();
   } else if (command == kStopControl) {

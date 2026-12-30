@@ -12,6 +12,8 @@ abstract final class SelectionGestureTypes {
   static const hotkey = 'hotkey';
 
   static const inputHotkey = 'inputHotkey';
+
+  static const providedText = 'providedText';
 }
 
 abstract final class SelectionReadFailures {
