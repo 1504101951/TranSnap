@@ -426,7 +426,9 @@ class _MeetingWindowState extends State<_MeetingWindow> {
               margin: const EdgeInsets.fromLTRB(24, 12, 24, 16),
               decoration: BoxDecoration(
                 color: AppColors.face(dark),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(
+                  GlassMetrics.readingFaceRadius,
+                ),
                 border: Border.all(color: AppColors.hairline(dark), width: 0.5),
               ),
               clipBehavior: Clip.antiAlias,

@@ -28,11 +28,13 @@ double ReadGlassOpacity(const flutter::EncodableValue& value) {
 
 }
 
-flutter::EncodableMap Load(const std::filesystem::path& file, std::string& error) {
+flutter::EncodableMap Load(const std::filesystem::path& file, std::string& error, bool& first_launch) {
   error.clear();
   flutter::EncodableMap preferences;
   std::error_code code;
-  if (std::filesystem::exists(file, code)) {
+  const bool exists = std::filesystem::exists(file, code);
+  first_launch = !exists && !code;
+  if (exists) {
     std::ifstream stream(file, std::ios::binary);
     if (!stream) {
       error = "无法读取设置文件。";

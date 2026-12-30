@@ -296,8 +296,7 @@ void main() {
     await tester.pumpAndSettle();
     final primary = find.descendant(
       of: find.byWidgetPredicate(
-        (widget) =>
-            widget is NativeGlassDropdown<String> && widget.label == '主要语言',
+        (widget) => widget is NativeGlassSettingRow && widget.title == '其他语言',
       ),
       matching: find.byType(TextButton),
     );

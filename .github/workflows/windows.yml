@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.ref_type == 'branch' && github.ref || github.run_id }}
+  group: Windows-${{ github.event_name == 'push' && github.ref_type == 'branch' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
 
 jobs:
@@ -29,17 +29,14 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
-      - if: github.event_name == 'push' && github.ref_type == 'tag'
-        shell: bash
-        run: bash scripts/verify-release-tag.sh
+        id: source
       - uses: subosito/flutter-action@v2
         with:
           channel: beta
           flutter-version: 3.52.0-0.1.pre
           cache: true
       - run: flutter pub get
-      - if: github.event_name != 'push' || github.ref_type != 'tag'
-        run: flutter test --no-pub test/settings/mcp_windows_test.dart test/speech test/translation/document
+      - run: flutter test --no-pub test/settings/mcp_windows_test.dart test/speech test/translation/document
       - name: Prepare sherpa-onnx x64
         shell: pwsh
         run: ./scripts/prepare-windows-speech.ps1
@@ -64,14 +61,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           compression-level: 0
-          name: TranSnap-windows-installer-${{ github.sha }}
+          name: TranSnap-windows-installer-${{ steps.source.outputs.commit }}
           path: |
             dist/TranSnap-Setup.exe
             dist/TranSnap-Setup.exe.sha256
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: TranSnap-windows-x64-${{ github.sha }}
+          name: TranSnap-windows-x64-${{ steps.source.outputs.commit }}
           path: build/windows/x64/runner/Release
           if-no-files-found: error
       - name: Enable TranSnap crash dumps
@@ -103,6 +100,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: TranSnap-windows-smoke-${{ github.sha }}
+          name: TranSnap-windows-smoke-${{ steps.source.outputs.commit }}
           path: build/smoke
           if-no-files-found: ignore

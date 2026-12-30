@@ -43,6 +43,18 @@ TEST(OverlayMorph, CollapseShrinksMonotonicallyWithoutUndershoot) {
   EXPECT_DOUBLE_EQ(previous, 28);
 }
 
+TEST(OverlayMorph, HeightOnlyEasesOutIn160MillisecondsAndKeepsTopLeft) {
+  const Frame small{100, 200, 720, 148};
+  for (const auto& morph : {Morph{small, kCard}, Morph{kCard, small}}) {
+    EXPECT_DOUBLE_EQ(Duration(morph), 160);
+    const auto middle = At(morph, 80);
+    EXPECT_DOUBLE_EQ(middle.height, morph.from.height + (morph.to.height - morph.from.height) * 0.875);
+    EXPECT_DOUBLE_EQ(middle.top, 200);
+    EXPECT_DOUBLE_EQ(middle.left, 100);
+    EXPECT_DOUBLE_EQ(At(morph, 160).height, morph.to.height);
+  }
+}
+
 TEST(OverlayMorph, MovesIntoTheVisibleAreaInStepWithTheSize) {
   Morph morph{{900, 200, 72, 28}, {272, 200, 720, 420}};
   Frame frame = At(morph, 110);

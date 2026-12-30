@@ -48,7 +48,7 @@ class PlatformBridge {
   void TranslateClipboard();
 
   void SetWindowHandlers(std::function<void()> settings_changed,
-                         std::function<void()> history_changed,
+                         std::function<void(const flutter::EncodableMap&)> history_changed,
                          std::function<void(std::optional<std::string>)> open_settings,
                          std::function<void()> appearance_changed,
                          std::function<void()> app_ready);
@@ -109,7 +109,7 @@ class PlatformBridge {
   std::map<int, AppearanceEngine> window_appearance_;
   int next_appearance_token_ = 1;
   std::function<void()> settings_changed_;
-  std::function<void()> history_changed_;
+  std::function<void(const flutter::EncodableMap&)> history_changed_;
   std::function<void(std::optional<std::string>)> open_settings_;
   std::function<void()> appearance_changed_;
   std::function<void()> app_ready_;

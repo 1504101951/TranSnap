@@ -5,15 +5,21 @@ struct OverlayMorph {
     let from: NSRect
     let to: NSRect
 
-    var isExpanding: Bool { to.height > from.height }
+    private var isResizing: Bool { from.width == to.width }
+    private var isExpanding: Bool { to.width > from.width }
 
     var duration: TimeInterval {
-        isExpanding ? AppConstants.overlayExpandDuration : AppConstants.overlayCollapseDuration
+        if isResizing { return AppConstants.overlayResizeDuration }
+        return isExpanding ? AppConstants.overlayExpandDuration : AppConstants.overlayCollapseDuration
     }
 
     func frame(elapsed: TimeInterval) -> NSRect {
         guard elapsed < duration else { return to }
-        let progress = isExpanding ? Self.spring(elapsed) : Self.easeInOut(elapsed / duration)
+        let progress = if isResizing {
+            1 - pow(1 - elapsed / duration, 3)
+        } else {
+            isExpanding ? Self.spring(elapsed) : Self.easeInOut(elapsed / duration)
+        }
         let width = from.width + (to.width - from.width) * progress
         let height = from.height + (to.height - from.height) * progress
         let top = from.maxY + (to.maxY - from.maxY) * progress
@@ -46,6 +52,7 @@ final class OverlayPanelController: NSObject {
     private let tooltip = OverlayTooltipBubble()
     private var morph: OverlayMorph?
     private var morphStart: CFTimeInterval = 0
+    private var morphStartRadius = AppConstants.overlayTriggerCornerRadius
     private var morphLink: CADisplayLink?
 
     override init() {
@@ -153,7 +160,7 @@ final class OverlayPanelController: NSObject {
         }
         let next = OverlayMorph(from: panel.frame, to: frame)
         morph = next
-        host.setCornerRadius(min(Self.cornerRadius(for: next.from.size), Self.cornerRadius(for: next.to.size)))
+        morphStartRadius = host.cornerRadius
         guard panel.isVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
             finishMorph()
             return
@@ -171,7 +178,13 @@ final class OverlayPanelController: NSObject {
             finishMorph()
             return
         }
-        panel.setFrame(morph.frame(elapsed: elapsed), display: true)
+        let frame = morph.frame(elapsed: elapsed)
+        if morph.to.width != morph.from.width {
+            let progress = min(1, max(0, (frame.width - morph.from.width) / (morph.to.width - morph.from.width)))
+            let target = Self.cornerRadius(for: morph.to.size)
+            host.setCornerRadius(morphStartRadius + (target - morphStartRadius) * progress)
+        }
+        panel.setFrame(frame, display: true)
     }
 
     private func finishMorph() {
@@ -306,7 +319,7 @@ final class TranslationPanel: NSPanel {
 }
 
 final class OverlayHostViewController: NSViewController {
-    private var cornerRadius = AppConstants.overlayCardCornerRadius
+    private(set) var cornerRadius = AppConstants.overlayCardCornerRadius
 
     override func loadView() {
         view = NSView(frame: .zero)

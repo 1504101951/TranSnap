@@ -53,6 +53,7 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
         idleTimer?.invalidate()
         idleTimer = nil
         if let window {
+            fitSettingsWindow(window)
             refresh()
             if let method { invoke(method, arguments: arguments) }
             WindowEngine.present(window)
@@ -108,6 +109,7 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
                     fullSizeTitlebar: self.fullSizeTitlebar, compactToolbar: self.compactToolbar,
                     usesWindowGlass: self.usesWindowGlass)
                 self.window = window
+                self.fitSettingsWindow(window)
                 if let call = self.pendingCall { self.invoke(call.method, arguments: call.arguments) }
                 WindowEngine.present(window)
             })
@@ -120,6 +122,24 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
 
     func invoke(_ method: String, arguments: Any? = nil) {
         host.invoke(method, arguments: arguments)
+    }
+
+    func windowDidChangeScreen(_ notification: Notification) {
+        if let window { fitSettingsWindow(window) }
+    }
+
+    private func fitSettingsWindow(_ window: NSWindow) {
+        guard entrypoint == AppConstants.settingsEntrypoint,
+              let visible = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
+        let minimum = NSSize(width: min(size.width, visible.width), height: min(size.height, visible.height))
+        window.minSize = minimum
+        let old = window.frame
+        let width = min(visible.width, max(minimum.width, old.width))
+        let height = min(visible.height, max(minimum.height, old.height))
+        let frame = NSRect(x: min(max(visible.minX, old.minX), visible.maxX - width),
+                           y: min(max(visible.minY, old.maxY - height), visible.maxY - height),
+                           width: width, height: height)
+        if frame != old { window.setFrame(frame, display: true) }
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
@@ -186,12 +206,13 @@ final class AuxiliaryWindowController: NSObject, NSWindowDelegate {
 
 extension AuxiliaryWindowController {
     static func settings() -> AuxiliaryWindowController {
-        AuxiliaryWindowController(
+        let size = NSSize(width: 760, height: 640)
+        return AuxiliaryWindowController(
             engineName: AppConstants.settingsEngineName,
             entrypoint: AppConstants.settingsEntrypoint,
             title: "权限",
-            size: NSSize(width: 760, height: 640),
-            minSize: NSSize(width: 680, height: 480),
+            size: size,
+            minSize: size,
             autosaveName: AppConstants.settingsWindowAutosaveName,
             refreshMethod: AppConstants.refreshSettingsMethod,
             fullSizeTitlebar: true,

@@ -56,7 +56,7 @@ Future<_Card> _open(
     };
   });
   mockChannel(MethodChannel(events.name), (_) async => null);
-  setTestWindowSize(tester, TranslationOverlay.cardSize);
+  setTestWindowSize(tester, TranslationOverlay.minimumCardSize);
   final database = sqlite3.openInMemory();
   final session = SelectionSession(
     provider: _Provider(),

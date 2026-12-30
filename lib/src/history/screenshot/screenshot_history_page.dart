@@ -45,6 +45,7 @@ class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
   String? _loadError;
   String? _errorMessage;
   bool _loading = true;
+  int _generation = 0;
   String? _busyAction;
 
   Set<int> _selected = {};
@@ -74,6 +75,7 @@ class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
   }
 
   Future<void> _load() async {
+    final current = ++_generation;
     setState(() {
       _loading = true;
       if (_records == null) _loadError = null;
@@ -82,10 +84,11 @@ class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
       final rows = await widget.channel.invokeListMethod<Map<Object?, Object?>>(
         DartEngineMethodNames.screenshotHistoryList,
       );
+      if (!mounted || current != _generation) return;
       final recording = await widget.channel.invokeMethod<bool>(
         MethodNames.screenshotHistoryRecording,
       );
-      if (!mounted) return;
+      if (!mounted || current != _generation) return;
       final records = (rows ?? const []).map(ScreenshotRecord.fromMap).toList();
       setState(() {
         _records = records;
@@ -98,7 +101,7 @@ class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
         };
       });
     } on PlatformException catch (error) {
-      if (!mounted) return;
+      if (!mounted || current != _generation) return;
       final reason = error.message ?? '无法读取截图历史';
       setState(() {
         _loading = false;

@@ -10,11 +10,11 @@ import 'src/speech/speech_coordinator.dart';
 import 'src/speech/caption_app.dart';
 import 'src/speech/meeting_app.dart';
 import 'src/history/recordings/meeting_store.dart';
+import 'src/common/constants/history.dart';
 import 'src/common/constants/speech.dart';
 import 'src/translation/document/document_session.dart';
 import 'src/translation/document/document_app.dart';
 import 'src/common/constants/protocol/channel_names.dart';
-import 'src/common/constants/translation/live_region.dart';
 import 'src/common/constants/protocol/method_names.dart';
 import 'src/common/constants/protocol/platform_capabilities.dart';
 import 'src/common/constants/protocol/preference_keys.dart';
@@ -45,7 +45,7 @@ import 'src/translation/live/live_region_session.dart';
 import 'src/translation/providers/provider_selection.dart';
 import 'src/common/fonts/font_library.dart';
 import 'src/translation/providers/service_verifier.dart';
-import 'src/translation/providers/translation_http.dart';
+import 'src/translation/live/screen_translation.dart';
 import 'src/common/constants/translation/text_mode.dart';
 
 Future<void> main() async {
@@ -83,16 +83,19 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
   unawaited(bridge.perfMark('launch-dart-database', stage));
   final history = TranslationHistoryStore(
     database,
-    onChanged: () => unawaited(bridge.notifyHistoryChanged()),
+    onChanged: () =>
+        unawaited(bridge.notifyHistoryChanged(HistorySection.history)),
   );
   final screenshots = ScreenshotHistoryStore(
     database,
     Directory('$support/ScreenshotHistory'),
-    onChanged: () => unawaited(bridge.notifyHistoryChanged()),
+    onChanged: () =>
+        unawaited(bridge.notifyHistoryChanged(HistorySection.screenshots)),
   );
   final vocabulary = VocabularyStore(
     database,
-    onChanged: () => unawaited(bridge.notifyHistoryChanged()),
+    onChanged: () =>
+        unawaited(bridge.notifyHistoryChanged(HistorySection.vocabulary)),
   );
   final session = SelectionSession(
     pronunciation: initial.pronunciation,
@@ -105,13 +108,17 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
         ? bridge.lookupDefinition
         : null,
   );
-  final live = LiveRegionSession(
-    providerFor: (settings) => providerForSettings(settings, bridge),
-    detectLanguage: detectLanguage,
-    clock: SystemLiveRegionClock(),
-    onView: (view) {
-      unawaited(bridge.publishLiveRegion(view.toMap()));
-    },
+  LiveRegionSession translator([ValueChanged<LiveRegionView>? onView]) =>
+      LiveRegionSession(
+        providerFor: (settings) => providerForSettings(settings, bridge),
+        detectLanguage: detectLanguage,
+        clock: SystemLiveRegionClock(),
+        onView: onView,
+      );
+  final screen = ScreenTranslation(
+    bridge: bridge,
+    selection: session,
+    createSession: translator,
   );
   late final FontLibrary fonts;
   late final SpeechCoordinator? speech;
@@ -135,7 +142,7 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
       session.provider = providerForSettings(candidate, bridge);
       session.inputProvider = providerForInput(candidate, bridge);
       session.serviceChoices = () => serviceChoices(candidate, capabilities);
-      live.noteSettings(candidate);
+      screen.live.noteSettings(candidate);
       speech?.captions.noteSettings(candidate);
       userLanguages = LanguageDetection.preferred(candidate.toMap());
       unawaited(fonts.noteSelection(candidate.fontSet));
@@ -157,33 +164,7 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
       : assistProviderForService(settings.current, bridge, mode, serviceId);
   session.serviceChoices = () => serviceChoices(initial, capabilities);
 
-  void prewarm() {
-    final origin = translationOrigin(settings.current);
-    if (origin != null) unawaited(prewarmTranslationConnection(origin));
-  }
-
-  String? screenshotCapture;
-  var screenshotGeneration = 0;
-  final screenshotTranslation = LiveRegionSession(
-    providerFor: (settings) => providerForSettings(settings, bridge),
-    detectLanguage: detectLanguage,
-    clock: SystemLiveRegionClock(),
-    onView: (view) {
-      final id = screenshotCapture;
-      if (id == null) return;
-      unawaited(
-        bridge.publishScreenshotTranslation({'id': id, ...view.toMap()}),
-      );
-    },
-  );
-
-  final documents = DocumentTranslator(
-    LiveRegionSession(
-      providerFor: (settings) => providerForSettings(settings, bridge),
-      detectLanguage: detectLanguage,
-      clock: SystemLiveRegionClock(),
-    ),
-  );
+  final documents = DocumentTranslator(translator());
   const native = MethodChannel(ChannelNames.platform);
   speech = capabilities.contains(PlatformCapability.speech)
       ? SpeechCoordinator(
@@ -203,11 +184,7 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
           updateSpeech: settings.updateSpeech,
           settingsPlatform: settings.platform,
           platform: capabilities,
-          translator: LiveRegionSession(
-            providerFor: (settings) => providerForSettings(settings, bridge),
-            detectLanguage: detectLanguage,
-            clock: SystemLiveRegionClock(),
-          ),
+          translator: translator(),
         )
       : null;
   final gestures = SelectionGestureDetector();
@@ -283,70 +260,11 @@ Future<void> _startApplication(ChannelPlatformBridge bridge) async {
           DateTime.now().millisecondsSinceEpoch,
         );
       case MethodNames.liveRegionCommand:
-        final command = Map<Object?, Object?>.from(call.arguments as Map);
-        final generation = command['generation'] as int;
-        final action = LiveRegionAction.values.byName(
-          command['action'] as String,
-        );
-        switch (action) {
-          case LiveRegionAction.start:
-            prewarm();
-            live.start(settings.current, generation);
-          case LiveRegionAction.pause:
-            live.pause(generation);
-          case LiveRegionAction.resume:
-            live.resume(generation);
-          case LiveRegionAction.end:
-            live.end(generation);
-          case LiveRegionAction.discard:
-            live.discard(generation);
-          case LiveRegionAction.captureFailed:
-            live.captureUnavailable(generation, command['failure'] as String);
-        }
-        return null;
       case MethodNames.liveRegionOcr:
-        final sample = Map<Object?, Object?>.from(call.arguments as Map);
-        await live.onOcr(
-          LiveOcrSample(
-            generation: sample['generation'] as int,
-            failure: sample['failure'] as String?,
-            blocks: [
-              for (final item in sample['blocks'] as List? ?? const [])
-                LiveTextBlock.fromMap(item as Map),
-            ],
-          ),
-        );
-        return null;
       case MethodNames.cancelScreenshotTranslation:
-        final map = Map<Object?, Object?>.from(call.arguments as Map);
-        if (session.captureId == map['id'] && session.sessionId != null) {
-          final id = session.sessionId!;
-          session.dismiss();
-          await bridge.stopSpeech();
-          await bridge.hideOverlay(sessionId: id);
-        }
-        if (screenshotCapture != map['id']) return null;
-        screenshotCapture = null;
-        screenshotGeneration += 1;
-        screenshotTranslation.end(screenshotGeneration);
-        return null;
       case MethodNames.prewarmTranslation:
-        prewarm();
-        return null;
       case MethodNames.translateScreenshotBlocks:
-        final map = Map<Object?, Object?>.from(call.arguments as Map);
-        screenshotCapture = map['id'] as String;
-        screenshotGeneration += 1;
-        screenshotTranslation.start(settings.current, screenshotGeneration);
-        await screenshotTranslation.onOcr(
-          LiveOcrSample(
-            generation: screenshotGeneration,
-            blocks: [
-              for (final item in map['blocks'] as List)
-                LiveTextBlock.fromMap(item as Map),
-            ],
-          ),
-        );
+        await screen.handle(call, settings.current);
         return null;
       default:
         final handled = await TutorialHost.tryHandle(

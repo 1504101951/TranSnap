@@ -131,6 +131,19 @@ abstract final class NativeGlassTheme {
       Theme.of(context).extension<GlassAccent>()?.onAccent ??
       AccentForegrounds.colorOf(GlassAppearance.of(context).accentForeground)!;
 
+  static String? transparencyNotice(BuildContext context) {
+    final appearance = GlassAppearance.of(context);
+    if (appearance.isHighContrast(context)) {
+      return '系统已开启“增强对比度”，此项不生效';
+    }
+    if (!_needsOpaqueGlass(context, appearance)) return null;
+    return switch (appearance.material) {
+      GlassMaterials.native => '系统已开启“降低透明度”，此项不生效',
+      GlassMaterials.acrylic => '系统透明效果不可用，此项不生效',
+      _ => '当前系统不支持窗口透明效果，此项不生效',
+    };
+  }
+
   static Color _windowTintOf(BuildContext context, GlassAppearance appearance) {
     if (appearance.material == GlassMaterials.native) return Colors.transparent;
     final dark = Theme.of(context).brightness == Brightness.dark;
@@ -149,7 +162,7 @@ abstract final class NativeGlassTheme {
     return (dark ? Colors.black : Colors.white).withValues(
       alpha:
           GlassMetrics.glassTint *
-          (MediaQuery.highContrastOf(context) ? 1 : appearance.opacity),
+          (appearance.isHighContrast(context) ? 1 : appearance.opacity),
     );
   }
 
@@ -159,14 +172,12 @@ abstract final class NativeGlassTheme {
   ) =>
       appearance.material == GlassMaterials.opaque ||
       appearance.prefersOpaqueGlass ||
-      MediaQuery.highContrastOf(context);
+      appearance.isHighContrast(context);
 
   static ShapeDecoration faceDecoration(
     Brightness brightness, {
     required double radius,
     Color? color,
-    double shadowAlpha = 0.06,
-    bool darkShadow = false,
   }) {
     final dark = brightness == Brightness.dark;
     return ShapeDecoration(
@@ -178,14 +189,6 @@ abstract final class NativeGlassTheme {
           width: GlassMetrics.groupBorderWidth,
         ),
       ),
-      shadows: [
-        if (!dark || darkShadow)
-          BoxShadow(
-            color: Colors.black.withValues(alpha: shadowAlpha),
-            blurRadius: 2,
-            offset: const Offset(0, 1),
-          ),
-      ],
     );
   }
 
@@ -553,6 +556,7 @@ class GlassAppearance {
     this.fontFamilies = const {},
     this.material = GlassMaterials.native,
     this.prefersOpaqueGlass = false,
+    this.highContrast = false,
   });
   final String mode;
   final double opacity;
@@ -565,6 +569,11 @@ class GlassAppearance {
   final Map<String, String> fontFamilies;
   final String material;
   final bool prefersOpaqueGlass;
+  final bool highContrast;
+
+  bool isHighContrast(BuildContext context) =>
+      highContrast || MediaQuery.highContrastOf(context);
+
   double get _relativeTransparency =>
       (1 - opacity) / (GlassOpacity.maximumTransparencyPercent / 100);
   static final current = ValueNotifier(const GlassAppearance());
@@ -612,6 +621,7 @@ class GlassAppearance {
       ),
       material: material,
       prefersOpaqueGlass: map[AppearanceKeys.prefersOpaqueGlass] as bool,
+      highContrast: map[AppearanceKeys.highContrast] == true,
     );
   }
 
@@ -630,6 +640,7 @@ class GlassAppearance {
     fontFamilies: fontFamilies,
     material: material,
     prefersOpaqueGlass: prefersOpaqueGlass,
+    highContrast: highContrast,
   );
 
   @override
@@ -644,7 +655,8 @@ class GlassAppearance {
       other.fontsDirectory == fontsDirectory &&
       mapEquals(other.fontFamilies, fontFamilies) &&
       other.material == material &&
-      other.prefersOpaqueGlass == prefersOpaqueGlass;
+      other.prefersOpaqueGlass == prefersOpaqueGlass &&
+      other.highContrast == highContrast;
 
   @override
   int get hashCode => Object.hash(
@@ -660,6 +672,7 @@ class GlassAppearance {
     ),
     material,
     prefersOpaqueGlass,
+    highContrast,
   );
 
   ThemeMode get themeMode => switch (mode) {

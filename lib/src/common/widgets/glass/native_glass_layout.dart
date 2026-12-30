@@ -16,9 +16,14 @@ class NativeGlassRowIcon extends StatelessWidget {
 }
 
 class NativeGlassKeycaps extends StatelessWidget {
-  const NativeGlassKeycaps({super.key, required this.tokens});
+  const NativeGlassKeycaps({
+    super.key,
+    required this.tokens,
+    this.large = false,
+  });
 
   final List<String> tokens;
+  final bool large;
 
   @override
   Widget build(BuildContext context) {
@@ -43,16 +48,14 @@ class NativeGlassKeycaps extends StatelessWidget {
           for (var i = 0; i < tokens.length; i++) ...[
             if (i > 0) const SizedBox(width: GlassMetrics.keycapGap),
             ConstrainedBox(
-              constraints: const BoxConstraints(
-                minWidth: GlassMetrics.keycapMinWidth,
-                minHeight: GlassMetrics.keycapHeight,
-                maxHeight: GlassMetrics.keycapHeight,
-              ),
+              constraints: BoxConstraints.tightFor(
+                height: large ? 27 : GlassMetrics.keycapHeight,
+              ).copyWith(minWidth: large ? 30 : GlassMetrics.keycapMinWidth),
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: fill,
                   borderRadius: BorderRadius.circular(
-                    GlassMetrics.keycapRadius,
+                    large ? 7 : GlassMetrics.keycapRadius,
                   ),
                   border: Border.all(
                     color: border,
@@ -71,7 +74,10 @@ class NativeGlassKeycaps extends StatelessWidget {
                       style: TextStyle(
                         fontSize: GlassMetrics.microFont,
                         height: 1,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: Theme.of(context)
+                            .textTheme
+                            .labelSmall!
+                            .fontWeight,
                         color: colors.onSurface,
                       ),
                     ),
@@ -93,13 +99,15 @@ class NativeGlassSettingRow extends StatelessWidget {
     required this.child,
     this.caption,
     this.leading,
-    this.captionWarning = false,
+    this.captionColor,
+    this.semanticLabel,
   });
   final String title;
   final String? caption;
   final Widget child;
   final Widget? leading;
-  final bool captionWarning;
+  final Color? captionColor;
+  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -108,17 +116,12 @@ class NativeGlassSettingRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(title),
+          Text(title, semanticsLabel: semanticLabel),
           if (caption != null)
             Text(
               caption!,
-              style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                color: captionWarning
-                    ? AppColors.warning(
-                        Theme.of(context).brightness == Brightness.dark,
-                      )
-                    : null,
-              ),
+              style: Theme.of(context).textTheme.bodySmall!
+                  .copyWith(color: captionColor),
             ),
         ],
       );
@@ -173,24 +176,20 @@ class NativeGlassSettingRow extends StatelessWidget {
   );
 }
 
-enum NativeGlassStatusTone {
-  done,
-  pending,
-  failed,
-  absent,
-  checking,
-  transcript,
-  audio,
-}
+enum NativeGlassStatusTone { done, pending, failed, absent, checking, audio }
 
 class NativeGlassStatus extends StatelessWidget {
-  const NativeGlassStatus({super.key, required this.tone, required this.label});
+  const NativeGlassStatus({super.key, required this.tone, required this.label})
+    : _iconOnly = false;
 
   const NativeGlassStatus.permission({super.key, required bool granted})
     : tone = granted
           ? NativeGlassStatusTone.done
           : NativeGlassStatusTone.pending,
-      label = granted ? '已开启' : '未开启';
+      label = granted ? '已开启' : '未开启',
+      _iconOnly = granted;
+
+  final bool _iconOnly;
 
   final NativeGlassStatusTone tone;
   final String label;
@@ -216,10 +215,6 @@ class NativeGlassStatus extends StatelessWidget {
         LucideIcons.circleMinus,
         AppColors.onSurfaceTertiary(dark),
       ),
-      NativeGlassStatusTone.transcript => (
-        LucideIcons.fileText,
-        theme.colorScheme.onSurfaceVariant,
-      ),
       NativeGlassStatusTone.audio => (
         LucideIcons.mic,
         theme.colorScheme.onSurfaceVariant,
@@ -243,13 +238,15 @@ class NativeGlassStatus extends StatelessWidget {
               )
             else
               LineIcon(icon, size: GlassMetrics.statusIcon, color: color),
-            const SizedBox(width: GlassMetrics.statusGap),
-            Flexible(
-              child: Text(
-                label,
-                style: theme.textTheme.bodySmall!.copyWith(color: color),
+            if (!_iconOnly) ...[
+              const SizedBox(width: GlassMetrics.statusGap),
+              Flexible(
+                child: Text(
+                  label,
+                  style: theme.textTheme.bodySmall!.copyWith(color: color),
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ),
@@ -384,6 +381,7 @@ class NativeGlassSidebar<T> extends StatelessWidget {
         }
         top += GlassMetrics.sidebarItemHeight;
       }
+      top += GlassMetrics.space12;
     }
     return null;
   }
@@ -395,7 +393,8 @@ class NativeGlassSidebar<T> extends StatelessWidget {
     final rows = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final section in sections) ...[
+        for (final (index, section) in sections.indexed) ...[
+          if (index > 0) const SizedBox(height: GlassMetrics.space12),
           _row(
             context,
             height: GlassMetrics.sidebarSectionHeight,
@@ -427,28 +426,10 @@ class NativeGlassSidebar<T> extends StatelessWidget {
           child: DecoratedBox(
             key: const ValueKey('native-glass-sidebar-indicator'),
             decoration: ShapeDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color.lerp(accentFill, Colors.white, 0.08)!,
-                  accentFill,
-                ],
-              ),
+              color: accentFill,
               shape: RoundedSuperellipseBorder(
                 borderRadius: BorderRadius.circular(GlassMetrics.controlRadius),
-                side: BorderSide(
-                  color: Colors.white.withValues(alpha: 0.22),
-                  width: GlassMetrics.groupBorderWidth,
-                ),
               ),
-              shadows: [
-                BoxShadow(
-                  color: accentFill.withValues(alpha: 0.28),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
             ),
           ),
         ),

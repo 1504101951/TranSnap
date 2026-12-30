@@ -1,3 +1,4 @@
+import '../common/constants/history.dart';
 import '../common/constants/protocol/method_names.dart';
 import '../common/constants/protocol/channel_names.dart';
 import '../common/constants/protocol/platform_capabilities.dart';
@@ -23,8 +24,10 @@ class ChannelPlatformBridge implements SettingsPlatform {
         return PlatformEvent.fromMap(map);
       });
 
-  Future<void> notifyHistoryChanged() =>
-      _methods.invokeMethod<void>(MethodNames.historyChanged);
+  Future<void> notifyHistoryChanged(HistorySection section) =>
+      _methods.invokeMethod<void>(MethodNames.historyChanged, {
+        'section': section.name,
+      });
 
   Future<void> publishFontState(Map<String, Object> state) =>
       _methods.invokeMethod<void>(MethodNames.publishFontState, state);

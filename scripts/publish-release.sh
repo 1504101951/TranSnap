@@ -7,6 +7,8 @@ case "$1" in
   *) exit 1 ;;
 esac
 
+bash scripts/verify-release-tag.sh
+
 ensure_release() {
   local tag="$1"
   shift

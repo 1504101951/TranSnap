@@ -18,6 +18,7 @@ abstract final class AppearanceKeys {
   static const fontState = 'fontState';
   static const glassMaterial = 'glassMaterial';
   static const prefersOpaqueGlass = 'prefersOpaqueGlass';
+  static const highContrast = 'highContrast';
   static const windowTint = 'windowTint';
 }
 

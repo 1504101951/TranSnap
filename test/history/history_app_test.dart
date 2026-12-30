@@ -1,6 +1,7 @@
 import 'package:transnap/src/common/constants/protocol/platform_capabilities.dart';
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
@@ -17,6 +18,7 @@ import 'package:transnap/src/common/widgets/motion/app_motion.dart';
 import 'package:transnap/src/common/widgets/glass/native_glass.dart';
 import 'package:transnap/src/common/widgets/window/window_drag_area.dart';
 import 'package:transnap/src/history/history_app.dart';
+import 'package:transnap/src/history/history_session.dart';
 import 'package:transnap/src/common/widgets/glass/glass_empty_state.dart';
 import 'package:transnap/src/history/history_list_card.dart';
 import 'package:transnap/src/history/history_requests.dart';
@@ -63,7 +65,9 @@ void main() {
               .handlePlatformMessage(
                 channel.name,
                 const StandardMethodCodec().encodeMethodCall(
-                  const MethodCall(MethodNames.historyChanged),
+                  MethodCall(MethodNames.historyChanged, {
+                    'section': HistorySection.history.name,
+                  }),
                 ),
                 (_) {},
               ),
@@ -126,9 +130,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('例会'), findsOneWidget);
     expect(find.text('01:32 · 我 / 对方'), findsOneWidget);
-    expect(find.text('已转写'), findsOneWidget);
+    expect(find.text('已转写'), findsNothing);
+    final row = find.ancestor(
+      of: find.text('例会'),
+      matching: find.byType(HistoryHoverRow),
+    );
+    final height = tester.getSize(row).height;
+    expect(height, closeTo(59, 1));
+    final mouse = await _startMouse(tester);
+    await _hoverRow(tester, mouse, row);
+    expect(find.byTooltip('重命名').hitTestable(), findsOneWidget);
+    expect(find.byTooltip('删除').hitTestable(), findsOneWidget);
+    expect(tester.getSize(row).height, height);
+    final time = find.text('10:30');
+    expect(
+      tester
+          .widget<Opacity>(
+            find.ancestor(of: time, matching: find.byType(Opacity)).first,
+          )
+          .opacity,
+      0,
+    );
+    await mouse.moveTo(Offset.zero);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<Opacity>(
+            find.ancestor(of: time, matching: find.byType(Opacity)).first,
+          )
+          .opacity,
+      1,
+    );
     title = '讨论会';
-    await emitChannelCall(channel, MethodNames.historyChanged);
+    await emitChannelCall(channel, MethodNames.historyChanged, {
+      'section': HistorySection.history.name,
+    });
     await tester.pumpAndSettle();
     expect(find.text('例会'), findsOneWidget);
     expect(find.text('讨论会'), findsNothing);
@@ -136,6 +172,171 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('讨论会'), findsOneWidget);
     expect(find.text('例会'), findsNothing);
+  });
+
+  testWidgets('不同历史分段独立刷新，隐藏时合并变更并保留其他分段的分页、查询和勾选', (tester) async {
+    setTestWindowSize(tester, const Size(520, 640));
+    for (var index = 0; index < translationHistoryPageSize + 2; index++) {
+      store.insert(
+        sourceText: 'word-$index',
+        translatedText: '译文-$index',
+        detectedLanguage: 'en',
+        targetLanguage: 'zh-CN',
+        providerId: 'test',
+        completedAt: index + 1,
+      );
+    }
+    var word = 'apple';
+    var hasImage = true;
+    final image = File('assets/app-icon.png').absolute.path;
+    mockChannel(
+      channel,
+      (call) async => switch (call.method) {
+        DartEngineMethodNames.vocabularyList => [
+          {'word': word, 'translation': '释义', 'definition': '', 'addedAt': 1},
+        ],
+        DartEngineMethodNames.screenshotHistoryList => [
+          if (hasImage)
+            {
+              'id': 1,
+              'path': image,
+              'width': 32,
+              'height': 32,
+              'capturedAt': 1,
+              'exists': true,
+            },
+        ],
+        MethodNames.screenshotHistoryRecording => true,
+        _ => handleHistoryRequest(store, call),
+      },
+    );
+    Future<void> change(HistorySection section) async {
+      await emitChannelCall(channel, MethodNames.historyChanged, {
+        'section': section.name,
+      });
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> select(String label) async {
+      await tester.tap(find.text(label).first);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(
+      HistoryApp(
+        capabilities: PlatformCapability.values.toSet(),
+        channel: channel,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('history-search')),
+      'word',
+    );
+    await tester.pump(HistorySession.searchDelay);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -1100));
+    await tester.pumpAndSettle();
+    expect(find.text('word-0'), findsOneWidget);
+    await select('生词本');
+    expect(find.text('apple'), findsOneWidget);
+    await select('截图');
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.pumpAndSettle();
+    expect(find.text('已选 1 张'), findsOneWidget);
+    hasImage = false;
+    word = 'orange';
+    await change(HistorySection.vocabulary);
+    word = 'banana';
+    await change(HistorySection.vocabulary);
+    expect(find.text('apple', skipOffstage: false), findsOneWidget);
+    expect(find.text('已选 1 张'), findsOneWidget);
+    await select('翻译');
+    expect(find.text('word-0'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('history-search')))
+          .controller!
+          .text,
+      'word',
+    );
+    await select('生词本');
+    expect(find.text('banana'), findsOneWidget);
+    word = 'pear';
+    await change(HistorySection.vocabulary);
+    expect(find.text('pear'), findsOneWidget);
+    await select('截图');
+    expect(find.text('已选 1 张'), findsOneWidget);
+    await change(HistorySection.screenshots);
+    expect(find.text('还没有截图记录'), findsOneWidget);
+    store.insert(
+      sourceText: 'word-new',
+      translatedText: '最新译文',
+      detectedLanguage: 'en',
+      targetLanguage: 'zh-CN',
+      providerId: 'test',
+      completedAt: 99,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('word-new', skipOffstage: false), findsNothing);
+    await select('翻译');
+    expect(find.text('word-new'), findsOneWidget);
+    expect(find.text('word-0'), findsNothing);
+  });
+
+  testWidgets('生词和截图快速变更时，先前的加载结果迟到也不能恢复已删除的数据', (tester) async {
+    setTestWindowSize(tester, const Size(520, 640));
+    final words = Completer<List<Map<String, Object>>>();
+    final images = Completer<List<Map<String, Object>>>();
+    final cleared = <HistorySection>{};
+    mockChannel(
+      channel,
+      (call) async => switch (call.method) {
+        DartEngineMethodNames.vocabularyList =>
+          cleared.contains(HistorySection.vocabulary) ? [] : words.future,
+        DartEngineMethodNames.screenshotHistoryList =>
+          cleared.contains(HistorySection.screenshots) ? [] : images.future,
+        MethodNames.screenshotHistoryRecording => true,
+        _ => handleHistoryRequest(store, call),
+      },
+    );
+    await tester.pumpWidget(
+      HistoryApp(
+        capabilities: PlatformCapability.values.toSet(),
+        channel: channel,
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> clearWhileLoading(String label, HistorySection section) async {
+      await tester.tap(find.text(label).first);
+      await tester.pump();
+      await tester.pump();
+      cleared.add(section);
+      await emitChannelCall(channel, MethodNames.historyChanged, {
+        'section': section.name,
+      });
+      await tester.pumpAndSettle();
+    }
+
+    await clearWhileLoading('生词本', HistorySection.vocabulary);
+    words.complete([
+      {'word': 'apple', 'translation': '释义', 'definition': '', 'addedAt': 1},
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.text('还没有生词'), findsOneWidget);
+    await clearWhileLoading('截图', HistorySection.screenshots);
+    images.complete([
+      {
+        'id': 1,
+        'path': File('assets/app-icon.png').absolute.path,
+        'width': 32,
+        'height': 32,
+        'capturedAt': 1,
+        'exists': true,
+      },
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.text('还没有截图记录'), findsOneWidget);
   });
 
   testWidgets('平台不提供词典与截图时历史窗口只保留翻译历史，不显示分段控件', (tester) async {
@@ -335,7 +536,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('2026-09-19'), findsOneWidget);
     expect(find.byType(HistoryGroupCard), findsOneWidget);
-    expect(find.text('截图 · 09:30'), findsOneWidget);
+    final metadata = find.text('截图 · 09:30');
+    expect(metadata, findsOneWidget);
+    final row = find.ancestor(
+      of: metadata,
+      matching: find.byType(HistoryHoverRow),
+    );
+    expect(tester.getSize(row).height, closeTo(61, 1));
+    final mouse = await _startMouse(tester);
+    await _hoverRow(tester, mouse, row);
+    expect(find.byTooltip('复制译文').hitTestable(), findsOneWidget);
+    expect(
+      tester
+          .widget<Opacity>(
+            find.ancestor(of: metadata, matching: find.byType(Opacity)).first,
+          )
+          .opacity,
+      0,
+    );
+    expect(tester.getSize(row).height, closeTo(61, 1));
+    await mouse.moveTo(Offset.zero);
+    await tester.pumpAndSettle();
     expect(find.text('Safari · 09:30'), findsWidgets);
     expect(find.text('译文'), findsNothing);
     expect(find.text('原文'), findsNothing);
@@ -359,7 +580,8 @@ void main() {
     expect(find.text('译文-0'), findsOneWidget);
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
     await tester.pumpAndSettle();
-    expect(find.text('已显示全部历史'), findsOneWidget);
+    expect(find.text('已显示全部历史'), findsNothing);
+    expect(find.text('加载更多'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -512,7 +734,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.page(), isEmpty);
     expect(find.byType(GlassEmptyState), findsOneWidget);
-    expect(find.text('还没有翻译记录'), findsOneWidget);
+    expect(find.text('选中文字，就能翻译'), findsOneWidget);
   });
 
   testWidgets('分页失败后重试原游标，保留已加载记录并追加剩余记录', (tester) async {
@@ -547,7 +769,8 @@ void main() {
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -1000));
     await tester.pumpAndSettle();
     expect(find.text('source-0'), findsOneWidget);
-    expect(find.text('已显示全部历史'), findsOneWidget);
+    expect(find.text('已显示全部历史'), findsNothing);
+    expect(find.text('加载更多'), findsNothing);
     await tester.drag(find.byType(CustomScrollView), const Offset(0, 5000));
     await tester.pumpAndSettle();
     expect(find.text('source-$translationHistoryPageSize'), findsOneWidget);
@@ -629,7 +852,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 150));
     await tester.pumpAndSettle();
     expect(find.text('没有匹配的翻译历史'), findsOneWidget);
-    expect(find.text('还没有翻译记录'), findsNothing);
+    expect(find.text('选中文字，就能翻译'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('history-search-clear')));
     await tester.pumpAndSettle();
@@ -648,7 +871,12 @@ void main() {
       HistoryApp(capabilities: const {}, channel: channel),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('点击出现的翻译按钮即可翻译'), findsOneWidget);
+    expect(find.text('选中文字，就能翻译'), findsOneWidget);
+    expect(find.text('翻译过的内容会留在这里'), findsOneWidget);
+    expect(
+      tester.getSize(find.bySemanticsLabel('选中文字后点击翻译按钮')),
+      const Size(232, 104),
+    );
     expect(find.text('打开设置').hitTestable(), findsOneWidget);
     expect(find.byType(NativeGlassKeycaps), findsNothing);
 
@@ -665,6 +893,7 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(find.text('打开设置'), findsNothing);
+    expect(find.text('选中一句话，按下快捷键'), findsOneWidget);
     expect(
       tester.widget<NativeGlassKeycaps>(find.byType(NativeGlassKeycaps)).tokens,
       ['⌃', '⌥', 'T'],

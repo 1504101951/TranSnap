@@ -155,7 +155,6 @@ enum AppConstants {
     static let screenshotDrawingKey = "screenshotDrawing"
     static let screenshotConfirmActionKey = "screenshotConfirmAction"
     static let historyChangedMethod = "historyChanged"
-    static let historyChangedNotification = Notification.Name("transnap.historyChanged")
 
     static let setResizeCursorMethod = "setResizeCursor"
     static let setBrushCursorMethod = "setBrushCursor"
@@ -322,6 +321,7 @@ enum AppConstants {
     static let glassMaterialKey = "glassMaterial"
     static let glassMaterialNative = "native"
     static let prefersOpaqueGlassKey = "prefersOpaqueGlass"
+    static let highContrastKey = "highContrast"
     static let windowTintKey = "windowTint"
     static let publishFontStateMethod = "publishFontState"
     static let hideOverlayMethod = "hideOverlay"
@@ -480,7 +480,7 @@ enum AppConstants {
     static let errorLight = NSColor(srgbRed: 200.0 / 255.0, green: 16.0 / 255.0, blue: 46.0 / 255.0, alpha: 1)
     static let errorDark = NSColor(srgbRed: 1, green: 119.0 / 255.0, blue: 112.0 / 255.0, alpha: 1)
     static let overlayTriggerCornerRadius: CGFloat = 8
-    static let overlayCardCornerRadius: CGFloat = 18
+    static let overlayCardCornerRadius: CGFloat = 14
     static let overlayTriggerMaxHeight: CGFloat = 44
     static let pinCloseButtonSize: CGFloat = 24
     static let pinCloseButtonInset: CGFloat = 6
@@ -729,6 +729,7 @@ enum AppConstants {
     static let overlayExpandDamping = 0.78
     static let overlayExpandDuration: TimeInterval = 0.45
     static let overlayCollapseDuration: TimeInterval = 0.22
+    static let overlayResizeDuration: TimeInterval = 0.16
     static let overlayFadeInDuration: TimeInterval = 0.16
     static let charRevealDuration: TimeInterval = 0.18
     static let charRevealStagger: TimeInterval = 0.012

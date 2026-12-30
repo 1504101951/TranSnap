@@ -203,6 +203,92 @@ class NativeGlassDropdown<T> extends StatelessWidget {
   );
 }
 
+class NativeGlassImageOptions<T> extends StatelessWidget {
+  const NativeGlassImageOptions({
+    super.key,
+    required this.value,
+    required this.options,
+    required this.preview,
+    required this.onChanged,
+    this.size = const Size(72, 46),
+  });
+
+  final T value;
+  final Map<T, String> options;
+  final Widget Function(T) preview;
+  final ValueChanged<T> onChanged;
+  final Size size;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final radius = BorderRadius.circular(GlassMetrics.smallRadius);
+    return Wrap(
+      spacing: GlassMetrics.space12,
+      runSpacing: GlassMetrics.space12,
+      alignment: WrapAlignment.center,
+      children: [
+        for (final MapEntry(key: item, value: name) in options.entries)
+          NativeGlassButtonFeedback(
+            enabled: true,
+            radius: GlassMetrics.smallRadius,
+            child: TextButton(
+              onPressed: () => onChanged(item),
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: Size.zero,
+                shape: RoundedRectangleBorder(borderRadius: radius),
+              ),
+              child: Semantics(
+                label: name,
+                selected: item == value,
+                excludeSemantics: true,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: GlassMetrics.space4,
+                  children: [
+                    Container(
+                      width: size.width,
+                      height: size.height,
+                      foregroundDecoration: BoxDecoration(
+                        borderRadius: radius,
+                        border: Border.all(
+                          color: item == value
+                              ? NativeGlassTheme.accentOf(context)
+                              : AppColors.edge(dark),
+                          width: item == value
+                              ? 2
+                              : GlassMetrics.groupBorderWidth,
+                        ),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: radius,
+                        child: preview(item),
+                      ),
+                    ),
+                    Text(
+                      name,
+                      style: theme.textTheme.labelSmall!.copyWith(
+                        color: item == value
+                            ? theme.colorScheme.onSurface
+                            : theme.colorScheme.onSurfaceVariant,
+                        fontWeight: item == value
+                            ? theme.textTheme.labelSmall!.fontWeight
+                            : theme.textTheme.bodyMedium!.fontWeight,
+                        height: 14 / GlassMetrics.microFont,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 class NativeGlassSegments<T> extends StatefulWidget {
   const NativeGlassSegments({
     super.key,
@@ -361,8 +447,6 @@ class _NativeGlassSegmentsState<T> extends State<NativeGlassSegments<T>> {
             brightness,
             radius: radius,
             color: AppColors.segment(brightness == Brightness.dark),
-            shadowAlpha: 0.10,
-            darkShadow: true,
           ),
         ),
       ),

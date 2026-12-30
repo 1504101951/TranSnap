@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:transnap/src/common/constants/screenshot/screenshot_enums.dart';
+import 'package:transnap/src/common/widgets/glass/native_glass.dart';
 import 'package:transnap/src/settings/recording/click_effect_player.dart';
 
 void main() {
@@ -34,6 +35,7 @@ void main() {
         ?.fontWeight;
     await tester.pumpWidget(
       MaterialApp(
+        theme: NativeGlassTheme.data(Brightness.light),
         home: Scaffold(
           body: Center(
             child: ClickEffectPlayer(
@@ -78,6 +80,7 @@ void main() {
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await tester.pumpWidget(
       MaterialApp(
+        theme: NativeGlassTheme.data(Brightness.light),
         home: Scaffold(
           body: ClickEffectPlayer(
             effect: RecordingClickEffect.optical,

@@ -132,10 +132,20 @@ void main() {
     expect(find.text('当前版本'), findsNothing);
     expect(find.text('检查更新'), findsNothing);
     await openSettingsPage(tester, '关于');
-    expect(find.byType(NativeGlassGroup), findsNWidgets(4));
+    expect(
+      find.ancestor(
+        of: find.text('TranSnap'),
+        matching: find.byType(NativeGlassGroup),
+      ),
+      findsNothing,
+    );
+    expect(
+      tester.getCenter(find.text('检查更新')).dy,
+      closeTo(tester.getCenter(find.byType(Image).first).dy, 1),
+    );
     expect(find.text('版本 1.2.3（42）'), findsOneWidget);
-    expect(find.text('全局选区翻译、截图标注、录屏与实时翻译'), findsOneWidget);
-    expect(find.text('软件更新'), findsOneWidget);
+    expect(find.text('全局选区翻译、截图标注、录屏与实时翻译'), findsNothing);
+    expect(find.text('软件更新'), findsNothing);
     await tester.tap(find.text('检查更新'));
     await tester.pumpAndSettle();
     final button = find.widgetWithText(TextButton, '正在检查…');

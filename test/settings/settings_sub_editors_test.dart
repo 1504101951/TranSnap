@@ -33,7 +33,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('以下提示词所有模型服务共用。'), findsOneWidget);
+    expect(find.text('以下提示词所有模型服务共用。'), findsNothing);
     expect(find.textContaining('思考只对 DeepSeek'), findsNothing);
     for (final label in ['翻译', '润色', '纠错', '解释']) {
       expect(find.text(label), findsOneWidget);
@@ -185,7 +185,9 @@ void main() {
     const channel = MethodChannel(ChannelNames.settings);
     final pendingTest = Completer<String>();
     mockChannel(channel, (call) async {
-      if (call.method == DartEngineMethodNames.testService) return pendingTest.future;
+      if (call.method == DartEngineMethodNames.testService) {
+        return pendingTest.future;
+      }
       return null;
     });
 

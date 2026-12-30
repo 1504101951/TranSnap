@@ -146,7 +146,7 @@ void main() {
     await openSettingsPage(tester, '语言与服务');
     final primary = find.descendant(
       of: find.byWidgetPredicate(
-        (w) => w is NativeGlassDropdown<String> && w.label == '主要语言',
+        (w) => w is NativeGlassSettingRow && w.title == '其他语言',
       ),
       matching: find.byType(TextButton),
     );
@@ -165,7 +165,7 @@ void main() {
     expect(saved[PreferenceKeys.primaryLanguage], 'zh-CN');
     final secondary = find.descendant(
       of: find.byWidgetPredicate(
-        (w) => w is NativeGlassDropdown<String> && w.label == '次要语言（可选）',
+        (w) => w is NativeGlassSettingRow && w.title == 'English',
       ),
       matching: find.byType(TextButton),
     );
@@ -180,6 +180,12 @@ void main() {
     expect(saved[PreferenceKeys.primaryLanguage], 'en');
     expect(saved[PreferenceKeys.secondaryLanguage], 'ja');
     expect(find.text('主要语言和次要语言必须不同。'), findsNothing);
+    await tester.tap(secondary);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, '不翻译'));
+    await tester.pumpAndSettle();
+    expect(saved[PreferenceKeys.secondaryLanguage], isNull);
+    expect(find.text('不翻译'), findsOneWidget);
   });
   testWidgets('延迟返回的加载快照不回退已自动保存的设置版本', (tester) async {
     final statusGate = Completer<void>();

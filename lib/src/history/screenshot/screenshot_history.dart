@@ -106,9 +106,10 @@ ON CONFLICT(key) DO NOTHING
 
   set recordingEnabled(bool value) {
     database.execute(
-      "INSERT INTO history_meta(key, value) VALUES('screenshotRecording', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      "UPDATE history_meta SET value = ?1 WHERE key = 'screenshotRecording' AND value != ?1",
       [value ? '1' : '0'],
     );
+    if (database.updatedRows > 0) onChanged?.call();
   }
 
   Future<void> record({

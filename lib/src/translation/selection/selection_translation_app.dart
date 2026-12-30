@@ -39,7 +39,7 @@ class _TranSnapAppState extends State<TranSnapApp> {
   Size get _triggerSize => TranslationOverlay.triggerWindowSize;
   late final StreamSubscription<PlatformEvent> _bridgeSubscription;
 
-  (String, Size)? _sizedOverlay;
+  Size? _windowSize;
 
   String? _sourceAppName;
 
@@ -56,13 +56,11 @@ class _TranSnapAppState extends State<TranSnapApp> {
   void initState() {
     super.initState();
     _bridgeSubscription = widget.bridge.events.listen(_onBridgeEvent);
-    widget.session.addListener(_syncOverlaySize);
   }
 
   @override
   void dispose() {
     _bridgeSubscription.cancel();
-    widget.session.removeListener(_syncOverlaySize);
     super.dispose();
   }
 
@@ -115,7 +113,9 @@ class _TranSnapAppState extends State<TranSnapApp> {
           widget.bridge.hideOverlay(sessionId: sessionId);
           return;
         }
-        final size = explicit ? _resultSize() : _triggerSize;
+        final size = explicit
+            ? TranslationOverlay.minimumCardSize
+            : _triggerSize;
         if (widget.session.codesOnly) {
           unawaited(widget.bridge.retainOverlay(sessionId: sessionId));
         } else if (explicit) {
@@ -124,6 +124,7 @@ class _TranSnapAppState extends State<TranSnapApp> {
           unawaited(_activate(readSelection: needsRead));
         }
         if (_replaceSessionId == sessionId) return;
+        _windowSize = size;
         widget.bridge.showOverlay(
           sessionId: sessionId,
           x: x,
@@ -156,21 +157,10 @@ class _TranSnapAppState extends State<TranSnapApp> {
     }
   }
 
-  Size _resultSize() => TranslationOverlay.cardSize;
-
-  void _syncOverlaySize() {
+  void _resizeOverlay(Size size) {
     final id = widget.session.sessionId;
-    if (id == null || id == _replaceSessionId) return;
-    final phase = widget.session.snapshot.phase;
-    if (phase == TranslationPhase.idle) {
-      widget.bridge.hideOverlay(sessionId: id);
-      return;
-    }
-    final size = phase == TranslationPhase.trigger || widget.session.isCollapsed
-        ? _triggerSize
-        : _resultSize();
-    if (_sizedOverlay == (id, size)) return;
-    _sizedOverlay = (id, size);
+    if (id == null || id == _replaceSessionId || _windowSize == size) return;
+    _windowSize = size;
     widget.bridge.setOverlaySize(
       sessionId: id,
       width: size.width,
@@ -432,6 +422,7 @@ class _TranSnapAppState extends State<TranSnapApp> {
         onHide: () => unawaited(widget.bridge.hideOverlayTooltip()),
         child: TranslationOverlay(
           session: widget.session,
+          onWindowSize: _resizeOverlay,
           speakingSource: _speakingSource,
           onActivate: _activate,
           onDismiss: _dismiss,

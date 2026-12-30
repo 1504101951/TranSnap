@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+if [[ "$(git rev-parse "refs/tags/$GITHUB_REF_NAME^{commit}")" != "$(git rev-parse HEAD)" ]]; then
+  echo "::error::标签 $GITHUB_REF_NAME 已移至其他提交"
+  exit 1
+fi
 version="$(sed -n 's/^version: //p' pubspec.yaml | tr -d '\r')"
 if [[ "v${version%%+*}" != "$GITHUB_REF_NAME" ]]; then
   echo "::error::标签 $GITHUB_REF_NAME 与 pubspec.yaml 版本 $version 不一致"
@@ -16,4 +21,4 @@ if [[ -n "$previous" ]]; then
     exit 1
   fi
 fi
-echo "VERSION=$version" >> "$GITHUB_ENV"
+echo "version=$version" >> "$GITHUB_OUTPUT"

@@ -132,9 +132,9 @@ class _MeetingPageState extends State<_MeetingPage> {
     }
   }
 
-  Widget _status(MeetingInfo item) {
+  Widget? _status(MeetingInfo item) {
     final tone = switch (item.status) {
-      MeetingStatus.transcribed => NativeGlassStatusTone.transcript,
+      MeetingStatus.transcribed => null,
       MeetingStatus.summarized => NativeGlassStatusTone.done,
       MeetingStatus.transcribing ||
       MeetingStatus.summarizing => NativeGlassStatusTone.checking,
@@ -142,6 +142,7 @@ class _MeetingPageState extends State<_MeetingPage> {
       MeetingStatus.summaryFailed => NativeGlassStatusTone.failed,
       MeetingStatus.audio => NativeGlassStatusTone.audio,
     };
+    if (tone == null) return null;
     return NativeGlassStatus(
       tone: tone,
       label: item.status == MeetingStatus.transcribing
@@ -159,6 +160,7 @@ class _MeetingPageState extends State<_MeetingPage> {
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
               children: [
                 Text(
                   item.title,
@@ -183,40 +185,43 @@ class _MeetingPageState extends State<_MeetingPage> {
             ),
           ),
           const SizedBox(width: GlassMetrics.space8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                timeText(DateTime.fromMillisecondsSinceEpoch(item.started)),
-                style: TextStyle(
-                  fontSize: GlassMetrics.microFont,
-                  color: detail,
+          HistoryHoverActions(
+            visible: visible,
+            alignment: Alignment.bottomRight,
+            metadata: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  timeText(DateTime.fromMillisecondsSinceEpoch(item.started)),
+                  style: TextStyle(
+                    fontSize: GlassMetrics.microFont,
+                    height: 16 / GlassMetrics.microFont,
+                    color: detail,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 2),
-              Stack(
-                alignment: Alignment.centerRight,
-                children: [
-                  Opacity(opacity: visible ? 0 : 1, child: _status(item)),
-                  if (visible)
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        HistoryHoverIconButton(
-                          tooltip: '重命名',
-                          icon: const LineIcon(LucideIcons.pencil),
-                          onPressed: () => _rename(item),
-                        ),
-                        HistoryHoverIconButton(
-                          tooltip: '删除',
-                          icon: const LineIcon(LucideIcons.trash2),
-                          onPressed: () => _remove(item),
-                        ),
-                      ],
-                    ),
-                ],
-              ),
-            ],
+                const SizedBox(height: 2),
+                SizedBox(
+                  height: GlassMetrics.captionLine,
+                  child: _status(item),
+                ),
+                const SizedBox(height: GlassMetrics.space4),
+              ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                HistoryHoverIconButton(
+                  tooltip: '重命名',
+                  icon: const LineIcon(LucideIcons.pencil),
+                  onPressed: () => _rename(item),
+                ),
+                HistoryHoverIconButton(
+                  tooltip: '删除',
+                  icon: const LineIcon(LucideIcons.trash2),
+                  onPressed: () => _remove(item),
+                ),
+              ],
+            ),
           ),
         ],
       ),

@@ -11,6 +11,7 @@ import 'package:transnap/src/common/constants/protocol/platform_capabilities.dar
 import 'package:transnap/src/common/constants/speech.dart';
 import 'package:transnap/src/common/preferences/app_settings.dart';
 import 'package:transnap/src/common/utils/date_text.dart';
+import 'package:transnap/src/common/constants/history.dart';
 import 'package:transnap/src/history/history_session.dart';
 import 'package:transnap/src/history/recordings/meeting.dart';
 import 'package:transnap/src/history/recordings/meeting_store.dart';
@@ -227,7 +228,7 @@ void main() {
     await tester.pumpWidget(SettingsApp(capabilities: voice.platform));
     await tester.pumpAndSettle();
     await openSettingsPage(tester, '录音');
-    expect(find.text('最近录音'), findsNothing);
+    expect(find.textContaining('条录音，占用'), findsNothing);
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day, 9, 7);
     final writer = MeetingStore(
@@ -265,7 +266,7 @@ void main() {
 
     save('最早一条', 3);
     await tester.pumpAndSettle();
-    expect(find.text('最近录音'), findsOneWidget);
+    expect(find.textContaining('条录音，占用'), findsOneWidget);
     expect(find.text('最早一条'), findsOneWidget);
     expect(find.text('01:32 · 我'), findsOneWidget);
     save('昨日会议', 1);
@@ -281,6 +282,7 @@ void main() {
     save('今日会议', 0);
     await tester.pumpAndSettle();
     expect(find.text('最早一条'), findsNothing);
+    expect(find.textContaining('共 3 条录音，占用'), findsOneWidget);
     expect(find.text('今天 09:07'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('今日会议')).dy,
@@ -292,7 +294,7 @@ void main() {
     await tester.tap(find.text('新标题'));
     await tester.pumpAndSettle();
     expect(detail?['title'], '新标题');
-    await tester.tap(find.text('全部录音'));
+    await tester.tap(find.text('查看全部'));
     await tester.pumpAndSettle();
     expect(session.section, HistorySection.meetings);
     writer.delete('昨日会议');
@@ -301,9 +303,9 @@ void main() {
     expect(find.text('最早一条'), findsOneWidget);
     writer.delete();
     await tester.pumpAndSettle();
-    expect(find.text('最近录音'), findsNothing);
-    expect(find.text('全部录音'), findsNothing);
-    expect(find.text('录音占用空间'), findsOneWidget);
+    expect(find.textContaining('条录音，占用'), findsNothing);
+    expect(find.text('查看全部'), findsNothing);
+    expect(find.text('打开文件夹'), findsNothing);
   });
 
   test('暂停和继续保留同一段录音，主动停止后详情可以立即读取已保存文件', () async {

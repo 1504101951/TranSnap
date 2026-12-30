@@ -145,7 +145,7 @@ void main() {
       isFalse,
     );
     await openSettingsPage(tester, '语言与服务');
-    expect(find.text('简体中文'), findsOneWidget);
+    expect(find.text('简体中文'), findsNWidgets(2));
     expect(await _windowState(), isNull);
     await tester.scrollUntilVisible(
       find.text('重新加载设置'),
@@ -159,7 +159,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.drag(settingsContentList(), const Offset(0, 1800));
     await tester.pumpAndSettle();
-    expect(find.text('日本語'), findsOneWidget);
+    expect(find.text('日本語'), findsNWidgets(2));
     expect(await _windowState(), isNotNull);
     await openSettingsPage(tester, '开发者模式');
     expect(
@@ -270,6 +270,7 @@ void main() {
   testWidgets('没有预设快捷键的平台：未录制显示「未设置」，录制后可清除，有预设的平台不提供清除', (tester) async {
     const channel = MethodChannel(ChannelNames.settings);
     var saved = {...defaultSettingsSnapshot};
+    var key = 'R';
     mockChannel(channel, (call) async {
       switch (call.method) {
         case DartEngineMethodNames.getSettings:
@@ -279,9 +280,9 @@ void main() {
           return saved = {...draft, 'revision': (draft['revision'] as int) + 1};
         case MethodNames.recordShortcut:
           return {
-            'key': 'KeyR',
+            'key': 'Key$key',
             'modifiers': ['control', 'alt'],
-            'label': 'R',
+            'label': key,
           };
         case DartEngineMethodNames.checkSystemTranslation:
           return languagePackInstalledStatus;
@@ -316,8 +317,17 @@ void main() {
     final inputRect = tester.getRect(find.byKey(input));
     expect(globalRect.right, moreOrLessEquals(inputRect.right, epsilon: 0.01));
 
+    key = 'G';
+    await tester.tap(find.byKey(global));
+    await tester.pumpAndSettle();
+    expect(saved[PreferenceKeys.shortcut], isNotNull);
+    await tester.tap(find.byKey(const ValueKey('清除全局翻译快捷键')));
+    await tester.pumpAndSettle();
+    expect(saved.containsKey(PreferenceKeys.shortcut), isFalse);
+    expect(saved[PreferenceKeys.inputShortcut], isNotNull);
     await tester.tap(clearInput);
     await tester.pumpAndSettle();
+    expect(saved.containsKey(PreferenceKeys.shortcut), isFalse);
     expect(saved.containsKey(PreferenceKeys.inputShortcut), isFalse);
     expect(
       find.descendant(of: find.byKey(input), matching: find.text('未设置')),
@@ -471,7 +481,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('权限'), findsNWidgets(3));
+    expect(find.text('权限'), findsNWidgets(2));
     expect(find.text('通用'), findsOneWidget);
     expect(find.text('登录时启动'), findsNothing);
     expect(find.text('屏幕录制'), findsOneWidget);
@@ -581,7 +591,7 @@ void main() {
     );
     await openSettingsPage(tester, '语言与服务');
     expect(find.text('翻译语言'), findsOneWidget);
-    expect(find.text('简体中文'), findsOneWidget);
+    expect(find.text('简体中文'), findsNWidgets(2));
   });
 
   testWidgets('截图子页保存GIF帧率与最大宽度，留空恢复原宽且非法值不保存', (tester) async {
@@ -1282,7 +1292,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     await openSettingsPage(tester, '录音');
-    await tester.tap(find.text('管理服务'));
+    expect(find.text('自动总结'), findsOneWidget);
+    expect(find.text('还没有 AI 模型服务，录音只会转成文字'), findsOneWidget);
+    expect(find.text('总结服务'), findsNothing);
+    expect(find.text('总结提示词'), findsNothing);
+    await tester.tap(find.text('添加服务'));
     await tester.pumpAndSettle();
     expect(find.text('添加服务'), findsOneWidget);
     expect(find.text('还没有自定义服务'), findsOneWidget);
@@ -1312,6 +1326,10 @@ void main() {
     await changeServices('备用模型');
     expect(find.text('翻译专用'), findsOneWidget);
     await openSettingsPage(tester, '录音');
+    expect(find.text('转写完成后自动总结'), findsOneWidget);
+    expect(find.text('转写文字会发送给所选模型服务'), findsOneWidget);
+    expect(find.text('总结服务'), findsOneWidget);
+    expect(find.text('总结提示词'), findsOneWidget);
     await tester.tap(find.text('会议模型'));
     await tester.pumpAndSettle();
     expect(find.text('翻译专用'), findsNothing);
@@ -1559,15 +1577,8 @@ void main() {
     await tester.ensureVisible(width);
     await tester.enterText(width, '0');
     await tester.pumpAndSettle();
-    expect(
-      find.byWidgetPredicate(
-        (w) =>
-            w is NativeGlassField &&
-            w.label == 'GIF 最大宽度（像素）' &&
-            w.errorText == '请输入大于 0 的整数像素宽度，留空表示不限制。',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('请输入大于 0 的整数像素宽度，留空表示不限制。'), findsOneWidget);
+    expect(tester.getSize(width).width, 120);
   });
 
   testWidgets('快捷键按钮在字符宽度不同时保持统一最小宽度与左右对齐（#67）', (tester) async {

@@ -93,20 +93,18 @@ class _HistoryHoverIconButtonState extends State<HistoryHoverIconButton> {
         message: widget.tooltip,
         child: SizedBox.square(
           dimension: GlassMetrics.hitSize,
-          child: Center(
-            child: InkWell(
-              onTap: enabled ? widget.onPressed : null,
-              onHover: (value) => setState(() => _hovered = value),
-              onHighlightChanged: (value) => setState(() => _pressed = value),
-              onFocusChange: (value) => setState(
-                () => _focused = value && FocusVisibility.fromKeyboard,
-              ),
-              borderRadius: BorderRadius.circular(
-                GlassMetrics.iconButtonRadius,
-              ),
-              hoverColor: Colors.transparent,
-              highlightColor: Colors.transparent,
-              splashColor: Colors.transparent,
+          child: InkWell(
+            onTap: enabled ? widget.onPressed : null,
+            onHover: (value) => setState(() => _hovered = value),
+            onHighlightChanged: (value) => setState(() => _pressed = value),
+            onFocusChange: (value) => setState(
+              () => _focused = value && FocusVisibility.fromKeyboard,
+            ),
+            borderRadius: BorderRadius.circular(GlassMetrics.iconButtonRadius),
+            hoverColor: Colors.transparent,
+            highlightColor: Colors.transparent,
+            splashColor: Colors.transparent,
+            child: Center(
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: fill,
@@ -144,14 +142,9 @@ class _HistoryHoverIconButtonState extends State<HistoryHoverIconButton> {
 }
 
 class HistoryHoverRow extends StatefulWidget {
-  const HistoryHoverRow({
-    super.key,
-    required this.builder,
-    this.forceActionsVisible = false,
-  });
+  const HistoryHoverRow({super.key, required this.builder});
 
   final Widget Function(BuildContext context, bool showActions) builder;
-  final bool forceActionsVisible;
 
   @override
   State<HistoryHoverRow> createState() => _HistoryHoverRowState();
@@ -163,7 +156,7 @@ class _HistoryHoverRowState extends State<HistoryHoverRow> {
 
   @override
   Widget build(BuildContext context) {
-    final visible = _hovered || _focused || widget.forceActionsVisible;
+    final visible = _hovered || _focused;
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
@@ -186,20 +179,30 @@ class HistoryHoverActions extends StatelessWidget {
     super.key,
     required this.visible,
     required this.child,
+    required this.metadata,
+    this.alignment = Alignment.topRight,
   });
 
   final bool visible;
   final Widget child;
+  final Widget metadata;
+  final Alignment alignment;
 
   @override
   Widget build(BuildContext context) {
     final duration = AppMotion.reduced(context)
         ? Duration.zero
         : GlassMetrics.transition;
-    return AnimatedOpacity(
-      opacity: visible ? 1 : 0,
-      duration: duration,
-      child: IgnorePointer(ignoring: !visible, child: child),
+    return Stack(
+      alignment: alignment,
+      children: [
+        Opacity(opacity: visible ? 0 : 1, child: metadata),
+        AnimatedOpacity(
+          opacity: visible ? 1 : 0,
+          duration: duration,
+          child: IgnorePointer(ignoring: !visible, child: child),
+        ),
+      ],
     );
   }
 }

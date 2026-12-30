@@ -19,12 +19,20 @@ std::filesystem::path TemporaryDirectory(const char* name) {
 
 }
 
-TEST(PreferencesStore, MissingFileLoadsDefaultGlassOpacity) {
+TEST(PreferencesStore, OnlyMissingFileStartsFirstLaunchEvenWithDefaultGlassOpacity) {
+  auto file = TemporaryDirectory("missing") / "preferences.json";
   std::string error;
-  auto loaded = preferences_store::Load(TemporaryDirectory("missing") / "preferences.json", error);
+  bool first_launch = false;
+  auto loaded = preferences_store::Load(file, error, first_launch);
   EXPECT_TRUE(error.empty()) << error;
+  EXPECT_TRUE(first_launch);
   ASSERT_EQ(loaded.size(), 1u);
   EXPECT_EQ(loaded.at(EncodableValue(protocol::kGlassOpacityKey)), EncodableValue(0.8));
+  std::filesystem::create_directories(file.parent_path());
+  std::ofstream(file) << "{}";
+  EXPECT_EQ(preferences_store::Load(file, error, first_launch), loaded);
+  EXPECT_TRUE(error.empty()) << error;
+  EXPECT_FALSE(first_launch);
 }
 
 TEST(PreferencesStore, SaveCreatesDirectoryAndLoadsBackTheSameValues) {
@@ -36,7 +44,9 @@ TEST(PreferencesStore, SaveCreatesDirectoryAndLoadsBackTheSameValues) {
   std::string error;
   ASSERT_TRUE(preferences_store::Save(file, preferences, error)) << error;
   EXPECT_FALSE(std::filesystem::exists(file.string() + ".tmp"));
-  auto loaded = preferences_store::Load(file, error);
+  bool first_launch = true;
+  auto loaded = preferences_store::Load(file, error, first_launch);
+  EXPECT_FALSE(first_launch);
   EXPECT_TRUE(error.empty()) << error;
   EXPECT_EQ(loaded, preferences);
 }
@@ -48,7 +58,8 @@ TEST(PreferencesStore, LegacyGridKeepsSlotsButOnlyNewlyAssignedModifiersPersist)
   std::ofstream(file) << "{\"" << protocol::kScreenshotToolbarKey
                       << "\":[{\"modifiers\":[\"meta\"],\"slots\":[\"arrow\"]}]}";
   std::string error;
-  auto loaded = preferences_store::Load(file, error);
+  bool first_launch = true;
+  auto loaded = preferences_store::Load(file, error, first_launch);
   ASSERT_TRUE(error.empty()) << error;
   auto& column = std::get<EncodableMap>(
       std::get<flutter::EncodableList>(loaded.at(V(protocol::kScreenshotToolbarKey))).front());
@@ -56,7 +67,7 @@ TEST(PreferencesStore, LegacyGridKeepsSlotsButOnlyNewlyAssignedModifiersPersist)
   EXPECT_EQ(column.at(V("slots")), V(flutter::EncodableList{V("arrow")}));
   column[V("modifiers")] = V(flutter::EncodableList{V("meta")});
   ASSERT_TRUE(preferences_store::Save(file, loaded, error)) << error;
-  EXPECT_EQ(preferences_store::Load(file, error), loaded);
+  EXPECT_EQ(preferences_store::Load(file, error, first_launch), loaded);
 }
 
 TEST(PreferencesStore, DefaultsMissingAndInvalidOpacityAndClampsStoredNumbers) {
@@ -66,7 +77,8 @@ TEST(PreferencesStore, DefaultsMissingAndInvalidOpacityAndClampsStoredNumbers) {
   auto key = EncodableValue(protocol::kGlassOpacityKey);
   std::string error;
   std::ofstream(file, std::ios::binary) << "{\"primaryLanguage\":\"zh-CN\"}";
-  auto loaded = preferences_store::Load(file, error);
+  bool first_launch = true;
+  auto loaded = preferences_store::Load(file, error, first_launch);
   EXPECT_TRUE(error.empty()) << error;
   EXPECT_EQ(loaded.at(key), EncodableValue(0.8));
   EXPECT_EQ(loaded.at(EncodableValue("primaryLanguage")), EncodableValue("zh-CN"));
@@ -77,7 +89,7 @@ TEST(PreferencesStore, DefaultsMissingAndInvalidOpacityAndClampsStoredNumbers) {
         std::pair{"true", 0.8}, std::pair{"\"0.55\"", 0.8}, std::pair{"1e999", 0.8}}) {
     std::ofstream(file, std::ios::binary | std::ios::trunc)
         << "{\"primaryLanguage\":\"zh-CN\",\"" << protocol::kGlassOpacityKey << "\":" << stored << "}";
-    loaded = preferences_store::Load(file, error);
+    loaded = preferences_store::Load(file, error, first_launch);
     ASSERT_TRUE(error.empty()) << error;
     EXPECT_EQ(loaded.at(key), EncodableValue(expected)) << stored;
     EXPECT_EQ(loaded.at(EncodableValue("primaryLanguage")), EncodableValue("zh-CN")) << stored;
@@ -91,7 +103,9 @@ TEST(PreferencesStore, MalformedOrNonObjectFileReportsInvalidFormat) {
     auto file = directory / "preferences.json";
     std::ofstream(file, std::ios::binary | std::ios::trunc) << content;
     std::string error;
-    auto loaded = preferences_store::Load(file, error);
+    bool first_launch = true;
+    auto loaded = preferences_store::Load(file, error, first_launch);
+    EXPECT_FALSE(first_launch);
     EXPECT_NE(error.find("设置文件格式无效"), std::string::npos) << content;
     ASSERT_EQ(loaded.size(), 1u);
     EXPECT_EQ(loaded.at(EncodableValue(protocol::kGlassOpacityKey)), EncodableValue(0.8));

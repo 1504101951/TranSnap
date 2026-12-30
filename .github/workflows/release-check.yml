@@ -1,0 +1,43 @@
+name: Release check
+
+on:
+  workflow_call:
+    inputs:
+      workflow:
+        type: string
+        required: true
+    outputs:
+      run-id:
+        value: ${{ jobs.lookup.outputs.run-id || github.run_id }}
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  lookup:
+    runs-on: ubuntu-latest
+    outputs:
+      run-id: ${{ steps.check.outputs.run-id }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW: ${{ inputs.workflow }}
+        run: bash scripts/release-check.sh "$WORKFLOW"
+
+  dart:
+    needs: lookup
+    if: inputs.workflow == 'dart' && !needs.lookup.outputs.run-id
+    uses: ./.github/workflows/dart.yml
+
+  macos:
+    needs: lookup
+    if: inputs.workflow == 'macos' && !needs.lookup.outputs.run-id
+    uses: ./.github/workflows/macos.yml
+
+  windows:
+    needs: lookup
+    if: inputs.workflow == 'windows' && !needs.lookup.outputs.run-id
+    uses: ./.github/workflows/windows.yml

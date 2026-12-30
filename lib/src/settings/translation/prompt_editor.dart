@@ -46,16 +46,17 @@ class _PromptEditorState extends State<PromptEditor> {
   @override
   Widget build(BuildContext context) => NativeGlassDialog(
     title: const Text('提示词'),
-    content: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('以下提示词所有模型服务共用。', style: Theme.of(context).textTheme.bodySmall),
-          const SizedBox(height: GlassMetrics.space8),
-          for (final entry in PromptEditor.labels.entries)
-            _field(entry.key, entry.value),
-        ],
+    content: ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final entry in PromptEditor.labels.entries)
+              _field(entry.key, entry.value),
+          ],
+        ),
       ),
     ),
     actions: [

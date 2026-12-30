@@ -439,8 +439,9 @@ void main() {
     await tester.tapAt(Offset.zero);
     await tester.pumpAndSettle();
     await openSettingsPage(tester, '录音');
-    expect(find.text('转写完成后自动总结'), findsOneWidget);
-    expect(find.text('打开录音文件夹'), findsOneWidget);
+    expect(find.text('还没有 AI 模型服务，录音只会转成文字'), findsOneWidget);
+    expect(find.text('添加服务'), findsOneWidget);
+    expect(find.text('查看全部'), findsNothing);
   });
   testWidgets('录音详情跳转、说话人改名与取消、失败段重试、未配置服务时禁用总结', (tester) async {
     setTestWindowSize(tester, const Size(600, 400));

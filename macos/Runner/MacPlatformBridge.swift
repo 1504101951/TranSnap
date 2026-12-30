@@ -48,6 +48,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
     var showSpeechPermissions: (() -> Void)?
     var showSettingsPage: ((String) -> Void)?
     var showRecordings: (() -> Void)?
+    var historyChanged: ((Any?) -> Void)?
     var recordingsChanged: ((Any?) -> Void)?
     var speechStateChanged: ((Any?) -> Void)?
     var requestInterceptor: ((FlutterMethodCall, @escaping FlutterResult) -> Bool)?
@@ -601,7 +602,7 @@ final class MacPlatformBridge: NSObject, FlutterStreamHandler {
             speechStateChanged?(call.arguments)
             result(nil)
         case AppConstants.historyChangedMethod:
-            NotificationCenter.default.post(name: AppConstants.historyChangedNotification, object: nil)
+            historyChanged?(call.arguments)
             result(nil)
         case AppConstants.publishLiveRegionMethod:
             guard let state = call.arguments as? [String: Any] else {

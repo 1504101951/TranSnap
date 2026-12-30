@@ -138,6 +138,35 @@ void main() {
                 as ShapeDecoration)
             .color!;
     expect(groupFill(), AppColors.face(true));
+    expect(find.textContaining('此项不生效'), findsNothing);
+
+    Future<void> opaque(String material, {bool contrast = false}) async {
+      await messenger.handlePlatformMessage(
+        ChannelNames.appearance,
+        codec.encodeMethodCall(
+          MethodCall(MethodNames.appearanceChanged, {
+            PreferenceKeys.glassAppearance: 'dark',
+            PreferenceKeys.glassOpacity: 0.2,
+            AppearanceKeys.glassMaterial: material,
+            AppearanceKeys.prefersOpaqueGlass: true,
+            AppearanceKeys.highContrast: contrast,
+            AppearanceKeys.accentLight: 0xFF007AFF,
+            AppearanceKeys.accentDark: 0xFF0A84FF,
+          }),
+        ),
+        (_) {},
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await opaque(GlassMaterials.native);
+    expect(find.text('系统已开启“降低透明度”，此项不生效'), findsOneWidget);
+    await opaque(GlassMaterials.native, contrast: true);
+    expect(find.text('系统已开启“增强对比度”，此项不生效'), findsOneWidget);
+    await opaque(GlassMaterials.acrylic);
+    expect(find.text('系统透明效果不可用，此项不生效'), findsOneWidget);
+    await opaque(GlassMaterials.opaque);
+    expect(find.text('当前系统不支持窗口透明效果，此项不生效'), findsOneWidget);
     await messenger.handlePlatformMessage(
       ChannelNames.appearance,
       codec.encodeMethodCall(
@@ -156,6 +185,7 @@ void main() {
     expect(Theme.of(context).colorScheme.onSurface, Colors.black);
     expect(find.text('60%'), findsOneWidget);
     expect(groupFill(), AppColors.face(false));
+    expect(find.textContaining('此项不生效'), findsNothing);
     expect(NativeGlassTheme.accentOf(context), const Color(0xFF953D96));
     expect(
       Theme.of(context).colorScheme.primary,
@@ -536,7 +566,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('accent-foreground-black')));
     await tester.pumpAndSettle();
     expect(saved[PreferenceKeys.accentForeground], AccentForegrounds.black);
-    expect(find.text('强调色实底上的图标线条与文字'), findsOneWidget);
+    expect(find.text('强调色上的文字'), findsOneWidget);
+    expect(find.textContaining('低于 4.5:1，可能看不清'), findsNothing);
   });
 
   testWidgets('自定义强调色：调色盘「应用」保存大写 HEX，「取消」不改变已保存值（#144）', (tester) async {

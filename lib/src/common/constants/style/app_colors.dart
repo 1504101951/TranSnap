@@ -9,8 +9,6 @@ abstract final class SystemHues {
 }
 
 abstract final class AppColors {
-  static const recordingPreviewDark = [Color(0xFF2A3140), Color(0xFF1E2430)];
-  static const recordingPreviewLight = [Color(0xFFDDE3EC), Color(0xFFC9D2DF)];
   static const clickHighlight = Color(0x73FFD60A);
   static const outlineDark = Color(0xFF929292);
   static const outlineLight = Color(0xFF696969);

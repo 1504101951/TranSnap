@@ -33,6 +33,7 @@ class ReadingText {
     final body = style.copyWith(
       height: switch (font) {
         26 => 46 / 26,
+        20 => 42 / 20,
         15 => 36 / 15,
         _ => 38 / font,
       },

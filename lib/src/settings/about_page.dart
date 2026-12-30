@@ -61,53 +61,46 @@ extension _AboutPage on _SettingsPageState {
     );
   }
 
-  List<Widget> _aboutPage(AppSettings settings) {
-    final secondary = Theme.of(context).colorScheme.onSurfaceVariant;
+  List<Widget> _aboutPage() {
     final version = _session.status[SystemStatusKeys.appVersion] as String?;
     return [
-      NativeGlassGroup(
-        children: [
-          Row(
-            children: [
-              Image.asset(
-                'assets/app-icon.png',
-                width: GlassMetrics.aboutIconSize,
-                height: GlassMetrics.aboutIconSize,
+      Padding(
+        padding: const EdgeInsets.fromLTRB(
+          GlassMetrics.space8,
+          0,
+          GlassMetrics.space16,
+          GlassMetrics.space24,
+        ),
+        child: Row(
+          children: [
+            Image.asset(
+              'assets/app-icon.png',
+              width: GlassMetrics.aboutIconSize,
+              height: GlassMetrics.aboutIconSize,
+            ),
+            const SizedBox(width: GlassMetrics.space16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: GlassMetrics.space4,
+                children: [
+                  const GlassText.pageTitle('TranSnap'),
+                  if (version != null)
+                    GlassText.caption('版本 ${version.replaceFirst('+', '（')}）'),
+                ],
               ),
-              const SizedBox(width: GlassMetrics.space16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: GlassMetrics.space4,
-                  children: [
-                    const GlassText.pageTitle('TranSnap'),
-                    if (version != null)
-                      GlassText.caption(
-                        '版本 ${version.replaceFirst('+', '（')}）',
-                        color: secondary,
-                      ),
-                    GlassText.caption('全局选区翻译、截图标注、录屏与实时翻译', color: secondary),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-      NativeGlassGroup(
-        children: [
-          NativeGlassSettingRow(
-            title: '软件更新',
-            child: GlassButton.text(
+            ),
+            GlassButton.text(
               onPressed: _session.checkingUpdates
                   ? null
                   : _session.checkForUpdates,
               child: Text(_session.checkingUpdates ? '正在检查…' : '检查更新'),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
       NativeGlassGroup(
+        bottomSpacing: GlassMetrics.space12,
         dividerIndent:
             GlassMetrics.space8 +
             GlassMetrics.rowIconSize +
@@ -139,7 +132,10 @@ extension _AboutPage on _SettingsPageState {
             ),
         ],
       ),
-      NativeGlassGroup(children: [_developerHeader(expanded: false)]),
+      NativeGlassGroup(
+        bottomSpacing: 0,
+        children: [_developerHeader(expanded: false)],
+      ),
     ];
   }
 
@@ -169,7 +165,7 @@ extension _AboutPage on _SettingsPageState {
             const SizedBox(width: GlassMetrics.rowIconGap),
             Expanded(child: Text(label)),
             if (note != null) ...[
-              GlassText.caption(note, color: colors.onSurfaceVariant),
+              GlassText.caption(note),
               const SizedBox(width: GlassMetrics.space8),
             ],
             LineIcon(

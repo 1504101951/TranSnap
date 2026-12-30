@@ -109,7 +109,14 @@ List<String> _tableCells(String line) {
 }
 
 class MarkdownView extends StatelessWidget {
-  const MarkdownView({super.key, required this.source, this.textBuilder});
+  const MarkdownView({
+    super.key,
+    required this.source,
+    this.textBuilder,
+    this.bodyStyle,
+  });
+
+  final TextStyle? bodyStyle;
 
   final Widget Function(String text, TextStyle style)? textBuilder;
 
@@ -129,11 +136,13 @@ class MarkdownView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final body = GlassFonts.resolve(context).body.copyWith(
-      fontSize: GlassMetrics.bodyFont,
-      height: GlassMetrics.bodyLine / GlassMetrics.bodyFont,
-      color: colors.onSurface,
-    );
+    final body =
+        bodyStyle ??
+        GlassFonts.resolve(context).body.copyWith(
+          fontSize: GlassMetrics.bodyFont,
+          height: GlassMetrics.bodyLine / GlassMetrics.bodyFont,
+          color: colors.onSurface,
+        );
     if (_parsed?.$1 != source) _parsed = (source, parseMarkdownBlocks(source));
     final blocks = _parsed!.$2;
     return Column(

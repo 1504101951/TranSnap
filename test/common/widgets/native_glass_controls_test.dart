@@ -14,6 +14,7 @@ import 'package:transnap/src/common/constants/style/interaction_metrics.dart';
 import 'package:transnap/src/common/widgets/feedback/focus_visibility.dart';
 import 'package:transnap/src/common/widgets/glass/glass_icon_button.dart';
 import 'package:transnap/src/common/widgets/glass/native_glass.dart';
+import 'package:transnap/src/common/widgets/icon/line_icon.dart';
 
 void main() {
   testWidgets('同文案主要按钮与普通按钮均为 64×28，圆角为 8', (tester) async {
@@ -198,6 +199,56 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('图片选项整项可点击，键盘选择后同步可访问名称和选中状态', (tester) async {
+    var value = AppearanceModes.light;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: NativeGlassTheme.data(Brightness.light),
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => NativeGlassImageOptions<String>(
+              value: value,
+              options: AppearanceModes.labels,
+              preview: (mode) => SizedBox(key: ValueKey(mode)),
+              onChanged: (mode) => setState(() => value = mode),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final light = find.byKey(const ValueKey(AppearanceModes.light));
+    final dark = find.byKey(const ValueKey(AppearanceModes.dark));
+    expect(tester.getSize(light), const Size(72, 46));
+    expect(tester.getTopLeft(dark).dx - tester.getTopRight(light).dx, 12);
+    expect(
+      tester.getTopLeft(find.text('浅色')).dy - tester.getBottomLeft(light).dy,
+      4,
+    );
+    void selected(String name, bool value) => expect(
+      tester.getSemantics(find.widgetWithText(TextButton, name)),
+      isSemantics(
+        label: name,
+        isButton: true,
+        hasSelectedState: true,
+        isSelected: value,
+      ),
+    );
+    selected('浅色', true);
+    selected('跟随系统', false);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    selected('跟随系统', true);
+    selected('浅色', false);
+    await tester.tapAt(tester.getCenter(dark));
+    await tester.pumpAndSettle();
+    selected('深色', true);
+    await tester.tap(find.text('浅色'));
+    await tester.pumpAndSettle();
+    selected('浅色', true);
+  });
+
   testWidgets('开关键盘反转状态且焦点不缩小滑块', (tester) async {
     var value = false;
     await tester.pumpWidget(
@@ -288,20 +339,6 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Color? statusTextColor() => tester
-        .widget<Text>(
-          find.descendant(
-            of: find.byType(NativeGlassStatus),
-            matching: find.byType(Text),
-          ),
-        )
-        .style
-        ?.color;
-
-    await pumpStatus(brightness: Brightness.light, granted: true);
-    expect(find.text('已开启'), findsOneWidget);
-    expect(tester.getSemantics(find.byType(NativeGlassStatus)).label, '已开启');
-
     for (final (brightness, granted, color) in [
       (Brightness.light, true, const Color(0xFF1E7B3E)),
       (Brightness.dark, true, const Color(0xFF5FD07F)),
@@ -309,8 +346,18 @@ void main() {
       (Brightness.dark, false, const Color(0xFFF0B44B)),
     ]) {
       await pumpStatus(brightness: brightness, granted: granted);
-      expect(find.text(granted ? '已开启' : '未开启'), findsOneWidget);
-      expect(statusTextColor(), color);
+      final status = find.byType(NativeGlassStatus);
+      expect(tester.getSemantics(status).label, granted ? '已开启' : '未开启');
+      expect(find.text('已开启'), findsNothing);
+      expect(find.text('未开启'), granted ? findsNothing : findsOneWidget);
+      expect(
+        tester
+            .widget<LineIcon>(
+              find.descendant(of: status, matching: find.byType(LineIcon)),
+            )
+            .color,
+        color,
+      );
       expect(
         NativeGlassTheme.contrastRatio(
           color,

@@ -294,15 +294,21 @@ extension _TutorialSteps on _TutorialPageState {
                     ),
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: SimulatedSelectionText(
-                        key: const ValueKey('tutorial-input-sample'),
-                        text: sampleText,
-                        animating:
-                            _inputStage == _SelectionGuideStage.select &&
-                            shortcut != null,
-                        selected: _inputStage == _SelectionGuideStage.trigger,
-                        onSelected: () => _updateState(
-                          () => _inputStage = _SelectionGuideStage.trigger,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 3,
+                        ),
+                        child: SimulatedSelectionText(
+                          key: const ValueKey('tutorial-input-sample'),
+                          text: sampleText,
+                          animating:
+                              _inputStage == _SelectionGuideStage.select &&
+                              shortcut != null,
+                          selected: _inputStage == _SelectionGuideStage.trigger,
+                          onSelected: () => _updateState(
+                            () => _inputStage = _SelectionGuideStage.trigger,
+                          ),
                         ),
                       ),
                     ),
@@ -384,78 +390,67 @@ extension _TutorialSteps on _TutorialPageState {
     BuildContext context,
     AppSettings settings,
   ) {
-    final sampleText = _selectionSampleText(settings);
+    const target = '全局翻译快捷键';
     final shortcut = settings.shortcut;
+    final prompting = _selectionStage == _SelectionGuideStage.trigger;
+    final recording = _session.recordingTarget == target;
+    final theme = Theme.of(context).textTheme;
+    void apply(AppSettings settings, Shortcut? shortcut) {
+      settings.shortcut = shortcut;
+      _selectionStage = _SelectionGuideStage.select;
+      _stepError = null;
+    }
 
     return [
       NativeGlassGroup(
-        title: '配置快捷键',
-        children: [
-          _shortcutRow(
-            context,
-            title: '全局翻译快捷键',
-            shortcut: shortcut,
-            invite: shortcut == null,
-            apply: (target, value) => target.shortcut = value,
-          ),
-        ],
-      ),
-      NativeGlassGroup(
-        title: '实际体验划词翻译',
+        dividerIndent: 0,
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: GlassMetrics.space12),
+            padding: const EdgeInsets.symmetric(
+              vertical: 48 - GlassMetrics.groupPaddingY,
+            ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: GlassMetrics.space24,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(switch (_selectionStage) {
-                        _SelectionGuideStage.select =>
-                          '请选中下方的「$sampleText」（或直接点击）',
-                        _SelectionGuideStage.trigger =>
-                          '已选中「$sampleText」，请按下全局翻译快捷键弹出翻译卡片',
-                        _SelectionGuideStage.done => '已触发划词翻译并弹出真实翻译卡片',
-                      }, style: Theme.of(context).textTheme.bodySmall),
-                    ),
-                    if (_selectionStage == _SelectionGuideStage.trigger &&
-                        shortcut != null)
-                      _shortcutCuePill(context, shortcut),
-                  ],
-                ),
-                const SizedBox(height: GlassMetrics.space12),
-                GlassCard(
-                  borderColor: Theme.of(context).colorScheme.outlineVariant,
-                  borderWidth: 1,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: GlassMetrics.space16,
-                    vertical: GlassMetrics.space12,
+                Text(switch (_selectionStage) {
+                  _SelectionGuideStage.select => '选中这句话',
+                  _SelectionGuideStage.trigger => '按下快捷键',
+                  _SelectionGuideStage.done => '翻译好了',
+                }, style: theme.bodySmall),
+                SimulatedSelectionText(
+                  key: const ValueKey('tutorial-selection-sample'),
+                  text: _selectionSampleText(settings),
+                  style: theme.titleMedium!.copyWith(
+                    fontSize: GlassMetrics.wordFont,
+                    height: 34 / GlassMetrics.wordFont,
                   ),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: SimulatedSelectionText(
-                      key: const ValueKey('tutorial-selection-sample'),
-                      text: sampleText,
-                      animating:
-                          _selectionStage == _SelectionGuideStage.select &&
-                          shortcut != null,
-                      selected: _selectionStage != _SelectionGuideStage.select,
-                      onSelected: () => _updateState(
-                        () => _selectionStage = _SelectionGuideStage.trigger,
+                  animating:
+                      _selectionStage == _SelectionGuideStage.select &&
+                      shortcut != null &&
+                      !recording,
+                  selected: _selectionStage != _SelectionGuideStage.select,
+                  onSelected: () => _updateState(
+                    () => _selectionStage = _SelectionGuideStage.trigger,
+                  ),
+                ),
+                if (shortcut != null)
+                  InviteCue(
+                    active: prompting,
+                    color: NativeGlassTheme.accentOf(context),
+                    child: Opacity(
+                      opacity: prompting ? 1 : 0.45,
+                      child: NativeGlassKeycaps(
+                        tokens: shortcutTokens(shortcut),
+                        large: true,
                       ),
                     ),
                   ),
-                ),
-                if (_stepError != null) ...[
-                  const SizedBox(height: GlassMetrics.space12),
+                if (_stepError != null)
                   NativeGlassBanner(
                     message: _stepError!,
                     tone: NativeGlassBannerTone.error,
                   ),
-                ],
-                if (_selectionStage == _SelectionGuideStage.done) ...[
-                  const SizedBox(height: GlassMetrics.space12),
+                if (_selectionStage == _SelectionGuideStage.done)
                   _effectiveBubble(
                     context,
                     onRetest: () => _updateState(() {
@@ -463,10 +458,25 @@ extension _TutorialSteps on _TutorialPageState {
                       _stepError = null;
                     }),
                   ),
-                ],
               ],
             ),
           ),
+          if (shortcut == null || recording)
+            _shortcutRow(
+              context,
+              title: target,
+              shortcut: shortcut,
+              invite: shortcut == null,
+              apply: apply,
+            )
+          else
+            NativeGlassSettingRow(
+              title: '快捷键不顺手？',
+              child: GlassButton.secondary(
+                onPressed: () => _session.recordShortcut(target, apply),
+                child: const Text('更换'),
+              ),
+            ),
         ],
       ),
     ];

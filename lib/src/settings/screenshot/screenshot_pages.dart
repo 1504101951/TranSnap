@@ -34,20 +34,28 @@ extension _ScreenshotPages on _SettingsPageState {
         onChanged: (fps) =>
             _session.edit(() => settings.gifFramesPerSecond = fps),
       ),
-      Padding(
-        padding: const EdgeInsets.only(top: GlassMetrics.space12),
-        child: NativeGlassField(
-          label: 'GIF 最大宽度（像素）',
-          errorText: _gifWidthError,
-          child: TextField(
-            key: const Key('gif-maximum-width'),
-            controller: _gifMaximumWidth,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(hintText: '不限制'),
-            onChanged: (text) => _session.edit(
-              () => settings.gifMaximumWidth = text.trim().isEmpty
-                  ? null
-                  : int.tryParse(text) ?? 0,
+      NativeGlassSettingRow(
+        title: 'GIF 最大宽度（像素）',
+        leading: const NativeGlassRowIcon(icon: LucideIcons.moveHorizontal),
+        caption: _gifWidthError,
+        captionColor: Theme.of(context).colorScheme.error,
+        child: SizedBox(
+          width: GlassMetrics.dropdownMinWidth,
+          child: Semantics(
+            label: 'GIF 最大宽度（像素）',
+            child: NativeGlassInputBox(
+              hasError: _gifWidthError != null,
+              child: TextField(
+                key: const Key('gif-maximum-width'),
+                controller: _gifMaximumWidth,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(hintText: '不限制'),
+                onChanged: (text) => _session.edit(
+                  () => settings.gifMaximumWidth = text.trim().isEmpty
+                      ? null
+                      : int.tryParse(text) ?? 0,
+                ),
+              ),
             ),
           ),
         ),

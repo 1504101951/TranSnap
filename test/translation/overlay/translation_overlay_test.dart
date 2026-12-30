@@ -230,14 +230,14 @@ void main() {
     expect(find.text('密码框中的文字不会被读取。'), findsOneWidget);
   });
 
-  testWidgets('原生材质的触发窗口高 32、按钮圆角 8、卡片圆角 18；其他材质的触发窗口与按钮同尺寸，两者圆角均为 8', (
+  testWidgets('原生材质的触发窗口高 32、按钮圆角 8、卡片圆角 14；其他材质的触发窗口与按钮同尺寸，两者圆角均为 8', (
     tester,
   ) async {
     addTearDown(() => GlassAppearance.current.value = const GlassAppearance());
     addTearDown(tester.view.reset);
     tester.view.devicePixelRatio = 1;
     for (final (material, window, trigger, card) in [
-      (GlassMaterials.native, const Size(72, 32), 8.0, 18.0),
+      (GlassMaterials.native, const Size(72, 32), 8.0, 14.0),
       (GlassMaterials.acrylic, const Size(72, 28), 8.0, 8.0),
       (GlassMaterials.opaque, const Size(72, 28), 8.0, 8.0),
     ]) {
@@ -536,6 +536,7 @@ void main() {
     setTestWindowSize(tester, const Size(720, 420));
     await tester.pumpWidget(
       MaterialApp(
+        theme: NativeGlassTheme.data(Brightness.light),
         home: TranslationOverlay(
           session: session,
           onActivate: session.activate,
@@ -591,7 +592,7 @@ void main() {
 
     for (final (source, sourceLanguage, definition, readingText) in [
       ('Hello', 'en', null, '你好'),
-      ('pot', 'en', 'pot | BrE pɒt | A. noun ① 锅 guō', '词典'),
+      ('pot', 'en', 'pot | BrE pɒt | A. noun ① 锅 guō', 'A. noun'),
       ('今天天气很好', 'zh-CN', null, '今天天气很好'),
     ]) {
       final session = SelectionSession(
@@ -626,11 +627,14 @@ void main() {
       tester.getTopLeft(find.text('Hello')).dx,
       lessThan(tester.getTopLeft(find.text('你好')).dx),
     );
-    expect(TranslationOverlay.cardSize, const Size(720, 420));
+    expect(find.text('原文'), findsNothing);
+    expect(find.text('译文'), findsNothing);
+    expect(find.bySemanticsLabel('原文'), findsOneWidget);
+    expect(find.bySemanticsLabel('译文'), findsOneWidget);
     expect(tester.widget<Text>(find.text('Hello')).style!.fontSize, 15);
-    expect(tester.widget<Text>(find.text('你好')).textSpan!.style!.fontSize, 16);
-    expect(tester.getTopLeft(find.text('Hello')), const Offset(22, 78));
-    expect(tester.getTopLeft(find.text('你好')), const Offset(378, 78));
+    expect(tester.widget<Text>(find.text('你好')).textSpan!.style!.fontSize, 20);
+    expect(tester.getTopLeft(find.text('Hello')), const Offset(22, 54));
+    expect(tester.getTopLeft(find.text('你好')), const Offset(378, 54));
     BoxDecoration sourceDecoration(int index) =>
         tester
                 .widget<Container>(
@@ -720,6 +724,7 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
+        theme: NativeGlassTheme.data(Brightness.light),
         home: Material(
           child: Center(child: SizedBox(width: 480, child: titleBar)),
         ),
@@ -771,7 +776,7 @@ void main() {
   });
 
   testWidgets(
-    '查到词典：左栏 264pt 上原文下译文 26pt 半粗，右侧阅读面为词典；复制朗读在左栏底部，生词本在词典栏名行（#134、#67）',
+    '查到词典：左栏 264pt 上原文下译文 26pt 半粗，右侧阅读面为词典；复制朗读在左栏底部，词典操作也在底部（#134、#67）',
     (tester) async {
       final session = SelectionSession(
         provider: _Provider(),
@@ -801,7 +806,11 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(EditableText), findsNothing);
-      final dictionaryX = tester.getTopLeft(find.text('词典')).dx;
+      expect(find.text('词典'), findsNothing);
+      expect(find.bySemanticsLabel('词典'), findsOneWidget);
+      final dictionaryX = tester
+          .getTopLeft(find.byType(DictionaryDefinitionView))
+          .dx;
       expect(source.dx, 8 + 14);
       expect(dictionaryX, 8 + 264 + 8 + 14);
       expect(find.text('原文'), findsNothing);
@@ -813,12 +822,12 @@ void main() {
         ),
       );
       expect(visible('复制原文').center.dy, lessThan(translated.dy));
-      expect(visible('复制译文').bottom, 420 - 8 - 8);
+      expect(visible('复制译文').bottom, visible('复制词典').bottom);
       expect(
         visible('复制译文').left + (28 - 15) / 2,
         moreOrLessEquals(translated.dx, epsilon: 0.01),
       );
-      expect(visible('复制词典').right, 720 - 8 - 14);
+      expect(visible('加入生词本').left + (28 - 15) / 2, dictionaryX);
       expect(visible('加入生词本').right + 4, visible('复制词典').left);
       expect(find.byKey(const ValueKey('card-vocabulary')), findsOneWidget);
       expect(find.byTooltip('加入生词本'), findsOneWidget);
@@ -857,7 +866,7 @@ void main() {
     expect(find.byKey(const ValueKey('card-copy-source')), findsNothing);
     expect(find.byKey(const ValueKey('card-speak-source')), findsNothing);
     expect(find.text('今天天气很好'), findsOneWidget);
-    expect(tester.widget<Text>(find.text('今天天气很好')).style!.fontSize, 16);
+    expect(tester.widget<Text>(find.text('今天天气很好')).style!.fontSize, 20);
   });
 
   testWidgets('卡片服务菜单：翻译模式列出全部服务，润色模式只列模型服务与当前服务（#100）', (tester) async {
@@ -1157,6 +1166,7 @@ void main() {
     WidgetTester tester,
     List<TranslationPair> pairs, {
     TranslationPhase phase = TranslationPhase.completed,
+    ValueChanged<Size>? onWindowSize,
   }) async {
     setTestWindowSize(tester, const Size(720, 420));
     final session = SelectionSession(
@@ -1176,6 +1186,7 @@ void main() {
         theme: NativeGlassTheme.data(Brightness.light),
         home: TranslationOverlay(
           session: session,
+          onWindowSize: onWindowSize,
           onActivate: () {},
           onDismiss: () {},
           onDrag: () {},
@@ -1206,6 +1217,59 @@ void main() {
           ? TranslationPair('source $i\nsecond\nthird', '第 $i 段')
           : TranslationPair('source $i', '第 $i 段\n第二行\n第三行'),
   ];
+
+  testWidgets('按排版高度确定卡片尺寸，40 个字素仍为短译文，流式超过 40 后锁定普通字号与已达到的高度', (tester) async {
+    late Size size;
+    final session = await pumpPairs(tester, [
+      const TranslationPair('hello', '你好'),
+    ], onWindowSize: (value) => size = value);
+    expect(size, const Size(720, 148));
+    TextStyle style(String text) =>
+        tester.widget<Text>(find.text(text)).textSpan!.style!;
+    expect(style('你好').fontWeight, FontWeight.w500);
+    Future<void> update(
+      String text, {
+      TranslationPhase phase = TranslationPhase.translating,
+      String source = 'hello',
+    }) async {
+      session.snapshot = TranslationSnapshot(
+        phase: phase,
+        sourceText: source,
+        translatedText: text,
+      );
+      session.notifyListeners();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+    }
+
+    final forty = '译' * 39 + '👨‍👩‍👧';
+    await update(forty);
+    expect(style(forty).fontSize, 20);
+    expect(style(forty).height, 30 / 20);
+    final before = size.height;
+    final textHeight = tester.getSize(find.text(forty)).height;
+    expect(before, (44 + 10 + textHeight + 8 + 28 + 8 + 8).ceilToDouble());
+    expect(before, inExclusiveRange(148, 420));
+    final fortyOne = '$forty文';
+    await update(fortyOne);
+    expect(style(fortyOne).fontSize, 16);
+    expect(style(fortyOne).height, 26 / 16);
+    expect(size.height, greaterThanOrEqualTo(before));
+    await update('文' * 480);
+    expect(size, const Size(720, 420));
+    await update('短');
+    expect(size.height, 420);
+    expect(style('短').fontSize, 16);
+    await update('短', phase: TranslationPhase.completed);
+    expect(size.height, 148);
+    expect(style('短').fontSize, 16);
+    await update('短', source: 'word ' * 300);
+    expect(size.height, 420);
+    expect(style('短').fontSize, 20);
+    await update('一\n二', phase: TranslationPhase.completed);
+    expect(style('一\n二').fontSize, 16);
+  });
 
   testWidgets('多段对照时每段原文与译文顶部对齐，滚动后仍对齐（#134）', (tester) async {
     await pumpPairs(tester, uneven);
@@ -1252,7 +1316,7 @@ void main() {
     expect(controller(tester, 'source').offset, 0);
   });
 
-  testWidgets('变形途中卡片仍按 720×420 排版，外壳圆角随窗口高度在 8 与 18 之间（#67）', (tester) async {
+  testWidgets('变形途中卡片仍按 720×420 排版，外壳圆角随窗口高度在 8 与 14 之间（#67）', (tester) async {
     await pumpPairs(tester, uneven);
     final titleBar = find.byKey(const ValueKey('result-drag-area'));
     final settled = tester.getSize(titleBar);
@@ -1267,7 +1331,7 @@ void main() {
     expect(
       ((shell.decoration as ShapeDecoration).shape as RoundedSuperellipseBorder)
           .borderRadius,
-      BorderRadius.circular(13),
+      BorderRadius.circular(11),
     );
   });
 

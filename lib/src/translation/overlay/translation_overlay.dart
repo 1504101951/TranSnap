@@ -48,6 +48,7 @@ class TranslationOverlay extends StatefulWidget {
     this.replaceFailure,
     this.onAddModelService,
     this.onOpenCodeLink,
+    this.onWindowSize,
     this.onCollapse,
     this.onExpand,
     this.speakingSource,
@@ -63,6 +64,7 @@ class TranslationOverlay extends StatefulWidget {
   final VoidCallback onDismiss;
   final VoidCallback onDrag;
   final Future<bool> Function(String url)? onOpenCodeLink;
+  final ValueChanged<Size>? onWindowSize;
   final VoidCallback? onCollapse;
   final VoidCallback? onExpand;
   final ValueChanged<TextMode> onMode;
@@ -89,7 +91,8 @@ class TranslationOverlay extends StatefulWidget {
     TextMode.explain: '解释',
   };
 
-  static const cardSize = Size(720, 420);
+  static const minimumCardSize = Size(720, 148);
+  static const maximumCardHeight = 420.0;
   static const autoLanguage = 'auto';
 
   static const sourceStyle = TextStyle(
@@ -103,7 +106,6 @@ class TranslationOverlay extends StatefulWidget {
   static const wordStyle = TextStyle(
     fontSize: GlassMetrics.wordFont,
     height: 34 / GlassMetrics.wordFont,
-    fontWeight: FontWeight.w600,
   );
 
   @override
@@ -135,6 +137,10 @@ class _TranslationOverlayState extends State<TranslationOverlay>
   final Map<String, int> _copyTriggers = {};
   final ScrollController _sourceScroll = ScrollController();
   final ScrollController _resultScroll = ScrollController();
+  final _leftContent = GlobalKey();
+  final _rightContent = GlobalKey();
+  Size _cardSize = TranslationOverlay.minimumCardSize;
+  bool _exceededShortLimit = false;
   bool _alignPairs = false;
   bool _linkingScroll = false;
 
@@ -192,6 +198,17 @@ class _TranslationOverlayState extends State<TranslationOverlay>
     final phase = widget.session.snapshot.phase;
     final id = widget.session.sessionId;
     _syncMorph(animate: animate && _lastSessionId == id);
+    if (_lastSessionId != id ||
+        (phase == TranslationPhase.translating && _lastPhase != phase)) {
+      _cardSize = TranslationOverlay.minimumCardSize;
+      _exceededShortLimit = false;
+    }
+    final text = widget.session.sourceIsTarget
+        ? widget.session.snapshot.sourceText
+        : widget.session.snapshot.translatedText;
+    if (!_exceededShortLimit && text.length > 40) {
+      _exceededShortLimit = text.characters.skip(40).isNotEmpty;
+    }
     if (_lastSessionId != id || phase == TranslationPhase.idle) {
       _codeFeedback = null;
       _lastSessionId = id;
@@ -229,7 +246,8 @@ class _TranslationOverlayState extends State<TranslationOverlay>
     final dark = Theme.of(context).brightness == Brightness.dark;
     final appearance = GlassAppearance.current.value;
     final expanded = _expanded;
-    final extent = TranslationOverlay.cardSize;
+    final extent = _cardSize;
+    final scale = math.max(1.0, window.width / extent.width);
     final triggerHeight = TranslationOverlay.triggerWindowSize.height;
     final growth =
         ((window.height - triggerHeight) / (extent.height - triggerHeight))
@@ -327,8 +345,8 @@ class _TranslationOverlayState extends State<TranslationOverlay>
                         Positioned(
                           left: 0,
                           top: 0,
-                          width: math.max(window.width, extent.width),
-                          height: math.max(window.height, extent.height),
+                          width: extent.width * scale,
+                          height: extent.height * scale,
                           child: Visibility(
                             visible: _cardReveal.value > 0,
                             maintainState: true,
@@ -404,8 +422,36 @@ class _TranslationOverlayState extends State<TranslationOverlay>
     );
   }
 
+  void _measureCard(TranslationSnapshot snapshot) {
+    if (!mounted || widget.session.snapshot != snapshot) return;
+    final left = _leftContent.currentContext;
+    if (left == null) return;
+    final right = _rightContent.currentContext;
+    double heightFor(BuildContext content) =>
+        _cardSize.height -
+        Scrollable.of(content).position.viewportDimension +
+        content.size!.height;
+    final natural = right == null
+        ? heightFor(left)
+        : math.max(heightFor(left), heightFor(right));
+    final minimum = snapshot.phase == TranslationPhase.translating
+        ? _cardSize.height
+        : TranslationOverlay.minimumCardSize.height;
+    final height = natural.ceilToDouble().clamp(
+      minimum,
+      TranslationOverlay.maximumCardHeight,
+    );
+    if (_cardSize.height != height) {
+      setState(() => _cardSize = Size(_cardSize.width, height));
+    }
+    widget.onWindowSize?.call(
+      _expanded ? _cardSize : TranslationOverlay.triggerWindowSize,
+    );
+  }
+
   Widget _cardBody(BuildContext context, Readings? readings) {
     final snap = widget.session.snapshot;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measureCard(snap));
     final definition = widget.session.definition;
     final pairs = snap.pairs.isEmpty
         ? [TranslationPair(snap.sourceText, snap.translatedText)]
@@ -449,18 +495,31 @@ class _TranslationOverlayState extends State<TranslationOverlay>
         definition == null &&
         !sourceOnly &&
         snap.translatedText.isNotEmpty;
+    final resultText = sourceOnly ? snap.sourceText : snap.translatedText;
+    final short =
+        pairs.length == 1 &&
+        !_exceededShortLimit &&
+        !resultText.contains(RegExp(r'[\r\n]'));
+    final textTheme = Theme.of(context).textTheme;
+    final sentence = short
+        ? TextStyle(
+            fontSize: GlassMetrics.shortSentenceFont,
+            height: 30 / GlassMetrics.shortSentenceFont,
+            fontWeight: textTheme.labelLarge!.fontWeight,
+          )
+        : TranslationOverlay.sentenceStyle;
     final sourceStyle = _paragraphStyle(
       translated: false,
-      style: sourceOnly
-          ? TranslationOverlay.sentenceStyle
-          : TranslationOverlay.sourceStyle,
+      style: sourceOnly ? sentence : TranslationOverlay.sourceStyle,
       lead: sourceOnly,
     );
     final resultStyle = _paragraphStyle(
       translated: true,
       style: definition == null
-          ? TranslationOverlay.sentenceStyle
-          : TranslationOverlay.wordStyle,
+          ? sentence
+          : TranslationOverlay.wordStyle.copyWith(
+              fontWeight: textTheme.titleMedium!.fontWeight,
+            ),
     );
     ReadingText annotated(String text, TextStyle style, bool translated) =>
         ReadingText(
@@ -490,6 +549,7 @@ class _TranslationOverlayState extends State<TranslationOverlay>
                   SelectionArea(
                     child: MarkdownView(
                       source: snap.translatedText,
+                      bodyStyle: resultStyle,
                       textBuilder: (text, style) =>
                           annotated(text, style, true).build(),
                     ),
@@ -521,7 +581,11 @@ class _TranslationOverlayState extends State<TranslationOverlay>
           : MotionMetrics.skeletonFadeDuration,
       layoutBuilder: (current, previous) => Stack(
         alignment: Alignment.topLeft,
-        children: [...previous, ?current],
+        children: [
+          for (final child in previous)
+            Positioned(left: 0, right: 0, top: 0, child: child),
+          ?current,
+        ],
       ),
       child: KeyedSubtree(key: ValueKey(skeleton), child: resultBody(heights)),
     );
@@ -549,6 +613,7 @@ class _TranslationOverlayState extends State<TranslationOverlay>
                 if (!codesOnly)
                   MarkdownView(
                     source: snap.sourceText,
+                    bodyStyle: sourceStyle,
                     textBuilder: (text, style) =>
                         annotated(text, style, false).build(),
                   ),
@@ -628,6 +693,9 @@ class _TranslationOverlayState extends State<TranslationOverlay>
         SizedBox(
           width: GlassMetrics.cardWordPaneWidth,
           child: _pane(
+            title: '原文',
+            contentKey: _leftContent,
+            scrollController: _sourceScroll,
             body: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -645,25 +713,27 @@ class _TranslationOverlayState extends State<TranslationOverlay>
                   ],
                 ),
                 Padding(
-                  padding: const EdgeInsets.only(
-                    top: GlassMetrics.space4 - _hitOutset,
-                    right: _hitOutset,
+                  padding: const EdgeInsets.only(top: GlassMetrics.space4),
+                  child: Semantics(
+                    container: true,
+                    label: resultLabel,
+                    child: revealedResult(),
                   ),
-                  child: revealedResult(),
                 ),
               ],
             ),
             footerActions: resultActions,
-            scrollController: _resultScroll,
           ),
         ),
         Expanded(
           child: _pane(
             title: '词典',
+            contentKey: _rightContent,
+            scrollController: _resultScroll,
             faceRadius: faceRadius,
             body: DictionaryDefinitionView(definition: definition),
-            headerActions: [
-              if (snap.phase == TranslationPhase.completed)
+            footerActions: [
+              if (snap.phase == TranslationPhase.completed) ...[
                 GlassIconButton(
                   key: const ValueKey('card-vocabulary'),
                   tooltip: widget.session.savedToVocabulary
@@ -677,14 +747,15 @@ class _TranslationOverlayState extends State<TranslationOverlay>
                       ? null
                       : widget.onAddVocabulary,
                 ),
-              GlassIconButton(
-                tooltip: '复制词典',
-                icon: CopyConfirmIcon(
-                  trigger: _copyTriggers['dictionary'] ?? 0,
-                  size: GlassMetrics.iconButtonIcon,
+                GlassIconButton(
+                  tooltip: '复制词典',
+                  icon: CopyConfirmIcon(
+                    trigger: _copyTriggers['dictionary'] ?? 0,
+                    size: GlassMetrics.iconButtonIcon,
+                  ),
+                  onPressed: () => _copy('dictionary', definition),
                 ),
-                onPressed: () => _copy('dictionary', definition),
-              ),
+              ],
             ],
           ),
         ),
@@ -713,6 +784,7 @@ class _TranslationOverlayState extends State<TranslationOverlay>
                   Expanded(
                     child: _pane(
                       title: '原文',
+                      contentKey: _leftContent,
                       faceRadius: sourceOnly ? faceRadius : null,
                       body: sourceBody(heights),
                       footerActions: codesOnly ? [] : sourceActions,
@@ -723,6 +795,7 @@ class _TranslationOverlayState extends State<TranslationOverlay>
                     Expanded(
                       child: _pane(
                         title: resultLabel,
+                        contentKey: _rightContent,
                         faceRadius: faceRadius,
                         body: revealedResult(heights),
                         footerActions: resultActions,
@@ -745,12 +818,15 @@ class _TranslationOverlayState extends State<TranslationOverlay>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (codesOnly)
-              Align(
-                alignment: Alignment.centerRight,
-                child: GlassIconButton(
-                  tooltip: '关闭',
-                  onPressed: widget.onDismiss,
-                  icon: const LineIcon(LucideIcons.x),
+              SizedBox(
+                height: GlassMetrics.rowHeight,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: GlassIconButton(
+                    tooltip: '关闭',
+                    onPressed: widget.onDismiss,
+                    icon: const LineIcon(LucideIcons.x),
+                  ),
                 ),
               )
             else
@@ -858,61 +934,52 @@ class _TranslationOverlayState extends State<TranslationOverlay>
   };
 
   Widget _pane({
+    required String title,
+    required GlobalKey contentKey,
     required Widget body,
-    String? title,
+    required List<Widget> footerActions,
+    required ScrollController scrollController,
     double? faceRadius,
-    List<Widget> headerActions = const [],
-    List<Widget> footerActions = const [],
-    ScrollController? scrollController,
   }) {
     const paddingX = GlassMetrics.cardPanePaddingX;
-    final titleOnly = headerActions.isEmpty;
-    final scrollView = SingleChildScrollView(
-      controller: scrollController,
-      primary: false,
-      padding: EdgeInsets.only(
-        left: paddingX,
-        top: title == null ? GlassMetrics.cardPaneTop - _hitOutset : 0,
-        right: title == null ? paddingX - _hitOutset : paddingX,
-        bottom: footerActions.isEmpty ? GlassMetrics.cardPaneBottom : 0,
-      ),
-      child: body,
-    );
-    final column = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (title != null)
-          Padding(
-            padding: EdgeInsets.only(
-              left: paddingX,
-              top: GlassMetrics.cardPaneTop - (titleOnly ? 0 : _hitOutset),
-              right: paddingX - (titleOnly ? 0 : _hitOutset),
-            ),
-            child: SizedBox(
-              height: titleOnly
-                  ? GlassMetrics.cardPaneTitle
-                  : GlassMetrics.hitSize,
-              child: Row(
-                children: [
-                  Expanded(child: GlassText.caption(title)),
-                  ...headerActions,
-                ],
+    final column = Semantics(
+      label: title,
+      container: true,
+      explicitChildNodes: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              controller: scrollController,
+              primary: false,
+              child: Padding(
+                key: contentKey,
+                padding: const EdgeInsets.fromLTRB(
+                  paddingX,
+                  GlassMetrics.cardPaneTop,
+                  paddingX,
+                  0,
+                ),
+                child: body,
               ),
             ),
           ),
-        Expanded(child: scrollView),
-        if (footerActions.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(
-              left:
-                  paddingX -
-                  (GlassMetrics.hitSize - GlassMetrics.iconButtonIcon) / 2,
-              top: GlassMetrics.space8 - _hitOutset,
-              bottom: GlassMetrics.cardPaneBottom - _hitOutset,
+          if (footerActions.isEmpty)
+            const SizedBox(height: GlassMetrics.cardPaneBottom)
+          else
+            Padding(
+              padding: const EdgeInsets.only(
+                left:
+                    paddingX -
+                    (GlassMetrics.hitSize - GlassMetrics.iconButtonIcon) / 2,
+                top: GlassMetrics.space8 - _hitOutset,
+                bottom: GlassMetrics.cardPaneBottom - _hitOutset,
+              ),
+              child: Row(children: footerActions),
             ),
-            child: Row(children: footerActions),
-          ),
-      ],
+        ],
+      ),
     );
     if (faceRadius == null) return column;
     final dark = Theme.of(context).brightness == Brightness.dark;

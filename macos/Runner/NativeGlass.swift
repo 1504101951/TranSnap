@@ -61,6 +61,7 @@ final class NativeGlassFactory: NSObject, FlutterPlatformViewFactory {
                 AppConstants.fontFamiliesKey: AppFonts.sharedFamilies,
                 AppConstants.fontStateKey: fontState,
                 AppConstants.glassMaterialKey: AppConstants.glassMaterialNative,
+                AppConstants.highContrastKey: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast,
                 AppConstants.prefersOpaqueGlassKey: prefersOpaqueGlass]
     }
 
@@ -175,7 +176,7 @@ final class NativeGlassFactory: NSObject, FlutterPlatformViewFactory {
         guard let parameters = args as? [String: Any],
               let radius = parameters["cornerRadius"] as? NSNumber,
               let brightness = parameters["brightness"] as? String,
-              let highContrast = parameters["highContrast"] as? Bool,
+              let highContrast = parameters[AppConstants.highContrastKey] as? Bool,
               let windowTint = parameters[AppConstants.windowTintKey] as? Bool else {
             preconditionFailure("NativeGlass requires cornerRadius, brightness, highContrast and windowTint")
         }

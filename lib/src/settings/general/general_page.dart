@@ -43,7 +43,6 @@ extension _GeneralPage on _SettingsPageState {
     if (_has(PlatformCapability.permissions) ||
         _has(PlatformCapability.appleTranslation))
       NativeGlassGroup(
-        title: '权限',
         children: [
           if (_has(PlatformCapability.permissions)) ...[
             NativeGlassSettingRow(

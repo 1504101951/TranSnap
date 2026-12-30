@@ -240,7 +240,7 @@ class RunnerTests: XCTestCase {
             var arguments: [String: Any] = [
                 "cornerRadius": AppConstants.overlayCardCornerRadius,
                 "brightness": dark ? AppConstants.appearanceDark : AppConstants.appearanceLight,
-                "highContrast": false,
+                AppConstants.highContrastKey: false,
                 AppConstants.windowTintKey: true,
             ]
             let container = try XCTUnwrap(factory.create(withViewIdentifier: 0, arguments: arguments) as? NativeWindowGlassView)
@@ -1219,6 +1219,8 @@ class RunnerTests: XCTestCase {
         }
         AppPreferences.store.removeObject(forKey: AppConstants.preferencesKey)
         let snapshot = NativeGlassFactory.appearanceSnapshot()
+        XCTAssertEqual(snapshot[AppConstants.highContrastKey] as? Bool, NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)
+        XCTAssertEqual(snapshot[AppConstants.prefersOpaqueGlassKey] as? Bool, NativeGlassFactory.prefersOpaqueGlass)
         for key in [AppConstants.accentLightKey, AppConstants.accentDarkKey] {
             let argb = snapshot[key] as? Int
             XCTAssertNotNil(argb)
@@ -1281,6 +1283,20 @@ class RunnerTests: XCTestCase {
         XCTAssertFalse(panel.canBecomeKey)
         XCTAssertFalse(panel.canBecomeMain)
         XCTAssertTrue(panel.styleMask.contains(.nonactivatingPanel))
+    }
+
+    func testOverlayContentResizeUsesCubicEaseOutAndKeepsTopLeft() {
+        let small = NSRect(x: 50, y: 452, width: 720, height: 148)
+        let large = NSRect(x: 50, y: 180, width: 720, height: 420)
+        for (from, to) in [(small, large), (large, small)] {
+            let morph = OverlayMorph(from: from, to: to)
+            XCTAssertEqual(morph.duration, 0.16)
+            let middle = morph.frame(elapsed: 0.08)
+            XCTAssertEqual(middle.height, from.height + (to.height - from.height) * 0.875)
+            XCTAssertEqual(middle.maxY, 600)
+            XCTAssertEqual(middle.minX, 50)
+            XCTAssertEqual(morph.frame(elapsed: 0.16), to)
+        }
     }
 
     func testOverlayMorphKeepsTopLeftOvershootsOnlyWhenExpandingAndEndsExactly() {
@@ -2242,12 +2258,18 @@ final class WindowStartupTests: XCTestCase {
         settings.show()
         settings.show()
         let window = try await visibleWindow(title: "权限")
+        let bounds = try XCTUnwrap(window.screen).visibleFrame
+        let minimum = NSSize(width: min(bounds.width, 760), height: min(bounds.height, 640))
+        XCTAssertEqual(window.minSize, minimum)
+        XCTAssertGreaterThanOrEqual(window.frame.width, minimum.width)
+        XCTAssertGreaterThanOrEqual(window.frame.height, minimum.height)
         let flutter = try XCTUnwrap(window.contentViewController?.children.first as? FlutterViewController)
         XCTAssertEqual(NSApp.windows.filter { $0.title == "权限" && $0.isVisible }.count, 1)
         window.close()
         XCTAssertFalse(window.isVisible)
         settings.show()
         let reopened = try await visibleWindow(title: "权限")
+        XCTAssertEqual(reopened.minSize, minimum)
         XCTAssertTrue(reopened === window)
         XCTAssertTrue((reopened.contentViewController?.children.first as? FlutterViewController)?.engine === flutter.engine)
         reopened.close()
@@ -2259,7 +2281,7 @@ final class WindowStartupTests: XCTestCase {
         try WindowTests.require()
         let title = "startup-lifecycle-test"
         let controller = AuxiliaryWindowController(engineName: "startup-lifecycle", entrypoint: AppConstants.historyEntrypoint,
-            title: title, size: NSSize(width: 560, height: 720), refreshMethod: AppConstants.historyChangedMethod)
+            title: title, size: NSSize(width: 560, height: 720))
         controller.routeRequest = Self.answerCapabilities
         defer { controller.close() }
         controller.show()
@@ -2272,7 +2294,6 @@ final class WindowStartupTests: XCTestCase {
         let window = try await visibleWindow(title: title)
         let flutter = try XCTUnwrap(window.contentViewController?.children.first as? FlutterViewController)
         XCTAssertEqual(NSApp.windows.filter { $0.title == title && $0.isVisible }.count, 1)
-        controller.refresh()
         controller.close()
         XCTAssertFalse(window.isVisible)
         controller.show()

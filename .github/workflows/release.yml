@@ -6,20 +6,48 @@ on:
       - "v*"
 
 permissions:
-  contents: write
+  actions: read
+  contents: read
 
 jobs:
-  windows-build:
-    uses: ./.github/workflows/windows.yml
-    permissions:
-      contents: read
-
-  macos:
-    runs-on: xcode-27
+  tag:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.verify.outputs.version }}
+      commit: ${{ steps.source.outputs.commit }}
     steps:
       - uses: actions/checkout@v5
-      - run: git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
-      - run: bash scripts/verify-release-tag.sh
+        id: source
+      - id: verify
+        run: bash scripts/verify-release-tag.sh
+
+  dart-check:
+    needs: tag
+    uses: ./.github/workflows/release-check.yml
+    with:
+      workflow: dart
+
+  macos-check:
+    needs: tag
+    uses: ./.github/workflows/release-check.yml
+    with:
+      workflow: macos
+
+  windows-check:
+    needs: tag
+    uses: ./.github/workflows/release-check.yml
+    with:
+      workflow: windows
+
+  macos:
+    needs: [tag, dart-check, macos-check]
+    permissions:
+      contents: write
+    runs-on: xcode-27
+    env:
+      VERSION: ${{ needs.tag.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -58,15 +86,18 @@ jobs:
         run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
 
   windows:
-    needs: windows-build
+    needs: [tag, dart-check, windows-check]
+    permissions:
+      contents: write
+      actions: read
     runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.tag.outputs.version }}
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v5
-      - run: git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
-      - run: bash scripts/verify-release-tag.sh
       - uses: subosito/flutter-action@v2
         with:
           channel: beta
@@ -75,7 +106,9 @@ jobs:
       - run: flutter pub get
       - uses: actions/download-artifact@v5
         with:
-          name: TranSnap-windows-installer-${{ github.sha }}
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.windows-check.outputs.run-id }}
+          name: TranSnap-windows-installer-${{ needs.tag.outputs.commit }}
           path: dist
       - run: cd dist && sha256sum -c TranSnap-Setup.exe.sha256
       - name: Sign Windows update and generate appcast

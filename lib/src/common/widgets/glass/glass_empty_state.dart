@@ -7,15 +7,17 @@ import 'native_glass.dart';
 class GlassEmptyState extends StatelessWidget {
   const GlassEmptyState({
     super.key,
-    required this.icon,
+    this.icon,
+    this.illustration,
     required this.title,
     this.prefix = '',
     this.shortcutTokens = const [],
     this.suffix = '',
     this.action,
-  });
+  }) : assert((icon == null) != (illustration == null));
 
-  final IconData icon;
+  final IconData? icon;
+  final Widget? illustration;
   final String title;
   final String prefix;
   final List<String> shortcutTokens;
@@ -35,8 +37,13 @@ class GlassEmptyState extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              LineIcon(icon, size: 32, color: colors.onSurfaceVariant),
-              const SizedBox(height: GlassMetrics.space8),
+              if (illustration case final picture?) ...[
+                picture,
+                const SizedBox(height: GlassMetrics.space24),
+              ] else ...[
+                LineIcon(icon, size: 32, color: colors.onSurfaceVariant),
+                const SizedBox(height: GlassMetrics.space8),
+              ],
               GlassText.sectionTitle(title, textAlign: TextAlign.center),
               const SizedBox(height: GlassMetrics.space8),
               if (shortcutTokens.isEmpty)
@@ -45,6 +52,8 @@ class GlassEmptyState extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: bodyStyle,
                 )
+              else if (prefix.isEmpty && suffix.isEmpty)
+                NativeGlassKeycaps(tokens: shortcutTokens)
               else
                 Text.rich(
                   TextSpan(

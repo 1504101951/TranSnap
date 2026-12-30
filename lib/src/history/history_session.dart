@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../common/constants/history.dart';
 import '../common/constants/protocol/method_names.dart';
 import '../common/constants/protocol/preference_keys.dart';
 import '../common/constants/protocol/shortcut_keys.dart';
@@ -10,8 +11,6 @@ import '../common/constants/settings_page.dart';
 import '../common/utils/shortcut_tokens.dart';
 import 'history_rules.dart';
 import 'translation/translation_history.dart';
-
-enum HistorySection { history, vocabulary, screenshots, meetings }
 
 typedef HistoryShortcutTokens = ({
   List<String> translate,
@@ -60,12 +59,10 @@ class HistorySession extends ChangeNotifier {
   String? _managementError;
   HistoryShortcutTokens? _shortcutTokens;
   HistorySection _section = HistorySection.history;
-  final Set<HistorySection> _visited = {HistorySection.history};
+  final _versions = {HistorySection.history: 0};
+  final _pending = <HistorySection>{};
   Timer? _searchDebounce;
   final Map<int, int> _copyTriggers = {};
-  int _changeVersion = 0;
-  int _recordingsVersion = 0;
-  int get recordingsVersion => _recordingsVersion;
 
   List<TranslationRecord> get items => _items;
   bool get loading => _loading;
@@ -82,9 +79,8 @@ class HistorySession extends ChangeNotifier {
   String? get managementError => _managementError;
   HistoryShortcutTokens? get shortcuts => _shortcutTokens;
   HistorySection get section => _section;
-  bool visited(HistorySection section) => _visited.contains(section);
+  int? version(HistorySection section) => _versions[section];
   int copyTrigger(int id) => _copyTriggers[id] ?? 0;
-  int get changeVersion => _changeVersion;
   bool get hasChoiceFilters =>
       HistoryRules.hasChoiceFilters(source: _source, from: _from, to: _to);
   bool get hasActiveFilters => HistoryRules.hasActiveFilters(
@@ -103,15 +99,28 @@ class HistorySession extends ChangeNotifier {
       selectSection(HistorySection.meetings);
       return;
     }
-    if (call.method == MethodNames.recordingsChanged) {
-      _recordingsVersion++;
-      _changed();
+    final changed = switch (call.method) {
+      MethodNames.recordingsChanged => HistorySection.meetings,
+      MethodNames.historyChanged => HistorySection.values.byName(
+        (call.arguments as Map)['section'] as String,
+      ),
+      _ => null,
+    };
+    if (changed == null || !_versions.containsKey(changed)) return;
+    if (changed != _section) {
+      _pending.add(changed);
       return;
     }
-    if (call.method != MethodNames.historyChanged) return;
-    _changeVersion += 1;
+    await _refreshSection(changed);
+  }
+
+  Future<void> _refreshSection(HistorySection section) async {
+    if (section == HistorySection.history) {
+      await refresh();
+      return;
+    }
+    _versions[section] = _versions[section]! + 1;
     _changed();
-    await refresh();
   }
 
   Future<void> loadShortcuts() async {
@@ -137,8 +146,12 @@ class HistorySession extends ChangeNotifier {
 
   void selectSection(HistorySection section) {
     _section = section;
-    _visited.add(section);
-    _changed();
+    _versions[section] ??= 0;
+    if (_pending.remove(section)) {
+      unawaited(_refreshSection(section));
+    } else {
+      _changed();
+    }
   }
 
   Future<void> loadMore({bool reset = false}) async {

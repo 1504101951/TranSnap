@@ -279,7 +279,8 @@ void main() {
         .maxScrollExtent;
     expect(maxScroll(), 0);
     await openSettingsPage(tester, '语言与服务');
-    expect(find.text('当翻译文本识别为主要语言时，会自动翻译成次要语言'), findsOneWidget);
+    expect(find.text('其他语言'), findsOneWidget);
+    expect(findLineIcon(LucideIcons.arrowRight), findsNWidgets(2));
     expect(maxScroll(), 0);
     await openSettingsPage(tester, '快捷键');
     expect(find.text('点击录制；录制完成后自动保存；检查系统保留组合和可识别的全局占用。'), findsNothing);

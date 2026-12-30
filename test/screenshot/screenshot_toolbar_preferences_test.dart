@@ -664,7 +664,7 @@ void main() {
       expect(find.text('系统优先'), findsNothing);
     });
 
-    testWidgets('没有选中工具时空格位只画虚线，不显示选中描边（#67）', (tester) async {
+    testWidgets('空格位使用浅色底，无描边，圆角为 9', (tester) async {
       await pumpEditor(tester, groupedToolbar());
       final box = tester.widget<DecoratedBox>(
         find
@@ -674,9 +674,12 @@ void main() {
             )
             .first,
       );
-      final shape =
-          (box.decoration as ShapeDecoration).shape
-              as RoundedSuperellipseBorder;
+      final decoration = box.decoration as ShapeDecoration;
+      final colors = Theme.of(
+        tester.element(find.byKey(const ValueKey('toolbar-slot-0-5'))),
+      ).colorScheme;
+      expect(decoration.color, colors.onSurface.withValues(alpha: 0.05));
+      final shape = decoration.shape as RoundedSuperellipseBorder;
       expect(shape.side, BorderSide.none);
       expect(shape.borderRadius, BorderRadius.circular(9));
     });
@@ -794,6 +797,44 @@ void main() {
       expect(
         saved().children[ScreenshotActions.crop],
         isNot(contains(ScreenshotActions.scrolling)),
+      );
+    });
+
+    testWidgets('图形子级面板可以隐藏和拖动排序，点击外部收起后保留编辑结果', (tester) async {
+      final saved = await pumpEditor(tester, ScreenshotToolbarPreferences());
+      final shapes = find.byKey(
+        const ValueKey('toolbar-favorite-cell-${ScreenshotActions.rect}'),
+      );
+      await tester.tap(shapes);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('隐藏圆形纯色填充'));
+      await tester.pumpAndSettle();
+      expect(saved().hiddenShapes, {ShapeVariant.filledCircle});
+      final handle = find.descendant(
+        of: find.byKey(const ValueKey(ShapeVariant.rectangle)),
+        matching: find.byType(ReorderableDragStartListener),
+      );
+      final arrow = find.byKey(const ValueKey(ShapeVariant.arrow));
+      await tester.timedDrag(
+        handle,
+        Offset(0, tester.getCenter(arrow).dy - tester.getCenter(handle).dy),
+        const Duration(milliseconds: 400),
+      );
+      await tester.pumpAndSettle();
+      expect(saved().shapeOrder.take(3), [
+        ShapeVariant.circle,
+        ShapeVariant.arrow,
+        ShapeVariant.rectangle,
+      ]);
+      await tester.tapAt(const Offset(10, 1100));
+      await tester.pumpAndSettle();
+      expect(find.text('图形的子级'), findsNothing);
+      await tester.tap(shapes);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('显示圆形纯色填充'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('箭头')).dy,
+        lessThan(tester.getTopLeft(find.text('矩形框')).dy),
       );
     });
 
@@ -1013,7 +1054,7 @@ void main() {
       (tester) async {
         final saved = await pumpEditor(tester, groupedToolbar());
         final digits = find.descendant(
-          of: find.byKey(const ValueKey('toolbar-favorite-digits')),
+          of: find.byKey(const ValueKey('toolbar-digits')),
           matching: find.byType(Text),
         );
         expect(
@@ -1059,7 +1100,7 @@ void main() {
         await drag(
           tester,
           'favorite-${ScreenshotActions.ocrCopy}',
-          find.byKey(const ValueKey('toolbar-favorite-digits')),
+          find.byKey(const ValueKey('toolbar-digits')),
         );
         expect(saved().favorites, afterMove);
 

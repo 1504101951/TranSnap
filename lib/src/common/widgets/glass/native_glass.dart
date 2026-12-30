@@ -115,7 +115,6 @@ class NativeGlassSurface extends StatelessWidget {
       return _buildButton(context, radius: radius, button: button);
     }
     final brightness = Theme.of(context).brightness;
-    final highContrast = MediaQuery.highContrastOf(context);
     final activeLayer = ModalRoute.isCurrentOf(context) != false;
     if (material &&
         context.dependOnInheritedWidgetOfExactType<_GlassMaterialScope>() !=
@@ -133,6 +132,7 @@ class NativeGlassSurface extends StatelessWidget {
       );
     }
     final appearance = GlassAppearance.of(context);
+    final highContrast = appearance.isHighContrast(context);
     final glass = ClipRSuperellipse(
       borderRadius: BorderRadius.circular(radius),
       child: Stack(
@@ -167,7 +167,7 @@ class NativeGlassSurface extends StatelessWidget {
                     creationParams: {
                       'cornerRadius': radius,
                       'brightness': brightness.name,
-                      'highContrast': highContrast,
+                      AppearanceKeys.highContrast: highContrast,
                       AppearanceKeys.windowTint: windowTint,
                     },
                     creationParamsCodec: const StandardMessageCodec(),
@@ -222,8 +222,8 @@ class NativeGlassSurface extends StatelessWidget {
           NativeGlassButtonFeedback(
             radius: radius,
             enabled: button.onPressed != null,
-            accentButton: button is FilledButton &&
-                button.style?.backgroundColor == null,
+            accentButton:
+                button is FilledButton && button.style?.backgroundColor == null,
             child: button is FilledButton
                 ? child
                 : DecoratedBox(
@@ -277,7 +277,8 @@ class _NativeGlassButtonFeedbackState extends State<NativeGlassButtonFeedback> {
     final accent = NativeGlassTheme.accentOf(context);
     final reduced = AppMotion.reduced(context);
     final active = widget.enabled && widget.hoverFeedback;
-    final accentHovered = active && widget.accentButton && _hovered && !_pressed;
+    final accentHovered =
+        active && widget.accentButton && _hovered && !_pressed;
     final hoverFill = accentHovered
         ? NativeGlassTheme.accentHoverFill(
             accent,

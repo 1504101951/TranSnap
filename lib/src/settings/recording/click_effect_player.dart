@@ -145,7 +145,7 @@ class _ClickEffectPlayerState extends State<ClickEffectPlayer>
       _timeline = _only == null
           ? frame.action.index * ClickEffectDemo.segmentSeconds
           : 0;
-      if (_reduced!) _start(once: true);
+      _start(once: _reduced!);
     });
     widget.onChanged(effect);
   }
@@ -175,8 +175,6 @@ class _ClickEffectPlayerState extends State<ClickEffectPlayer>
         borderRadius: BorderRadius.circular(GlassMetrics.controlRadius - 1),
       ),
     );
-    final accentFill = NativeGlassTheme.accentFillOf(context);
-    final onAccent = NativeGlassTheme.onAccentOf(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -192,7 +190,6 @@ class _ClickEffectPlayerState extends State<ClickEffectPlayer>
               action: frame.action,
               time: frame.time,
               dark: dark,
-              line: colors.onSurface.withValues(alpha: 0.10),
             ),
           ),
         ),
@@ -242,8 +239,8 @@ class _ClickEffectPlayerState extends State<ClickEffectPlayer>
                             ? colors.onSurface
                             : colors.onSurfaceVariant,
                         fontWeight: action == frame.action
-                            ? FontWeight.w600
-                            : FontWeight.w400,
+                            ? theme.textTheme.labelSmall!.fontWeight
+                            : theme.textTheme.bodyMedium!.fontWeight,
                       ),
                     ),
                   ],
@@ -253,37 +250,25 @@ class _ClickEffectPlayerState extends State<ClickEffectPlayer>
           ],
         ),
         const SizedBox(height: GlassMetrics.space8),
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: GlassMetrics.space4,
-          runSpacing: GlassMetrics.space4,
-          children: [
+        NativeGlassImageOptions<RecordingClickEffect>(
+          value: widget.effect,
+          options: {
             for (final effect in RecordingClickEffect.values)
               if (widget.systemEffect || effect != RecordingClickEffect.system)
-                TextButton(
-                  key: Key('click-effect-${effect.name}'),
-                  onPressed: () => _selectEffect(effect),
-                  style: buttonStyle(
-                    background: effect == widget.effect
-                        ? accentFill
-                        : quietFill,
-                    foreground: effect == widget.effect
-                        ? onAccent
-                        : colors.onSurface,
-                  ),
-                  child: Text(
-                    effect.label,
-                    style: label.copyWith(
-                      color: effect == widget.effect
-                          ? onAccent
-                          : colors.onSurface,
-                      fontWeight: effect == widget.effect
-                          ? FontWeight.w600
-                          : FontWeight.w400,
-                    ),
-                  ),
-                ),
-          ],
+                effect: effect.label,
+          },
+          size: const Size(66, 40),
+          preview: (effect) => CustomPaint(
+            key: Key('click-effect-${effect.name}'),
+            painter: _ClickEffectPainter(
+              effect: effect,
+              action: ClickDemoAction.left,
+              time: ClickEffectDemo.staticFrame,
+              dark: dark,
+              thumbnail: true,
+            ),
+          ),
+          onChanged: _selectEffect,
         ),
       ],
     );
@@ -296,14 +281,14 @@ class _ClickEffectPainter extends CustomPainter {
     required this.action,
     required this.time,
     required this.dark,
-    required this.line,
+    this.thumbnail = false,
   });
 
   final RecordingClickEffect effect;
   final ClickDemoAction action;
   final double time;
   final bool dark;
-  final Color line;
+  final bool thumbnail;
 
   static double _ease(double t) => 1 - math.pow(1 - t, 3).toDouble();
 
@@ -469,15 +454,15 @@ class _ClickEffectPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader = LinearGradient(
-          colors: dark
-              ? AppColors.recordingPreviewDark
-              : AppColors.recordingPreviewLight,
-        ).createShader(Offset.zero & size),
-    );
+    canvas.drawRect(Offset.zero & size, Paint()..color = AppColors.tray(dark));
+    if (thumbnail) {
+      canvas.save();
+      canvas.translate(w / 2, h / 2);
+      canvas.scale(0.65);
+      _click(canvas, Offset.zero, time - ClickEffectDemo.moveSeconds, false);
+      canvas.restore();
+      return;
+    }
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromLTWH(w * .26, h * .18, w * .48, h * .64),
@@ -485,7 +470,7 @@ class _ClickEffectPainter extends CustomPainter {
       ),
       Paint()..color = AppColors.face(dark).withValues(alpha: 0.9),
     );
-    final linePaint = Paint()..color = line;
+    final linePaint = Paint()..color = AppColors.hairline(dark);
     for (var i = 0; i < 4; i++) {
       canvas.drawRect(
         Rect.fromLTWH(w * .30, h * (.30 + i * .12), w * (.36 - i * .05), 5),
@@ -563,5 +548,5 @@ class _ClickEffectPainter extends CustomPainter {
       old.action != action ||
       old.time != time ||
       old.dark != dark ||
-      old.line != line;
+      old.thumbnail != thumbnail;
 }

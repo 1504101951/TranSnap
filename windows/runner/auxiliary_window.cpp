@@ -3,6 +3,7 @@
 #include <flutter/standard_method_codec.h>
 #include <flutter/method_result_functions.h>
 
+#include <algorithm>
 #include <optional>
 #include <utility>
 
@@ -11,6 +12,26 @@
 #include "protocol.h"
 #include "text_encoding.h"
 #include "windows_system.h"
+
+namespace {
+
+RECT SettingsFrame(HWND window, const AuxiliaryWindow::Options& options) {
+  const UINT dpi = ::GetDpiForWindow(window);
+  RECT frame{0, 0, ::MulDiv(static_cast<int>(options.width), static_cast<int>(dpi), 96),
+             ::MulDiv(static_cast<int>(options.height), static_cast<int>(dpi), 96)};
+  ::AdjustWindowRectExForDpi(&frame, WS_OVERLAPPEDWINDOW, FALSE, 0, dpi);
+  MONITORINFO monitor{};
+  monitor.cbSize = sizeof(monitor);
+  ::GetMonitorInfoW(::MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor);
+  const RECT& work = monitor.rcWork;
+  const LONG width = std::min(frame.right - frame.left, work.right - work.left);
+  const LONG height = std::min(frame.bottom - frame.top, work.bottom - work.top);
+  const LONG left = (work.left + work.right - width) / 2;
+  const LONG top = (work.top + work.bottom - height) / 2;
+  return {left, top, left + width, top + height};
+}
+
+}
 
 AuxiliaryWindow::AuxiliaryWindow(PlatformBridge& bridge, Options options)
     : bridge_(bridge), options_(std::move(options)) {}
@@ -45,6 +66,11 @@ bool AuxiliaryWindow::Open(const char* on_ready, flutter::EncodableValue argumen
 bool AuxiliaryWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {
     return false;
+  }
+  if (options_.entrypoint == protocol::kSettingsEntrypoint) {
+    const auto bounds = SettingsFrame(GetHandle(), options_);
+    ::SetWindowPos(GetHandle(), nullptr, bounds.left, bounds.top, bounds.right - bounds.left,
+                   bounds.bottom - bounds.top, SWP_NOACTIVATE | SWP_NOZORDER);
   }
   ready_ = false;
   alive_ = std::make_shared<char>();
@@ -220,6 +246,12 @@ LRESULT AuxiliaryWindow::MessageHandler(HWND hwnd, UINT const message,
   }
   if (message == WM_CLOSE && options_.close) {
     options_.close();
+    return 0;
+  }
+  if (message == WM_GETMINMAXINFO && options_.entrypoint == protocol::kSettingsEntrypoint) {
+    const auto bounds = SettingsFrame(hwnd, options_);
+    auto* limits = reinterpret_cast<MINMAXINFO*>(lparam);
+    limits->ptMinTrackSize = {bounds.right - bounds.left, bounds.bottom - bounds.top};
     return 0;
   }
   if (message == WM_GETMINMAXINFO && options_.minimum_width > 0 &&

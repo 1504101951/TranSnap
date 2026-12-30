@@ -33,6 +33,7 @@ class _VocabularyPageState extends State<VocabularyPage> {
   String? _loadError;
   String? _errorMessage;
   bool _loading = true;
+  int _generation = 0;
   bool _exporting = false;
   final Set<String> _deletingWords = {};
   final Map<String, int> _copyTriggers = {};
@@ -50,6 +51,7 @@ class _VocabularyPageState extends State<VocabularyPage> {
   }
 
   Future<void> _load() async {
+    final current = ++_generation;
     setState(() {
       _loading = true;
       if (_entries == null) _loadError = null;
@@ -58,14 +60,14 @@ class _VocabularyPageState extends State<VocabularyPage> {
       final rows = await widget.channel.invokeListMethod<Map<Object?, Object?>>(
         DartEngineMethodNames.vocabularyList,
       );
-      if (!mounted) return;
+      if (!mounted || current != _generation) return;
       setState(() {
         _entries = (rows ?? const []).map(VocabularyEntry.fromMap).toList();
         _loading = false;
         _loadError = null;
       });
     } on PlatformException catch (error) {
-      if (!mounted) return;
+      if (!mounted || current != _generation) return;
       final reason = error.message ?? '无法读取生词本';
       setState(() {
         _loading = false;
@@ -93,9 +95,10 @@ class _VocabularyPageState extends State<VocabularyPage> {
       _errorMessage = null;
     });
     try {
-      await widget.channel.invokeMethod<void>(DartEngineMethodNames.deleteVocabulary, {
-        'word': word,
-      });
+      await widget.channel.invokeMethod<void>(
+        DartEngineMethodNames.deleteVocabulary,
+        {'word': word},
+      );
       if (!mounted) return;
       await _load();
     } on PlatformException catch (error) {
@@ -155,14 +158,15 @@ class _VocabularyPageState extends State<VocabularyPage> {
     final deleting = _deletingWords.contains(entry.word);
     return HistoryHoverRow(
       key: ValueKey('vocabulary-${entry.word}'),
-      builder: (context, showActions) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      builder: (context, showActions) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 2,
+              children: [
+                Text(
                   entry.word,
                   style: TextStyle(
                     fontSize: GlassMetrics.itemFont,
@@ -170,72 +174,49 @@ class _VocabularyPageState extends State<VocabularyPage> {
                     color: colors.onSurface,
                   ),
                 ),
-              ),
-              const SizedBox(width: GlassMetrics.space12),
-              Text(
-                dateText(date),
-                style: TextStyle(
-                  fontSize: GlassMetrics.microFont,
-                  height: 16 / GlassMetrics.microFont,
-                  color: AppColors.onSurfaceTertiary(
-                    Theme.of(context).brightness == Brightness.dark,
+                if (entry.translation.trim().isNotEmpty)
+                  SelectableText(
+                    entry.translation,
+                    style: GlassTextStyles.caption(context),
                   ),
-                ),
-              ),
-            ],
+                if (entry.definition.trim().isNotEmpty)
+                  DictionaryDefinitionView(definition: entry.definition),
+              ],
+            ),
           ),
-          const SizedBox(height: GlassMetrics.space4),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: Container(
-                  constraints: const BoxConstraints(
-                    minHeight: GlassMetrics.hitSize,
-                  ),
-                  alignment: Alignment.topLeft,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (entry.translation.trim().isNotEmpty)
-                        SelectableText(
-                          entry.translation,
-                          style: GlassTextStyles.caption(context),
-                        ),
-                      if (entry.definition.trim().isNotEmpty) ...[
-                        if (entry.translation.trim().isNotEmpty)
-                          const SizedBox(height: GlassMetrics.space4),
-                        DictionaryDefinitionView(definition: entry.definition),
-                      ],
-                    ],
-                  ),
+          const SizedBox(width: GlassMetrics.space12),
+          HistoryHoverActions(
+            visible: showActions,
+            metadata: Text(
+              dateText(date),
+              style: TextStyle(
+                fontSize: GlassMetrics.microFont,
+                height: 16 / GlassMetrics.microFont,
+                color: AppColors.onSurfaceTertiary(
+                  Theme.of(context).brightness == Brightness.dark,
                 ),
               ),
-              const SizedBox(width: GlassMetrics.space8),
-              HistoryHoverActions(
-                visible: showActions,
-                child: GlassIconActions(
-                  children: [
-                    HistoryHoverIconButton(
-                      tooltip: '复制生词',
-                      semanticsLabel: '复制生词 ${entry.word}',
-                      onPressed: () => _copyEntry(entry),
-                      icon: CopyConfirmIcon(
-                        trigger: _copyTriggers[entry.word] ?? 0,
-                        size: GlassMetrics.iconButtonIcon,
-                      ),
-                    ),
-                    HistoryHoverIconButton(
-                      tooltip: '删除生词',
-                      semanticsLabel: '删除生词 ${entry.word}',
-                      busy: deleting,
-                      onPressed: deleting ? null : () => _delete(entry.word),
-                      icon: const LineIcon(LucideIcons.trash2),
-                    ),
-                  ],
+            ),
+            child: GlassIconActions(
+              children: [
+                HistoryHoverIconButton(
+                  tooltip: '复制生词',
+                  semanticsLabel: '复制生词 ${entry.word}',
+                  onPressed: () => _copyEntry(entry),
+                  icon: CopyConfirmIcon(
+                    trigger: _copyTriggers[entry.word] ?? 0,
+                    size: GlassMetrics.iconButtonIcon,
+                  ),
                 ),
-              ),
-            ],
+                HistoryHoverIconButton(
+                  tooltip: '删除生词',
+                  semanticsLabel: '删除生词 ${entry.word}',
+                  busy: deleting,
+                  onPressed: deleting ? null : () => _delete(entry.word),
+                  icon: const LineIcon(LucideIcons.trash2),
+                ),
+              ],
+            ),
           ),
         ],
       ),

@@ -71,6 +71,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
   late ScreenshotToolbarPreferences _value = widget.value;
   String? _error;
 
+  final _childrenMenu = MenuController();
   String? _selected;
   String? _hovered;
 
@@ -179,8 +180,8 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
     _submitIfChanged(ToolbarEdits.appendChild(_value, chosen, parent));
   }
 
-  Widget _digitsRow(BuildContext context, Key key) => Row(
-    key: key,
+  Widget _digitsRow(BuildContext context) => Row(
+    key: const ValueKey('toolbar-digits'),
     children: [
       const SizedBox(
         width:
@@ -219,7 +220,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: ScreenshotToolbarEditor.rowGap,
       children: [
-        _digitsRow(context, const ValueKey('toolbar-favorite-digits')),
+        _digitsRow(context),
         Row(
           children: [
             SizedBox(
@@ -271,8 +272,8 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
       destructive: true,
     );
     if (!confirmed || !mounted) return;
+    _childrenMenu.close();
     _submit(ScreenshotToolbarPreferences());
-    setState(() => _selected = null);
   }
 
   void _moveColumn(int from, int to) {
@@ -289,69 +290,88 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final selected =
-        _selected != null &&
-            (ToolbarEdits.slotOf(_value, _selected!) != null ||
-                _value.favorites.contains(_selected) ||
-                _selected == ScreenshotActions.rect)
-        ? _selected
-        : null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: GlassMetrics.space8),
-            child: NativeGlassBanner(message: _error!),
-          ),
-        ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: ScreenshotToolbarEditor.gridWidth,
-          ),
-          child: _favorites(context),
-        ),
-        const SizedBox(height: ScreenshotToolbarEditor.rowGap),
-        ConstrainedBox(
-          key: const ValueKey('toolbar-grid'),
-          constraints: BoxConstraints(
-            maxWidth: ScreenshotToolbarEditor.gridWidth,
-          ),
-          child: Column(
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(maxWidth: ScreenshotToolbarEditor.gridWidth),
+    child: RawMenuAnchor(
+      controller: _childrenMenu,
+      onClose: () => setState(() => _selected = null),
+      overlayBuilder: _childrenPanel,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: GlassMetrics.space8),
+              child: NativeGlassBanner(message: _error!),
+            ),
+          _favorites(context),
+          const SizedBox(height: ScreenshotToolbarEditor.rowGap),
+          Column(
+            key: const ValueKey('toolbar-grid'),
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: ScreenshotToolbarEditor.rowGap,
             children: [
-              _digitsRow(context, const ValueKey('toolbar-digits')),
               for (final (index, column) in _value.columns.indexed)
                 _column(context, index, column),
             ],
           ),
-        ),
-        const SizedBox(height: GlassMetrics.space8),
-        Wrap(
-          spacing: GlassMetrics.actionGap,
-          runSpacing: GlassMetrics.space8,
-          children: [
-            if (ToolbarGrid.canAddColumn(_value.columns.length))
+          const SizedBox(height: GlassMetrics.space8),
+          Wrap(
+            spacing: GlassMetrics.actionGap,
+            runSpacing: GlassMetrics.space8,
+            children: [
+              if (ToolbarGrid.canAddColumn(_value.columns.length))
+                GlassButton.text(
+                  buttonKey: const ValueKey('toolbar-add-column'),
+                  onPressed: () => _submit(ToolbarEdits.addColumn(_value)),
+                  child: const Text('添加组'),
+                ),
               GlassButton.text(
-                buttonKey: const ValueKey('toolbar-add-column'),
-                onPressed: () => _submit(ToolbarEdits.addColumn(_value)),
-                child: const Text('添加组'),
+                buttonKey: const ValueKey('toolbar-reset-default'),
+                onPressed: ToolbarEdits.isDefault(_value)
+                    ? null
+                    : _confirmReset,
+                child: const Text('恢复默认'),
               ),
-            GlassButton.text(
-              buttonKey: const ValueKey('toolbar-reset-default'),
-              onPressed: ToolbarEdits.isDefault(_value) ? null : _confirmReset,
-              child: const Text('恢复默认'),
-            ),
-          ],
-        ),
-        if (selected != null) ...[
-          const SizedBox(height: GlassMetrics.actionGap),
-          _childrenList(context, _value.parentOf(selected) ?? selected),
-          if (selected == ScreenshotActions.rect) _shapeModes(),
+            ],
+          ),
         ],
-      ],
+      ),
+    ),
+  );
+
+  Widget _childrenPanel(BuildContext context, RawMenuOverlayInfo info) {
+    final selected = _selected!;
+    final left = info.anchorRect.left;
+    final right = info.overlaySize.width - info.anchorRect.right;
+    final before = left >= right;
+    const gap = GlassMetrics.space8;
+    final width = ((before ? left : right) - 2 * gap).clamp(
+      GlassMetrics.menuMinWidth,
+      GlassMetrics.menuMaxWidth,
+    );
+    return Padding(
+      padding: const EdgeInsets.all(gap),
+      child: Align(
+        alignment: before ? Alignment.centerLeft : Alignment.centerRight,
+        child: TapRegion(
+          groupId: info.tapRegionGroupId,
+          onTapOutside: (_) => _childrenMenu.close(),
+          child: Material(
+            type: MaterialType.transparency,
+            child: SizedBox(
+              width: width,
+              child: NativeGlassMenuPanel(
+                children: [
+                  _childrenList(context, _value.parentOf(selected) ?? selected),
+                  if (selected == ScreenshotActions.rect) _shapeModes(),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -587,22 +607,19 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
                 ),
         );
         final content = id == null
-            ? CustomPaint(
-                painter: _DashedBorder(colors.outlineVariant),
-                child: SizedBox.expand(
-                  child: purpose == null
-                      ? null
-                      : AppTooltip(
-                          message: '已用于$purpose',
-                          child: Center(
-                            child: LineIcon(
-                              LucideIcons.link,
-                              size: 14,
-                              color: colors.onSurfaceVariant,
-                            ),
+            ? SizedBox.expand(
+                child: purpose == null
+                    ? null
+                    : AppTooltip(
+                        message: '已用于$purpose',
+                        child: Center(
+                          child: LineIcon(
+                            LucideIcons.link,
+                            size: 14,
+                            color: colors.onSurfaceVariant,
                           ),
                         ),
-                ),
+                      ),
               )
             : _toolCell(
                 context,
@@ -617,7 +634,7 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
             decoration: ShapeDecoration(
               shape: shape,
               color: id == null
-                  ? null
+                  ? colors.onSurface.withValues(alpha: 0.05)
                   : ScreenshotToolbarEditor.cellColors(context).fill,
             ),
             child: content,
@@ -637,8 +654,15 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
     final label = ScreenshotActions.labels[id]!;
     final visible = !_value.hidden.contains(id);
     final hostsChildren = ScreenshotActions.composable[id]!.hostsChildren;
-    void toggleChildren() =>
-        setState(() => _selected = _selected == id ? null : id);
+    void toggleChildren() {
+      if (_selected == id) {
+        _childrenMenu.close();
+        return;
+      }
+      setState(() => _selected = id);
+      if (!_childrenMenu.isOpen) _childrenMenu.open();
+    }
+
     void move(int delta) {
       if (favorite) {
         _submitIfChanged(ToolbarEdits.moveFavorite(_value, id, delta));
@@ -1035,33 +1059,4 @@ class _ScreenshotToolbarEditorState extends State<ScreenshotToolbarEditor> {
       ),
     ),
   );
-}
-
-class _DashedBorder extends CustomPainter {
-  const _DashedBorder(this.color);
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    final path = Path()
-      ..addRRect(
-        RRect.fromRectAndRadius(
-          (Offset.zero & size).deflate(0.5),
-          const Radius.circular(ScreenshotToolbarEditor.cellRadius),
-        ),
-      );
-    for (final metric in path.computeMetrics()) {
-      for (var start = 0.0; start < metric.length; start += 7) {
-        canvas.drawPath(metric.extractPath(start, start + 4), paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _DashedBorder oldDelegate) =>
-      oldDelegate.color != color;
 }

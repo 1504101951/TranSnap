@@ -6,6 +6,7 @@ import '../../common/constants/translation/pronunciation.dart';
 import '../../common/constants/protocol/preference_keys.dart';
 import '../../common/constants/style/appearance_modes.dart';
 import '../../common/constants/style/glass_metrics.dart';
+import '../../common/constants/style/app_colors.dart';
 import '../../common/constants/style/interaction_metrics.dart';
 import '../../common/fonts/font_state.dart';
 import '../../common/preferences/app_settings.dart';
@@ -25,16 +26,24 @@ List<Widget> buildPersonalizationGroups(
   SettingsSession session,
 ) => [
   NativeGlassGroup(
-    title: '外观与强调色',
     children: [
       NativeGlassSettingRow(
         title: '外观',
         leading: const NativeGlassRowIcon(icon: LucideIcons.contrast),
-        child: NativeGlassSegments<String>(
-          value: settings.glassAppearance,
-          options: AppearanceModes.labels,
-          onChanged: (value) =>
-              session.edit(() => settings.glassAppearance = value),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: GlassMetrics.space12),
+          child: NativeGlassImageOptions<String>(
+            value: settings.glassAppearance,
+            options: AppearanceModes.labels,
+            preview: (mode) => CustomPaint(
+              painter: _AppearancePreview(
+                mode,
+                NativeGlassTheme.accentOf(context),
+              ),
+            ),
+            onChanged: (value) =>
+                session.edit(() => settings.glassAppearance = value),
+          ),
         ),
       ),
       NativeGlassSettingRow(
@@ -64,9 +73,11 @@ List<Widget> buildPersonalizationGroups(
         ),
       ),
       NativeGlassSettingRow(
-        title: '前景色',
-        caption: _foregroundWarning(context, settings) ?? '强调色实底上的图标线条与文字',
-        captionWarning: _foregroundWarning(context, settings) != null,
+        title: '强调色上的文字',
+        caption: _foregroundWarning(context, settings),
+        captionColor: AppColors.warning(
+          Theme.of(context).brightness == Brightness.dark,
+        ),
         leading: const NativeGlassRowIcon(icon: LucideIcons.type),
         child: _SwatchPicker(
           keyPrefix: 'accent-foreground',
@@ -109,7 +120,7 @@ List<Widget> buildPersonalizationGroups(
       NativeGlassSettingRow(
         title: '窗口透明度',
         leading: const NativeGlassRowIcon(icon: LucideIcons.droplet),
-        caption: '数值越大越透明，最高 80%；系统开启“减少透明度”时不生效',
+        caption: NativeGlassTheme.transparencyNotice(context),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -181,6 +192,55 @@ List<Widget> buildPersonalizationGroups(
   ),
 ];
 
+class _AppearancePreview extends CustomPainter {
+  const _AppearancePreview(this.mode, this.accent);
+
+  final String mode;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    void window(bool dark) {
+      final paint = Paint()..color = AppColors.onSurfaceTertiary(dark);
+      canvas.drawRect(
+        Offset.zero & size,
+        Paint()..color = AppColors.tray(dark),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(7, 6, 58, 34),
+          const Radius.circular(4),
+        ),
+        Paint()..color = AppColors.face(dark),
+      );
+      for (var i = 0; i < 3; i++) {
+        canvas.drawCircle(Offset(12 + i * 4, 11), 1.3, paint);
+      }
+      canvas.drawRect(
+        const Rect.fromLTWH(10, 17, 15, 5),
+        Paint()..color = accent,
+      );
+      for (var i = 0; i < 3; i++) {
+        canvas.drawRect(Rect.fromLTWH(30, 17 + i * 7, 28 - i * 4, 2), paint);
+      }
+    }
+
+    window(mode == AppearanceModes.dark);
+    if (mode == AppearanceModes.system) {
+      canvas.save();
+      canvas.clipRect(
+        Rect.fromLTWH(size.width / 2, 0, size.width / 2, size.height),
+      );
+      window(true);
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_AppearancePreview old) =>
+      mode != old.mode || accent != old.accent;
+}
+
 String? _foregroundWarning(BuildContext context, AppSettings settings) {
   final foreground = AccentForegrounds.colorOf(settings.accentForeground)!;
   final ratio = NativeGlassTheme.contrastRatio(
@@ -222,7 +282,7 @@ class _SwatchPicker extends StatefulWidget {
 }
 
 class _SwatchPickerState extends State<_SwatchPicker> {
-  bool _editing = false;
+  final _palette = MenuController();
 
   @override
   Widget build(BuildContext context) {
@@ -230,48 +290,31 @@ class _SwatchPickerState extends State<_SwatchPicker> {
     final custom = AccentColors.isCustom(widget.value);
     final customColors = custom ? widget.customColors(widget.value) : null;
     final initial = customColors?.light ?? NativeGlassTheme.accentOf(context);
-    return Column(
+    return Row(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
+      spacing: 2,
       children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 2,
-          children: [
-            for (final option in widget.options)
-              _AccentColorSwatch(
-                id: option.id,
-                keyPrefix: widget.keyPrefix,
-                label: option.label,
-                selected: widget.value == option.id,
-                swatchColor: switch (option.colors) {
-                  null => null,
-                  final pair => dark ? pair.dark : pair.light,
-                },
-                sweep: option.sweep,
-                icon: option.icon,
-                onSelected: () {
-                  setState(() => _editing = false);
-                  widget.onChanged(option.id);
-                },
-              ),
-            _AccentColorSwatch(
-              id: 'custom',
-              keyPrefix: widget.keyPrefix,
-              label: '自定义',
-              selected: custom,
-              swatchColor: customColors == null
-                  ? null
-                  : (dark ? customColors.dark : customColors.light),
-              icon: custom ? null : LucideIcons.pipette,
-              onSelected: () => setState(() => _editing = !_editing),
-            ),
-          ],
-        ),
-        if (_editing)
-          Padding(
-            padding: const EdgeInsets.only(top: GlassMetrics.space8),
-            child: NativeGlassSurface(
+        for (final option in widget.options)
+          _AccentColorSwatch(
+            id: option.id,
+            keyPrefix: widget.keyPrefix,
+            label: option.label,
+            selected: widget.value == option.id,
+            swatchColor: switch (option.colors) {
+              null => null,
+              final pair => dark ? pair.dark : pair.light,
+            },
+            sweep: option.sweep,
+            icon: option.icon,
+            onSelected: () => widget.onChanged(option.id),
+          ),
+        MenuAnchor(
+          controller: _palette,
+          style: NativeGlassMenuPanel.anchorStyle,
+          alignmentOffset: const Offset(0, GlassMetrics.space8),
+          onClose: () => widget.onPreview(null),
+          menuChildren: [
+            NativeGlassSurface(
               material: true,
               radius: GlassMetrics.menuRadius,
               child: ColorPicker(
@@ -279,16 +322,26 @@ class _SwatchPickerState extends State<_SwatchPicker> {
                 allowGradient: false,
                 onPreview: (color) => widget.onPreview(colorHex(color)),
                 onApply: (fill) {
-                  setState(() => _editing = false);
                   widget.onChanged(colorHex(fill.color));
+                  _palette.close();
                 },
-                onCancel: () {
-                  setState(() => _editing = false);
-                  widget.onPreview(null);
-                },
+                onCancel: _palette.close,
               ),
             ),
+          ],
+          child: _AccentColorSwatch(
+            id: 'custom',
+            keyPrefix: widget.keyPrefix,
+            label: '自定义',
+            selected: custom,
+            swatchColor: customColors == null
+                ? null
+                : (dark ? customColors.dark : customColors.light),
+            icon: custom ? null : LucideIcons.pipette,
+            onSelected: () =>
+                _palette.isOpen ? _palette.close() : _palette.open(),
           ),
+        ),
       ],
     );
   }

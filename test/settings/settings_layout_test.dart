@@ -5,6 +5,7 @@ import 'package:transnap/src/common/constants/protocol/channel_names.dart';
 import 'package:transnap/src/common/constants/protocol/method_names.dart';
 import 'package:transnap/src/common/constants/protocol/platform_capabilities.dart';
 import 'package:transnap/src/common/constants/protocol/preference_keys.dart';
+import 'package:transnap/src/common/constants/screenshot/screenshot_actions.dart';
 import 'package:transnap/src/common/constants/speech.dart';
 import 'package:transnap/src/common/preferences/service_config.dart';
 import 'package:transnap/src/history/recordings/meeting.dart';
@@ -96,6 +97,8 @@ void main() {
     );
     for (final page in [
       '语言与服务',
+      '服务列表',
+      '贴纸',
       '保存与录制',
       '操作与工具栏',
       '识别与字幕',
@@ -109,10 +112,45 @@ void main() {
       await openSettingsPage(tester, page);
       measure(page, settingsContentScrollable());
     }
+    await openSettingsPage(tester, '个性化');
+    for (final key in ['accent-color-custom', 'accent-foreground-custom']) {
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+      measure(key, settingsContentScrollable());
+      expect(find.byKey(const Key('color-hex')).hitTestable(), findsOneWidget);
+      expect(find.text('应用').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+    }
     await openSettingsPage(tester, '操作与工具栏');
     await tester.tap(find.text('添加组'));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('toolbar-column-2')), findsOneWidget);
     measure('工具栏共三组', settingsContentScrollable());
+    final grid = tester.getRect(find.byKey(const ValueKey('toolbar-grid')));
+    for (final id in [
+      ScreenshotActions.crop,
+      ScreenshotActions.rect,
+      ScreenshotActions.beautify,
+    ]) {
+      await tester.tap(find.byKey(ValueKey('toolbar-favorite-cell-$id')));
+      await tester.pumpAndSettle();
+      measure('三组中展开$id', settingsContentScrollable());
+      final panel = tester.getRect(
+        find.byKey(ValueKey('toolbar-children-$id')),
+      );
+      expect(panel.right, lessThanOrEqualTo(grid.left));
+      expect(
+        find.byKey(ValueKey('toolbar-children-end-$id')).hitTestable(),
+        findsOneWidget,
+      );
+      if (id == ScreenshotActions.rect) {
+        expect(find.text('圆形纯色填充').hitTestable(), findsOneWidget);
+      }
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('美化的子级'), findsNothing);
     await openSettingsPage(tester, '关于');
     await tester.tap(find.text('开发者模式'));
     await tester.pumpAndSettle();

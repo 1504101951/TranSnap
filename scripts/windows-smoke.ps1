@@ -20,6 +20,9 @@ public static class Native {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int count);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
+  [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr window, ref Point point);
+  [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr window);
+  [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr window, out Rect rect);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr wparam, IntPtr lparam);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
@@ -32,6 +35,9 @@ public static class Native {
 
   [StructLayout(LayoutKind.Sequential)]
   public struct Rect { public int Left, Top, Right, Bottom; }
+
+  [StructLayout(LayoutKind.Sequential)]
+  struct Point { public int X, Y; }
 
   public sealed class Window {
     public IntPtr Handle;
@@ -67,6 +73,20 @@ public static class Native {
     var text = new StringBuilder(4096);
     SendMessage(FindWindowEx(window, IntPtr.Zero, "Edit", null), 0x0D, (IntPtr)text.Capacity, text);
     return text.ToString();
+  }
+
+  public static bool SettingsSize(IntPtr window) {
+    Rect area;
+    double scale = GetDpiForWindow(window) / 96.0;
+    return GetClientRect(window, out area) &&
+           area.Right == Math.Round(760 * scale) && area.Bottom == Math.Round(640 * scale);
+  }
+
+  public static void ClickClient(IntPtr window, int x, int y) {
+    double scale = GetDpiForWindow(window) / 96.0;
+    var point = new Point { X = (int)Math.Round(x * scale), Y = (int)Math.Round(y * scale) };
+    if (!ClientToScreen(window, ref point)) throw new InvalidOperationException("无法取得设置窗口的内容坐标");
+    Click(point.X, point.Y);
   }
 
   public static void Click(int x, int y) {
@@ -149,12 +169,12 @@ function Assert-That([string] $name, [bool] $passed) {
 }
 
 function Click-Settings([int] $x, [int] $y, [switch] $WaitForState) {
-  [Native]::Click($settings.Bounds.Left + $x, $settings.Bounds.Top + $y)
+  [Native]::ClickClient($settings.Handle, $x, $y)
   if (-not $WaitForState) { Start-Sleep -Seconds 2 }
 }
 
 function Open-SettingsPage([string] $title, [int] $y) {
-  Click-Settings 60 $y -WaitForState
+  Click-Settings 60 $y
   $opened = Wait-Until {
     Get-AppWindows | Where-Object { $_.Handle -eq $settings.Handle -and $_.Visible -and $_.Title -eq $title }
   } 5
@@ -235,43 +255,48 @@ Save-Screen '02-settings'
 Get-AppWindows | ForEach-Object { Write-Host "window $_" }
 
 $settings = Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' } | Select-Object -First 1
+Assert-That '设置窗口内容为 760×640' ([Native]::SettingsSize($settings.Handle))
 foreach ($page in @(
-  @('personal', '个性化', 407),
-  @('language', '语言与服务', 115),
-  @('services', '服务列表', 435),
-  @('shortcuts', '快捷键', 379)
+  @('personal', '个性化', 412),
+  @('language', '语言与服务', 84),
+  @('save', '保存与录制', 156),
+  @('toolbar', '操作与工具栏', 184),
+  @('captions', '识别与字幕', 284),
+  @('speech', '录音', 312),
+  @('services', '服务列表', 440),
+  @('shortcuts', '快捷键', 384)
 )) {
   Open-SettingsPage $page[1] $page[2]
   Save-Screen "02-settings-$($page[0])"
 }
 
 Assert-That '首次启动写入登录启动项' (Test-LoginItem)
-Open-SettingsPage '关于' 491
+Open-SettingsPage '关于' 496
 Save-Screen '02-settings-about'
-Click-Settings 486 523
+Click-Settings 480 392
 Save-Screen '02-settings-developer'
-Click-Settings 694 182 -WaitForState
+Click-Settings 702 151 -WaitForState
 Assert-That '关闭登录时启动移除启动项' (Wait-Until { -not (Test-LoginItem) } 5)
-Click-Settings 694 182 -WaitForState
+Click-Settings 702 151 -WaitForState
 Assert-That '打开登录时启动写入启动项' (Wait-Until { Test-LoginItem } 5)
 
-Open-SettingsPage '个性化' 407
-Click-Settings 674 161
+Open-SettingsPage '个性化' 412
+Click-Settings 684 128
 Assert-That '深色外观写入偏好' (Wait-Until { (Get-Preferences).glassAppearance -eq 'dark' } 5)
 Save-Screen '02-settings-dark'
-Click-Settings 522 161
+Click-Settings 516 128
 
-Open-SettingsPage '快捷键' 379
-Click-Settings 576 161
+Open-SettingsPage '快捷键' 384
+Click-Settings 584 106
 Save-Screen '02-settings-recording'
 [Native]::Press(0x11, 0x41)
 Start-Sleep -Seconds 2
 Save-Screen '02-settings-reserved'
 Assert-That '保留的组合键不写入偏好' ($null -eq (Get-Preferences).shortcut)
-Click-Settings 576 161
+Click-Settings 584 106
 [Native]::Press(0x11, 0x12, 0x47)
 Assert-That '录制全局翻译快捷键' (Wait-Until { (Get-Preferences).shortcut.key -eq 'KeyG' } 5)
-Click-Settings 576 205
+Click-Settings 584 151
 [Native]::Press(0x11, 0x12, 0x49)
 Assert-That '录制输入翻译快捷键' (Wait-Until { (Get-Preferences).inputShortcut.key -eq 'KeyI' } 5)
 Start-Sleep -Seconds 1
@@ -376,12 +401,16 @@ Open-FromTray 3
 Wait-Until { @(Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' }).Count -ge 1 } 15 | Out-Null
 Start-Sleep -Seconds 3
 $settings = Get-AppWindows | Where-Object { $_.Visible -and $_.Title -ne 'TranSnap' } | Select-Object -First 1
-Open-SettingsPage '快捷键' 379
-Click-Settings 676 161 -WaitForState
+Open-SettingsPage '快捷键' 384
+Click-Settings 688 106
 Assert-That '清除全局翻译快捷键' (Wait-Until { $null -eq (Get-Preferences).shortcut } 5)
 Save-Screen '13-cleared'
-Click-Settings 676 205 -WaitForState
-Assert-That '清除输入翻译快捷键' (Wait-Until { $null -eq (Get-Preferences).inputShortcut } 5)
+Click-Settings 688 151
+Assert-That '清除输入翻译快捷键' (Wait-Until {
+  $current = Get-Preferences
+  $null -eq $current.shortcut -and $null -eq $current.inputShortcut
+} 5)
+Save-Screen '13-both-cleared'
 [Native]::PostMessage($settings.Handle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
 Start-Sleep -Seconds 2
 

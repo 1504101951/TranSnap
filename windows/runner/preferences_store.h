@@ -8,7 +8,7 @@
 
 namespace preferences_store {
 
-flutter::EncodableMap Load(const std::filesystem::path& file, std::string& error);
+flutter::EncodableMap Load(const std::filesystem::path& file, std::string& error, bool& first_launch);
 
 flutter::EncodableMap WindowGlass(const flutter::EncodableMap& visual, bool supports_acrylic,
                                  bool prefers_opaque);

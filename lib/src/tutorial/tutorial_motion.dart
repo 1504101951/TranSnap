@@ -15,12 +15,14 @@ class SimulatedSelectionText extends StatefulWidget {
     required this.animating,
     required this.selected,
     required this.onSelected,
+    this.style,
   });
 
   final String text;
   final bool animating;
   final bool selected;
   final VoidCallback onSelected;
+  final TextStyle? style;
 
   @override
   State<SimulatedSelectionText> createState() => _SimulatedSelectionTextState();
@@ -34,8 +36,8 @@ class _SimulatedSelectionTextState extends State<SimulatedSelectionText>
   );
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     _sync();
   }
 
@@ -46,8 +48,8 @@ class _SimulatedSelectionTextState extends State<SimulatedSelectionText>
   }
 
   void _sync() {
-    if (widget.animating) {
-      _controller.repeat();
+    if (widget.animating && !AppMotion.reduced(context)) {
+      if (!_controller.isAnimating) _controller.repeat();
     } else {
       _controller.stop();
       _controller.value = 0;
@@ -65,97 +67,89 @@ class _SimulatedSelectionTextState extends State<SimulatedSelectionText>
     final theme = Theme.of(context);
     final accent = NativeGlassTheme.accentOf(context);
     final reduced = AppMotion.reduced(context);
-    final style = theme.textTheme.titleMedium!;
+    final style = widget.style ?? theme.textTheme.titleMedium!;
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: widget.animating ? widget.onSelected : null,
-      child: Stack(
-        alignment: Alignment.centerLeft,
-        children: [
-          if (widget.selected)
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.24),
-                  borderRadius: BorderRadius.circular(GlassMetrics.smallRadius),
-                ),
-              ),
-            )
-          else if (widget.animating && reduced)
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(GlassMetrics.smallRadius),
-                  border: Border.all(color: accent, width: 1),
-                ),
-              ),
-            )
-          else if (widget.animating)
-            Positioned.fill(
-              child: AnimatedBuilder(
-                animation: _controller,
-                builder: (context, _) {
-                  final raw = _controller.value;
-                  final progress = raw <= 0.62
-                      ? Curves.easeOutCubic.transform(raw / 0.62)
-                      : raw <= 0.86
-                      ? 1.0
-                      : math.max(0.0, 1.0 - (raw - 0.86) / 0.14);
-                  return LayoutBuilder(
-                    builder: (context, constraints) {
-                      final width = constraints.maxWidth * progress;
-                      return Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Positioned(
-                            left: 0,
-                            top: 0,
-                            bottom: 0,
-                            width: width,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: accent.withValues(alpha: 0.24),
-                                borderRadius: BorderRadius.circular(
-                                  GlassMetrics.smallRadius,
-                                ),
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            left: math.max(0.0, width - 1),
-                            top: -2,
-                            bottom: -2,
-                            width: 2,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: accent,
-                                borderRadius: BorderRadius.circular(1),
-                              ),
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  );
-                },
+    return Stack(
+      alignment: Alignment.centerLeft,
+      children: [
+        if (widget.selected)
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.24),
+                borderRadius: BorderRadius.circular(GlassMetrics.smallRadius),
               ),
             ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-            child: SelectableText(
-              widget.text,
-              style: style.copyWith(color: theme.colorScheme.onSurface),
-              onSelectionChanged: (selection, _) {
-                if (widget.animating && !selection.isCollapsed) {
-                  widget.onSelected();
-                }
+          )
+        else if (widget.animating && reduced)
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(GlassMetrics.smallRadius),
+                border: Border.all(color: accent, width: 1),
+              ),
+            ),
+          )
+        else if (widget.animating)
+          Positioned.fill(
+            child: AnimatedBuilder(
+              animation: _controller,
+              builder: (context, _) {
+                final raw = _controller.value;
+                final progress = raw <= 0.62
+                    ? Curves.easeOutCubic.transform(raw / 0.62)
+                    : raw <= 0.86
+                    ? 1.0
+                    : math.max(0.0, 1.0 - (raw - 0.86) / 0.14);
+                return LayoutBuilder(
+                  builder: (context, constraints) {
+                    final width = constraints.maxWidth * progress;
+                    return Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Positioned(
+                          left: 0,
+                          top: 0,
+                          bottom: 0,
+                          width: width,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: accent.withValues(alpha: 0.24),
+                              borderRadius: BorderRadius.circular(
+                                GlassMetrics.smallRadius,
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          left: math.max(0.0, width - 1),
+                          top: -2,
+                          bottom: -2,
+                          width: 2,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: accent,
+                              borderRadius: BorderRadius.circular(1),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                );
               },
             ),
           ),
-        ],
-      ),
+        SelectableText(
+          widget.text,
+          style: style.copyWith(color: theme.colorScheme.onSurface),
+          onTap: widget.animating ? widget.onSelected : null,
+          onSelectionChanged: (selection, _) {
+            if (widget.animating && !selection.isCollapsed) widget.onSelected();
+          },
+        ),
+      ],
     );
   }
 }

@@ -37,13 +37,11 @@ class AppDelegate: FlutterAppDelegate {
         size: NSSize(width: 520, height: 640),
         minSize: AppConstants.historyWindowMinSize,
         autosaveName: AppConstants.historyWindowAutosaveName,
-        refreshMethod: AppConstants.historyChangedMethod,
         fullSizeTitlebar: true,
         compactToolbar: true,
         usesWindowGlass: true
     )
     private var launchedAtLogin = false
-    private var historyObserver: NSObjectProtocol?
 
     override func applicationWillFinishLaunching(_ notification: Notification) {
         let event = NSAppleEventManager.shared().currentAppleEvent
@@ -95,6 +93,9 @@ class AppDelegate: FlutterAppDelegate {
         bridge.showRecordings = { [weak self] in
             self?.historyWindow.show(then: AppConstants.showRecordingsMethod)
         }
+        bridge.historyChanged = { [weak self] value in
+            self?.historyWindow.invoke(AppConstants.historyChangedMethod, arguments: value)
+        }
         bridge.recordingsChanged = { [weak self] value in
             self?.historyWindow.invoke(AppConstants.recordingsChangedMethod, arguments: value)
             self?.settingsWindow.invoke(AppConstants.recordingsChangedMethod, arguments: value)
@@ -107,9 +108,6 @@ class AppDelegate: FlutterAppDelegate {
             bridge: bridge,
             selectionMonitor: selectionMonitor
         )
-        historyObserver = NotificationCenter.default.addObserver(
-            forName: AppConstants.historyChangedNotification, object: nil, queue: .main
-        ) { [weak self] _ in self?.historyWindow.refresh() }
         bridge.onReady = { [weak self, weak bridge] in
             guard !AppPreferences.isTestHost else { return }
             bridge?.screenshot.prewarm()

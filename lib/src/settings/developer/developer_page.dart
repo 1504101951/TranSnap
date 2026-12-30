@@ -108,7 +108,6 @@ extension _DeveloperPage on _SettingsPageState {
           model['engine'] as String? ??
           (_has(PlatformCapability.fluidAudio) ? 'FluidAudio' : 'sherpa-onnx'),
       detail: '本机声纹区分',
-      caption: '录音结束后在本机按声纹区分说话人',
       selected: speech.identifySpeakers && model['installed'] == true
           ? SpeechModel.diarization.name
           : 'off',

@@ -32,11 +32,13 @@ TRANSNAP_SIGN_IDENTITY='Developer ID Application: YOUR NAME (TEAMID)' ./scripts/
 
 ## 发布
 
-推送 `v*` 附注标签后，`.github/workflows/release.yml` 分别构建、签名并发布 macOS 与 Windows，一端失败不影响另一端：
+推送 `v*` 附注标签后，`.github/workflows/release.yml` 按标签指向的提交验证、签名并发布 macOS 与 Windows。
 
 ```bash
 git tag -a v1.0.6 -m "发布说明" && git push origin v1.0.6
 ```
+
+签名前检查同一提交在本仓库推送或手动运行的最新有效结果。缺少结果时执行对应工作流。Dart 失败会阻止两端发布，macOS 或 Windows 失败只阻止该平台。修复环境问题后可以重跑失败的工作流，再重跑发布。Windows 使用通过验证的运行所生成的安装包，安装包缺失或过期时重新构建并验证，下载后核对 SHA-256。
 
 1. 发布前在 `pubspec.yaml` 更新 `主.次.修订+构建号`。标签须与版本号一致，构建号须大于上一个版本标签，跨主版本也不重置。`scripts/verify-release-tag.sh` 检查这两项，不符合时发布失败。应用只接受构建号更高的更新。
 2. Release 标题为版本号，说明取自标签附注。各平台只覆盖固定发布 `appcast` 中自己的清单，`appcast` 不标记为最新版本。

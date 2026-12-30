@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../common/constants/history.dart';
 import '../common/constants/speech.dart';
 import '../common/constants/protocol/method_names.dart';
 import 'recordings/meeting.dart';
@@ -389,88 +390,85 @@ class _HistoryAppState extends State<HistoryApp> {
 
     return HistoryHoverRow(
       key: ValueKey('history-${item.id}'),
-      builder: (context, showActions) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      builder: (context, showActions) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: SelectableText(
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 2,
+              children: [
+                SelectableText(
                   item.translatedText,
                   style: GlassFonts.resolve(context)
                       .bodyFor(item.targetLanguage)
                       .copyWith(
-                        fontSize: GlassMetrics.itemFont,
-                        height: 20 / GlassMetrics.itemFont,
+                        fontSize: GlassMetrics.headingFont,
+                        height: 22 / GlassMetrics.headingFont,
                         color: colors.onSurface,
                       ),
                 ),
+                SelectableText(
+                  item.sourceText,
+                  style: GlassFonts.resolve(context).body.copyWith(
+                    fontSize: GlassMetrics.captionFont,
+                    height: GlassMetrics.captionLine / GlassMetrics.captionFont,
+                    color: AppColors.onSurfaceTertiary(dark),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: GlassMetrics.space12),
+          HistoryHoverActions(
+            visible: showActions,
+            metadata: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth:
+                    (MediaQuery.sizeOf(context).width -
+                        2 *
+                            (GlassMetrics.pagePadding +
+                                GlassMetrics.panelPadding)) /
+                    2,
               ),
-              const SizedBox(width: GlassMetrics.space12),
-              Text(
+              child: Text(
                 '$source · ${timeText(dt)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: GlassMetrics.microFont,
                   height: 16 / GlassMetrics.microFont,
                   color: AppColors.onSurfaceTertiary(dark),
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: GlassMetrics.space4),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: Container(
-                  constraints: const BoxConstraints(
-                    minHeight: GlassMetrics.hitSize,
-                  ),
-                  alignment: Alignment.topLeft,
-                  child: SelectableText(
-                    item.sourceText,
-                    style: GlassFonts.resolve(context).body.copyWith(
-                      fontSize: GlassMetrics.captionFont,
-                      height:
-                          GlassMetrics.captionLine / GlassMetrics.captionFont,
-                      color: AppColors.onSurfaceTertiary(dark),
-                    ),
+            ),
+            child: GlassIconActions(
+              children: [
+                HistoryHoverIconButton(
+                  tooltip: '复制译文',
+                  semanticsLabel: '复制 $timestamp 的译文',
+                  onPressed: () => _session.copy(item),
+                  icon: CopyConfirmIcon(
+                    trigger: _session.copyTrigger(item.id),
+                    size: GlassMetrics.iconButtonIcon,
                   ),
                 ),
-              ),
-              const SizedBox(width: GlassMetrics.space8),
-              HistoryHoverActions(
-                visible: showActions,
-                child: GlassIconActions(
-                  children: [
-                    HistoryHoverIconButton(
-                      tooltip: '复制译文',
-                      semanticsLabel: '复制 $timestamp 的译文',
-                      onPressed: () => _session.copy(item),
-                      icon: CopyConfirmIcon(
-                        trigger: _session.copyTrigger(item.id),
-                        size: GlassMetrics.iconButtonIcon,
-                      ),
-                    ),
-                    HistoryHoverIconButton(
-                      tooltip: '重新翻译',
-                      semanticsLabel: '重新翻译 $timestamp 的原文',
-                      onPressed: () => _session.retranslate(item),
-                      icon: const LineIcon(LucideIcons.refreshCw),
-                    ),
-                    HistoryHoverIconButton(
-                      tooltip: '删除翻译记录',
-                      semanticsLabel: '删除 $timestamp 的翻译记录',
-                      onPressed: _session.managing
-                          ? null
-                          : () => _session.deleteHistory(id: item.id),
-                      icon: const LineIcon(LucideIcons.trash2),
-                    ),
-                  ],
+                HistoryHoverIconButton(
+                  tooltip: '重新翻译',
+                  semanticsLabel: '重新翻译 $timestamp 的原文',
+                  onPressed: () => _session.retranslate(item),
+                  icon: const LineIcon(LucideIcons.refreshCw),
                 ),
-              ),
-            ],
+                HistoryHoverIconButton(
+                  tooltip: '删除翻译记录',
+                  semanticsLabel: '删除 $timestamp 的翻译记录',
+                  onPressed: _session.managing
+                      ? null
+                      : () => _session.deleteHistory(id: item.id),
+                  icon: const LineIcon(LucideIcons.trash2),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -509,8 +507,6 @@ class _HistoryAppState extends State<HistoryApp> {
         onAction: _session.retryPage,
       );
     }
-    if (_session.items.isEmpty) return const SizedBox.shrink();
-    if (_session.done) return const GlassText.caption('已显示全部历史');
     return GlassButton.text(
       onPressed: _session.loadMore,
       child: const Text('加载更多'),
@@ -552,30 +548,19 @@ class _HistoryAppState extends State<HistoryApp> {
           ),
         );
       }
-      return switch (_session.shortcuts?.translate) {
-        null => const GlassEmptyState(
-          icon: LucideIcons.languages,
-          title: '还没有翻译记录',
-        ),
-        [] => GlassEmptyState(
-          icon: LucideIcons.languages,
-          title: '还没有翻译记录',
-          prefix:
-              '在任意应用里选中文字，点击出现的翻译按钮即可翻译\n'
-              '在设置中录制全局翻译快捷键后，也可以按快捷键翻译',
-          action: GlassButton.text(
-            onPressed: () => _session.openSettings(),
-            child: const Text('打开设置'),
-          ),
-        ),
-        final tokens => GlassEmptyState(
-          icon: LucideIcons.languages,
-          title: '还没有翻译记录',
-          prefix: '在任意 App 里选中文字，按',
-          shortcutTokens: tokens,
-          suffix: '即可翻译',
-        ),
-      };
+      final shortcut = _session.shortcuts?.translate ?? const <String>[];
+      return GlassEmptyState(
+        illustration: const _TranslationExample(),
+        title: shortcut.isEmpty ? '选中文字，就能翻译' : '选中一句话，按下快捷键',
+        prefix: shortcut.isEmpty ? '翻译过的内容会留在这里' : '',
+        shortcutTokens: shortcut,
+        action: shortcut.isEmpty
+            ? GlassButton.text(
+                onPressed: () => _session.openSettings(SettingsPage.shortcuts),
+                child: const Text('打开设置'),
+              )
+            : null,
+      );
     }
 
     final groups = HistoryRules.groupByDate(_session.items, DateTime.now());
@@ -622,17 +607,18 @@ class _HistoryAppState extends State<HistoryApp> {
                 ),
               ],
             ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                GlassMetrics.pagePadding,
-                0,
-                GlassMetrics.pagePadding,
-                GlassMetrics.space24,
+          if (!_session.done || _session.loading || _session.pageError != null)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  GlassMetrics.pagePadding,
+                  0,
+                  GlassMetrics.pagePadding,
+                  GlassMetrics.space24,
+                ),
+                child: Center(child: _buildFooter()),
               ),
-              child: Center(child: _buildFooter()),
             ),
-          ),
         ],
       ),
     );
@@ -664,17 +650,16 @@ class _HistoryAppState extends State<HistoryApp> {
                     Expanded(child: _buildHistoryBody(context)),
                   ],
                 ),
-                if (_session.visited(HistorySection.vocabulary))
-                  VocabularyPage(
-                    channel: widget.channel,
-                    version: _session.changeVersion,
-                  )
+                if (_session.version(HistorySection.vocabulary)
+                    case final version?)
+                  VocabularyPage(channel: widget.channel, version: version)
                 else
                   const SizedBox.shrink(),
-                if (_session.visited(HistorySection.screenshots))
+                if (_session.version(HistorySection.screenshots)
+                    case final version?)
                   ScreenshotHistoryPage(
                     channel: widget.channel,
-                    version: _session.changeVersion,
+                    version: version,
                     screenshotShortcutTokens:
                         _session.shortcuts?.screenshot ?? const [],
                     onOpenSettings: () =>
@@ -682,10 +667,11 @@ class _HistoryAppState extends State<HistoryApp> {
                   )
                 else
                   const SizedBox.shrink(),
-                if (_session.visited(HistorySection.meetings))
+                if (_session.version(HistorySection.meetings)
+                    case final version?)
                   _MeetingPage(
                     channel: widget.channel,
-                    version: _session.recordingsVersion,
+                    version: version,
                     shortcut: _session.shortcuts?.meeting ?? const [],
                   )
                 else
@@ -694,6 +680,86 @@ class _HistoryAppState extends State<HistoryApp> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _TranslationExample extends StatelessWidget {
+  const _TranslationExample();
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final accent = NativeGlassTheme.accentOf(context);
+    final text = Theme.of(context).textTheme;
+    Widget line(double width) => Container(
+      width: width,
+      height: GlassMetrics.space8,
+      decoration: BoxDecoration(
+        color: AppColors.onSurfaceTertiary(dark).withValues(alpha: 0.25),
+        borderRadius: BorderRadius.circular(GlassMetrics.space4),
+      ),
+    );
+
+    return Semantics(
+      image: true,
+      label: '选中文字后点击翻译按钮',
+      excludeSemantics: true,
+      child: SizedBox(
+        width: 232,
+        height: 104,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: GlassMetrics.space12,
+          children: [
+            line(204),
+            line(232),
+            Row(
+              spacing: GlassMetrics.space8,
+              children: [
+                line(36),
+                ColoredBox(
+                  color: accent.withValues(alpha: 0.22),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: GlassMetrics.space4,
+                    ),
+                    child: Text('Hello!', style: text.titleMedium),
+                  ),
+                ),
+                Container(
+                  width: 72,
+                  height: 28,
+                  decoration: NativeGlassTheme.faceDecoration(
+                    Theme.of(context).brightness,
+                    radius: GlassMetrics.controlRadius,
+                    color: AppColors.panel(dark),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    spacing: GlassMetrics.iconGap,
+                    children: [
+                      LineIcon(
+                        LucideIcons.languages,
+                        size: GlassMetrics.iconButtonIcon,
+                        color: accent,
+                      ),
+                      Text(
+                        '翻译',
+                        style: text.labelLarge!.copyWith(
+                          fontSize: GlassMetrics.bodyFont,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            line(156),
+          ],
+        ),
       ),
     );
   }

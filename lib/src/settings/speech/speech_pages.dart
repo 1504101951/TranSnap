@@ -111,7 +111,7 @@ extension _SpeechPages on _SettingsPageState {
         ? SpeechDefaults.noOpenAI
         : '声音会上传至「${service.displayName}」，需支持 OpenAI 音频转录接口';
     final caption = speech.engine == SpeechEngine.openAI
-        ? destination
+        ? (service == null ? SpeechDefaults.noOpenAI : '声音会上传到该服务')
         : capabilities.unavailable(speech.engine);
     final openAI = DownloadChoice(
       id: SpeechEngine.openAI.name,
@@ -198,22 +198,33 @@ extension _SpeechPages on _SettingsPageState {
         onChanged: (source) =>
             _session.edit(() => settings.speech.captionSource = source),
       ),
-      NativeGlassDropdown<CaptionMode>(
-        label: '默认显示模式',
+      NativeGlassSettingRow(
+        title: '默认显示模式',
         leading: const NativeGlassRowIcon(icon: LucideIcons.rows2),
-        value: settings.speech.captionMode,
-        items: {for (final mode in CaptionMode.values) mode: mode.label},
-        onChanged: (mode) =>
-            _session.edit(() => settings.speech.captionMode = mode),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: GlassMetrics.space12),
+          child: NativeGlassImageOptions<CaptionMode>(
+            value: settings.speech.captionMode,
+            options: {for (final mode in CaptionMode.values) mode: mode.label},
+            preview: (mode) => CustomPaint(
+              painter: _CaptionPreview(
+                mode,
+                NativeGlassTheme.accentOf(context),
+              ),
+            ),
+            onChanged: (mode) =>
+                _session.edit(() => settings.speech.captionMode = mode),
+          ),
+        ),
       ),
       if (settings.speech.captionMode != CaptionMode.original)
         _language(
-          '次要语言（全局）',
+          '字幕译成',
           settings.secondaryLanguage ?? '',
           (value) => settings.secondaryLanguage = value.isEmpty ? null : value,
           emptyLabel:
               '自动（${AppSettings.languages[settings.defaultCaptionTarget]}）',
-          caption: '自动仅用于字幕。手动选择后与全局翻译共用',
+          captions: true,
         ),
     ],
   );
@@ -329,27 +340,25 @@ extension _SpeechPages on _SettingsPageState {
             onChanged: (source) =>
                 _session.edit(() => speech.meetingSource = source),
           ),
-          NativeGlassSwitchTile(
-            title: '转写完成后自动总结',
-            leading: const NativeGlassRowIcon(icon: LucideIcons.sparkles),
-            value: settings.autoSummarize,
-            subtitle: service == null
-                ? SpeechDefaults.noModel
-                : '转写文字会发送给所选模型服务',
-            onChanged: service == null
-                ? null
-                : (value) => _session.edit(() => speech.autoSummary = value),
-          ),
           if (service == null)
             NativeGlassSettingRow(
-              title: '总结服务',
-              leading: const NativeGlassRowIcon(icon: LucideIcons.bot),
+              title: '自动总结',
+              leading: const NativeGlassRowIcon(icon: LucideIcons.sparkles),
+              caption: '还没有 AI 模型服务，录音只会转成文字',
               child: GlassButton.text(
                 onPressed: () => _openPage(SettingsPage.services),
-                child: const Text('管理服务'),
+                child: const Text('添加服务'),
               ),
             )
-          else
+          else ...[
+            NativeGlassSwitchTile(
+              title: '转写完成后自动总结',
+              leading: const NativeGlassRowIcon(icon: LucideIcons.sparkles),
+              value: settings.autoSummarize,
+              subtitle: '转写文字会发送给所选模型服务',
+              onChanged: (value) =>
+                  _session.edit(() => speech.autoSummary = value),
+            ),
             NativeGlassDropdown<String>(
               label: '总结服务',
               leading: const NativeGlassRowIcon(icon: LucideIcons.bot),
@@ -361,46 +370,96 @@ extension _SpeechPages on _SettingsPageState {
               onChanged: (id) =>
                   _session.edit(() => speech.summaryServiceId = id),
             ),
-          NativeGlassSettingRow(
-            title: '总结提示词',
-            leading: const NativeGlassRowIcon(icon: LucideIcons.messageSquare),
-            child: GlassButton.text(
-              onPressed: () => _summaryPrompt(settings),
-              child: const Text('编辑提示词'),
+            NativeGlassSettingRow(
+              title: '总结提示词',
+              leading: const NativeGlassRowIcon(
+                icon: LucideIcons.messageSquare,
+              ),
+              child: GlassButton.text(
+                onPressed: () => _summaryPrompt(settings),
+                child: const Text('编辑提示词'),
+              ),
             ),
-          ),
+          ],
         ],
       ),
-      if (_session.recent.isNotEmpty)
+      if ((state['count'] as int? ?? 0) > 0)
         NativeGlassGroup(
+          dividerIndent: 0,
+          bottomSpacing: 0,
           children: [
             NativeGlassSettingRow(
-              title: '最近录音',
-              leading: const NativeGlassRowIcon(icon: LucideIcons.history),
-              child: GlassButton.secondary(
-                onPressed: _session.openRecording,
-                child: const Text('全部录音'),
+              title:
+                  '共 ${state['count']} 条录音，占用 ${FontSetPicker.megabytes(state['bytes'] as int)}',
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: GlassMetrics.actionGap,
+                children: [
+                  GlassButton.text(
+                    onPressed: () => _session.channel.invokeMethod<void>(
+                      MethodNames.openRecordings,
+                    ),
+                    child: const Text('打开文件夹'),
+                  ),
+                  GlassButton.text(
+                    onPressed: _session.openRecording,
+                    child: const Text('查看全部'),
+                  ),
+                ],
               ),
             ),
             for (final item in _session.recent) _recentRow(item),
           ],
         ),
-      NativeGlassGroup(
-        children: [
-          NativeGlassSettingRow(
-            title: '录音占用空间',
-            leading: const NativeGlassRowIcon(icon: LucideIcons.hardDrive),
-            caption:
-                '${FontSetPicker.megabytes(state['bytes'] as int? ?? 0)} · ${state['count'] ?? 0} 条录音',
-            child: GlassButton.text(
-              onPressed: () => _session.channel.invokeMethod<void>(
-                MethodNames.openRecordings,
-              ),
-              child: const Text('打开录音文件夹'),
-            ),
-          ),
-        ],
-      ),
     ];
   }
+}
+
+class _CaptionPreview extends CustomPainter {
+  const _CaptionPreview(this.mode, this.accent);
+
+  final CaptionMode mode;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = AppColors.panel(true));
+    final landscape = Path()
+      ..moveTo(0, 24)
+      ..lineTo(20, 9)
+      ..lineTo(38, 22)
+      ..lineTo(54, 15)
+      ..lineTo(72, 25)
+      ..lineTo(72, 46)
+      ..lineTo(0, 46)
+      ..close();
+    canvas.drawPath(landscape, Paint()..color = accent.withValues(alpha: 0.32));
+    canvas.drawCircle(
+      const Offset(45, 10),
+      4,
+      Paint()..color = AppColors.onSurfaceVariant(true),
+    );
+    void line(double width, double top, Color color) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH((size.width - width) / 2, top, width, 3),
+          const Radius.circular(1.5),
+        ),
+        Paint()..color = color,
+      );
+    }
+
+    if (mode != CaptionMode.translated) {
+      line(
+        38,
+        mode == CaptionMode.bilingual ? 29 : 35,
+        AppColors.onSurfaceVariant(true),
+      );
+    }
+    if (mode != CaptionMode.original) line(50, 35, Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(_CaptionPreview old) =>
+      old.mode != mode || old.accent != accent;
 }

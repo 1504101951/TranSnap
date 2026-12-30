@@ -469,7 +469,7 @@ class _SettingsPageState extends State<_SettingsPage>
                                 _captionsGroup(settings),
                               ],
                               SettingsPage.meetings => _meetingsPage(settings),
-                              SettingsPage.about => _aboutPage(settings),
+                              SettingsPage.about => _aboutPage(),
                               SettingsPage.developer => _developerPage(
                                 settings,
                               ),

@@ -1,12 +1,12 @@
 abstract final class GlassMetrics {
   static const controlRadius = 8.0;
   static const clickEffectPreviewRadius = 10.0;
-  static const panelRadius = 18.0;
+  static const panelRadius = 14.0;
   static const systemWindowRadius = 8.0;
   static const glassTint = 0.16;
   static const surfaceOpacity = 0.78;
-  static const menuRadius = 12.0;
-  static const menuItemRadius = 8.0;
+  static const menuRadius = 10.0;
+  static const menuItemRadius = 6.0;
   static const menuItemHeight = 30.0;
   static const menuCheck = 14.0;
   static const smallRadius = 6.0;
@@ -111,18 +111,18 @@ abstract final class GlassMetrics {
   static const sliderInactiveOpacity = 0.2;
   static const sliderThumbBorderWidth = 1.5;
 
-  static const readingFaceRadius = 12.0;
+  static const readingFaceRadius = 8.0;
   static const cardInset = 8.0;
   static const cardPanePaddingX = 14.0;
   static const cardPaneTop = 10.0;
   static const cardPaneBottom = 8.0;
-  static const cardPaneTitle = 24.0;
+  static const shortSentenceFont = 20.0;
   static const cardWordPaneWidth = 264.0;
   static const skeletonHeight = 11.0;
   static const skeletonGap = 12.0;
   static const groupHeaderIndent = 16.0;
   static const groupHeaderGap = 8.0;
-  static const groupRadius = 14.0;
+  static const groupRadius = 10.0;
   static const groupBorderWidth = 0.5;
   static const groupPaddingY = 4.0;
   static const rowIconSize = 16.0;

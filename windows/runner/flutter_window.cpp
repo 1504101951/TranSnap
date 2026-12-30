@@ -40,9 +40,11 @@ bool FlutterWindow::OnCreate() {
                                          760, 640, protocol::kRefreshSettings});
   history_window_ = std::make_unique<AuxiliaryWindow>(
       *bridge_, AuxiliaryWindow::Options{protocol::kHistoryEntrypoint, L"历史记录",
-                                         520, 640, protocol::kHistoryChanged});
+                                         520, 640, {}});
   bridge_->SetWindowHandlers([this]() { settings_window_->Refresh(); },
-                             [this]() { history_window_->Refresh(); },
+                             [this](const flutter::EncodableMap& change) {
+                               history_window_->Invoke(protocol::kHistoryChanged, flutter::EncodableValue(change));
+                             },
                              [this](std::optional<std::string> page) {
                                if (page) {
                                  settings_window_->Open(protocol::kShowSettingsPage,

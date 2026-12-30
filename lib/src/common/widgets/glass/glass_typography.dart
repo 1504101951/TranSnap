@@ -242,14 +242,20 @@ class GlassText extends StatelessWidget {
 }
 
 class NativeGlassCardHeader extends StatelessWidget {
-  const NativeGlassCardHeader({super.key, required this.title, this.trailing});
+  const NativeGlassCardHeader({
+    super.key,
+    required this.title,
+    this.trailing,
+    this.minHeight = GlassMetrics.rowHeight,
+  });
 
   final String title;
   final Widget? trailing;
+  final double minHeight;
 
   @override
   Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(minHeight: GlassMetrics.rowHeight),
+    constraints: BoxConstraints(minHeight: minHeight),
     child: Row(
       children: [
         Expanded(child: GlassText.cardHeader(title)),

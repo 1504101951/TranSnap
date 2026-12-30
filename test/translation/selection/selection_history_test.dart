@@ -61,7 +61,7 @@ void main() {
     const events = EventChannel('test/recognition/events');
     mockChannel(methods, (_) async => null);
     mockChannel(MethodChannel(events.name), (_) async => null);
-    setTestWindowSize(tester, TranslationOverlay.cardSize);
+    setTestWindowSize(tester, TranslationOverlay.minimumCardSize);
     final database = sqlite3.openInMemory();
     final history = TranslationHistoryStore(database);
     final session = SelectionSession(
@@ -130,7 +130,7 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     mockChannel(methods, (_) async => null);
     mockChannel(MethodChannel(events.name), (_) async => null);
-    setTestWindowSize(tester, TranslationOverlay.cardSize);
+    setTestWindowSize(tester, TranslationOverlay.minimumCardSize);
     final database = sqlite3.openInMemory();
     final history = TranslationHistoryStore(database);
     final results = [
@@ -647,7 +647,7 @@ void main() {
 
     await translate('word', ' serendipity ');
     expect(looked, ['serendipity']);
-    expect(find.text('词典'), findsOneWidget);
+    expect(find.bySemanticsLabel('词典'), findsOneWidget);
     expect(find.text('serendipity | noun 机缘凑巧'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('card-vocabulary')));
     await tester.pump();
@@ -662,7 +662,7 @@ void main() {
 
     await translate('sentence', 'this is a long sentence');
     expect(looked, ['serendipity']);
-    expect(find.text('词典'), findsNothing);
+    expect(find.bySemanticsLabel('词典'), findsNothing);
     expect(find.byKey(const ValueKey('card-vocabulary')), findsNothing);
     expect(tester.takeException(), isNull);
   });

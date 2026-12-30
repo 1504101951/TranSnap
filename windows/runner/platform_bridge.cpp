@@ -130,8 +130,13 @@ PlatformBridge::PlatformBridge(flutter::BinaryMessenger* messenger, OverlayWindo
                                HWND__* overlay_window)
     : overlay_(overlay), overlay_window_(overlay_window),
       data_directory_(windows_system::DataDirectory()) {
+  bool first_launch;
   preferences_ = preferences_store::Load(
-      data_directory_ / protocol::kPreferencesFile, preferences_error_);
+      data_directory_ / protocol::kPreferencesFile, preferences_error_, first_launch);
+  if (first_launch) {
+    std::string error;
+    windows_system::SetLaunchAtLogin(true, error);
+  }
   const auto& codec = flutter::StandardMethodCodec::GetInstance();
   platform_ = std::make_unique<flutter::MethodChannel<EncodableValue>>(
       messenger, protocol::kPlatformChannel, &codec);
@@ -345,7 +350,7 @@ bool PlatformBridge::Automatic() const {
 }
 
 void PlatformBridge::SetWindowHandlers(std::function<void()> settings_changed,
-                                       std::function<void()> history_changed,
+                                       std::function<void(const flutter::EncodableMap&)> history_changed,
                                        std::function<void(std::optional<std::string>)> open_settings,
                                        std::function<void()> appearance_changed,
                                        std::function<void()> app_ready) {
@@ -737,7 +742,7 @@ bool PlatformBridge::HandleLocal(const Call& call, Result& result) {
     result->Success(EncodableValue(Utf8FromUtf16(file->wstring().c_str())));
   } else if (method == protocol::kHistoryChanged) {
     if (history_changed_) {
-      history_changed_();
+      history_changed_(args);
     }
     result->Success();
   } else if (method == protocol::kSystemStatus) {
@@ -760,10 +765,6 @@ void PlatformBridge::HandleAppearance(const Call& call, Result result, HWND__* w
 }
 
 EncodableMap PlatformBridge::LoadSettings() const {
-  if (preferences_.empty() && preferences_error_.empty()) {
-    std::string error;
-    windows_system::SetLaunchAtLogin(true, error);
-  }
   EncodableMap settings = preferences_;
   settings[EncodableValue(protocol::kSystemLanguageKey)] =
       EncodableValue(windows_system::SystemLanguage());
