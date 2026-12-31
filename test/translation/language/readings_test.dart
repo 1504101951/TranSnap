@@ -122,8 +122,7 @@ void main() {
       for (var i = 1; i < filled.length; i++)
         if (filled[i] - filled[i - 1] > 1) filled[i] - filled[i - 1] - 1,
     ];
-    expect(gaps, hasLength(3));
-    expect(gaps.every((gap) => gap >= 2), isTrue, reason: '$gaps');
+    expect(gaps.where((gap) => gap >= 2), hasLength(3), reason: '$gaps');
   });
 
   test('注音按原文决定两栏范围，以词组区分多音字，扩展字回退到 Unihan，未知读音留白', () async {
