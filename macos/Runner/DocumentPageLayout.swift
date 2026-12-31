@@ -41,9 +41,64 @@ struct DocumentGlyph {
     var spaced = false
 }
 
+struct DocumentSegment: Sendable {
+    var start: Int
+    var end: Int
+    var rect: CGRect
+
+    func shifted(by offset: Int) -> DocumentSegment {
+        DocumentSegment(start: start + offset, end: end + offset, rect: rect)
+    }
+}
+
+struct DocumentTerm: Sendable {
+    let source: Range<Int>
+    let target: Range<Int>
+
+    init?(_ values: [Int]) {
+        guard values.count == 4, values[0] < values[1], values[2] < values[3] else { return nil }
+        source = values[0]..<values[1]
+        target = values[2]..<values[3]
+    }
+}
+
+struct DocumentTranslation: Sendable {
+    let text: String
+    var terms: [DocumentTerm] = []
+
+    static func values(_ data: [String: Any]) -> [Int: DocumentTranslation] {
+        let terms = data["terms"] as? [Int: [[Int]]] ?? [:]
+        return (data["texts"] as? [Int: String] ?? [:]).reduce(into: [:]) { result, item in
+            result[item.key] = DocumentTranslation(
+                text: item.value, terms: (terms[item.key] ?? []).compactMap(DocumentTerm.init)
+            )
+        }
+    }
+}
+
+struct DocumentRow: Sendable {
+    static let glyphCenter: CGFloat = 0.36
+
+    let rect: CGRect
+    let baseline: CGFloat
+    let segments: Range<Int>
+}
+
+struct DocumentRegion: Sendable {
+    var bounds: CGRect
+    var source: [CGRect]
+    var target: [CGRect]
+
+    var channelValue: [String: Any] {
+        func values(_ rect: CGRect) -> [Double] { [rect.minX, rect.minY, rect.width, rect.height] }
+        return ["bounds": values(bounds), "source": source.map(values), "target": target.map(values)]
+    }
+}
+
 struct DocumentParagraph: Sendable {
     var text: String
     var lines: [CGRect]
+    var segments: [DocumentSegment] = []
     var size: CGFloat
     var bold = false
     var color: DocumentColor?
@@ -119,25 +174,34 @@ struct DocumentParagraph: Sendable {
         }
         let ordered = rightToLeft ? glyphs.sorted { $0.index < $1.index } : glyphs
         var text = ""
+        var count = 0
+        var segments: [DocumentSegment] = []
         var word: CGFloat?
         for (index, glyph) in ordered.enumerated() {
             if index > 0 {
                 let previous = ordered[index - 1]
                 let wide = isWide(previous.text.unicodeScalars.last!) && isWide(glyph.text.unicodeScalars.first!)
                 let gap = glyph.rect.minX - previous.rect.maxX
-                let space = glyph.spaced || (!wide && !rightToLeft && gap > glyph.rect.height * 0.3)
+                let space = rightToLeft ? glyph.spaced
+                    : gap > glyph.rect.height * 0.3 && !wide || glyph.spaced && gap > glyph.rect.height * 0.12
                 if word == nil, space || isWide(glyph.text.unicodeScalars.first!) {
                     word = previous.rect.maxX - ordered[0].rect.minX
                 }
-                if space { text += " " }
+                if space {
+                    text += " "
+                    count += 1
+                }
             }
             text += glyph.text
+            let end = count + glyph.text.utf16.count
+            segments.append(DocumentSegment(start: count, end: end, rect: glyph.rect))
+            count = end
         }
         let sizes = glyphs.map(\.size).sorted()
         let colors = Dictionary(grouping: glyphs, by: \.color)
         let rect = glyphs.dropFirst().reduce(glyphs[0].rect) { $0.union($1.rect) }
         return DocumentParagraph(
-            text: text, lines: [rect], size: sizes[sizes.count / 2],
+            text: text, lines: [rect], segments: segments, size: sizes[sizes.count / 2],
             bold: glyphs.count { $0.bold } * 2 > glyphs.count,
             color: colors.max { $0.value.count < $1.value.count }?.key,
             firstWord: abs(word ?? rect.width)
@@ -151,6 +215,8 @@ struct DocumentParagraph: Sendable {
                 return
             }
             result[index].text = join(result[index].text, line.text)
+            let offset = result[index].text.utf16.count - line.text.utf16.count
+            result[index].segments += line.segments.map { $0.shifted(by: offset) }
             result[index].lines += line.lines
         }
     }
@@ -246,6 +312,33 @@ struct DocumentRaster: Sendable {
         return best
     }
 
+    func extent(_ rect: CGRect, on background: DocumentColor) -> ClosedRange<CGFloat>? {
+        let box = pixel(rect)
+        let columns = Int(box.minX) - 1...Int(box.maxX) + 1
+        let rows = (Int(box.minY)...Int(box.maxY)).filter {
+            let ink = ink(row: $0, columns, on: background)
+            return ink > 0 && ink < Self.solid
+        }
+        guard let first = rows.first, let last = rows.last else { return nil }
+        return CGFloat(first) / scale...CGFloat(last + 1) / scale
+    }
+
+    func strokes(across rect: CGRect, baseline: CGFloat, size: CGFloat, on background: DocumentColor) -> [ClosedRange<CGFloat>] {
+        let box = pixel(rect)
+        let columns = Int(box.minX) - 1...Int(box.maxX) + 1
+        return (Int((baseline - size * 0.7) * scale)...Int((baseline + size * 0.35) * scale))
+            .filter { ink(row: $0, columns, on: background) >= Self.solid }
+            .reduce(into: [ClosedRange<Int>]()) { result, y in
+                if let last = result.last, last.upperBound == y - 1 {
+                    result[result.count - 1] = last.lowerBound...y
+                } else {
+                    result.append(y...y)
+                }
+            }
+            .filter { CGFloat($0.count) <= max(2, size * scale * 0.2) }
+            .map { CGFloat($0.lowerBound) / scale - baseline...CGFloat($0.upperBound + 1) / scale - baseline }
+    }
+
     func ruled(between first: CGRect, and second: CGRect) -> Bool {
         let beside = second.minX >= first.maxX
         let area = beside
@@ -260,6 +353,87 @@ struct DocumentRaster: Sendable {
             : rows.contains { ink(row: $0, columns, on: background) >= Self.solid }
     }
 
+    func refined(_ glyphs: [DocumentGlyph]) -> [DocumentGlyph] {
+        let ratios = glyphs.filter { $0.size > 0 }.map { $0.rect.height / $0.size }.sorted()
+        let ratio = ratios.isEmpty ? 0 : ratios[ratios.count / 2]
+        var result = glyphs
+        var occupied: [CGRect] = []
+        var stretched: [(index: Int, height: CGFloat)] = []
+        for index in result.indices {
+            let glyph = result[index]
+            let tall = glyph.size > 0 && glyph.rect.height > glyph.size * ratio * 1.5
+            let height = tall ? glyph.size * ratio : glyph.rect.height
+            if !(height * 0.4...height * 1.3).contains(glyph.size) { result[index].size = height * 0.75 }
+            if tall || glyph.rect.width > result[index].size * 1.25 {
+                stretched.append((index, height))
+            } else {
+                occupied.append(glyph.rect)
+            }
+        }
+        let order = result.indices.sorted { result[$0].index < result[$1].index }
+        var pending = Dictionary(uniqueKeysWithValues: stretched.map { ($0.index, $0.height) })
+        for (position, index) in order.enumerated() {
+            guard let height = pending.removeValue(forKey: index) else { continue }
+            let glyph = result[index]
+            let parts = parts(of: glyph.rect, size: glyph.size, height: height, avoiding: occupied)
+            let previous = position > 0 ? result[order[position - 1]].rect : nil
+            let next = position + 1 < order.count && pending[order[position + 1]] == nil
+                ? result[order[position + 1]].rect : nil
+            func adjoins(_ first: CGRect, _ second: CGRect) -> Bool {
+                abs(second.minX - first.maxX) < glyph.size && first.minY < second.midY && second.midY < first.maxY
+            }
+            guard let rect = parts.first(where: { part in previous.map { adjoins($0, part) } ?? false })
+                ?? parts.first(where: { part in next.map { adjoins(part, $0) } ?? false }) ?? parts.first else { continue }
+            result[index].rect = rect
+            occupied.append(rect)
+        }
+        return result
+    }
+
+    private func parts(of rect: CGRect, size: CGFloat, height: CGFloat, avoiding occupied: [CGRect]) -> [CGRect] {
+        let box = pixel(rect)
+        let columns = max(0, Int(box.minX))...min(width - 1, max(Int(box.minX), Int(box.maxX)))
+        let rows = max(0, Int(box.minY))...min(self.height - 1, max(Int(box.minY), Int(box.maxY)))
+        let background = background(around: rect)
+        let taken = occupied.filter { $0.intersects(rect) }
+        let masks = taken.map { pixel($0.insetBy(dx: -size * 0.06, dy: -size * 0.15)) }
+        let openColumns = columns.filter { ink(column: $0, rows, on: background) < Self.solid }
+        let openRows = rows.filter { ink(row: $0, columns, on: background) < Self.solid }
+        func inked(_ x: Int, _ y: Int) -> Bool {
+            let point = CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5)
+            return color(x, y).distance(to: background) > Self.tolerance && !masks.contains { $0.contains(point) }
+        }
+        func runs(_ values: [Int]) -> [ClosedRange<Int>] {
+            values.reduce(into: []) { result, value in
+                guard let last = result.last, CGFloat(value - last.upperBound) <= size * scale * 0.5 else {
+                    result.append(value...value)
+                    return
+                }
+                result[result.count - 1] = last.lowerBound...value
+            }
+        }
+        let found = runs(openRows.filter { row in openColumns.contains { inked($0, row) } }).flatMap { band in
+            let lines = openRows.filter(band.contains)
+            return runs(openColumns.filter { column in lines.contains { inked(column, $0) } }).flatMap { span in
+                let filled = openColumns.filter(span.contains)
+                return runs(lines.filter { row in filled.contains { inked($0, row) } }).map { ($0, span) }
+            }
+        }
+        let speck = size * scale * 0.2
+        let visible = found.filter { band, span in
+            CGFloat(span.count) > speck || CGFloat(band.count) > speck && CGFloat(band.count) < size * scale * 1.5
+        }
+        return (visible.isEmpty ? found : visible).map { band, span in
+            let left = max(rect.minX, CGFloat(span.lowerBound) / scale - size * 0.06)
+            let right = min(rect.maxX, CGFloat(span.upperBound + 1) / scale + size * 0.06)
+            let middle = CGFloat(band.lowerBound + band.upperBound + 1) / 2 / scale
+            let line = taken.filter { $0.minY <= middle && middle <= $0.maxY }
+                .min { abs($0.midX - left) < abs($1.midX - left) }
+            let top = line?.minY ?? min(max(rect.minY, middle - height / 2), rect.maxY - height)
+            return CGRect(x: left, y: top, width: right - left, height: line?.height ?? height)
+        }
+    }
+
     static let tolerance = 24
     static let solid = 0.98
 }
@@ -267,13 +441,17 @@ struct DocumentRaster: Sendable {
 struct DocumentBlock: Sendable {
     let text: String
     let rect: CGRect
-    let firstLine: CGRect
+    let segments: [DocumentSegment]
+    let rows: [DocumentRow]
+    let strokes: [[ClosedRange<CGFloat>]]
+    let pitch: CGFloat?
     let hanging: CGFloat
     let size: CGFloat
     let bold: Bool
     let color: DocumentColor
     let background: DocumentColor
     let cover: CGRect
+    let headroom: CGFloat
     var box: CGRect
 
     init(_ paragraph: DocumentParagraph, raster: DocumentRaster, page: CGSize, right: CGFloat) {
@@ -288,8 +466,10 @@ struct DocumentBlock: Sendable {
             let origin = Int(start)
             for offset in -step...reach {
                 let value = ink(origin + offset * direction)
-                if value >= DocumentRaster.solid || (offset >= 0 && value == 0) {
-                    return CGFloat(origin + offset * direction)
+                if value >= DocumentRaster.solid { return CGFloat(origin + offset * direction) }
+                if offset >= 0, value == 0 {
+                    let next = origin + (offset + 1) * direction
+                    return CGFloat(ink(next) == 0 ? next : origin + offset * direction)
                 }
             }
             return CGFloat(origin + reach * direction)
@@ -297,23 +477,34 @@ struct DocumentBlock: Sendable {
         let top = max(0, edge(from: bounds.minY, by: -1, reach: step * 2) { raster.ink(row: $0, columns, on: background) } + 1)
         let bottom = min(CGFloat(raster.height),
                          edge(from: bounds.maxY, by: 1, reach: step * 2) { raster.ink(row: $0, columns, on: background) })
-        let rows = Int(top)...max(Int(top), Int(bottom) - 1)
-        let left = max(0, edge(from: bounds.minX, by: -1, reach: step) { raster.ink(column: $0, rows, on: background) } + 1)
+        let band = Int(top)...max(Int(top), Int(bottom) - 1)
+        let left = max(0, edge(from: bounds.minX, by: -1, reach: step) { raster.ink(column: $0, band, on: background) } + 1)
         let trailing = min(CGFloat(raster.width),
-                           edge(from: bounds.maxX, by: 1, reach: step) { raster.ink(column: $0, rows, on: background) })
+                           edge(from: bounds.maxX, by: 1, reach: step) { raster.ink(column: $0, band, on: background) })
         let cover = CGRect(x: left / scale, y: top / scale, width: (trailing - left) / scale, height: (bottom - top) / scale)
 
         let limit = Int(max(right, rect.maxX) * scale)
-        let blocked = (Int(trailing)...max(Int(trailing), limit)).first { raster.ink(column: $0, rows, on: background) > 0 }
+        let blocked = (Int(trailing)...max(Int(trailing), limit)).first { raster.ink(column: $0, band, on: background) > 0 }
         let boxRight = blocked.map { max(rect.maxX, CGFloat($0) / scale - size * 0.4) } ?? max(right, rect.maxX)
         let span = Int(left)...max(Int(left), min(raster.width - 1, Int(boxRight * scale)))
         let floor = Int(max(page.height * 0.96, cover.maxY) * scale)
         let obstacle = (Int(bottom)...max(Int(bottom), floor)).first { raster.ink(row: $0, span, on: background) > 0 }
         let boxBottom = obstacle.map { max(cover.maxY, CGFloat($0) / scale - size * 0.3) } ?? CGFloat(floor) / scale
 
+        let ceiling = max(0, Int(top) - Int(size * scale * 3))
+        let above = (ceiling..<max(ceiling, Int(top) - 1)).last { raster.ink(row: $0, span, on: background) > 0 }
+        let ruled = above.map { raster.ink(row: $0, span, on: background) >= DocumentRaster.solid } ?? false
+
+        headroom = ruled ? max(0, cover.minY - CGFloat(above! + 1) / scale - size * 0.3) : 0
         text = paragraph.text
         self.rect = rect
-        firstLine = paragraph.lines[0]
+        segments = paragraph.segments
+        let rows = Self.rows(paragraph, size: size, raster: raster, on: background)
+        self.rows = rows
+        strokes = rows.flatMap { row in
+            paragraph.segments[row.segments].map { raster.strokes(across: $0.rect, baseline: row.baseline, size: size, on: background) }
+        }
+        pitch = rows.count > 1 ? (rows[rows.count - 1].baseline - rows[0].baseline) / CGFloat(rows.count - 1) : nil
         hanging = paragraph.lines.count > 1 ? paragraph.lines[1].minX - paragraph.lines[0].minX : 0
         self.size = size
         bold = paragraph.bold
@@ -321,6 +512,48 @@ struct DocumentBlock: Sendable {
         self.background = background
         self.cover = cover
         box = CGRect(x: rect.minX, y: cover.minY, width: boxRight - rect.minX, height: boxBottom - cover.minY)
+    }
+
+    private static func rows(_ paragraph: DocumentParagraph, size: CGFloat, raster: DocumentRaster,
+                             on background: DocumentColor) -> [DocumentRow] {
+        func median(_ values: [CGFloat]) -> CGFloat? { values.isEmpty ? nil : values.sorted()[values.count / 2] }
+        let text = paragraph.text as NSString
+        var start = 0
+        return paragraph.lines.map { line in
+            let rest = paragraph.segments[start...]
+            let end = rest.firstIndex { !(line.minY...line.maxY).contains($0.rect.midY) } ?? paragraph.segments.count
+            defer { start = end }
+            var centers: [CGFloat] = []
+            var bottoms: [CGFloat] = []
+            for segment in paragraph.segments[start..<end] {
+                guard let ink = raster.extent(segment.rect, on: background) else { continue }
+                let glyph = text.substring(with: NSRange(location: segment.start, length: segment.end - segment.start))
+                if glyph.unicodeScalars.contains(where: { ScreenCaptureService.isCJK($0.value) }) {
+                    centers.append((ink.lowerBound + ink.upperBound) / 2)
+                } else {
+                    bottoms.append(ink.upperBound)
+                }
+            }
+            let baseline = median(centers).map { $0 + size * DocumentRow.glyphCenter }
+                ?? median(bottoms) ?? line.midY + size * DocumentRow.glyphCenter
+            return DocumentRow(rect: line, baseline: baseline, segments: start..<end)
+        }
+    }
+
+    var reflows: Bool {
+        rows.last?.segments.upperBound == segments.count && !segments.isEmpty && !text.unicodeScalars.contains {
+            (0x0590...0x08FF).contains($0.value) || (0xFB1D...0xFEFC).contains($0.value)
+        }
+    }
+
+    func source(_ range: Range<Int>) -> [CGRect] {
+        segments.filter { $0.start < range.upperBound && $0.end > range.lowerBound }.reduce(into: []) { result, segment in
+            guard let last = result.last, last.minY < segment.rect.midY, segment.rect.midY < last.maxY else {
+                result.append(segment.rect)
+                return
+            }
+            result[result.count - 1] = last.union(segment.rect)
+        }
     }
 
     static func separated(_ blocks: [DocumentBlock]) -> [DocumentBlock] {
@@ -345,68 +578,342 @@ struct DocumentText {
         let width: CGFloat
     }
 
+    struct Run {
+        let start: Int
+        let text: CTLine
+        let origin: CGPoint
+        var copied: (source: CGRect, top: CGFloat)?
+        var strokes: [CGRect] = []
+    }
+
     let size: CGFloat
+    let scale: CGFloat
     let lines: [Line]
-    let bottom: CGFloat
+    let ascent: CGFloat
+    let descent: CGFloat
+    var runs: [Run] = []
 
-    static let lineHeight: CGFloat = 1.1
-    private static let minimum: CGFloat = 3
-    private static let baselineRatio: CGFloat = 0.77
+    var bounds: CGRect {
+        lines.reduce(CGRect.null) { $0.union(rect($1, from: 0, to: $1.width)) }
+    }
 
-    static func fit(_ text: String, in block: DocumentBlock) -> DocumentText {
-        var size = block.size
-        while true {
-            let (candidate, broken) = layout(text, size: size, in: block)
-            let fits = candidate.bottom <= max(block.box.maxY, block.cover.maxY) + 0.5
-            if (fits && (!broken || size < block.size * 0.7)) || size <= minimum { return candidate }
-            size = max(minimum, size * 0.95)
+    func rects(_ range: Range<Int>) -> [CGRect] {
+        lines.compactMap { line in
+            let part = CTLineGetStringRange(line.line)
+            let start = max(range.lowerBound, part.location)
+            let end = min(range.upperBound, part.location + part.length)
+            guard start < end else { return nil }
+            return rect(line, from: CTLineGetOffsetForStringIndex(line.line, start, nil),
+                        to: min(line.width, CTLineGetOffsetForStringIndex(line.line, end, nil)))
         }
     }
 
-    private static func layout(_ text: String, size: CGFloat, in block: DocumentBlock) -> (DocumentText, broken: Bool) {
-        let attributed = NSAttributedString(string: text, attributes: [
-            .font: NSFont.systemFont(ofSize: size, weight: block.bold ? .semibold : .regular),
-            NSAttributedString.Key(kCTForegroundColorAttributeName as String): block.color.cgColor,
-        ])
-        var ascent: CGFloat = 0
-        var descent: CGFloat = 0
-        CTLineGetTypographicBounds(CTLineCreateWithAttributedString(attributed), &ascent, &descent, nil)
-        let typesetter = CTTypesetterCreateWithAttributedString(attributed)
-        let string = text as NSString
-        let first = block.firstLine.minX
-        let rest = first + block.hanging
-        var baseline = block.firstLine.minY + block.firstLine.height * baselineRatio * size / block.size
-        var lines: [Line] = []
-        var start = 0
-        var broken = false
-        while start < string.length {
-            let x = lines.isEmpty ? first : rest
-            let count = max(1, CTTypesetterSuggestLineBreak(typesetter, start, Double(block.box.maxX - x)))
-            let end = start + count
-            if end < string.length {
-                broken = broken || (isLetter(string.character(at: end - 1)) && isLetter(string.character(at: end)))
+    private func rect(_ line: Line, from start: CGFloat, to end: CGFloat) -> CGRect {
+        CGRect(x: line.origin.x + min(start, end), y: line.origin.y - ascent, width: abs(end - start), height: ascent + descent)
+    }
+
+    static func fit(_ translation: DocumentTranslation, in block: DocumentBlock) -> DocumentText {
+        DocumentTypesetter(translation, in: block).fit()
+    }
+
+    func draw(in context: CGContext, pageHeight: CGFloat, original: (CGContext, CGRect) -> Void) {
+        func show(_ line: CTLine, at origin: CGPoint, outlined: Bool) {
+            context.textMatrix = .identity
+            for run in CTLineGetGlyphRuns(line) as! [CTRun] {
+                let font = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName] as! CTFont
+                let colored = CTFontGetSymbolicTraits(font).contains(.traitColorGlyphs)
+                if outlined, !colored { outline(run, font, at: CGPoint(x: origin.x, y: pageHeight - origin.y), in: context) }
+                context.saveGState()
+                context.setTextDrawingMode(outlined && colored ? .fill : .invisible)
+                context.textPosition = CGPoint(x: origin.x, y: pageHeight - origin.y)
+                CTRunDraw(run, context, CFRange())
+                context.restoreGState()
             }
-            let line = CTTypesetterCreateLine(typesetter, CFRange(location: start, length: count))
-            let width = CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line)
-            lines.append(Line(line: line, origin: CGPoint(x: x, y: baseline), width: width))
-            baseline += (ascent + descent) * lineHeight
-            start = end
         }
-        let bottom = (lines.last?.origin.y ?? block.firstLine.maxY) + descent
-        return (DocumentText(size: size, lines: lines, bottom: bottom), broken)
+        for run in runs {
+            if let (source, top) = run.copied {
+                let area = CGRect(x: source.minX, y: pageHeight - source.maxY, width: source.width, height: source.height)
+                context.saveGState()
+                context.translateBy(x: run.origin.x, y: pageHeight - top)
+                context.scaleBy(x: scale, y: scale)
+                context.translateBy(x: -area.minX, y: -area.maxY)
+                context.clip(to: area)
+                original(context, area)
+                context.restoreGState()
+            }
+            show(run.text, at: run.origin, outlined: run.copied == nil)
+            for stroke in run.strokes {
+                context.fill(CGRect(x: stroke.minX, y: pageHeight - stroke.maxY, width: stroke.width, height: stroke.height))
+            }
+        }
+        guard runs.isEmpty else { return }
+        for line in lines { show(line.line, at: line.origin, outlined: true) }
+    }
+
+    private func outline(_ run: CTRun, _ font: CTFont, at origin: CGPoint, in context: CGContext) {
+        let count = CTRunGetGlyphCount(run)
+        var glyphs = [CGGlyph](repeating: 0, count: count)
+        var positions = [CGPoint](repeating: .zero, count: count)
+        CTRunGetGlyphs(run, CFRange(), &glyphs)
+        CTRunGetPositions(run, CFRange(), &positions)
+        for (glyph, position) in zip(glyphs, positions) {
+            var place = CGAffineTransform(translationX: origin.x + position.x, y: origin.y + position.y)
+            guard let path = CTFontCreatePathForGlyph(font, glyph, &place) else { continue }
+            context.addPath(path)
+        }
+        context.fillPath()
+    }
+}
+
+struct DocumentTypesetter {
+    private let block: DocumentBlock
+    private let text: NSString
+    private let terms: [DocumentTerm]
+    private let sources: [Int?]
+    private let reflows: Bool
+
+    private static let lineHeight: CGFloat = 1.1
+    private static let reflowLineHeight: CGFloat = 1.3
+    private static let singleRowPitch: CGFloat = 1.45
+    private static let minimum: CGFloat = 3
+
+    init(_ translation: DocumentTranslation, in block: DocumentBlock) {
+        self.block = block
+        text = translation.text as NSString
+        terms = translation.terms.sorted { $0.target.lowerBound < $1.target.lowerBound }
+        reflows = !terms.isEmpty && block.reflows
+        var sources = [Int?](repeating: nil, count: text.length)
+        var target = 0
+        var source = 0
+        for term in terms {
+            for index in target..<term.target.lowerBound { sources[index] = source + index - target }
+            target = term.target.upperBound
+            source = term.source.upperBound
+        }
+        for index in target..<text.length { sources[index] = source + index - target }
+        self.sources = sources
+    }
+
+    func fit() -> DocumentText {
+        let floor = max(block.box.maxY, block.cover.maxY)
+        var size = block.size
+        if reflows, block.rows.count > 1 {
+            let limit = min(block.rect.maxX + block.size * 0.4, block.box.maxX)
+            let tight = Attempt(size: size, limit: limit, in: self)
+            if tight.bottom(at: tight.preferred) <= floor + 0.5, !tight.broken { return tight.text(at: tight.preferred, raised: 0) }
+        }
+        while true {
+            let attempt = Attempt(size: size, limit: block.box.maxX, in: self)
+            let gaps = CGFloat(max(1, attempt.breaks.count - 1))
+            let pitch = min(attempt.preferred, max(attempt.least, attempt.preferred - (attempt.bottom(at: attempt.preferred) - floor) / gaps))
+            let overflow = attempt.bottom(at: pitch) - floor
+            if (overflow <= block.headroom + 0.5 && (!attempt.broken || size < block.size * 0.7)) || size <= Self.minimum {
+                return attempt.text(at: pitch, raised: min(max(0, overflow), block.headroom))
+            }
+            size = max(Self.minimum, size * 0.97)
+        }
+    }
+
+    private struct Attempt {
+        let typesetting: DocumentTypesetter
+        let size: CGFloat
+        let scale: CGFloat
+        let string: NSAttributedString
+        let ascent: CGFloat
+        let descent: CGFloat
+        let typesetter: CTTypesetter
+        let breaks: [Range<Int>]
+        let broken: Bool
+        let preferred: CGFloat
+        let least: CGFloat
+
+        init(size: CGFloat, limit: CGFloat, in typesetting: DocumentTypesetter) {
+            let block = typesetting.block
+            self.typesetting = typesetting
+            self.size = size
+            scale = size / block.size
+            let base = NSMutableAttributedString(string: typesetting.text as String, attributes: [
+                .font: NSFont.systemFont(ofSize: size, weight: block.bold ? .semibold : .regular),
+                NSAttributedString.Key(kCTForegroundColorAttributeName as String): block.color.cgColor,
+            ])
+            let plain = CTLineCreateWithAttributedString(base)
+            var ascent: CGFloat = 0
+            var descent: CGFloat = 0
+            CTLineGetTypographicBounds(plain, &ascent, &descent, nil)
+            self.ascent = ascent
+            self.descent = descent
+            if typesetting.reflows { typesetting.space(base, plain: plain, scale: scale) }
+            string = base
+            typesetter = CTTypesetterCreateWithAttributedString(base)
+            var breaks: [Range<Int>] = []
+            var broken = false
+            var start = 0
+            while start < typesetting.text.length {
+                let width = Double(limit - typesetting.left(of: breaks.count))
+                let end = start + max(1, CTTypesetterSuggestLineBreak(typesetter, start, width))
+                if end < typesetting.text.length {
+                    broken = broken || (DocumentTypesetter.isLetter(typesetting.text.character(at: end - 1))
+                        && DocumentTypesetter.isLetter(typesetting.text.character(at: end)))
+                }
+                breaks.append(start..<end)
+                start = end
+            }
+            self.breaks = breaks
+            self.broken = broken
+            let natural = (ascent + descent) * DocumentTypesetter.lineHeight
+            if typesetting.reflows {
+                preferred = block.pitch ?? block.size * DocumentTypesetter.singleRowPitch
+                least = min(preferred, size * DocumentTypesetter.reflowLineHeight)
+            } else {
+                preferred = max(natural, (block.pitch ?? 0) * scale)
+                least = natural
+            }
+        }
+
+        private func baseline(of index: Int, at pitch: CGFloat) -> CGFloat {
+            let rows = typesetting.block.rows
+            if typesetting.reflows, scale == 1, pitch == preferred, index < rows.count { return rows[index].baseline }
+            return rows[0].baseline - (typesetting.block.size - size) * DocumentRow.glyphCenter + pitch * CGFloat(index)
+        }
+
+        func bottom(at pitch: CGFloat) -> CGFloat {
+            baseline(of: max(0, breaks.count - 1), at: pitch) + descent
+        }
+
+        func text(at pitch: CGFloat, raised offset: CGFloat) -> DocumentText {
+            let lines = breaks.enumerated().map { index, range in
+                let line = CTTypesetterCreateLine(typesetter, CFRange(location: range.lowerBound, length: range.count))
+                return DocumentText.Line(
+                    line: line,
+                    origin: CGPoint(x: typesetting.left(of: index), y: baseline(of: index, at: pitch) - offset),
+                    width: CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line)
+                )
+            }
+            var result = DocumentText(size: size, scale: scale, lines: lines, ascent: ascent, descent: descent)
+            guard typesetting.reflows else { return result }
+            for (index, line) in lines.enumerated() {
+                let copied = typesetting.copied(line, in: breaks[index], scale: scale, string: string)
+                let replaced = typesetting.replaced(line, in: breaks[index], scale: scale, string: string)
+                result.runs += (copied + replaced).sorted { $0.start < $1.start }
+            }
+            return result
+        }
+    }
+
+    private func left(of index: Int) -> CGFloat {
+        if reflows { return block.rows[min(index, block.rows.count - 1)].rect.minX }
+        return block.rows[0].rect.minX + (index == 0 ? 0 : block.hanging)
+    }
+
+    private func segment(at source: Int) -> Int? {
+        var low = 0
+        var high = block.segments.count
+        while low < high {
+            let middle = (low + high) / 2
+            if block.segments[middle].end <= source { low = middle + 1 } else { high = middle }
+        }
+        return low < block.segments.count && block.segments[low].start <= source ? low : nil
+    }
+
+    private func row(of segment: Int) -> Int {
+        block.rows.firstIndex { $0.segments.contains(segment) }!
+    }
+
+    private func gap(after segment: Int) -> CGFloat {
+        let next = segment + 1
+        guard next < block.segments.count, row(of: next) == row(of: segment) else { return 0 }
+        return block.segments[next].rect.minX - block.segments[segment].rect.maxX
+    }
+
+    private func space(_ string: NSMutableAttributedString, plain: CTLine, scale: CGFloat) {
+        func kern(_ width: CGFloat, at index: Int) {
+            string.addAttribute(.kern, value: width, range: NSRange(location: index, length: 1))
+        }
+        func advance(_ index: Int) -> CGFloat {
+            CTLineGetOffsetForStringIndex(plain, index + 1, nil) - CTLineGetOffsetForStringIndex(plain, index, nil)
+        }
+        for (index, source) in sources.enumerated() {
+            guard let source else { continue }
+            guard let found = segment(at: source) else {
+                let previous = segment(at: source - 1)
+                let width = previous.map { max(0, gap(after: $0)) } ?? 0
+                kern((width > 0 ? width : block.size * 0.25) * scale - advance(index), at: index)
+                continue
+            }
+            let glyph = block.segments[found]
+            let share = glyph.rect.width / CGFloat(glyph.end - glyph.start)
+            let closes = source == glyph.end - 1 && segment(at: glyph.end) != nil
+            kern((share + (closes ? gap(after: found) : 0)) * scale - advance(index), at: index)
+        }
+        for term in terms where !term.target.isEmpty && segment(at: term.source.upperBound) != nil {
+            guard let last = segment(at: term.source.upperBound - 1) else { continue }
+            kern(min(max(0, gap(after: last)), block.size * 0.3) * scale, at: term.target.upperBound - 1)
+        }
+    }
+
+    private func copied(_ line: DocumentText.Line, in range: Range<Int>, scale: CGFloat,
+                        string: NSAttributedString) -> [DocumentText.Run] {
+        var result: [DocumentText.Run] = []
+        var index = range.lowerBound
+        while index < range.upperBound {
+            guard let source = sources[index], let first = segment(at: source) else {
+                index += 1
+                continue
+            }
+            let row = row(of: first)
+            var last = first
+            var end = index + 1
+            while end < range.upperBound, let next = sources[end], next == source + end - index {
+                if let found = segment(at: next) {
+                    guard block.rows[row].segments.contains(found) else { break }
+                    last = found
+                }
+                end += 1
+            }
+            let area = block.rows[row]
+            let reach = (block.pitch ?? block.size * Self.singleRowPitch) / 2
+            let center = area.baseline - block.size * DocumentRow.glyphCenter
+            let left = block.segments[first].rect.minX
+            let right = block.segments[last].rect.maxX + (end < range.upperBound ? max(0, gap(after: last)) : 0)
+            let upper = max(block.cover.minY, center - reach)
+            let lower = min(block.cover.maxY, center + reach)
+            result.append(DocumentText.Run(
+                start: index,
+                text: CTLineCreateWithAttributedString(string.attributedSubstring(from: NSRange(location: index, length: end - index))),
+                origin: CGPoint(x: line.origin.x + CTLineGetOffsetForStringIndex(line.line, index, nil), y: line.origin.y),
+                copied: (CGRect(x: left, y: upper, width: right - left, height: lower - upper), line.origin.y - (area.baseline - upper) * scale)
+            ))
+            index = end
+        }
+        return result
+    }
+
+    private func replaced(_ line: DocumentText.Line, in range: Range<Int>, scale: CGFloat,
+                          string: NSAttributedString) -> [DocumentText.Run] {
+        terms.compactMap { term in
+            let part = term.target.clamped(to: range)
+            guard !part.isEmpty else { return nil }
+            let start = CTLineGetOffsetForStringIndex(line.line, part.lowerBound, nil)
+            let end = min(line.width, CTLineGetOffsetForStringIndex(line.line, part.upperBound, nil))
+            let covered = block.segments.indices.filter {
+                block.segments[$0].start < term.source.upperBound && block.segments[$0].end > term.source.lowerBound
+            }
+            let strokes = covered.allSatisfy { !block.strokes[$0].isEmpty } ? covered.first.map { block.strokes[$0] } ?? [] : []
+            return DocumentText.Run(
+                start: part.lowerBound,
+                text: CTLineCreateWithAttributedString(string.attributedSubstring(from: NSRange(location: part.lowerBound, length: part.count))),
+                origin: CGPoint(x: line.origin.x + start, y: line.origin.y),
+                strokes: strokes.map {
+                    CGRect(x: line.origin.x + start, y: line.origin.y + $0.lowerBound * scale, width: end - start,
+                           height: ($0.upperBound - $0.lowerBound) * scale)
+                }
+            )
+        }
     }
 
     private static func isLetter(_ unit: unichar) -> Bool {
         guard let scalar = Unicode.Scalar(unit) else { return false }
         return scalar.properties.isAlphabetic && !DocumentParagraph.isWide(scalar)
-    }
-
-    func draw(in context: CGContext, pageHeight: CGFloat) {
-        context.textMatrix = .identity
-        for line in lines {
-            context.textPosition = CGPoint(x: line.origin.x, y: pageHeight - line.origin.y)
-            CTLineDraw(line.line, context)
-        }
     }
 }
 
@@ -445,33 +952,52 @@ struct DocumentPageLayout: Sendable {
     }
 
     var channelValue: [String: Any] {
-        let height = Self.upright(size, turn: turn).height
-        let transform = Self.display(from: size, turn: turn)
         return [
             "width": size.width, "height": size.height,
             "blocks": blocks.map { block in
-                let rect = block.rect
-                let box = CGRect(x: rect.minX, y: height - rect.maxY, width: rect.width, height: rect.height).applying(transform)
-                return ScreenCaptureService.OCRBlock(
-                    text: block.text,
-                    rect: CGRect(x: box.minX, y: size.height - box.maxY, width: box.width, height: box.height)
-                ).channelValue
+                ScreenCaptureService.OCRBlock(text: block.text, rect: displayed(block.rect)).channelValue
             },
         ]
     }
 
-    func draw(_ texts: [Int: String], in context: CGContext) {
+    private func displayed(_ rect: CGRect) -> CGRect {
         let height = Self.upright(size, turn: turn).height
+        let box = CGRect(x: rect.minX, y: height - rect.maxY, width: rect.width, height: rect.height)
+            .applying(Self.display(from: size, turn: turn))
+        return CGRect(x: box.minX, y: size.height - box.maxY, width: box.width, height: box.height)
+    }
+
+    func regions(_ translations: [Int: DocumentTranslation]) -> [Int: DocumentRegion] {
+        var regions: [Int: DocumentRegion] = [:]
+        for (index, block) in blocks.enumerated() {
+            guard let translation = translations[index] else { continue }
+            let fitted = DocumentText.fit(translation, in: block)
+            regions[index] = DocumentRegion(
+                bounds: displayed(fitted.bounds),
+                source: translation.terms.flatMap { block.source($0.source) }.map(displayed),
+                target: translation.terms.flatMap { fitted.rects($0.target) }.map(displayed)
+            )
+        }
+        return regions
+    }
+
+    func draw(_ translations: [Int: DocumentTranslation], in context: CGContext, original: (CGContext, CGRect) -> Void) {
+        let height = Self.upright(size, turn: turn).height
+        let display = Self.display(from: size, turn: turn)
         context.saveGState()
-        context.concatenate(Self.display(from: size, turn: turn))
-        let translated = blocks.enumerated().compactMap { index, block in texts[index].map { (block, $0) } }
+        context.concatenate(display)
+        let translated = blocks.enumerated().compactMap { index, block in translations[index].map { (block, $0) } }
         for (block, _) in translated {
             context.setFillColor(block.background.cgColor)
             context.fill(CGRect(x: block.cover.minX, y: height - block.cover.maxY,
                                 width: block.cover.width, height: block.cover.height))
         }
-        for (block, text) in translated {
-            DocumentText.fit(text, in: block).draw(in: context, pageHeight: height)
+        for (block, translation) in translated {
+            context.setFillColor(block.color.cgColor)
+            DocumentText.fit(translation, in: block).draw(in: context, pageHeight: height) { context, area in
+                context.concatenate(display.inverted())
+                original(context, area.applying(display))
+            }
         }
         context.restoreGState()
     }

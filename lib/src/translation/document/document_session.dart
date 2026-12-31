@@ -7,7 +7,6 @@ import '../../common/constants/protocol/method_names.dart';
 import '../../common/constants/protocol/error_codes.dart';
 import '../../common/constants/translation/document.dart';
 import '../../common/preferences/app_settings.dart';
-import '../../common/preferences/service_config.dart';
 import '../../common/widgets/recognition/ocr_overlay.dart';
 import '../engine/translation_types.dart';
 import '../live/live_region_session.dart';
@@ -28,20 +27,7 @@ class DocumentTranslator {
         AppSettings.fromMap(settings.toMap())..secondaryLanguage = null,
         ++_generation,
       );
-      final service = settings.services
-          .where((item) => item.id == settings.defaultServiceId)
-          .firstOrNull;
-      return {
-        'service':
-            service?.displayName ??
-            (settings.defaultServiceId == ServiceConfig.systemId
-                ? ServiceConfig.systemName
-                : ServiceConfig.builtinName),
-        'target':
-            AppSettings.languages[settings.primaryLanguage] ??
-            settings.primaryLanguage,
-        'billable': service != null,
-      };
+      return null;
     }
     if (_id != id) return null;
     switch (call.method) {
@@ -58,8 +44,13 @@ class DocumentTranslator {
         try {
           final result = await translator.translateParagraphs(
             List<String>.from(args['texts'] as List),
+            terms: true,
           );
-          return {'texts': result.texts, 'alreadyTarget': result.alreadyTarget};
+          return {
+            'texts': result.texts,
+            'alreadyTarget': result.alreadyTarget,
+            'terms': result.terms,
+          };
         } on TranslationFailure catch (failure) {
           throw PlatformException(
             code: ErrorCodes.translateFailed,
@@ -69,34 +60,6 @@ class DocumentTranslator {
     }
     return null;
   }
-}
-
-const documentPageLimit = 500;
-const pageLimitMessage = '一次最多翻译 $documentPageLimit 页，请填写页范围。';
-
-List<int> documentPages(String input, int total) {
-  const tooMany = FormatException(pageLimitMessage);
-  final range = RegExp(r'^(\d+)(?:\s*-\s*(\d+))?$');
-  final numbers = <int>{};
-  final value = input.trim();
-  if (value.isEmpty && total > documentPageLimit) throw tooMany;
-  for (final part in (value.isEmpty ? '1-$total' : value).split(
-    RegExp('[,，]'),
-  )) {
-    final match = range.firstMatch(part.trim());
-    if (match == null) throw const FormatException('请输入页码或页范围，如 1-5, 8。');
-    final from = int.tryParse(match[1]!);
-    final to = int.tryParse(match[2] ?? match[1]!);
-    if (from == null || to == null || from < 1 || to < from || to > total) {
-      throw FormatException('页码应在 1 到 $total 之间，起始页不能大于结束页。');
-    }
-    if (to - from >= documentPageLimit) throw tooMany;
-    for (var number = from; number <= to; number++) {
-      numbers.add(number);
-      if (numbers.length > documentPageLimit) throw tooMany;
-    }
-  }
-  return numbers.toList()..sort();
 }
 
 class DocumentLayout {
@@ -127,17 +90,73 @@ class DocumentLayout {
   final List<int> indices;
 }
 
+class DocumentRegion {
+  const DocumentRegion(this.bounds, this.source, this.target);
+
+  factory DocumentRegion.fromMap(Map data) {
+    Rect rect(Object? value) {
+      final [left, top, width, height] = List<double>.from(value! as List);
+      return Rect.fromLTWH(left, top, width, height);
+    }
+
+    return DocumentRegion(
+      rect(data['bounds']),
+      [for (final item in data['source'] as List) rect(item)],
+      [for (final item in data['target'] as List) rect(item)],
+    );
+  }
+
+  final Rect bounds;
+  final List<Rect> source;
+  final List<Rect> target;
+}
+
+class DocumentChanges {
+  const DocumentChanges(this.texts, [this.terms = const {}]);
+
+  final Map<int, String> texts;
+  final Map<int, List<List<int>>> terms;
+
+  Map<String, Object> get arguments => {'texts': texts, 'terms': terms};
+}
+
 class DocumentPage {
   DocumentPage(this.number);
 
   final int number;
   DocumentLayout? layout;
-  ParagraphResult? result;
+  ParagraphResult? _result;
   String? error;
-  late final Map<int, String> changes = {
-    for (final (index, text) in result!.texts.indexed)
-      if (text != layout!.blocks[index].text) layout!.indices[index]: text,
-  };
+  DocumentChanges? changes;
+  Map<int, DocumentRegion> regions = const {};
+
+  ParagraphResult? get result => _result;
+  set result(ParagraphResult? value) {
+    _result = value;
+    regions = const {};
+    final texts = {
+      if (value != null)
+        for (final (index, text) in value.texts.indexed)
+          if (text != layout!.blocks[index].text) layout!.indices[index]: text,
+    };
+    changes = texts.isEmpty
+        ? null
+        : DocumentChanges(texts, {
+            for (final MapEntry(:key, :value) in value!.terms.entries)
+              layout!.indices[key]: value,
+          });
+  }
+
+  Rect area(int index, {required bool translated}) {
+    final region = translated ? regions[layout!.indices[index]] : null;
+    return region?.bounds ?? layout!.blocks[index].rect;
+  }
+
+  List<Rect> marks({required bool translated}) => [
+    for (final region in regions.values)
+      if (region.source.isNotEmpty && region.target.isNotEmpty)
+        ...translated ? region.target : region.source,
+  ];
 
   bool get pending => result == null && error == null;
 }
@@ -146,11 +165,13 @@ class DocumentSession extends ChangeNotifier {
   DocumentSession({
     required this.read,
     required this.translate,
+    required this.locate,
     required this.pause,
   });
 
   final Future<DocumentLayout> Function(int page) read;
   final Future<ParagraphResult> Function(List<String> texts) translate;
+  final Future<Map<int, DocumentRegion>> Function(DocumentPage page) locate;
   final ValueChanged<bool> pause;
   final pages = <DocumentPage>[];
   var paused = false;
@@ -170,9 +191,10 @@ class DocumentSession extends ChangeNotifier {
   bool get hasFailures => pages.any((page) => page.error != null);
   bool get hasPending => pages.any((page) => page.pending);
 
-  Future<void> start(String range, int total) {
-    final selected = documentPages(range, total);
-    pages.addAll(selected.map(DocumentPage.new));
+  Future<void> start(int total) {
+    pages.addAll([
+      for (var number = 1; number <= total; number++) DocumentPage(number),
+    ]);
     notifyListeners();
     return _process();
   }
@@ -204,6 +226,11 @@ class DocumentSession extends ChangeNotifier {
     }
     notifyListeners();
     return _process();
+  }
+
+  Future<void> retranslate() {
+    current.result = null;
+    return retry(current);
   }
 
   Iterable<DocumentPage> get _pending sync* {
@@ -271,24 +298,33 @@ class DocumentSession extends ChangeNotifier {
     final texts = [for (final block in page.layout!.blocks) block.text];
     try {
       final result = texts.isEmpty
-          ? (texts: <String>[], alreadyTarget: false)
+          ? const ParagraphResult([])
           : await translate(texts);
       if (_closed) return;
       if (result.texts.length != texts.length) {
         throw const FormatException(paragraphCountMismatchMessage);
       }
       page.result = result;
+      if (page.changes != null) {
+        final regions = await locate(page);
+        if (identical(page.result, result)) page.regions = regions;
+      }
     } on PlatformException catch (error) {
-      page.error = error.message ?? error.code;
+      page
+        ..result = null
+        ..error = error.message ?? error.code;
     } on FormatException catch (error) {
-      page.error = error.message;
+      page
+        ..result = null
+        ..error = error.message;
     }
     if (!_closed) notifyListeners();
   }
 
   List<Map<String, Object>> get translatedPages => [
     for (final page in pages)
-      if (page.result != null) {'number': page.number, 'texts': page.changes},
+      if (page.result != null)
+        {'number': page.number, ...?page.changes?.arguments},
   ];
 
   String export(DocumentExport format) {

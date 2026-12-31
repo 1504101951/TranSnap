@@ -70,6 +70,62 @@ void main() {
       expect(ruby.last, lessThan(text.first), reason: '$labels / $body');
     }
   });
+  testWidgets('四字词注音各自成块、互不相接，字距一致', (tester) async {
+    final boundary = GlobalKey();
+    final dictionary = await tester.runAsync(() => Readings.shared);
+    late ReadingText reading;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: RepaintBoundary(
+            key: boundary,
+            child: Builder(
+              builder: (context) => (reading = ReadingText(
+                context,
+                '盖棺定论',
+                const TextStyle(
+                  fontSize: 15,
+                  color: Color(0x00000000),
+                  decoration: TextDecoration.none,
+                ),
+                dictionary!,
+                'zh-CN',
+              )).build(),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(reading.marks.map((mark) => mark.label), [
+      'gài',
+      'guān',
+      'dìng',
+      'lùn',
+    ]);
+    expect(reading.spacing.toSet(), hasLength(1));
+    final layer =
+        boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final image = layer.toImageSync();
+    final pixels = await tester.runAsync(
+      () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
+    );
+    final filled = [
+      for (var x = 0; x < image.width; x++)
+        if ([
+          for (var y = 0; y < image.height; y++)
+            pixels!.getUint8((y * image.width + x) * 4 + 3),
+        ].any((alpha) => alpha > 0))
+          x,
+    ];
+    image.dispose();
+    final gaps = [
+      for (var i = 1; i < filled.length; i++)
+        if (filled[i] - filled[i - 1] > 1) filled[i] - filled[i - 1] - 1,
+    ];
+    expect(gaps, hasLength(3));
+    expect(gaps.every((gap) => gap >= 2), isTrue, reason: '$gaps');
+  });
+
   test('注音按原文决定两栏范围，以词组区分多音字，扩展字回退到 Unihan，未知读音留白', () async {
     expect(Pronunciation.words.enabled(true), isTrue);
     expect(Pronunciation.words.enabled(false), isFalse);

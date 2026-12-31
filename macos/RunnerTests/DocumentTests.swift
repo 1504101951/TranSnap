@@ -99,6 +99,141 @@ final class DocumentTests: XCTestCase {
         XCTAssertEqual(paragraphs(columns), ["左栏一行左栏二行", "右栏一行右栏二行"])
     }
 
+    private func raster(_ size: CGSize, draw: (CGContext) -> Void) throws -> DocumentRaster {
+        try DocumentRaster(size: size, scale: 2) { context in
+            context.setFillColor(gray: 1, alpha: 1)
+            context.fill(CGRect(origin: .zero, size: size))
+            context.translateBy(x: 0, y: size.height)
+            context.scaleBy(x: 1, y: -1)
+            context.setFillColor(gray: 0, alpha: 1)
+            draw(context)
+        }
+    }
+
+    func testStretchedGlyphsShrinkToInkSoAdjacentCellsStaySeparate() throws {
+        let raster = try raster(CGSize(width: 200, height: 40)) { context in
+            context.fill(CGRect(x: 11, y: 11, width: 8, height: 8))
+            context.fill(CGRect(x: 30, y: 0, width: 1, height: 40))
+            context.fill(CGRect(x: 36, y: 11, width: 8, height: 8))
+        }
+        let stretched = [
+            DocumentGlyph(text: "左", rect: CGRect(x: 10, y: 10, width: 17.5, height: 10), size: 10, index: 0, spaced: false),
+            DocumentGlyph(text: "右", rect: CGRect(x: 27.5, y: 10, width: 17.5, height: 10), size: 10, index: 1, spaced: false),
+        ]
+        XCTAssertEqual(paragraphs(stretched, split: raster.ruled), ["左右"])
+        let refined = raster.refined(stretched)
+        XCTAssertEqual(refined[0].rect.maxX, 19.6, accuracy: 0.6)
+        XCTAssertEqual(refined[1].rect.minX, 35.4, accuracy: 0.6)
+        XCTAssertEqual(paragraphs(refined, split: raster.ruled), ["左", "右"])
+    }
+
+    func testGlyphBoundsCoveringNextCellOrLineReturnToOwnInk() throws {
+        let inks = [CGRect(x: 21, y: 11, width: 8, height: 8), CGRect(x: 51, y: 11, width: 8, height: 8),
+                    CGRect(x: 61, y: 11, width: 8, height: 8), CGRect(x: 11, y: 51, width: 8, height: 8)]
+        let raster = try raster(CGSize(width: 100, height: 70)) { context in
+            inks.forEach { context.fill($0) }
+            context.fill(CGRect(x: 40, y: 0, width: 1, height: 46))
+        }
+        let own = inks.map { $0.insetBy(dx: -1, dy: -1) }
+        let stretched = [own[0].union(own[1]), own[1], own[2].union(own[3]), own[3]].enumerated().map { index, rect in
+            DocumentGlyph(text: ["款", "更", "新", "单"][index], rect: rect, size: 10, index: index, spaced: false)
+        }
+        let refined = raster.refined(stretched)
+        for (glyph, rect) in zip(refined, own) {
+            XCTAssertEqual(glyph.rect.midX, rect.midX, accuracy: 0.6)
+            XCTAssertEqual(glyph.rect.midY, rect.midY, accuracy: 0.6)
+        }
+        XCTAssertEqual(paragraphs(refined, split: raster.ruled), ["款", "更新", "单"])
+    }
+
+    func testTranslationUsesSpaceAboveBeforeShrinking() throws {
+        func layout(rule: CGFloat?) throws -> DocumentPageLayout {
+            let raster = try raster(CGSize(width: 100, height: 60)) { context in
+                context.fill(CGRect(x: 11, y: 25, width: 38, height: 8))
+                context.fill(CGRect(x: 0, y: 40, width: 100, height: 1))
+                if let rule { context.fill(CGRect(x: 0, y: rule, width: 100, height: 1)) }
+            }
+            let lines = DocumentParagraph.lines(glyphs("原文内容", x: 10, y: 24), split: { _, _ in false })
+            return DocumentPageLayout(size: CGSize(width: 100, height: 60), turn: 0,
+                                      paragraphs: DocumentParagraph.group(lines, split: { _, _ in false }), raster: raster)
+        }
+        let text = [0: DocumentTranslation(text: "two short lines here")]
+        let roomy = try XCTUnwrap(layout(rule: 8).regions(text)[0])
+        let tight = try XCTUnwrap(layout(rule: 21).regions(text)[0])
+        XCTAssertGreaterThan(roomy.bounds.height, tight.bounds.height)
+        XCTAssertGreaterThan(roomy.bounds.minY, 9)
+        XCTAssertLessThanOrEqual(roomy.bounds.maxY, 40.5)
+    }
+
+    func testRegionsCoverWholeTranslationAndOnlyReplacedTerms() throws {
+        let raster = try raster(CGSize(width: 400, height: 200)) { $0.fill(CGRect(x: 21, y: 21, width: 78, height: 8)) }
+        let paragraphs = DocumentParagraph.group(
+            DocumentParagraph.lines(glyphs("返回cards列", x: 20, y: 20), split: { _, _ in false }), split: { _, _ in false }
+        )
+        let layout = DocumentPageLayout(size: CGSize(width: 400, height: 200), turn: 0, paragraphs: paragraphs, raster: raster)
+        let term = try XCTUnwrap(DocumentTerm([2, 7, 2, 4]))
+        let region = try XCTUnwrap(layout.regions([0: DocumentTranslation(text: "返回卡片列", terms: [term])])[0])
+        XCTAssertEqual(region.source, [CGRect(x: 40, y: 20, width: 50, height: 10)])
+        XCTAssertEqual(region.target.count, 1)
+        XCTAssertEqual(region.target[0].minX, 40, accuracy: 0.5)
+        XCTAssertEqual(region.target[0].width, 20, accuracy: 3)
+        XCTAssertEqual(region.bounds.maxX - region.target[0].maxX, 10, accuracy: 3.5)
+        let long = String(repeating: "long translation ", count: 12)
+        let wrapped = try XCTUnwrap(layout.regions([0: DocumentTranslation(text: long)])[0])
+        XCTAssertGreaterThan(wrapped.bounds.width, 200)
+        XCTAssertGreaterThan(wrapped.bounds.height, 20)
+        XCTAssertTrue(wrapped.target.isEmpty)
+        XCTAssertNil(DocumentTerm([2, 2, 2, 4]))
+    }
+
+    func testReplacedTermKeepsOriginalGlyphsStrikethroughAndRowPitch() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
+        let output = url.deletingPathExtension().appendingPathExtension("out.pdf")
+        defer { [url, output].forEach { try? FileManager.default.removeItem(at: $0) } }
+        var box = CGRect(x: 0, y: 0, width: 240, height: 120)
+        let context = try XCTUnwrap(CGContext(url as CFURL, mediaBox: &box, nil))
+        context.beginPDFPage(nil)
+        for (index, text) in ["返回 order 列表并等待", "系统更新库存信息"].enumerated() {
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [
+                .font: NSFont.systemFont(ofSize: 12), NSAttributedString.Key(kCTForegroundColorAttributeName as String): NSColor.red.cgColor,
+            ]))
+            let baseline = 80 - CGFloat(index) * 20
+            context.textPosition = CGPoint(x: 20, y: baseline)
+            CTLineDraw(line, context)
+            guard index == 0 else { continue }
+            context.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
+            context.fill(CGRect(x: 20, y: baseline + 4, width: CTLineGetTypographicBounds(line, nil, nil, nil), height: 1))
+        }
+        context.endPDFPage()
+        context.closePDF()
+        let reader = try DocumentReader(urls: [url])
+        let layout = try await reader.page(1)
+        XCTAssertEqual(layout.blocks.map(\.text), ["返回 order 列表并等待系统更新库存信息"])
+        let block = try XCTUnwrap(layout.blocks.first)
+        XCTAssertEqual(try XCTUnwrap(block.pitch), 20, accuracy: 0.5)
+        let term = try XCTUnwrap(DocumentTerm([3, 8, 3, 5]))
+        let translation = DocumentTranslation(text: "返回 订单 列表并等待系统更新库存信息", terms: [term])
+        let fitted = DocumentText.fit(translation, in: block)
+        XCTAssertEqual(fitted.scale, 1)
+        XCTAssertEqual(fitted.lines.count, 2)
+        XCTAssertEqual(fitted.lines[1].origin.y - fitted.lines[0].origin.y, 20, accuracy: 0.5)
+        let white = DocumentColor(red: 255, green: 255, blue: 255)
+        let original = try pixels(await reader.render(1, longestEdge: 960))
+        let replaced = try pixels(await reader.render(1, longestEdge: 960, translations: [0: translation]))
+        let untouched = Int(block.segments[1].rect.maxX * 4) - 1
+        let height = Int(block.rows[0].rect.minY * 4)...Int(block.rows[0].rect.maxY * 4)
+        for x in 80...untouched {
+            XCTAssertEqual(replaced.ink(column: x, height, on: white), original.ink(column: x, height, on: white), accuracy: 0.05)
+        }
+        let region = try XCTUnwrap(layout.regions([0: translation])[0]?.target.first)
+        let columns = Int(region.minX * 4) + 2...Int(region.maxX * 4) - 2
+        let stroke = Int((120 - 84.5) * 4)
+        XCTAssertGreaterThanOrEqual(replaced.ink(row: stroke, columns, on: white), DocumentRaster.solid)
+        try await reader.export([(1, [0: translation])], to: output)
+        let text = try XCTUnwrap(PDFDocument(url: output)?.string)
+        XCTAssertTrue(text.contains("订单"))
+    }
+
     func testRecognizedFontSizeFollowsTextWidthWithinLineHeight() {
         func size(_ text: String, _ width: CGFloat, _ height: CGFloat) -> CGFloat {
             DocumentParagraph.fontSize(text, lines: [CGRect(x: 0, y: 0, width: width, height: height)])
@@ -150,18 +285,20 @@ final class DocumentTests: XCTestCase {
         XCTAssertLessThanOrEqual(name.box.maxX, 140)
         XCTAssertLessThanOrEqual(name.box.maxY, 100)
         XCTAssertGreaterThanOrEqual(name.cover.minY, 60)
-        let short = DocumentText.fit("名称", in: name)
+        let short = DocumentText.fit(DocumentTranslation(text: "名称"), in: name)
         XCTAssertEqual(short.size, 12)
         XCTAssertEqual(short.lines.count, 1)
         let long = String(repeating: "很长的译文内容", count: 6)
-        let fitted = DocumentText.fit(long, in: name)
+        let fitted = DocumentText.fit(DocumentTranslation(text: long), in: name)
         XCTAssertLessThan(fitted.size, 12)
-        XCTAssertLessThanOrEqual(fitted.bottom, 100)
+        XCTAssertLessThanOrEqual(fitted.bounds.maxY, 100)
         XCTAssertTrue(fitted.lines.allSatisfy { $0.origin.x + $0.width <= 140 })
         XCTAssertEqual(fitted.lines.reduce(0) { $0 + CTLineGetStringRange($1.line).length }, (long as NSString).length)
-        let texts = [0: long, 1: "项目的值", 2: "模式", 3: "第二个单元格"]
+        let texts = [long, "项目的值", "模式", "第二个单元格"].enumerated().reduce(into: [:]) {
+            $0[$1.offset] = DocumentTranslation(text: $1.element)
+        }
         let before = try pixels(await reader.render(1, longestEdge: 800))
-        let after = try pixels(await reader.render(1, longestEdge: 800, texts: texts))
+        let after = try pixels(await reader.render(1, longestEdge: 800, translations: texts))
         let white = DocumentColor(red: 255, green: 255, blue: 255)
         for x in [80, 280, 720] {
             XCTAssertEqual(after.ink(column: x, 125...435, on: white), before.ink(column: x, 125...435, on: white), accuracy: 0.01)
@@ -247,7 +384,7 @@ final class DocumentTests: XCTestCase {
             let original = ink(try pixels(await reader.render(1, longestEdge: 560)))
             XCTAssertFalse(original.isEmpty)
             XCTAssertTrue(rect.integral.contains(original), "\(angle)° · \(rect) · \(original)")
-            let replaced = ink(try pixels(await reader.render(1, longestEdge: 560, texts: [0: "TranSnap"])))
+            let replaced = ink(try pixels(await reader.render(1, longestEdge: 560, translations: [0: DocumentTranslation(text: "TranSnap")])))
             XCTAssertTrue(rect.integral.contains(replaced), "\(angle)° · \(rect) · \(replaced)")
             XCTAssertLessThan(max(replaced.width, replaced.height), max(original.width, original.height))
         }

@@ -19,10 +19,6 @@ constexpr double kSolid = 0.98;
 double Right(const Box& box) { return box.x + box.width; }
 double Bottom(const Box& box) { return box.y + box.height; }
 
-bool Wide(wchar_t ch) {
-  return ocr::IsCjk(ch) || (ch >= 0x3000 && ch <= 0x303F) || (ch >= 0xFF00 && ch <= 0xFFEF);
-}
-
 void Append(std::wstring& text, const std::wstring& next) {
   if (!text.empty() && !(Wide(text.back()) && Wide(next.front()))) text.push_back(L' ');
   text += next;
@@ -97,6 +93,24 @@ class Raster {
     return best;
   }
 
+  std::vector<Stroke> Strokes(const Box& box, double center, double size, const Color& background) const {
+    const auto columns = Columns(box.x - 1, Right(box) + 1);
+    const auto rows = Rows(center - size * 0.3, center + size * 0.7);
+    std::vector<Stroke> strokes;
+    for (int y = rows.first; y <= rows.last; ++y) {
+      if (RowInk(y, columns, background) < kSolid) continue;
+      if (!strokes.empty() && strokes.back().bottom == y - center) {
+        strokes.back().bottom = y + 1 - center;
+      } else {
+        strokes.push_back({y - center, y + 1 - center});
+      }
+    }
+    std::erase_if(strokes, [&](const Stroke& stroke) {
+      return stroke.bottom - stroke.top > std::max(2.0, size * 0.2);
+    });
+    return strokes;
+  }
+
   bool Ruled(const Box& first, const Box& second) const {
     const auto background = Background(second);
     if (second.x >= Right(first)) {
@@ -132,6 +146,7 @@ Paragraph Run(const std::vector<ocr::Word>& words) {
     box = ocr::Union(box, word.box);
   }
   run.lines = {box};
+  run.segments = ocr::Line(run.text, words).segments;
   run.size = box.height;
   run.first_word = words.front().box.width;
   return run;
@@ -165,15 +180,40 @@ double Edge(double start, int direction, int inside, int reach, Ink ink) {
   return origin + reach * direction;
 }
 
+void AddRows(Block& block, const Paragraph& paragraph, const Raster& raster) {
+  size_t next = 0;
+  for (const auto& line : paragraph.lines) {
+    std::vector<double> centers;
+    for (; next < block.segments.size(); ++next) {
+      const auto& segment = block.segments[next];
+      const double center = segment.box.y + segment.box.height / 2;
+      if (center < line.y || center > Bottom(line)) break;
+      if (ocr::IsCjk(block.text[segment.start])) centers.push_back(center);
+    }
+    std::sort(centers.begin(), centers.end());
+    block.rows.push_back({line, centers.empty() ? line.y + line.height / 2 : centers[centers.size() / 2],
+                          static_cast<int>(next)});
+    while (block.strokes.size() < next) {
+      block.strokes.push_back(raster.Strokes(block.segments[block.strokes.size()].box,
+                                             block.rows.back().center, block.size, block.background));
+    }
+  }
+  block.strokes.resize(block.segments.size());
+  if (block.rows.size() > 1) {
+    block.pitch = (block.rows.back().center - block.rows.front().center) / static_cast<double>(block.rows.size() - 1);
+  }
+}
+
 Block Make(const Paragraph& paragraph, const PixelImage& image, const Raster& raster, double page_right) {
   Block block;
   block.text = paragraph.text;
+  block.segments = paragraph.segments;
   block.rect = paragraph.lines.front();
   for (const auto& line : paragraph.lines) block.rect = ocr::Union(block.rect, line);
-  block.first_line = paragraph.lines.front();
   block.size = paragraph.size;
   block.background = raster.Background(block.rect);
   block.color = raster.Foreground(block.rect, block.background);
+  AddRows(block, paragraph, raster);
 
   const auto& rect = block.rect;
   const int step = static_cast<int>(std::ceil(block.size / 4));
@@ -200,10 +240,21 @@ Block Make(const Paragraph& paragraph, const PixelImage& image, const Raster& ra
     floor = std::max(bottom, y - block.size * 0.3);
     break;
   }
+  const double ceiling = std::max(0.0, top - block.size * 3);
+  for (int y = static_cast<int>(top) - 2; y >= ceiling; --y) {
+    const auto ink = raster.RowInk(y, span, block.background);
+    if (ink == 0) continue;
+    if (ink >= kSolid) block.headroom = std::max(0.0, top - (y + 1) - block.size * 0.3);
+    break;
+  }
   block.box = {rect.x, top, right - rect.x, floor - top};
   return block;
 }
 
+}
+
+bool Wide(wchar_t ch) {
+  return ocr::IsCjk(ch) || (ch >= 0x3000 && ch <= 0x303F) || (ch >= 0xFF00 && ch <= 0xFFEF);
 }
 
 std::vector<Paragraph> Paragraphs(const std::vector<ocr::TextLine>& lines, const PixelImage& image) {
@@ -238,6 +289,10 @@ std::vector<Paragraph> Paragraphs(const std::vector<ocr::TextLine>& lines, const
       continue;
     }
     Append(found->text, run.text);
+    const int offset = static_cast<int>(found->text.size() - run.text.size());
+    for (const auto& segment : run.segments) {
+      found->segments.push_back({segment.start + offset, segment.end + offset, segment.box});
+    }
     found->lines.push_back(run.lines.front());
     found->size = std::max(found->size, run.size);
   }

@@ -410,11 +410,6 @@ class SpeechCoordinator {
             await _confirm('discard', '放弃录音后将不会保存音频和转写文字。')) {
           await _endMeeting(discard: true);
         }
-      case SpeechAction.source:
-        final source = MeetingSource.values.byName(args['source'] as String);
-        await updateSpeech(
-          (candidate) => candidate.speech.meetingSource = source,
-        );
       case SpeechAction.exit:
         if (recording.active) {
           if (!await _confirm('exit', '正在录音，退出将保存已录内容，下次启动后继续转写。')) {

@@ -30,7 +30,7 @@ enum ScrollCaptureMode: String {
     case manual, automatic
 }
 
-enum SpeechAction: String { case captions, meeting, pauseMeeting, discardMeeting, source, exit }
+enum SpeechAction: String { case captions, meeting, pauseMeeting, discardMeeting, exit }
 enum SpeechUse: String { case caption, meeting }
 enum SoundSource: String, CaseIterable { case microphone, system }
 enum SpeechEngine: String { case system, openAI }
@@ -47,7 +47,6 @@ enum AppConstants {
     static let speechFailedError = "speech_failed"
     static let captionShortcutKey = "captionShortcut"
     static let meetingShortcutKey = "meetingShortcut"
-    static let meetingSourceKey = "meetingSource"
     static let speechRate = 16000
     static let meetingRate = 48000
     static let captionPositionsKey = "captionPositions"
@@ -81,6 +80,7 @@ enum AppConstants {
     static let documentInfoMethod = "documentInfo"
     static let readDocumentPageMethod = "readDocumentPage"
     static let renderDocumentPageMethod = "renderDocumentPage"
+    static let locateDocumentTextMethod = "locateDocumentText"
     static let exportDocumentMethod = "exportDocument"
     static let closeDocumentMethod = "closeDocument"
     static let cancelDocumentMethod = "cancelDocument"

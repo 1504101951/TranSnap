@@ -443,7 +443,7 @@ void main() {
     expect(find.text('添加服务'), findsOneWidget);
     expect(find.text('查看全部'), findsNothing);
   });
-  testWidgets('录音详情跳转、说话人改名与取消、失败段重试、未配置服务时禁用总结', (tester) async {
+  testWidgets('录音详情跳转、说话人改名与取消、失败段重试、未配置服务时禁用总结，确认后才删除', (tester) async {
     setTestWindowSize(tester, const Size(600, 400));
     const info = MeetingInfo(
       id: 'x',
@@ -463,6 +463,7 @@ void main() {
     var speaker = '我';
     var failed = true;
     var position = 0;
+    final removed = <Object?>[];
     mockChannel(channel, (call) async {
       switch (call.method) {
         case MethodNames.meetingInfo:
@@ -504,6 +505,8 @@ void main() {
           speaker = (call.arguments as Map)['name'] as String;
         case DartEngineMethodNames.retryTranscript:
           failed = false;
+        case DartEngineMethodNames.removeMeetings:
+          removed.add((call.arguments as Map)['id']);
       }
       return null;
     });
@@ -538,5 +541,17 @@ void main() {
     await tester.tap(find.text('总结').first);
     await tester.pumpAndSettle();
     expect(find.text('还没有总结'), findsOneWidget);
+
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+    expect(find.text('将删除「星期一」的音频、转写和总结，无法撤销。'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(removed, isEmpty);
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '删除'));
+    await tester.pumpAndSettle();
+    expect(removed, ['x']);
   });
 }

@@ -61,15 +61,17 @@ class SettingsSession extends ChangeNotifier {
   List<MeetingInfo> _recent = const [];
   List<MeetingInfo> get recent => _recent;
 
-  Future<void> openRecording([String? id]) async {
+  Future<void> showRecordings() => _recording(MethodNames.showRecordings);
+
+  Future<void> openRecording(String id) =>
+      _recording(DartEngineMethodNames.openMeeting, id);
+
+  Future<void> removeRecording(String id) =>
+      _recording(DartEngineMethodNames.removeMeetings, id);
+
+  Future<void> _recording(String method, [String? id]) async {
     try {
-      if (id == null) {
-        await channel.invokeMethod<void>(MethodNames.showRecordings);
-      } else {
-        await channel.invokeMethod<void>(DartEngineMethodNames.openMeeting, {
-          'id': id,
-        });
-      }
+      await channel.invokeMethod<void>(method, id == null ? null : {'id': id});
     } on PlatformException catch (error) {
       _report(error.message);
     }

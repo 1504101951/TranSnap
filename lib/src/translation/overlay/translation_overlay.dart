@@ -7,6 +7,7 @@ import '../../common/constants/style/appearance_modes.dart';
 import '../../common/constants/style/glass_metrics.dart';
 import '../../common/constants/style/interaction_metrics.dart';
 import '../../common/constants/style/motion_metrics.dart';
+import '../../common/constants/translation/pronunciation.dart';
 import '../../common/constants/translation/text_mode.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -106,6 +107,10 @@ class TranslationOverlay extends StatefulWidget {
   static const wordStyle = TextStyle(
     fontSize: GlassMetrics.wordFont,
     height: 34 / GlassMetrics.wordFont,
+  );
+  static const phraseStyle = TextStyle(
+    fontSize: GlassMetrics.shortSentenceFont,
+    height: 30 / GlassMetrics.shortSentenceFont,
   );
 
   @override
@@ -502,9 +507,7 @@ class _TranslationOverlayState extends State<TranslationOverlay>
         !resultText.contains(RegExp(r'[\r\n]'));
     final textTheme = Theme.of(context).textTheme;
     final sentence = short
-        ? TextStyle(
-            fontSize: GlassMetrics.shortSentenceFont,
-            height: 30 / GlassMetrics.shortSentenceFont,
+        ? TranslationOverlay.phraseStyle.copyWith(
             fontWeight: textTheme.labelLarge!.fontWeight,
           )
         : TranslationOverlay.sentenceStyle;
@@ -517,16 +520,20 @@ class _TranslationOverlayState extends State<TranslationOverlay>
       translated: true,
       style: definition == null
           ? sentence
-          : TranslationOverlay.wordStyle.copyWith(
-              fontWeight: textTheme.titleMedium!.fontWeight,
-            ),
+          : (resultText.characters.length > 12
+                    ? TranslationOverlay.phraseStyle
+                    : TranslationOverlay.wordStyle)
+                .copyWith(fontWeight: textTheme.titleMedium!.fontWeight),
     );
+    final unread =
+        widget.session.pronunciation == Pronunciation.words &&
+        resultText.trim().split(RegExp(r'\s+')).length > 3;
     ReadingText annotated(String text, TextStyle style, bool translated) =>
         ReadingText(
           context,
           text,
           style,
-          readings,
+          translated && unread ? null : readings,
           translated ? widget.session.outputLanguage : snap.detectedLanguage,
         );
     late final sources = [

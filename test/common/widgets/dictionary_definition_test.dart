@@ -48,11 +48,20 @@ void main() {
     ]);
   });
 
-  test('汉语词典：没有词条段时首段原样保留，义项编号仍分行', () {
-    const apple = '苹果 píngguǒ 名 落叶乔木，叶子椭圆形。果实也叫苹果，圆形，味甜。';
-    expect(parseDefinition(apple), const [DefinitionLine(plain, apple)]);
+  test('汉语词典：开头的词条与拼音单独成行，拼音后紧跟汉字也能分开，义项编号仍分行', () {
+    expect(parseDefinition('盖棺定论 gài guān dìng lùn见“盖棺论定”。'), const [
+      DefinitionLine(headword, '盖棺定论', phonetic: 'gài guān dìng lùn'),
+      DefinitionLine(plain, '见“盖棺论定”。'),
+    ]);
+    expect(parseDefinition('苹果 píngguǒ 名 落叶乔木，叶子椭圆形。'), const [
+      DefinitionLine(headword, '苹果', phonetic: 'píngguǒ'),
+      DefinitionLine(plain, '名 落叶乔木，叶子椭圆形。'),
+    ]);
+    const sentence = '苹果 是一种水果。';
+    expect(parseDefinition(sentence), const [DefinitionLine(plain, sentence)]);
     expect(parseDefinition('瞤 rún （瞤）〈文〉①动 眼皮跳动。 ②动 肌肉抽搐。'), const [
-      DefinitionLine(plain, '瞤 rún （瞤）〈文〉'),
+      DefinitionLine(headword, '瞤', phonetic: 'rún'),
+      DefinitionLine(plain, '（瞤）〈文〉'),
       DefinitionLine(sense, '①动 眼皮跳动。'),
       DefinitionLine(sense, '②动 肌肉抽搐。'),
     ]);

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -32,8 +33,8 @@ class ScreenshotHistoryPage extends StatefulWidget {
   final List<String> screenshotShortcutTokens;
   final VoidCallback onOpenSettings;
 
-  static const thumbnailWidth = 240.0;
-  static const thumbnailMaxHeight = 180.0;
+  static const thumbnailMinHeight = 80.0;
+  static const thumbnailMaxHeight = 220.0;
 
   @override
   State<ScreenshotHistoryPage> createState() => _ScreenshotHistoryPageState();
@@ -444,10 +445,6 @@ class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
     final timestamp = dateTimeText(
       DateTime.fromMillisecondsSinceEpoch(record.capturedAt),
     );
-    final height = record.width == 0
-        ? ScreenshotHistoryPage.thumbnailMaxHeight
-        : (ScreenshotHistoryPage.thumbnailWidth * record.height / record.width)
-              .clamp(1.0, ScreenshotHistoryPage.thumbnailMaxHeight);
     final path = {'path': record.path};
     final deleting = _busyAction == 'delete-${record.id}';
 
@@ -474,121 +471,134 @@ class _ScreenshotHistoryPageState extends State<ScreenshotHistoryPage> {
       child: HistoryGroupCard(
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(
-              vertical: GlassMetrics.panelPadding,
+            padding: const EdgeInsets.only(
+              top: GlassMetrics.space12,
+              bottom: GlassMetrics.space8,
             ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Checkbox(
-                  value: _selected.contains(record.id),
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  visualDensity: VisualDensity.compact,
-                  semanticLabel: '选择 $timestamp 截图',
-                  onChanged: record.exists && _busyAction == null
-                      ? (checked) => setState(
-                          () => checked == true
-                              ? _selected.add(record.id)
-                              : _selected.remove(record.id),
-                        )
-                      : null,
-                ),
-                const SizedBox(width: GlassMetrics.actionGap),
-                SizedBox(
-                  width: ScreenshotHistoryPage.thumbnailWidth,
-                  height: height,
-                  child: ClipRSuperellipse(
-                    borderRadius: BorderRadius.circular(
-                      GlassMetrics.readingFaceRadius,
+                Row(
+                  children: [
+                    Checkbox(
+                      value: _selected.contains(record.id),
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.compact,
+                      semanticLabel: '选择 $timestamp 截图',
+                      onChanged: record.exists && _busyAction == null
+                          ? (checked) => setState(
+                              () => checked == true
+                                  ? _selected.add(record.id)
+                                  : _selected.remove(record.id),
+                            )
+                          : null,
                     ),
-                    child: record.exists
-                        ? Image.file(
-                            File(record.path),
-                            fit: BoxFit.contain,
-                            cacheWidth:
-                                (ScreenshotHistoryPage.thumbnailWidth * 2)
-                                    .round(),
-                            errorBuilder: (context, error, stackTrace) =>
-                                ColoredBox(
-                                  color:
-                                      theme.colorScheme.surfaceContainerHighest,
-                                  child: Center(
-                                    child: Text(
-                                      '截图文件不可用',
-                                      style: theme.textTheme.bodySmall,
-                                    ),
-                                  ),
-                                ),
-                          )
-                        : Center(
-                            child: Text(
-                              '图片文件已缺失',
-                              style: theme.textTheme.bodySmall,
-                            ),
-                          ),
-                  ),
-                ),
-                const SizedBox(width: GlassMetrics.space12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(timestamp, style: theme.textTheme.bodySmall),
-                      const SizedBox(height: GlassMetrics.space4),
-                      Text(
-                        '${record.width} × ${record.height}',
-                        style: theme.textTheme.bodySmall,
+                    const SizedBox(width: GlassMetrics.actionGap),
+                    Expanded(
+                      child: Text(
+                        timestamp,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurface,
+                        ),
                       ),
-                      const SizedBox(height: GlassMetrics.space8),
-                      Wrap(
-                        spacing: GlassMetrics.actionGap,
-                        runSpacing: GlassMetrics.actionGap,
-                        children: [
-                          if (record.exists) ...[
-                            action(
-                              '打开',
-                              const LineIcon(LucideIcons.externalLink),
-                              _busyAction == null
-                                  ? () => _run(MethodNames.openFile, path)
-                                  : null,
-                            ),
-                            action(
-                              '复制图片',
-                              CopyConfirmIcon(
-                                trigger: _copyTriggers[record.id] ?? 0,
-                                size: GlassMetrics.iconButtonIcon,
-                              ),
-                              _busyAction == null
-                                  ? () => _copyImage(record)
-                                  : null,
-                            ),
-                            action(
-                              ScreenshotActions.revealLabel,
-                              const LineIcon(LucideIcons.folderOpen),
-                              _busyAction == null
-                                  ? () => _run(MethodNames.revealFile, path)
-                                  : null,
-                            ),
-                          ],
-                          action(
-                            '删除截图',
-                            const LineIcon(LucideIcons.trash2),
-                            _busyAction == null
-                                ? () => _deleteRecord(record)
-                                : null,
-                            busy: deleting,
-                            semanticsLabel: '删除 $timestamp 截图',
-                          ),
-                        ],
+                    ),
+                    Text(
+                      '${record.width} × ${record.height}',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: GlassMetrics.space8),
+                _thumbnail(theme, record),
+                const SizedBox(height: GlassMetrics.space4),
+                Row(
+                  spacing: GlassMetrics.actionGap,
+                  children: [
+                    if (record.exists) ...[
+                      action(
+                        '打开',
+                        const LineIcon(LucideIcons.externalLink),
+                        _busyAction == null
+                            ? () => _run(MethodNames.openFile, path)
+                            : null,
+                      ),
+                      action(
+                        '复制图片',
+                        CopyConfirmIcon(
+                          trigger: _copyTriggers[record.id] ?? 0,
+                          size: GlassMetrics.iconButtonIcon,
+                        ),
+                        _busyAction == null ? () => _copyImage(record) : null,
+                      ),
+                      action(
+                        ScreenshotActions.revealLabel,
+                        const LineIcon(LucideIcons.folderOpen),
+                        _busyAction == null
+                            ? () => _run(MethodNames.revealFile, path)
+                            : null,
                       ),
                     ],
-                  ),
+                    const Spacer(),
+                    action(
+                      '删除截图',
+                      const LineIcon(LucideIcons.trash2),
+                      _busyAction == null ? () => _deleteRecord(record) : null,
+                      busy: deleting,
+                      semanticsLabel: '删除 $timestamp 截图',
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _thumbnail(ThemeData theme, ScreenshotRecord record) {
+    Widget message(String text) =>
+        Center(child: Text(text, style: theme.textTheme.bodySmall));
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = record.exists && record.width > 0 && record.height > 0
+            ? applyBoxFit(
+                BoxFit.scaleDown,
+                Size(record.width.toDouble(), record.height.toDouble()),
+                Size(
+                  constraints.maxWidth,
+                  ScreenshotHistoryPage.thumbnailMaxHeight,
+                ),
+              ).destination
+            : Size.zero;
+        return ClipRSuperellipse(
+          borderRadius: BorderRadius.circular(GlassMetrics.readingFaceRadius),
+          child: ColoredBox(
+            color: theme.colorScheme.surface,
+            child: SizedBox(
+              height: max(
+                ScreenshotHistoryPage.thumbnailMinHeight,
+                size.height,
+              ),
+              child: record.exists
+                  ? Image.file(
+                      File(record.path),
+                      fit: BoxFit.scaleDown,
+                      cacheWidth: size.isEmpty
+                          ? null
+                          : min(
+                              record.width,
+                              (size.width *
+                                      MediaQuery.devicePixelRatioOf(context))
+                                  .ceil(),
+                            ),
+                      errorBuilder: (_, _, _) => message('截图文件不可用'),
+                    )
+                  : message('图片文件已缺失'),
+            ),
+          ),
+        );
+      },
     );
   }
 }

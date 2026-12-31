@@ -74,10 +74,6 @@ void VoiceController::Connect(AuxiliaryWindow& settings, AuxiliaryWindow& histor
   tray_ = &tray;
 }
 
-std::string VoiceController::MeetingSource() const {
-  return Get<std::string>(bridge_.preferences_, protocol::kMeetingSourceKey).value_or(protocol::kSpeechBoth);
-}
-
 void VoiceController::Report(const std::string& message) const {
   message_window::Show(L"语音操作失败", Utf16FromUtf8(message), protocol::kAcknowledgeButton, bridge_.PrefersDark());
 }
@@ -110,14 +106,13 @@ bool VoiceController::ConfirmQuit() {
   return false;
 }
 
-void VoiceController::Command(const std::string& action, const std::string& source) {
+void VoiceController::Command(const std::string& action) {
   const bool exiting = action == protocol::kSpeechExit;
   if (quitting_ && !exiting) return;
   Map args{{V("action"), V(action)}};
-  if (!source.empty()) args.emplace(V("source"), V(source));
   const bool meeting = action == protocol::kSpeechMeeting;
   if (meeting) ++meeting_commands_;
-  auto finish = [this, alive = std::weak_ptr<char>(alive_), meeting, exiting, action](
+  auto finish = [this, alive = std::weak_ptr<char>(alive_), meeting, exiting](
       bool accepted, const std::string& error) {
     if (alive.expired()) return;
     if (meeting) --meeting_commands_;
@@ -127,7 +122,7 @@ void VoiceController::Command(const std::string& action, const std::string& sour
       if (confirmed_) ::PostMessageW(bridge_.overlay_window_, WM_CLOSE, 0, 0);
     }
     if (!error.empty()) Report(error);
-    if (accepted && settings_ && (meeting || action == protocol::kSpeechSource)) settings_->Refresh();
+    if (accepted && settings_ && meeting) settings_->Refresh();
     UpdateTray();
   };
   bridge_.platform_->InvokeMethod(protocol::kSpeechCommand, std::make_unique<V>(std::move(args)),

@@ -9,6 +9,7 @@ import '../../common/constants/translation/text_limits.dart';
 import '../../common/preferences/app_settings.dart';
 import '../../common/utils/han.dart';
 import '../language/foreign_terms.dart';
+import '../language/readings.dart';
 import '../../common/preferences/language_direction.dart';
 import 'live_block_cache.dart';
 import '../providers/translation_http.dart';
@@ -162,7 +163,17 @@ class LiveRegionView {
   };
 }
 
-typedef ParagraphResult = ({List<String> texts, bool alreadyTarget});
+class ParagraphResult {
+  const ParagraphResult(
+    this.texts, {
+    this.alreadyTarget = false,
+    this.terms = const {},
+  });
+
+  final List<String> texts;
+  final bool alreadyTarget;
+  final Map<int, List<List<int>>> terms;
+}
 
 class _Paragraph {
   _Paragraph(this.text, this.observedAt, {required this.immediate});
@@ -178,10 +189,11 @@ class _Paragraph {
   var sameLanguage = false;
 
   var alone = false;
+  var term = false;
 
   String? fallbackLanguage;
 
-  List<String>? terms;
+  List<ForeignSpan>? spans;
 }
 
 class _Batch {
@@ -248,6 +260,8 @@ class LiveRegionSession {
   var _epoch = 0;
   var _pending = 0;
   Completer<void>? _textCompletion;
+  var _textTerms = false;
+  Readings? _readings;
   final List<Completer<void>> _waiters = [];
 
   void start(AppSettings settings, int generation) {
@@ -332,13 +346,22 @@ class LiveRegionSession {
 
   void noteSettings(AppSettings settings) {
     _latestSettings = settings;
+    for (final paragraph in _paragraphs.values) {
+      if (paragraph.spans == null) continue;
+      paragraph.spans = null;
+      _spans(paragraph);
+    }
   }
 
-  Future<ParagraphResult> translateParagraphs(List<String> texts) async {
+  Future<ParagraphResult> translateParagraphs(
+    List<String> texts, {
+    bool terms = false,
+  }) async {
     if (_phase != LiveRegionPhase.running || _textCompletion != null) {
       throw StateError('翻译会话未就绪');
     }
     final completion = _textCompletion = Completer<void>();
+    _textTerms = terms;
     final settings = _latestSettings!;
     final now = clock.now();
     _halt = null;
@@ -352,21 +375,70 @@ class LiveRegionSession {
     _evaluate();
     try {
       await completion.future;
-      return (
-        texts: [
-          for (final text in texts)
-            if (_paragraphs[text] case _Paragraph(done: true, :final shown))
-              shown
-            else
-              text,
-        ],
+      final matches = <int, List<List<int>>>{};
+      final translated = [
+        for (final (index, text) in texts.indexed)
+          switch (_paragraphs[text]) {
+            _Paragraph(done: true, :final shown)
+                when !terms || shown.trim() != text.trim() =>
+              shown,
+            _Paragraph(done: true) => _replaceTerms(
+              _paragraphs[text]!,
+              matches[index] = [],
+            ),
+            _ => text,
+          },
+      ];
+      matches.removeWhere((_, spans) => spans.isEmpty);
+      final body = _paragraphs.values.where((paragraph) => !paragraph.term);
+      return ParagraphResult(
+        translated,
         alreadyTarget:
-            _paragraphs.isNotEmpty &&
-            _paragraphs.values.every((paragraph) => paragraph.sameLanguage),
+            body.isNotEmpty &&
+            matches.isEmpty &&
+            body.every((paragraph) => paragraph.sameLanguage),
+        terms: matches,
       );
     } finally {
-      if (_textCompletion == completion) _textCompletion = null;
+      if (_textCompletion == completion) {
+        _textCompletion = null;
+        _textTerms = false;
+      }
     }
+  }
+
+  List<ForeignSpan> _spans(_Paragraph paragraph) {
+    final settings = _latestSettings!;
+    return paragraph.spans ??= ForeignTerms.spans(
+      paragraph.text,
+      settings.direction.primaryCode,
+      glossary: settings.glossary,
+      readings: _readings,
+    );
+  }
+
+  String _termText(ForeignSpan span) {
+    if (span.fixed case final fixed?) return fixed;
+    final entry = _paragraphs[span.text];
+    final text = entry != null && entry.done ? entry.shown.trim() : '';
+    return text == span.text ? '' : text;
+  }
+
+  String _replaceTerms(_Paragraph paragraph, List<List<int>> matches) {
+    final text = paragraph.text;
+    final output = StringBuffer();
+    var end = 0;
+    for (final span in _spans(paragraph)) {
+      final translation = _termText(span);
+      if (translation.isEmpty) continue;
+      output.write(text.substring(end, span.start));
+      final start = output.length;
+      output.write(translation);
+      matches.add([span.start, span.end, start, output.length]);
+      end = span.end;
+    }
+    output.write(text.substring(end));
+    return output.toString();
   }
 
   void _finishText() {
@@ -375,7 +447,13 @@ class LiveRegionSession {
       return;
     }
     final paragraphs = _paragraphs.values;
-    if (paragraphs.every((paragraph) => paragraph.done) ||
+    final settings = _latestSettings!;
+    if (paragraphs.every(
+          (paragraph) =>
+              paragraph.done ||
+              (paragraph.term &&
+                  _cache.rejected(_key(settings, paragraph.text))),
+        ) ||
         (_halt == null &&
             paragraphs.any(
               (paragraph) => paragraph.done && !paragraph.sameLanguage,
@@ -462,52 +540,76 @@ class LiveRegionSession {
     AppSettings settings,
     DateTime now,
   ) {
-    final target = settings.direction.primaryCode;
     for (final paragraph in List<_Paragraph>.of(paragraphs.values)) {
-      if (paragraph.places.isEmpty ||
+      if ((paragraph.places.isEmpty && !_textTerms) ||
           !paragraph.done ||
           paragraph.shown.trim() != paragraph.text.trim()) {
         continue;
       }
-      for (final term in paragraph.terms ??= ForeignTerms.of(
-        paragraph.text,
-        target,
-      )) {
-        if (paragraphs.containsKey(term)) continue;
+      for (final span in _spans(paragraph)) {
+        final term = span.text;
+        if (span.fixed != null || paragraphs.containsKey(term)) continue;
         paragraphs[term] =
             (_paragraphs[term] ?? _appear(term, now, settings, immediate: true))
-              ..places = [];
+              ..places = []
+              ..term = true;
       }
     }
   }
 
-  Iterable<Map<String, Object>> _termPlates(
-    _Paragraph paragraph,
-    String target,
-  ) sync* {
-    final spans = ForeignTerms.spans(paragraph.text, target);
+  Iterable<Map<String, Object>> _termPlates(_Paragraph paragraph) sync* {
     for (final place in paragraph.places) {
-      for (final span in spans) {
-        final entry = _paragraphs[span.text];
-        final text = entry != null && entry.done ? entry.shown.trim() : '';
-        if (text.isEmpty || text == span.text) continue;
-        final covered = [
-          for (final segment in place.segments)
-            if (segment.start < span.end && segment.end > span.start)
-              segment.rect,
-        ];
-        if (covered.isEmpty) continue;
-        final rect = covered.reduce((a, b) => a.expandToInclude(b));
-        if (rect.width <= 0 || rect.height <= 0) continue;
-        yield {
-          'text': text,
-          'x': rect.left,
-          'y': rect.top,
-          'width': rect.width,
-          'height': rect.height,
-        };
+      for (final span in _spans(paragraph)) {
+        final text = _termText(span);
+        if (text.isEmpty) continue;
+        final lines = <Rect>[];
+        for (final segment in place.segments) {
+          if (segment.start >= span.end || segment.end <= span.start) continue;
+          final rect = segment.rect;
+          if (lines.isNotEmpty &&
+              lines.last.top < rect.center.dy &&
+              rect.center.dy < lines.last.bottom) {
+            lines.last = lines.last.expandToInclude(rect);
+          } else {
+            lines.add(rect);
+          }
+        }
+        lines.removeWhere((rect) => rect.isEmpty);
+        final parts = _divide(text, [for (final rect in lines) rect.width]);
+        for (final (index, rect) in lines.indexed) {
+          yield {
+            'text': parts[index],
+            'x': rect.left,
+            'y': rect.top,
+            'width': rect.width,
+            'height': rect.height,
+          };
+        }
       }
     }
+  }
+
+  List<String> _divide(String text, List<double> widths) {
+    if (widths.length < 2) return [text];
+    final units = text.contains(' ')
+        ? [for (final word in text.split(' ')) '$word ']
+        : text.characters.toList();
+    final parts = <String>[];
+    var remaining = units;
+    for (final (index, width) in widths.indexed) {
+      final rest = widths.skip(index).reduce((a, b) => a + b);
+      final length = remaining.join().length * width / rest;
+      var count = 0;
+      var used = 0;
+      while (count < remaining.length &&
+          (index == widths.length - 1 ||
+              used + remaining[count].length / 2 <= length)) {
+        used += remaining[count++].length;
+      }
+      parts.add(remaining.take(count).join().trim());
+      remaining = remaining.sublist(count);
+    }
+    return parts;
   }
 
   void _clearScreen(String notice) {
@@ -632,14 +734,32 @@ class LiveRegionSession {
           _inflight.remove(batch);
           return;
         }
+        bool isTarget(String? language) {
+          final direction = settings.direction.resolve(language);
+          return LanguageDirection.isTarget(
+            direction.detectedLanguage,
+            direction.targetLanguage,
+          );
+        }
+
+        if (_readings == null &&
+            detected.indexed.any(
+              (item) =>
+                  isTarget(item.$2) &&
+                  ForeignTerms.needsReadings(texts[item.$1]),
+            )) {
+          _readings = await Readings.shared;
+          if (epoch != _epoch) return;
+          if (batch.cancelled) {
+            _inflight.remove(batch);
+            return;
+          }
+        }
         final same = <int>[];
         final groups = <(String, String?), List<int>>{};
         for (final (index, language) in detected.indexed) {
           final direction = settings.direction.resolve(language);
-          if (LanguageDirection.isTarget(
-            direction.detectedLanguage,
-            direction.targetLanguage,
-          )) {
+          if (isTarget(language)) {
             _paragraphs[texts[index]]?.sameLanguage = true;
             same.add(index);
             continue;
@@ -990,10 +1110,9 @@ class LiveRegionSession {
   List<Map<String, Object>> _overlayMaps() {
     if (_phase != LiveRegionPhase.running) return const [];
     final maps = <Map<String, Object>>[];
-    final target = _latestSettings!.direction.primaryCode;
     for (final paragraph in _paragraphs.values) {
-      if (paragraph.terms?.isNotEmpty ?? false) {
-        maps.addAll(_termPlates(paragraph, target));
+      if (paragraph.spans?.isNotEmpty ?? false) {
+        maps.addAll(_termPlates(paragraph));
         continue;
       }
       final text = paragraph.shown;

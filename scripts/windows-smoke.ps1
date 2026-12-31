@@ -216,16 +216,12 @@ function Test-Trigger {
   @(Get-AppWindows | Where-Object { $_.Title -eq 'TranSnap' -and $_.Visible }).Count -eq 1
 }
 
-function Open-FromTray([int] $ups, [int] $child = 0) {
+function Open-FromTray([int] $ups) {
   $main = Get-AppWindows | Where-Object Title -eq 'TranSnap' | Select-Object -First 1
   [Native]::SetCursorPos(400, 300) | Out-Null
   [Native]::PostMessage($main.Handle, 0x8001, [IntPtr]::Zero, [IntPtr]0x400) | Out-Null
   Start-Sleep -Seconds 1
   for ($index = 0; $index -lt $ups; $index++) { [Native]::Press(0x26) }
-  if ($child -gt 0) {
-    [Native]::Press(0x27)
-    for ($index = 1; $index -lt $child; $index++) { [Native]::Press(0x28) }
-  }
   Save-Screen "tray-menu-$ups"
   [Native]::Press(0x0D)
 }
@@ -436,17 +432,16 @@ Assert-That '清除后组合键不替换文字' ([Native]::EditText($notepad.Mai
 [Native]::Press(0x1B)
 Start-Sleep -Seconds 1
 
-Set-ItemProperty $preferences IsReadOnly $true
-Open-FromTray 5 2
+Set-Clipboard $null
+Open-FromTray 11
 $reported = Wait-Until { @([Native]::Windows($script:app.Id, 'TranSnapMessage') | Where-Object Visible).Count -eq 1 } 10
-Assert-That '偏好文件只读时修改录音来源提示未保存' $reported
+Assert-That '剪贴板没有文字时提示先复制' $reported
 Start-Sleep -Seconds 1
 Save-Screen '08-message'
 if ($reported) {
   [Native]::Press(0x0D)
   Assert-That '回车关闭提示窗' (Wait-Until { @([Native]::Windows($script:app.Id, 'TranSnapMessage') | Where-Object Visible).Count -eq 0 } 5)
 }
-Set-ItemProperty $preferences IsReadOnly $false
 
 Assert-That '全程进程存活' (-not $script:app.HasExited)
 Stop-Process -Id $notepad.Id -Force -ErrorAction SilentlyContinue

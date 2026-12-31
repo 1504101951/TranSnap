@@ -8,6 +8,7 @@ import 'package:transnap/src/common/constants/protocol/error_codes.dart';
 import 'package:transnap/src/common/constants/translation/live_region.dart';
 import 'package:transnap/src/common/constants/protocol/method_names.dart';
 import 'package:transnap/src/common/preferences/app_settings.dart';
+import 'package:transnap/src/common/preferences/glossary.dart';
 import 'package:transnap/src/common/preferences/service_config.dart';
 import 'package:transnap/src/translation/live/live_region_session.dart';
 import 'package:transnap/src/translation/providers/apple_translation_provider.dart';
@@ -166,6 +167,8 @@ const _transient = TranslationFailureKind.transient;
 const _halfSecond = Duration(milliseconds: 500);
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('纯段落沿用实时翻译调度，整页等最后一批完成，重复、同语种和数字按原序返回', () async {
     final provider = ScriptedProvider();
     final clock = ManualClock();
@@ -213,6 +216,88 @@ void main() {
     await _delivered(foreign);
     service.complete(0, ['TranSnap']);
     expect((await unchanged).alreadyTarget, isFalse);
+  });
+
+  test('中文段落只翻译其中的英文并给出两侧位置，代码与原样返回的词保持不变', () async {
+    final service = ScriptedProvider();
+    final clock = ManualClock();
+    final session = LiveRegionSession(
+      providerFor: (_) => service,
+      detectLanguage: (text) async => text.contains('返回') ? 'zh-CN' : 'en',
+      clock: clock,
+    )..start(_settings(secondary: null), 1);
+    final page = session.translateParagraphs([
+      '返回 cards 与 Icr，见 v1.1',
+      '返回 cards 列表',
+    ], terms: true);
+    await _delivered(session);
+    clock.elapse(_halfSecond);
+    await _delivered(session);
+    service.complete(0, ['卡片', 'Icr']);
+    final result = await page;
+    expect(result.texts, ['返回 卡片 与 Icr，见 v1.1', '返回 卡片 列表']);
+    expect(result.alreadyTarget, isFalse);
+    expect(result.terms, {
+      0: [
+        [3, 8, 3, 5],
+      ],
+      1: [
+        [3, 8, 3, 5],
+      ],
+    });
+  });
+
+  test('命中术语的片段直接替换，保留类片段不替换，两者都不发请求', () async {
+    final service = ScriptedProvider();
+    final clock = ManualClock();
+    final settings = _settings(secondary: null)
+      ..glossary.addAll(const [
+        GlossaryEntry(term: 'AI', translation: '人工智能', language: 'zh-CN'),
+      ]);
+    final session = LiveRegionSession(
+      providerFor: (_) => service,
+      detectLanguage: (_) async => 'zh-CN',
+      clock: clock,
+    )..start(settings, 1);
+    final page = session.translateParagraphs(['给 xxx 发 AI 单据'], terms: true);
+    await _delivered(session);
+    clock.elapse(_halfSecond);
+    final result = await page;
+    expect(result.texts, ['给 xxx 发 人工智能 单据']);
+    expect(result.terms, {
+      0: [
+        [8, 10, 8, 12],
+      ],
+    });
+    expect(service.requests, isEmpty);
+  });
+
+  test('英文片段没有可用译文时仍算目标语言页，服务中断时整页报错以便重试', () async {
+    final service = ScriptedProvider();
+    final clock = ManualClock();
+    final session = LiveRegionSession(
+      providerFor: (_) => service,
+      detectLanguage: (text) async => text.contains('返回') ? 'zh-CN' : 'en',
+      clock: clock,
+    )..start(_settings(secondary: null), 1);
+    final unchanged = session.translateParagraphs(['返回 Icr'], terms: true);
+    await _delivered(session);
+    clock.elapse(_halfSecond);
+    await _delivered(session);
+    service.complete(0, ['Icr']);
+    expect((await unchanged).alreadyTarget, isTrue);
+    final offline = session.translateParagraphs(['返回 cards'], terms: true);
+    final failure = expectLater(
+      offline,
+      throwsA(isA<TranslationFailure>().having((e) => e.message, '原因', '离线')),
+    );
+    await _delivered(session);
+    clock.elapse(_halfSecond);
+    await _delivered(session);
+    clock.elapse(_halfSecond);
+    await _delivered(session);
+    service.fail(1, TranslationFailureKind.service, '离线');
+    await failure;
   });
 
   test('部分段落最终失败时保留原文和其他段落的译文', () async {
@@ -850,12 +935,12 @@ void main() {
       generation: 1,
       blocks: [
         block('我们用 cache hit 机制', 0, [(0, 3), (4, 9), (10, 13), (14, 16)]),
-        block('缓存叫 cache，经理叫 PM', 20, [
+        block('缓存叫 cache，经理叫 Pam', 20, [
           (0, 3),
           (4, 9),
           (9, 10),
           (10, 13),
-          (14, 16),
+          (14, 17),
         ]),
         block('见 v1.2 和 A 方案', 40, [(0, 1), (2, 6), (7, 8), (9, 10), (11, 13)]),
       ],
@@ -865,12 +950,12 @@ void main() {
     clock.elapse(_halfSecond);
     await _delivered(session);
     expect(provider.sent, [
-      ['cache hit', 'cache', 'PM'],
+      ['cache hit', 'cache', 'Pam'],
     ]);
     expect(provider.requests.single.detectedLanguage, 'en');
     expect(provider.requests.single.targetLanguage, 'zh-CN');
     expect(session.view.overlays, isEmpty);
-    provider.complete(0, ['缓存命中', '缓存', 'PM']);
+    provider.complete(0, ['缓存命中', '缓存', 'Pam']);
     await _delivered(session);
     expect(session.view.overlays, [
       {'text': '缓存命中', 'x': 40.0, 'y': 0.0, 'width': 90.0, 'height': 20.0},
@@ -884,6 +969,55 @@ void main() {
     expect(provider.requests, hasLength(1));
     expect(session.view.overlays, hasLength(2));
   });
+  test('换行的外文片段每行一块盖板，译文按行宽分配，不盖住行间的中文', () async {
+    final clock = ManualClock();
+    final provider = ScriptedProvider();
+    final session = LiveRegionSession(
+      providerFor: (_) => provider,
+      detectLanguage: (text) async => text.contains('先') ? 'zh-CN' : 'en',
+      clock: clock,
+    )..start(_settings(secondary: null), 1);
+    await session.onOcr(
+      const LiveOcrSample(
+        generation: 1,
+        blocks: [
+          LiveTextBlock(
+            text: '先看 order status',
+            x: 0,
+            y: 0,
+            width: 100,
+            height: 44,
+            segments: [
+              LiveTextSegment(
+                start: 0,
+                end: 2,
+                rect: Rect.fromLTWH(0, 0, 40, 20),
+              ),
+              LiveTextSegment(
+                start: 3,
+                end: 8,
+                rect: Rect.fromLTWH(50, 0, 50, 20),
+              ),
+              LiveTextSegment(
+                start: 9,
+                end: 15,
+                rect: Rect.fromLTWH(0, 24, 50, 20),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    clock.elapse(_halfSecond);
+    await _delivered(session);
+    provider.complete(0, ['订单状态']);
+    await _delivered(session);
+    expect(session.view.overlays, [
+      {'text': '订单', 'x': 50.0, 'y': 0.0, 'width': 50.0, 'height': 20.0},
+      {'text': '状态', 'x': 0.0, 'y': 24.0, 'width': 50.0, 'height': 20.0},
+    ]);
+  });
+
   test('同一段落原文出现在两处时只翻译一次，两处都盖上译文', () async {
     final clock = ManualClock();
     final provider = ScriptedProvider();

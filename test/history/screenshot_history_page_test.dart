@@ -80,6 +80,14 @@ void main() {
     expect(find.byTooltip('复制图片'), findsOneWidget);
     expect(find.byTooltip('删除截图'), findsNWidgets(2));
 
+    final open = tester.getRect(find.byTooltip('打开'));
+    final delete = tester.getRect(find.byTooltip('删除截图').first);
+    expect(delete.center.dy, open.center.dy);
+    expect(delete.left, greaterThan(open.right + 100));
+    final image = tester.getRect(find.byType(Image));
+    expect(image.height, 80);
+    expect(image.bottom, lessThanOrEqualTo(open.top));
+
     await tester.tap(find.byTooltip('删除截图').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('取消'));

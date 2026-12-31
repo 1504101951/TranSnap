@@ -19,8 +19,7 @@ class TrayIcon {
     std::function<void()> check_for_updates;
     std::function<void()> quit;
     std::function<void()> document;
-    std::function<void(const std::string&, const std::string&)> speech;
-    std::function<std::string()> meeting_source;
+    std::function<void(const std::string&)> speech;
   };
 
   static constexpr UINT kCallbackMessage = WM_APP + 1;
@@ -37,7 +36,7 @@ class TrayIcon {
   enum Command : UINT {
     kOpenSettings = 1, kOpenHistory, kQuit, kRegion, kOpenImage,
     kOpenClipboard, kStopCapture, kStopControl, kCheckForUpdates, kDocument, kCaption,
-    kMeeting, kPause, kDiscard, kSource, kBoth, kMic, kSystem, kTranslateClipboard
+    kMeeting, kPause, kDiscard, kTranslateClipboard
   };
 
   void Add(bool modify = false);

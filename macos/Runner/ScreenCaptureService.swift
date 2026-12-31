@@ -408,10 +408,25 @@ enum ScreenCaptureService {
         func paragraph(_ text: DocumentObservation.Container.Text) -> DocumentParagraph? {
             let lines = text.lines.map { pixelRect($0.boundingRegion.boundingBox.cgRect, width: width, height: height) }
             guard !lines.isEmpty, !text.transcript.isEmpty else { return nil }
-            let value = text.transcript.split(whereSeparator: \.isNewline).map(String.init).reduce(into: "") {
-                $0 = $0.isEmpty ? $1 : DocumentParagraph.join($0, $1)
+            let transcript = text.transcript
+            var value = ""
+            var segments: [DocumentSegment] = []
+            for line in transcript.split(whereSeparator: \.isNewline) {
+                value = value.isEmpty ? String(line) : DocumentParagraph.join(value, String(line))
+                let offset = value.utf16.count - line.utf16.count
+                for index in line.indices where !line[index].isWhitespace {
+                    let end = line.index(after: index)
+                    guard let region = text.boundingRegion(for: index..<end) else { continue }
+                    segments.append(DocumentSegment(
+                        start: offset + line.utf16.distance(from: line.startIndex, to: index),
+                        end: offset + line.utf16.distance(from: line.startIndex, to: end),
+                        rect: pixelRect(region.boundingBox.cgRect, width: width, height: height)
+                    ))
+                }
             }
-            return DocumentParagraph(text: value, lines: lines, size: DocumentParagraph.fontSize(value, lines: lines))
+            return DocumentParagraph(
+                text: value, lines: lines, segments: segments, size: DocumentParagraph.fontSize(value, lines: lines)
+            )
         }
         var groups = observations.flatMap { $0.document.paragraphs }.compactMap(paragraph).map { [$0] }
         for table in observations.flatMap({ $0.document.tables }) {

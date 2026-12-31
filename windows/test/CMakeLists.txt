@@ -18,6 +18,7 @@ set(WRAPPER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../flutter/ephemeral/cpp_client_wra
 
 add_executable(native_tests
   "bubble_layout_test.cpp"
+  "document_flow_test.cpp"
   "document_page_test.cpp"
   "document_render_test.cpp"
   "json_codec_test.cpp"
@@ -44,6 +45,7 @@ add_executable(native_tests
   "text_file_test.cpp"
   "web_link_test.cpp"
   "${RUNNER_DIR}/bubble_layout.cpp"
+  "${RUNNER_DIR}/document_flow.cpp"
   "${RUNNER_DIR}/document_page.cpp"
   "${RUNNER_DIR}/document_render.cpp"
   "${RUNNER_DIR}/json_codec.cpp"

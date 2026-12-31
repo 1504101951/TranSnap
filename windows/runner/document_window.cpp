@@ -33,12 +33,31 @@ using namespace winrt::Windows::Storage::Streams;
 
 constexpr int kMaxEdge = 3072;
 
-document_page::Texts TextsFrom(const Map& map) {
-  document_page::Texts texts;
-  for (const auto& [index, text] : map) {
-    texts.emplace(std::get<int>(index), Utf16FromUtf8(std::get<std::string>(text)));
+document_page::Translations TranslationsFrom(const Map& args) {
+  document_page::Translations translations;
+  for (const auto& [index, text] : channel_values::Get<Map>(args, "texts").value_or(Map{})) {
+    translations[std::get<int>(index)].text = Utf16FromUtf8(std::get<std::string>(text));
   }
-  return texts;
+  for (const auto& [index, list] : channel_values::Get<Map>(args, "terms").value_or(Map{})) {
+    const auto found = translations.find(std::get<int>(index));
+    if (found == translations.end()) continue;
+    for (const auto& entry : std::get<flutter::EncodableList>(list)) {
+      const auto& span = std::get<flutter::EncodableList>(entry);
+      found->second.terms.push_back({std::get<int>(span.at(0)), std::get<int>(span.at(1)),
+                                     std::get<int>(span.at(2)), std::get<int>(span.at(3))});
+    }
+  }
+  return translations;
+}
+
+V Encoded(const ocr::Box& box) {
+  return V(flutter::EncodableList{V(box.x), V(box.y), V(box.width), V(box.height)});
+}
+
+V Encoded(const std::vector<ocr::Box>& boxes) {
+  flutter::EncodableList list;
+  for (const auto& box : boxes) list.push_back(Encoded(box));
+  return V(std::move(list));
 }
 
 image_io::Bytes Render(const PdfDocument& pdf, uint32_t index, double scale, int longest_edge) {
@@ -125,16 +144,26 @@ struct DocumentWindow::Pages {
                  {V("blocks"), V(ocr::Encode(blocks))}});
   }
 
-  V Picture(int number, int longest_edge, const document_page::Texts& texts) {
-    auto bytes = Load(number, longest_edge);
-    if (closed) return V();
-    if (pdf && texts.empty()) return V(std::move(bytes));
-    auto image = image_io::Decode(bytes, longest_edge);
-    if (closed) return V();
-    return V(image_io::Encode(texts.empty() ? image : document_page::Paint(image, Find(number), texts)));
+  V Locate(int number, const document_page::Translations& translations) {
+    Map result;
+    for (const auto& [index, region] : document_page::Locate(Find(number), translations)) {
+      result.emplace(V(index), V(Map{{V("bounds"), Encoded(region.bounds)},
+                                     {V("source"), Encoded(region.source)},
+                                     {V("target"), Encoded(region.target)}}));
+    }
+    return V(std::move(result));
   }
 
-  V Export(const std::vector<std::pair<int, document_page::Texts>>& translated,
+  V Picture(int number, int longest_edge, const document_page::Translations& translations) {
+    auto bytes = Load(number, longest_edge);
+    if (closed) return V();
+    if (pdf && translations.empty()) return V(std::move(bytes));
+    auto image = image_io::Decode(bytes, longest_edge);
+    if (closed) return V();
+    return V(image_io::Encode(translations.empty() ? image : document_page::Paint(image, Find(number), translations)));
+  }
+
+  V Export(const std::vector<std::pair<int, document_page::Translations>>& translated,
            const std::filesystem::path& file) {
     auto partial = file;
     partial += L".partial";
@@ -153,10 +182,10 @@ struct DocumentWindow::Pages {
     return V(Utf8FromUtf16(file.c_str()));
   }
 
-  bool Write(const std::vector<std::pair<int, document_page::Texts>>& translated,
+  bool Write(const std::vector<std::pair<int, document_page::Translations>>& translated,
              const std::filesystem::path& file) {
     document_page::PdfWriter writer(file);
-    for (const auto& [number, texts] : translated) {
+    for (const auto& [number, translations] : translated) {
       if (closed) return false;
       const auto layout = Find(number);
       const auto image = image_io::Decode(Load(number, kMaxEdge));
@@ -166,7 +195,7 @@ struct DocumentWindow::Pages {
         size = D2D1::SizeF(page.Size().Width, page.Size().Height);
         page.Close();
       }
-      writer.Add(image, size, layout, texts);
+      writer.Add(image, size, layout, translations);
     }
     return writer.Finish(closed);
   }
@@ -260,8 +289,19 @@ bool DocumentWindow::Handle(const PlatformBridge::Call& call, PlatformBridge::Re
     }
     channel_work::Run(std::move(result), protocol::kOcrFailedError,
                       [pages = pages_, number, edge, render,
-                       texts = TextsFrom(channel_values::Get<Map>(args, "texts").value_or(Map{}))]() {
-                        return render ? pages->Picture(*number, edge, texts) : pages->Read(*number);
+                       translations = TranslationsFrom(args)]() {
+                        return render ? pages->Picture(*number, edge, translations) : pages->Read(*number);
+                      },
+                      channel_work::Success);
+  } else if (method == protocol::kLocateDocumentText) {
+    const auto number = channel_values::Get<int>(args, "number");
+    if (!number || !pages_ || channel_values::Get<std::string>(args, "id") != pages_->id) {
+      result->Error(protocol::kBadArgsError, "无效的文档或页码。");
+      return true;
+    }
+    channel_work::Run(std::move(result), protocol::kOcrFailedError,
+                      [pages = pages_, number, translations = TranslationsFrom(args)]() {
+                        return pages->Locate(*number, translations);
                       },
                       channel_work::Success);
   } else if (method == protocol::kExportDocument) {
@@ -272,11 +312,10 @@ bool DocumentWindow::Handle(const PlatformBridge::Call& call, PlatformBridge::Re
       result->Error(protocol::kBadArgsError, "无效的文档或页码。");
       return true;
     }
-    std::vector<std::pair<int, document_page::Texts>> translated;
+    std::vector<std::pair<int, document_page::Translations>> translated;
     for (const auto& entry : *entries) {
       const auto& page = std::get<Map>(entry);
-      translated.emplace_back(channel_values::Require<int>(page, "number"),
-                              TextsFrom(channel_values::Require<Map>(page, "texts")));
+      translated.emplace_back(channel_values::Require<int>(page, "number"), TranslationsFrom(page));
     }
     std::string error;
     const auto file = file_dialogs::ChooseSaveLocation(*name, error);

@@ -205,26 +205,12 @@ final class StatusBarController: NSObject, NSMenuDelegate {
                 command("放弃录音", .discardMeeting),
             ]
         }
-        let source = NSMenuItem(title: "录音来源", action: nil, keyEquivalent: "")
-        let submenu = NSMenu()
-        let selected = AppPreferences.current[AppConstants.meetingSourceKey] as? String ?? "both"
-        for (value, title) in [("both", "麦克风与系统声音"), (SoundSource.microphone.rawValue, "仅麦克风"),
-                               (SoundSource.system.rawValue, "仅系统声音")] {
-            let option = item(title, #selector(voiceCommand(_:)))
-            option.representedObject = value
-            option.state = selected == value ? .on : .off
-            submenu.addItem(option)
-        }
-        source.submenu = submenu
-        return [captions, command("开始录音", .meeting, hotKey: .meeting), source]
+        return [captions, command("开始录音", .meeting, hotKey: .meeting)]
     }
 
     @objc private func voiceCommand(_ item: NSMenuItem) {
-        if let action = item.representedObject as? SpeechAction {
-            bridge?.voice.command(action)
-        } else if let source = item.representedObject as? String {
-            bridge?.voice.command(.source, source: source)
-        }
+        guard let action = item.representedObject as? SpeechAction else { return }
+        bridge?.voice.command(action)
     }
 
     func updateRecording() {

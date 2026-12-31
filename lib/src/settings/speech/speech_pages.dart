@@ -268,57 +268,78 @@ extension _SpeechPages on _SettingsPageState {
     _session.edit(() => _session.settings!.speech.summaryPrompt = saved);
   }
 
+  Future<void> _removeRecording(MeetingInfo item) async {
+    if (await confirmMeetingRemoval(context, item.title) && mounted) {
+      await _session.removeRecording(item.id);
+    }
+  }
+
   Widget _recentRow(MeetingInfo item) {
     final time = DateTime.fromMillisecondsSinceEpoch(item.started);
     final day = dateGroupLabel(time);
     final label = day == '今天' || day == '昨天'
         ? '$day ${timeText(time)}'
         : '${padZero(time.month)}-${padZero(time.day)}';
-    return NativeGlassTapRow(
-      onTap: () => _session.openRecording(item.id),
-      builder: (context, color) {
-        final detail = GlassTextStyles.caption(context).copyWith(color: color);
-        return ConstrainedBox(
-          constraints: const BoxConstraints(
-            minHeight: GlassMetrics.captionRowHeight,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: GlassMetrics.space8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.title,
-                        style: GlassTextStyles.body(context).copyWith(
-                          fontSize: GlassMetrics.itemFont,
-                          height: 20 / GlassMetrics.itemFont,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        '${meetingTime(item.duration)} · ${item.people}',
-                        style: detail,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: GlassMetrics.space16),
-                Text(
-                  label,
-                  style: detail.copyWith(fontSize: GlassMetrics.microFont),
-                ),
-              ],
+    return HistoryHoverRow(
+      padding: EdgeInsets.zero,
+      builder: (context, visible) => NativeGlassTapRow(
+        onTap: () => _session.openRecording(item.id),
+        builder: (context, color) {
+          final detail = GlassTextStyles.caption(context)
+              .copyWith(color: color);
+          return ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: GlassMetrics.captionRowHeight,
             ),
-          ),
-        );
-      },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                vertical: GlassMetrics.space8,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.title,
+                          style: GlassTextStyles.body(context).copyWith(
+                            fontSize: GlassMetrics.itemFont,
+                            height: 20 / GlassMetrics.itemFont,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          '${meetingTime(item.duration)} · ${item.people}',
+                          style: detail,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: GlassMetrics.space16),
+                  HistoryHoverActions(
+                    visible: visible,
+                    alignment: Alignment.centerRight,
+                    metadata: Text(
+                      label,
+                      style: detail.copyWith(fontSize: GlassMetrics.microFont),
+                    ),
+                    child: HistoryHoverIconButton(
+                      tooltip: '删除',
+                      icon: const LineIcon(LucideIcons.trash2),
+                      onPressed: () => _removeRecording(item),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -399,7 +420,7 @@ extension _SpeechPages on _SettingsPageState {
                     child: const Text('打开文件夹'),
                   ),
                   GlassButton.text(
-                    onPressed: _session.openRecording,
+                    onPressed: _session.showRecordings,
                     child: const Text('查看全部'),
                   ),
                 ],

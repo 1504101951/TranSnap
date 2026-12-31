@@ -23,14 +23,22 @@ struct Layout {
   std::vector<Block> blocks;
 };
 
-using Texts = std::map<int, std::wstring>;
+using Translations = std::map<int, Translation>;
 
-PixelImage Paint(const PixelImage& page, const Layout& layout, const Texts& texts);
+struct Region {
+  ocr::Box bounds;
+  std::vector<ocr::Box> source;
+  std::vector<ocr::Box> target;
+};
+
+std::map<int, Region> Locate(const Layout& layout, const Translations& translations);
+
+PixelImage Paint(const PixelImage& page, const Layout& layout, const Translations& translations);
 
 class PdfWriter {
  public:
   explicit PdfWriter(const std::filesystem::path& file);
-  void Add(const PixelImage& page, D2D1_SIZE_F size, const Layout& layout, const Texts& texts);
+  void Add(const PixelImage& page, D2D1_SIZE_F size, const Layout& layout, const Translations& translations);
   bool Finish(const std::atomic_bool& cancelled);
 
  private:

@@ -183,7 +183,7 @@ class _GlossaryManagerState extends State<GlossaryManager> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          '只对模型服务（OpenAI、DeepSeek、Anthropic）的翻译生效。',
+          '夹在译文语言里的外文，所有翻译服务都按术语表处理；整段翻译只对模型服务（OpenAI、DeepSeek、Anthropic）生效。',
           style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: GlassMetrics.space8),

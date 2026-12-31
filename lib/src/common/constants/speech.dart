@@ -5,7 +5,6 @@ enum SpeechAction {
   meeting,
   pauseMeeting,
   discardMeeting,
-  source,
   exit,
 }
 

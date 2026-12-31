@@ -20,6 +20,7 @@ import '../common/widgets/recognition/markdown_view.dart';
 import '../common/widgets/window/result_export.dart';
 import '../common/widgets/window/result_window.dart';
 import '../history/recordings/meeting.dart';
+import '../history/recordings/meeting_dialogs.dart';
 
 class MeetingApp extends StatelessWidget {
   const MeetingApp({super.key, required this.capabilities});
@@ -154,6 +155,17 @@ class _MeetingWindowState extends State<_MeetingWindow> {
       if (mounted) setState(() => _error = error.message ?? error.code);
     } finally {
       if (mounted && !edit) setState(() => _job = null);
+    }
+  }
+
+  Future<void> _remove(String title) async {
+    if (!await confirmMeetingRemoval(context, title) || !mounted) return;
+    try {
+      await _channel.invokeMethod<void>(DartEngineMethodNames.removeMeetings, {
+        'id': _id,
+      });
+    } on PlatformException catch (error) {
+      if (mounted) setState(() => _error = error.message ?? error.code);
     }
   }
 
@@ -458,6 +470,11 @@ class _MeetingWindowState extends State<_MeetingWindow> {
                           _request(DartEngineMethodNames.summarizeMeeting),
                         );
                       },
+              ),
+              ResultTextButton(
+                label: '删除',
+                icon: LucideIcons.trash2,
+                onPressed: () => _remove(item.info.title),
               ),
             ],
             trailing: [

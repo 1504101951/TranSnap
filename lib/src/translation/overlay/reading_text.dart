@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../common/constants/style/app_colors.dart';
 import '../../common/constants/style/glass_metrics.dart';
+import '../../common/utils/han.dart';
 import '../language/readings.dart';
 
 class ReadingText {
@@ -47,18 +48,33 @@ class ReadingText {
             ..layout();
           return measure.width;
         });
+    final han = Han.character.hasMatch(
+      text.substring(marks.first.start, marks.first.end),
+    );
+    final gap = han ? GlassMetrics.space4 : 0.0;
+    spacing = [
+      for (final mark in marks)
+        math.max(
+              0.0,
+              width(mark.label, label) +
+                  gap -
+                  width(text.substring(mark.start, mark.end), body),
+            ) /
+            text.substring(mark.start, mark.end).runes.length,
+    ];
+    if (han && marks.length <= 4) {
+      spacing = List.filled(marks.length, spacing.reduce(math.max));
+    }
     final children = <TextSpan>[];
     var offset = 0;
-    for (final mark in marks) {
+    for (final (index, mark) in marks.indexed) {
       if (offset < mark.start) {
         children.add(TextSpan(text: text.substring(offset, mark.start)));
       }
-      final word = text.substring(mark.start, mark.end);
-      final extra = math.max(0.0, width(mark.label, label) - width(word, body));
       children.add(
         TextSpan(
-          text: word,
-          style: TextStyle(letterSpacing: extra / word.runes.length),
+          text: text.substring(mark.start, mark.end),
+          style: TextStyle(letterSpacing: spacing[index]),
         ),
       );
       offset = mark.end;
@@ -74,6 +90,7 @@ class ReadingText {
   final TextScaler scale;
   final TextStyle label;
   final List<Reading> marks;
+  List<double> spacing = const [];
   late final TextSpan span;
 
   Widget build({TextSpan? reveal, Key? key}) {
@@ -136,7 +153,8 @@ class _ReadingPainter extends CustomPainter {
       textDirection: TextDirection.ltr,
       textScaler: layout.scale,
     );
-    for (final mark in layout.marks) {
+    Rect? last;
+    for (final (index, mark) in layout.marks.indexed) {
       final boxes = text.getBoxesForSelection(
         TextSelection(baseOffset: mark.start, extentOffset: mark.end),
         boxHeightStyle: BoxHeightStyle.max,
@@ -146,11 +164,16 @@ class _ReadingPainter extends CustomPainter {
       ruby
         ..text = TextSpan(text: mark.label, style: layout.label)
         ..layout();
-      final dx = (rect.center.dx - ruby.width / 2).clamp(
-        0.0,
-        math.max(0.0, size.width - ruby.width),
-      );
-      ruby.paint(canvas, Offset(dx.toDouble(), rect.top));
+      final center = rect.center.dx - layout.spacing[index] / 2;
+      final start = last != null && rect.top == last.top
+          ? last.right + GlassMetrics.space4
+          : 0.0;
+      final dx = math
+          .max(start, center - ruby.width / 2)
+          .clamp(0.0, math.max(0.0, size.width - ruby.width));
+      final origin = Offset(dx.toDouble(), rect.top);
+      ruby.paint(canvas, origin);
+      last = origin & ruby.size;
     }
     text.dispose();
     ruby.dispose();

@@ -53,7 +53,7 @@ struct DocumentPDFPage {
             let attributes = attributed.attributes(at: index, effectiveRange: nil)
             let font = attributes[.font] as? NSFont
             lines[lines.count - 1].append(DocumentGlyph(
-                text: text, rect: rect, size: font?.pointSize ?? 0,
+                text: Self.unified(text), rect: rect, size: font?.pointSize ?? 0,
                 bold: font.map { $0.fontDescriptor.symbolicTraits.contains(.bold) || Self.isBold($0.fontName) } ?? false,
                 color: (attributes[.foregroundColor] as? NSColor).map(DocumentColor.init) ?? DocumentColor(),
                 index: index, spaced: spaced
@@ -72,9 +72,12 @@ struct DocumentPDFPage {
             var glyph = glyph
             let rect = glyph.rect.applying(inverse)
             glyph.rect = CGRect(x: rect.minX, y: height - rect.maxY, width: rect.width, height: rect.height)
-            if !(rect.height * 0.4...rect.height * 1.3).contains(glyph.size) { glyph.size = rect.height * 0.75 }
             return glyph
         })
+    }
+
+    private static func unified(_ text: String) -> String {
+        text.unicodeScalars.contains { (0x2F00...0x2FDF).contains($0.value) } ? text.precomposedStringWithCompatibilityMapping : text
     }
 
     private static func isBold(_ name: String) -> Bool {
@@ -102,6 +105,8 @@ actor DocumentReader {
     private var layouts: [Int: DocumentPageLayout] = [:]
     private static let analysisEdge: CGFloat = 3072
     private static let analysisScale: CGFloat = 2
+    private static let copyScale: CGFloat = 4
+    private static let copyEdge: CGFloat = 8192
 
     init(urls: [URL]) throws {
         self.urls = urls
@@ -148,7 +153,7 @@ actor DocumentReader {
             context.concatenate(display)
             page.draw(in: context)
         }
-        let lines = DocumentParagraph.lines(glyphs, split: raster.ruled)
+        let lines = DocumentParagraph.lines(raster.refined(glyphs), split: raster.ruled)
         return DocumentPageLayout(size: page.size, turn: turn,
                                   paragraphs: DocumentParagraph.group(lines, split: raster.ruled), raster: raster)
     }
@@ -159,6 +164,9 @@ actor DocumentReader {
             var paragraph = paragraph
             paragraph.lines = paragraph.lines.map { $0.applying(CGAffineTransform(scaleX: 1 / scale, y: 1 / scale)) }
             paragraph.size /= scale
+            for index in paragraph.segments.indices {
+                paragraph.segments[index].rect = paragraph.segments[index].rect.applying(CGAffineTransform(scaleX: 1 / scale, y: 1 / scale))
+            }
             return paragraph
         }
         let raster = try DocumentRaster(size: size, scale: min(scale, Self.analysisEdge / max(size.width, size.height))) {
@@ -187,19 +195,19 @@ actor DocumentReader {
     }
 
     @concurrent
-    func render(_ number: Int, longestEdge: Int, texts: [Int: String] = [:]) async throws -> Data {
+    func render(_ number: Int, longestEdge: Int, translations: [Int: DocumentTranslation] = [:]) async throws -> Data {
         guard (1...3072).contains(longestEdge) else { throw CocoaError(.fileReadCorruptFile) }
-        let image = try await displayImage(number, longestEdge: longestEdge, texts: texts)
+        let image = try await displayImage(number, longestEdge: longestEdge, translations: translations)
         try Task.checkCancellation()
         return try PNGEncoding.data(image)
     }
 
-    private func displayImage(_ number: Int, longestEdge: Int, texts: [Int: String]) throws -> CGImage {
+    private func displayImage(_ number: Int, longestEdge: Int, translations: [Int: DocumentTranslation]) throws -> CGImage {
         let layout = layouts[number]
         if let page = try pdfPage(number) {
             return try Self.bitmap(page.size, scale: CGFloat(longestEdge) / max(page.size.width, page.size.height)) {
                 page.draw(in: $0)
-                layout?.draw(texts, in: $0)
+                layout?.draw(translations, in: $0) { context, _ in page.draw(in: context) }
             }
         }
         let options: [CFString: Any] = [
@@ -211,18 +219,35 @@ actor DocumentReader {
               let preview = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        guard let layout, !texts.isEmpty else { return preview }
+        guard let layout, !translations.isEmpty else { return preview }
         return try Self.bitmap(layout.size, scale: CGFloat(preview.width) / layout.size.width) {
-            $0.draw(preview, in: CGRect(origin: .zero, size: layout.size))
-            layout.draw(texts, in: $0)
+            let page = CGRect(origin: .zero, size: layout.size)
+            $0.draw(preview, in: page)
+            layout.draw(translations, in: $0) { context, _ in context.draw(preview, in: page) }
         }
     }
 
-    func export(_ pages: [(number: Int, texts: [Int: String])], to url: URL) async throws {
+    private static func copy(_ area: CGRect, of image: CGImage, in page: CGRect, to context: CGContext) {
+        let horizontal = CGFloat(image.width) / page.width
+        let vertical = CGFloat(image.height) / page.height
+        let pixels = CGRect(x: area.minX * horizontal, y: (page.height - area.maxY) * vertical,
+                            width: area.width * horizontal, height: area.height * vertical).integral
+            .intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        guard !pixels.isEmpty, let part = image.cropping(to: pixels) else { return }
+        context.draw(part, in: CGRect(x: pixels.minX / horizontal, y: page.height - pixels.maxY / vertical,
+                                      width: pixels.width / horizontal, height: pixels.height / vertical))
+    }
+
+    func regions(_ number: Int, translations: [Int: DocumentTranslation]) throws -> [Int: DocumentRegion] {
+        guard let layout = layouts[number] else { throw CocoaError(.fileReadInvalidFileName) }
+        return layout.regions(translations)
+    }
+
+    func export(_ pages: [(number: Int, translations: [Int: DocumentTranslation])], to url: URL) async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
         defer { try? FileManager.default.removeItem(at: file) }
         guard let context = CGContext(file as CFURL, mediaBox: nil, nil) else { throw CocoaError(.fileWriteUnknown) }
-        for (number, texts) in pages {
+        for (number, translations) in pages {
             guard let layout = layouts[number] else { throw CocoaError(.fileReadInvalidFileName) }
             let page = try pdfPage(number)
             let image = try page == nil ? original(number) : nil
@@ -232,7 +257,12 @@ actor DocumentReader {
             ] as CFDictionary)
             page?.draw(in: context)
             if let image { context.draw(image, in: box) }
-            layout.draw(texts, in: context)
+            let copied = try image ?? (translations.values.contains { !$0.terms.isEmpty } ? page.map {
+                try Self.bitmap(layout.size, scale: min(Self.copyScale, Self.copyEdge / max(layout.size.width, layout.size.height)), draw: $0.draw)
+            } : nil)
+            layout.draw(translations, in: context) { context, area in
+                if let copied { Self.copy(area, of: copied, in: box, to: context) }
+            }
             context.endPDFPage()
             await Task.yield()
         }
@@ -321,7 +351,7 @@ final class DocumentWindow {
         case AppConstants.documentInfoMethod:
             guard let reader, let id else { result(FlutterMethodCall.badArgs("文档已关闭。")); return }
             result(["id": id, "count": reader.count, "name": reader.name])
-        case AppConstants.readDocumentPageMethod, AppConstants.renderDocumentPageMethod:
+        case AppConstants.readDocumentPageMethod, AppConstants.renderDocumentPageMethod, AppConstants.locateDocumentTextMethod:
             let args = call.argumentsDictionary
             guard let reader, let id, args["id"] as? String == id, let number = args["number"] as? Int else {
                 result(FlutterMethodCall.badArgs("无效的文档或页码。"))
@@ -334,9 +364,12 @@ final class DocumentWindow {
                     if call.method == AppConstants.renderDocumentPageMethod {
                         let png = try await reader.render(
                             number, longestEdge: args["longestEdge"] as? Int ?? 0,
-                            texts: args["texts"] as? [Int: String] ?? [:]
+                            translations: DocumentTranslation.values(args)
                         )
                         if !Task.isCancelled { result(FlutterStandardTypedData(bytes: png)) }
+                    } else if call.method == AppConstants.locateDocumentTextMethod {
+                        let regions = try await reader.regions(number, translations: DocumentTranslation.values(args))
+                        if !Task.isCancelled { result(regions.mapValues(\.channelValue)) }
                     } else {
                         let page = try await reader.page(number)
                         if !Task.isCancelled {
@@ -357,8 +390,8 @@ final class DocumentWindow {
                 return
             }
             export(pages.compactMap { page in
-                guard let number = page["number"] as? Int, let texts = page["texts"] as? [Int: String] else { return nil }
-                return (number, texts)
+                guard let number = page["number"] as? Int else { return nil }
+                return (number, DocumentTranslation.values(page))
             }, from: reader, name: name, result)
         case AppConstants.closeDocumentMethod:
             result(nil)
@@ -368,7 +401,7 @@ final class DocumentWindow {
         }
     }
 
-    private func export(_ pages: [(number: Int, texts: [Int: String])], from reader: DocumentReader, name: String,
+    private func export(_ pages: [(number: Int, translations: [Int: DocumentTranslation])], from reader: DocumentReader, name: String,
                         _ result: @escaping FlutterResult) {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = name

@@ -58,3 +58,17 @@ List<Map<String, String>> glossaryHits(
         },
   ];
 }
+
+String? glossaryTranslation(
+  List<GlossaryEntry> entries,
+  String text,
+  String targetLanguage,
+) {
+  final key = (text.toLowerCase(), LanguageDirection.normalize(targetLanguage));
+  for (final entry in entries) {
+    if (entry.key == key) {
+      return entry.translation.isEmpty ? text : entry.translation;
+    }
+  }
+  return null;
+}

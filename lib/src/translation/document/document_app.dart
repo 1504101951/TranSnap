@@ -10,9 +10,10 @@ import '../../common/constants/protocol/method_names.dart';
 import '../../common/constants/style/glass_metrics.dart';
 import '../../common/constants/translation/document.dart';
 import '../../common/widgets/glass/native_glass.dart';
-import '../../common/widgets/icon/line_icon.dart';
+import '../../common/widgets/motion/app_motion.dart';
 import '../../common/widgets/window/result_export.dart';
 import '../../common/widgets/window/result_window.dart';
+import '../live/live_region_session.dart';
 import 'document_images.dart';
 import 'document_session.dart';
 import 'document_view.dart';
@@ -34,21 +35,20 @@ class _DocumentWindow extends StatefulWidget {
 
 class _DocumentWindowState extends State<_DocumentWindow> {
   static const channel = MethodChannel(ChannelNames.settings);
-  final _range = TextEditingController();
   String? _error;
   String _name = '';
-  int _total = 0;
-  String _caption = '';
-  bool _billable = false;
   String? _id;
   String? _title;
   double _zoom = 1;
   bool _exporting = false;
   late final _images = DocumentImages(
-    (number, edge, texts) async => (await channel.invokeMethod<Uint8List>(
-      MethodNames.renderDocumentPage,
-      {'id': _id, 'number': number, 'longestEdge': edge, 'texts': ?texts},
-    ))!,
+    (number, edge, changes) async =>
+        (await channel.invokeMethod<Uint8List>(MethodNames.renderDocumentPage, {
+          'id': _id,
+          'number': number,
+          'longestEdge': edge,
+          ...?changes?.arguments,
+        }))!,
   );
   late final _session = DocumentSession(
     read: (page) async => DocumentLayout.fromMap(
@@ -62,10 +62,24 @@ class _DocumentWindowState extends State<_DocumentWindow> {
         DartEngineMethodNames.translateDocumentPage,
         {'id': _id, 'texts': texts},
       ))!;
-      return (
-        texts: List<String>.from(result['texts'] as List),
+      return ParagraphResult(
+        List<String>.from(result['texts'] as List),
         alreadyTarget: result['alreadyTarget'] as bool,
+        terms: {
+          for (final MapEntry(:key, :value) in (result['terms'] as Map).entries)
+            key as int: [
+              for (final span in value as List) List<int>.from(span as List),
+            ],
+        },
       );
+    },
+    locate: (page) async => {
+      for (final MapEntry(:key, :value)
+          in (await channel.invokeMapMethod<int, Map>(
+            MethodNames.locateDocumentText,
+            {'id': _id, 'number': page.number, ...page.changes!.arguments},
+          ))!.entries)
+        key: DocumentRegion.fromMap(value),
     },
     pause: (paused) => unawaited(
       channel.invokeMethod<void>(DartEngineMethodNames.pauseDocument, {
@@ -88,18 +102,12 @@ class _DocumentWindowState extends State<_DocumentWindow> {
       ))!;
       if (!mounted) return;
       _id = info['id'] as String;
-      final settings = (await channel.invokeMapMethod<String, Object>(
-        DartEngineMethodNames.prepareDocument,
-        {'id': _id},
-      ))!;
-      if (!mounted) return;
-      setState(() {
-        _name = info['name'] as String;
-        _total = info['count'] as int;
-        _billable = settings['billable'] as bool;
-        _caption = '$_total 页 · ${settings['service']} → ${settings['target']}';
-        if (_total > documentPageLimit) _error = pageLimitMessage;
+      await channel.invokeMethod<void>(DartEngineMethodNames.prepareDocument, {
+        'id': _id,
       });
+      if (!mounted) return;
+      _name = info['name'] as String;
+      unawaited(_session.start(info['count'] as int));
     } on PlatformException catch (error) {
       if (mounted) setState(() => _error = error.message ?? error.code);
     }
@@ -150,19 +158,9 @@ class _DocumentWindowState extends State<_DocumentWindow> {
 
   @override
   void dispose() {
-    _range.dispose();
     _session.dispose();
     _images.dispose();
     super.dispose();
-  }
-
-  void _start() {
-    try {
-      _error = null;
-      unawaited(_session.start(_range.text, _total));
-    } on FormatException catch (error) {
-      setState(() => _error = error.message);
-    }
   }
 
   Future<void> _export(DocumentExport format) async {
@@ -202,76 +200,16 @@ class _DocumentWindowState extends State<_DocumentWindow> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     if (_session.pages.isEmpty) {
       return Scaffold(
-        body: NativeGlassDialog(
-          maxWidth: 420,
-          title: const Text('翻译文档'),
-          titleGap: 14,
-          actionGap: 22,
-          content: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  spacing: 12,
-                  children: [
-                    LineIcon(
-                      LucideIcons.fileText,
-                      size: 32,
-                      color: colors.onSurfaceVariant,
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _name,
-                            style: const TextStyle(
-                              fontSize: GlassMetrics.bodyFont,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          GlassText.caption(
-                            _caption,
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+        body: Center(
+          child: _error != null
+              ? NativeGlassBanner(message: _error!)
+              : BusyRing(
+                  active: true,
+                  color: NativeGlassTheme.accentOf(context),
+                  child: const SizedBox.square(dimension: GlassMetrics.hitSize),
                 ),
-                const SizedBox(height: 16),
-                const GlassText.fieldLabel('页范围'),
-                NativeGlassInputBox(
-                  hasError: _error != null,
-                  child: TextField(
-                    controller: _range,
-                    autofocus: true,
-                    maxLines: 1,
-                    onSubmitted: _total == 0 ? null : (_) => _start(),
-                  ),
-                ),
-                GlassText.caption(
-                  '留空表示全部页。${_billable ? '使用 API 服务会产生调用费用。' : ''}',
-                ),
-                if (_error != null) NativeGlassBanner(message: _error!),
-              ],
-            ),
-          ),
-          actions: [
-            GlassButton.text(
-              onPressed: () =>
-                  channel.invokeMethod<void>(MethodNames.closeDocument),
-              child: const Text('取消'),
-            ),
-            GlassButton.primary(
-              onPressed: _total == 0 ? null : _start,
-              child: const Text('开始翻译'),
-            ),
-          ],
         ),
       );
     }
@@ -314,6 +252,12 @@ class _DocumentWindowState extends State<_DocumentWindow> {
                 ResultTextButton(
                   label: '重试失败的页',
                   onPressed: _session.hasFailures ? _session.retry : null,
+                ),
+                ResultTextButton(
+                  label: '重新翻译本页',
+                  onPressed: _session.current.result == null || _session.paused
+                      ? null
+                      : _session.retranslate,
                 ),
               ],
               center: Row(

@@ -12,8 +12,7 @@ class VoiceController {
   ~VoiceController();
 
   void Connect(AuxiliaryWindow& settings, AuxiliaryWindow& history, TrayIcon& tray);
-  void Command(const std::string& action, const std::string& source = {});
-  std::string MeetingSource() const;
+  void Command(const std::string& action);
   bool Handle(const PlatformBridge::Call& call, PlatformBridge::Result& result);
   bool Pending() const;
   bool ConfirmQuit();

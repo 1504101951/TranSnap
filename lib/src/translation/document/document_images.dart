@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../../common/constants/translation/document.dart';
+import 'document_session.dart';
 
 class DocumentImageCache {
   DocumentImageCache({this.limit = documentImageBudget});
@@ -68,6 +69,11 @@ class DocumentImageCache {
     return true;
   }
 
+  void removeTranslated(int index) {
+    _remove((index, false, true));
+    _remove((index, true, true));
+  }
+
   void _remove((int, bool, bool) key) {
     final image = _items.remove(key)?.image;
     if (image == null) return;
@@ -89,7 +95,7 @@ typedef _ImageRequest = ({
   int number,
   int edge,
   bool zoomed,
-  Map<int, String>? texts,
+  DocumentChanges? changes,
 });
 
 class DocumentImages extends ChangeNotifier {
@@ -98,11 +104,12 @@ class DocumentImages extends ChangeNotifier {
   final Future<Uint8List> Function(
     int number,
     int longestEdge,
-    Map<int, String>? texts,
+    DocumentChanges? changes,
   )
   render;
   final _cache = DocumentImageCache();
   final _loading = <_ImageRequest>{};
+  final _rendered = <int, DocumentChanges>{};
   String? error;
   ui.Image? get image => _cache.visible;
   ui.Image? get translated => _cache.translated;
@@ -113,20 +120,26 @@ class DocumentImages extends ChangeNotifier {
     int index,
     int edge,
     double zoom, [
-    List<Map<int, String>?>? texts,
+    List<DocumentChanges?>? changes,
   ]) {
     final base = edge.clamp(1, documentMaxEdge);
     final detail = (base * zoom).ceil().clamp(base, documentMaxEdge);
     _cache.show(index, zoomed: detail > base);
+    for (final page in [index - 1, index, index + 1]) {
+      final rendered = _rendered[page];
+      if (rendered == null || identical(rendered, changes?[page])) continue;
+      _cache.removeTranslated(page);
+      _rendered.remove(page);
+    }
     error = null;
     List<_ImageRequest> request(int page, int edge, {bool zoomed = false}) => [
-      for (final text in [null, ?texts?[page]])
+      for (final change in [null, ?changes?[page]])
         (
           index: page,
           number: pages[page],
           edge: edge,
           zoomed: zoomed,
-          texts: text,
+          changes: change,
         ),
     ];
     _requests = [
@@ -145,7 +158,7 @@ class DocumentImages extends ChangeNotifier {
       final cached = _cache.edge(
         request.index,
         zoomed: request.zoomed,
-        translated: request.texts != null,
+        translated: request.changes != null,
       );
       if (cached >= request.edge) {
         _requests.removeAt(0);
@@ -163,7 +176,7 @@ class DocumentImages extends ChangeNotifier {
     final index = request.index;
     String? failure;
     try {
-      final bytes = await render(request.number, request.edge, request.texts);
+      final bytes = await render(request.number, request.edge, request.changes);
       if (!_requests.contains(request)) return;
       final image = await _decode(bytes);
       if (!_requests.contains(request)) {
@@ -175,10 +188,11 @@ class DocumentImages extends ChangeNotifier {
         image,
         request.edge,
         zoomed: request.zoomed,
-        translated: request.texts != null,
+        translated: request.changes != null,
       )) {
         throw const FormatException('页面图像超出显示上限。');
       }
+      if (request.changes case final changes?) _rendered[index] = changes;
     } on PlatformException catch (e) {
       failure = e.message ?? e.code;
     } on FormatException catch (e) {

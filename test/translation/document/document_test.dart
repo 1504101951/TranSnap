@@ -14,6 +14,7 @@ import 'package:transnap/src/translation/document/document_images.dart';
 import 'package:transnap/src/translation/document/document_view.dart';
 import 'package:transnap/src/common/constants/translation/document.dart';
 import 'package:transnap/src/translation/document/document_session.dart';
+import 'package:transnap/src/translation/live/live_region_session.dart';
 
 import '../../support/capture_pixels.dart';
 import '../../support/mock_channel.dart';
@@ -53,8 +54,10 @@ DocumentLayout _layout(List<String> texts) => DocumentLayout.fromMap({
   ],
 });
 
+Future<Map<int, DocumentRegion>> _locate(DocumentPage page) async => const {};
+
 void main() {
-  testWidgets('超长文档选择部分页后逐页显示，只能导出已完成页，重试成功后可导出全部译文', (tester) async {
+  testWidgets('打开后直接翻译全部页，只能导出已完成页，重试成功后可导出全部译文', (tester) async {
     setTestWindowSize(tester, const Size(760, 640));
     final folder = Directory.systemTemp.createTempSync('translation-output-');
     addTearDown(() => folder.deleteSync(recursive: true));
@@ -65,9 +68,9 @@ void main() {
       final args = call.arguments as Map?;
       switch (call.method) {
         case MethodNames.documentInfo:
-          return {'id': 'book', 'name': '示例.pdf', 'count': 501};
+          return {'id': 'book', 'name': '示例.pdf', 'count': 2};
         case DartEngineMethodNames.prepareDocument:
-          return {'service': '模型服务', 'target': '中文', 'billable': true};
+          return null;
         case MethodNames.readDocumentPage:
           return {
             'width': 320,
@@ -87,18 +90,21 @@ void main() {
             translated[args['number'] as int] = texts;
           }
           return bytes;
+        case MethodNames.locateDocumentText:
+          return <int, Object>{};
         case MethodNames.exportDocument:
           final file = File('${folder.path}/${args!['suggestedName']}');
           file.writeAsStringSync('${args['pages']}');
           return file.path;
         case DartEngineMethodNames.translateDocumentPage:
           final text = (args!['texts'] as List).single;
-          if (offline && text == 'page 501') {
+          if (offline && text == 'page 2') {
             throw PlatformException(code: 'offline', message: '连接已中断');
           }
           return {
-            'texts': [text == 'page 501' ? '尾页' : '首页'],
+            'texts': [text == 'page 2' ? '尾页' : '首页'],
             'alreadyTarget': false,
+            'terms': <int, Object>{},
           };
         case MethodNames.saveTextFile:
           final file = File('${folder.path}/${args!['suggestedName']}');
@@ -108,11 +114,6 @@ void main() {
       return null;
     });
     await tester.pumpWidget(const DocumentApp());
-    await tester.pumpAndSettle();
-    expect(find.text(pageLimitMessage), findsOneWidget);
-    expect(find.textContaining('使用 API 服务会产生调用费用'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), '501,1');
-    await tester.tap(find.text('开始翻译'));
     await _settle(tester);
     expect(find.text('第 1 / 2 页'), findsOneWidget);
     expect(find.text('连接已中断'), findsNothing);
@@ -137,7 +138,7 @@ void main() {
     expect(find.text('连接已中断'), findsNothing);
     expect(translated, {
       1: {0: '首页'},
-      501: {0: '尾页'},
+      2: {0: '尾页'},
     });
     await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
     await tester.pumpAndSettle();
@@ -201,7 +202,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       File('${folder.path}/示例-译文.pdf').readAsStringSync(),
-      '[{number: 1, texts: {0: 首页}}, {number: 501, texts: {0: 尾页}}]',
+      '[{number: 1, texts: {0: 首页}, terms: {}}, {number: 2, texts: {0: 尾页}, terms: {}}]',
     );
   });
   testWidgets('未完成显示原页与等待环，悬停两侧对应高亮，目标语言页不盖住原文', (tester) async {
@@ -213,7 +214,7 @@ void main() {
         case MethodNames.documentInfo:
           return {'id': 'single', 'name': '正文.pdf', 'count': 1};
         case DartEngineMethodNames.prepareDocument:
-          return {'service': '系统翻译', 'target': '中文', 'billable': false};
+          return null;
         case MethodNames.renderDocumentPage:
           return bytes;
         case MethodNames.readDocumentPage:
@@ -230,8 +231,6 @@ void main() {
       return null;
     });
     await tester.pumpWidget(const DocumentApp());
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('开始翻译'));
     await tester.pump();
     await awaitCaptureSource(tester);
     final ring = find.byWidgetPredicate(
@@ -270,6 +269,7 @@ void main() {
     translation.complete({
       'texts': ['正文'],
       'alreadyTarget': true,
+      'terms': <int, Object>{},
     });
     await tester.pumpAndSettle();
     expect(find.text('本页已是目标语言'), findsOneWidget);
@@ -352,29 +352,6 @@ void main() {
     expect(fourth.debugDisposed, isTrue);
   });
 
-  test('页范围自然排序、去重、按实际选中页数限 500 页，不展开超长输入', () {
-    expect(documentPages('', 500), List.generate(500, (i) => i + 1));
-    expect(documentPages('8, 1-5，3-4, 7', 520), [1, 2, 3, 4, 5, 7, 8]);
-    expect(documentPages('501-1000, 501', 1000), hasLength(500));
-    for (final range in [
-      '',
-      '1-501',
-      '1-500, 999',
-      '0',
-      '-3',
-      '1,',
-      '3-2',
-      '1.4',
-      '1001',
-      '1-99999999999999999999999999',
-    ]) {
-      expect(
-        () => documentPages(range, 1000),
-        throwsFormatException,
-        reason: range,
-      );
-    }
-  });
   test('表格逐行提取，已完成页可以导出，失败页可单独重试且不覆盖已完成页', () async {
     var failed = true;
     final session = DocumentSession(
@@ -385,14 +362,12 @@ void main() {
         if (failed && texts.first == 'Next') {
           throw PlatformException(code: 'offline', message: '连接中断');
         }
-        return (
-          texts: [for (final text in texts) '译 $text'],
-          alreadyTarget: false,
-        );
+        return ParagraphResult([for (final text in texts) '译 $text']);
       },
+      locate: _locate,
       pause: (_) {},
     );
-    await session.start('', 2);
+    await session.start(2);
     expect(session.pages.first.layout!.blocks.map((block) => block.text), [
       'Heading',
       'col 1\tcol 2',
@@ -414,14 +389,241 @@ void main() {
     );
     session.dispose();
   });
+  testWidgets('中文段落两侧默认标出英文与它的译文，悬停时整段对照', (tester) async {
+    setTestWindowSize(tester, const Size(1120, 760));
+    final bytes = await tester.runAsync(() => _png(320, 480));
+    Map? rendered;
+    mockChannel(const MethodChannel(ChannelNames.settings), (call) async {
+      switch (call.method) {
+        case MethodNames.documentInfo:
+          return {'id': 'mixed', 'name': '混排.pdf', 'count': 1};
+        case MethodNames.renderDocumentPage:
+          final args = call.arguments as Map;
+          if (args['texts'] != null) rendered = args['terms'] as Map;
+          return bytes;
+        case MethodNames.readDocumentPage:
+          return {
+            'width': 320,
+            'height': 480,
+            'blocks': [
+              {'text': 'Hello', 'x': 20, 'y': 20, 'width': 40, 'height': 20},
+              {
+                'text': '返回 cards 列表',
+                'x': 20,
+                'y': 200,
+                'width': 200,
+                'height': 20,
+              },
+            ],
+          };
+        case MethodNames.locateDocumentText:
+          expect((call.arguments as Map)['terms'], {
+            1: [
+              [3, 8, 3, 5],
+            ],
+          });
+          return {
+            0: {
+              'bounds': [20.0, 20.0, 120.0, 50.0],
+              'source': <Object>[],
+              'target': <Object>[],
+            },
+            1: {
+              'bounds': [20.0, 200.0, 180.0, 20.0],
+              'source': [
+                [60.0, 200.0, 50.0, 20.0],
+              ],
+              'target': [
+                [62.0, 200.0, 24.0, 20.0],
+              ],
+            },
+          };
+        case DartEngineMethodNames.translateDocumentPage:
+          return {
+            'texts': ['你好，这是译文', '返回 卡片 列表'],
+            'alreadyTarget': false,
+            'terms': {
+              1: [
+                [3, 8, 3, 5],
+              ],
+            },
+          };
+      }
+      return null;
+    });
+    await tester.pumpWidget(const DocumentApp());
+    await _settle(tester);
+    final images = find.descendant(
+      of: find.byType(DocumentView),
+      matching: find.byType(RawImage),
+    );
+    Finder tinted(double alpha) => find.descendant(
+      of: find.byType(DocumentView),
+      matching: find.byWidgetPredicate(
+        (w) =>
+            w is DecoratedBox &&
+            w.decoration is BoxDecoration &&
+            (w.decoration as BoxDecoration).color?.a == alpha,
+      ),
+    );
+    expect(rendered, {
+      1: [
+        [3, 8, 3, 5],
+      ],
+    });
+    final marks = tinted(0.2);
+    final highlights = tinted(0.12);
+    final left = tester.getRect(images.first);
+    final right = tester.getRect(images.last);
+    final scale = left.width / 320;
+    Matcher at(Rect page, Rect rect) => rectMoreOrLessEquals(
+      Rect.fromLTWH(
+        page.left + rect.left * scale,
+        page.top + rect.top * scale,
+        rect.width * scale,
+        rect.height * scale,
+      ),
+      epsilon: 0.01,
+    );
+    void expectMarks() {
+      expect(marks, findsNWidgets(2));
+      expect(
+        tester.getRect(marks.first),
+        at(left, const Rect.fromLTWH(60, 200, 50, 20)),
+      );
+      expect(
+        tester.getRect(marks.last),
+        at(right, const Rect.fromLTWH(62, 200, 24, 20)),
+      );
+    }
+
+    expectMarks();
+    expect(highlights, findsNothing);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer();
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(right.topLeft + const Offset(130, 65) * scale);
+    await tester.pump();
+    expect(highlights, findsNWidgets(2));
+    expect(
+      tester.getRect(highlights.first),
+      at(left, const Rect.fromLTWH(20, 20, 40, 20)),
+    );
+    expect(
+      tester.getRect(highlights.last),
+      at(right, const Rect.fromLTWH(20, 20, 120, 50)),
+    );
+    await mouse.moveTo(left.topLeft + const Offset(200, 210) * scale);
+    await tester.pump();
+    expect(highlights, findsNWidgets(2));
+    expect(
+      tester.getRect(highlights.first),
+      at(left, const Rect.fromLTWH(20, 200, 200, 20)),
+    );
+    expect(
+      tester.getRect(highlights.last),
+      at(right, const Rect.fromLTWH(20, 200, 180, 20)),
+    );
+    expectMarks();
+  });
+
+  test('重新翻译只替换当前页，优先于其他待处理页，失败后仍可重试', () async {
+    final third = Completer<void>();
+    final startedThird = Completer<void>();
+    final counts = <String, int>{};
+    final order = <String>[];
+    var offline = false;
+    final session = DocumentSession(
+      read: (number) async => _layout(['$number']),
+      translate: (texts) async {
+        final text = texts.single;
+        order.add(text);
+        if (offline) throw PlatformException(code: 'offline', message: '连接中断');
+        final count = counts.update(text, (n) => n + 1, ifAbsent: () => 1);
+        if (text == '3' && count == 1) {
+          startedThird.complete();
+          await third.future;
+        }
+        return ParagraphResult(['译 $text-$count']);
+      },
+      locate: _locate,
+      pause: (_) {},
+    );
+    final running = session.start(4);
+    await startedThird.future;
+    unawaited(session.retranslate());
+    expect(session.current.pending, isTrue);
+    expect(session.completed, 1);
+    third.complete();
+    await running;
+    expect(order, ['1', '2', '3', '1', '4']);
+    expect(
+      session.export(DocumentExport.text),
+      '译 1-2\n\n译 2-1\n\n译 3-1\n\n译 4-1',
+    );
+    offline = true;
+    await session.retranslate();
+    expect(session.current.error, '连接中断');
+    expect(session.completed, 3);
+    offline = false;
+    await session.retry();
+    expect(session.current.changes?.texts, {0: '译 1-3'});
+    session.dispose();
+  });
+
+  test('重新翻译后不再显示旧译文图，原图保留', () async {
+    final images = DocumentImages(
+      (number, edge, changes) => _png(changes?.texts[0] == '新' ? 30 : 20, 2),
+    );
+    Future<void> shown(bool Function() ready) async {
+      final done = Completer<void>();
+      void check() {
+        if (ready() && !done.isCompleted) done.complete();
+      }
+
+      images.addListener(check);
+      check();
+      await done.future.timeout(const Duration(seconds: 3));
+      images.removeListener(check);
+    }
+
+    images.show(
+      [1],
+      0,
+      80,
+      1,
+      [
+        const DocumentChanges({0: '旧'}),
+      ],
+    );
+    await shown(() => images.translated?.width == 20);
+    final original = images.image;
+    images.show([1], 0, 80, 1, [null]);
+    expect(images.translated, isNull);
+    expect(images.image, same(original));
+    images.show(
+      [1],
+      0,
+      80,
+      1,
+      [
+        const DocumentChanges({0: '新'}),
+      ],
+    );
+    await shown(() => images.translated != null);
+    expect(images.translated!.width, 30);
+    images.dispose();
+  });
+
   test('提取未完成时暂停，页面留在待处理状态，继续后恢复处理', () async {
     final read = Completer<DocumentLayout>();
     final session = DocumentSession(
       read: (_) => read.future,
-      translate: (texts) async => (texts: texts, alreadyTarget: true),
+      translate: (texts) async => ParagraphResult(texts, alreadyTarget: true),
+      locate: _locate,
       pause: (_) {},
     );
-    final running = session.start('', 1);
+    final running = session.start(1);
     session.togglePause();
     read.complete(_layout(['正文']));
     await running;
@@ -446,8 +648,9 @@ void main() {
           startedFourth.complete();
           await fourth.future;
         }
-        return (texts: ['译 $page'], alreadyTarget: false);
+        return ParagraphResult(['译 $page']);
       },
+      locate: _locate,
       pause: (_) {},
     );
     session.addListener(() {
@@ -461,7 +664,7 @@ void main() {
         lessThanOrEqualTo(2),
       );
     });
-    final running = session.start('', 5);
+    final running = session.start(5);
     await Future<void>.delayed(Duration.zero);
     expect(session.pages.where((p) => p.layout != null).map((p) => p.number), [
       1,
@@ -490,11 +693,11 @@ void main() {
     final delayed = Completer<DocumentLayout>();
     final session = DocumentSession(
       read: (n) async => n == 2 ? delayed.future : _layout(['$n']),
-      translate: (texts) async =>
-          (texts: ['译 ${texts.single}'], alreadyTarget: false),
+      translate: (texts) async => ParagraphResult(['译 ${texts.single}']),
+      locate: _locate,
       pause: (_) {},
     );
-    final running = session.start('', 4);
+    final running = session.start(4);
     await Future<void>.delayed(Duration.zero);
     expect(session.export(DocumentExport.text), '译 1');
     session.select(3);
@@ -517,11 +720,12 @@ void main() {
       read: (number) async => number == 1 ? first.future : _layout(['$number']),
       translate: (texts) async {
         if (texts.single == '1') await last.future;
-        return (texts: texts, alreadyTarget: true);
+        return ParagraphResult(texts, alreadyTarget: true);
       },
+      locate: _locate,
       pause: (_) {},
     );
-    final running = session.start('', 3);
+    final running = session.start(3);
     session.select(2);
     first.complete(_layout(['1']));
     await Future<void>.delayed(Duration.zero);
@@ -536,10 +740,11 @@ void main() {
   test('空白页不显示同语种提示，段落数不符的页保留原图且不导出', () async {
     final session = DocumentSession(
       read: (number) async => _layout(number == 1 ? [] : ['段落']),
-      translate: (texts) async => (texts: <String>[], alreadyTarget: false),
+      translate: (texts) async => const ParagraphResult([]),
+      locate: _locate,
       pause: (_) {},
     );
-    await session.start('', 2);
+    await session.start(2);
     expect(session.current.result?.alreadyTarget, isFalse);
     expect(session.completed, 1);
     expect(session.pages.last.error, isNotEmpty);
@@ -558,8 +763,8 @@ void main() {
           {'text': '不变', 'x': 0, 'y': 20, 'width': 50, 'height': 10},
         ],
       })
-      ..result = (texts: ['你好', '不变'], alreadyTarget: false);
-    expect(page.changes, {1: '你好'});
+      ..result = const ParagraphResult(['你好', '不变']);
+    expect(page.changes?.texts, {1: '你好'});
   });
 
   test('解码图按宽高乘 4 计入 500 MB，保留当前与相邻页，按最近使用顺序淘汰', () {

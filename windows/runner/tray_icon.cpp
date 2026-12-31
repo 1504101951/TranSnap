@@ -264,8 +264,6 @@ void TrayIcon::ShowMenu() {
   if (recording_) {
     add(paused_ ? L"继续录音" : L"暂停录音", kPause);
     add(L"放弃录音", kDiscard);
-  } else {
-    add(L"录音来源", kSource);
   }
   add();
   add(L"历史记录", kOpenHistory);
@@ -274,17 +272,6 @@ void TrayIcon::ShowMenu() {
   add(L"检查更新", kCheckForUpdates);
   add(L"退出", kQuit);
   HMENU menu = ::CreatePopupMenu();
-  HMENU sources = nullptr;
-  if (!recording_) {
-    sources = ::CreatePopupMenu();
-    const auto value = actions_.meeting_source();
-    const auto option = [&](const char* key, UINT command, const wchar_t* label) {
-      ::AppendMenuW(sources, MF_STRING | (value == key ? MF_CHECKED : MF_UNCHECKED), command, label);
-    };
-    option(protocol::kSpeechBoth, kBoth, L"麦克风与系统声音");
-    option(protocol::kSpeechMicrophone, kMic, L"仅麦克风");
-    option(protocol::kSpeechSystem, kSystem, L"仅系统声音");
-  }
   for (Item& item : items) {
     bool separator = item.text.empty();
     item.accessible.dwMSAASignature = static_cast<DWORD>(MSAA_MENU_SIG);
@@ -295,10 +282,6 @@ void TrayIcon::ShowMenu() {
     info.fMask = MIIM_FTYPE | MIIM_ID | MIIM_DATA | MIIM_STATE;
     info.fType = MFT_OWNERDRAW | (separator ? MFT_SEPARATOR : 0u);
     info.fState = item.checked ? MFS_CHECKED : MFS_UNCHECKED;
-    if (item.command == kSource) {
-      info.fMask |= MIIM_SUBMENU;
-      info.hSubMenu = sources;
-    }
     info.wID = item.command;
     info.dwItemData = reinterpret_cast<ULONG_PTR>(&item);
     ::InsertMenuItemW(menu, static_cast<UINT>(::GetMenuItemCount(menu)), TRUE, &info);
@@ -322,16 +305,13 @@ void TrayIcon::ShowMenu() {
   } else if (command == kDocument) {
     actions_.document();
   } else if (command == kCaption) {
-    actions_.speech(protocol::kSpeechCaptions, {});
+    actions_.speech(protocol::kSpeechCaptions);
   } else if (command == kMeeting) {
-    actions_.speech(protocol::kSpeechMeeting, {});
+    actions_.speech(protocol::kSpeechMeeting);
   } else if (command == kPause) {
-    actions_.speech(protocol::kSpeechPause, {});
+    actions_.speech(protocol::kSpeechPause);
   } else if (command == kDiscard) {
-    actions_.speech(protocol::kSpeechDiscard, {});
-  } else if (command == kBoth || command == kMic || command == kSystem) {
-    actions_.speech(protocol::kSpeechSource, command == kBoth ? protocol::kSpeechBoth :
-                    command == kMic ? protocol::kSpeechMicrophone : protocol::kSpeechSystem);
+    actions_.speech(protocol::kSpeechDiscard);
   } else if (command == kOpenSettings) {
     actions_.open_settings();
   } else if (command == kOpenHistory) {

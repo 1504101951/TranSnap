@@ -75,16 +75,15 @@ class _MeetingPageState extends State<_MeetingPage> {
   }
 
   Future<void> _remove([MeetingInfo? item]) async {
-    final all = item == null;
-    final confirmed = await NativeGlassDialog.confirm(
-      context: context,
-      title: all ? '清空全部录音' : '删除录音',
-      message: all
-          ? '所有录音的音频、转写和总结都将被删除，无法撤销。'
-          : '将删除「${item.title}」的音频、转写和总结，无法撤销。',
-      confirmLabel: all ? '清空全部' : '删除',
-      destructive: true,
-    );
+    final confirmed = item == null
+        ? await NativeGlassDialog.confirm(
+            context: context,
+            title: '清空全部录音',
+            message: '所有录音的音频、转写和总结都将被删除，无法撤销。',
+            confirmLabel: '清空全部',
+            destructive: true,
+          )
+        : await confirmMeetingRemoval(context, item.title);
     if (confirmed && mounted) {
       await _request(DartEngineMethodNames.removeMeetings, {'id': ?item?.id});
     }

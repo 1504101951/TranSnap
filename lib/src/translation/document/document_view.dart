@@ -37,18 +37,14 @@ class DocumentView extends StatefulWidget {
 
 class _DocumentViewState extends State<DocumentView> {
   late final _numbers = [for (final page in widget.pages) page.number];
-  final _hovered = ValueNotifier<Rect?>(null);
+  final _hovered = ValueNotifier<int?>(null);
   final _pan = ValueNotifier(Offset.zero);
 
-  List<Map<int, String>?> _texts = const [];
+  List<DocumentChanges?> _shown = const [];
 
-  List<Map<int, String>?> _changes() => [
+  List<DocumentChanges?> _changes() => [
     for (final (index, page) in widget.pages.indexed)
-      (index - widget.index).abs() <= 1 &&
-              page.result != null &&
-              page.changes.isNotEmpty
-          ? page.changes
-          : null,
+      (index - widget.index).abs() <= 1 ? page.changes : null,
   ];
 
   void _show() => widget.images.show(
@@ -56,7 +52,7 @@ class _DocumentViewState extends State<DocumentView> {
     widget.index,
     widget.edge,
     widget.zoom,
-    _texts = _changes(),
+    _shown = _changes(),
   );
 
   @override
@@ -78,7 +74,7 @@ class _DocumentViewState extends State<DocumentView> {
     if (oldWidget.index != widget.index ||
         oldWidget.zoom != widget.zoom ||
         oldWidget.edge != widget.edge ||
-        !listEquals(_texts, _changes())) {
+        !listEquals(_shown, _changes())) {
       _show();
     }
   }
@@ -185,6 +181,7 @@ class _DocumentViewState extends State<DocumentView> {
                                 page,
                                 content,
                                 dark,
+                                translated: translated,
                               ),
                               builder: (_, pan, child) => Positioned.fromRect(
                                 rect: Rect.fromCenter(
@@ -203,7 +200,7 @@ class _DocumentViewState extends State<DocumentView> {
                                   active:
                                       error == null &&
                                       (page.pending ||
-                                          (page.changes.isNotEmpty &&
+                                          (page.changes != null &&
                                               translation == null)),
                                   color: NativeGlassTheme.accentOf(context),
                                   child: const SizedBox.square(
@@ -226,7 +223,13 @@ class _DocumentViewState extends State<DocumentView> {
     },
   );
 
-  Widget _surface(ui.Image image, DocumentPage page, Size size, bool dark) {
+  Widget _surface(
+    ui.Image image,
+    DocumentPage page,
+    Size size,
+    bool dark, {
+    required bool translated,
+  }) {
     final radius = BorderRadius.circular(4);
     final accent = NativeGlassTheme.accentOf(context);
     final bounds = Offset.zero & size;
@@ -244,14 +247,29 @@ class _DocumentViewState extends State<DocumentView> {
           children: [
             RawImage(image: image, fit: BoxFit.fill),
             if (layout != null)
-              for (final (index, block) in layout.blocks.indexed)
+              for (final rect in page.marks(translated: translated))
+                Positioned.fromRect(
+                  rect: mapRectToFitted(rect, layout.size, bounds),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.2),
+                      borderRadius: radius,
+                    ),
+                  ),
+                ),
+            if (layout != null)
+              for (var index = 0; index < layout.blocks.length; index++)
                 Positioned.fromRect(
                   key: ValueKey((page.number, index)),
-                  rect: mapRectToFitted(block.rect, layout.size, bounds),
+                  rect: mapRectToFitted(
+                    page.area(index, translated: translated),
+                    layout.size,
+                    bounds,
+                  ),
                   child: MouseRegion(
-                    onEnter: (_) => _hovered.value = block.rect,
+                    onEnter: (_) => _hovered.value = index,
                     onExit: (_) {
-                      if (_hovered.value == block.rect) _hovered.value = null;
+                      if (_hovered.value == index) _hovered.value = null;
                     },
                     child: const SizedBox.expand(),
                   ),
@@ -259,11 +277,16 @@ class _DocumentViewState extends State<DocumentView> {
             if (layout != null)
               ValueListenableBuilder(
                 valueListenable: _hovered,
-                builder: (_, rect, _) => rect == null
-                    ? const SizedBox.shrink()
-                    : Positioned.fromRect(
-                        rect: mapRectToFitted(rect, layout.size, bounds),
-                        child: IgnorePointer(
+                builder: (_, hovered, _) => IgnorePointer(
+                  child: Stack(
+                    children: [
+                      if (hovered != null)
+                        Positioned.fromRect(
+                          rect: mapRectToFitted(
+                            page.area(hovered, translated: translated),
+                            layout.size,
+                            bounds,
+                          ),
                           child: DecoratedBox(
                             decoration: BoxDecoration(
                               color: accent.withValues(alpha: 0.12),
@@ -272,7 +295,9 @@ class _DocumentViewState extends State<DocumentView> {
                             ),
                           ),
                         ),
-                      ),
+                    ],
+                  ),
+                ),
               ),
           ],
         ),

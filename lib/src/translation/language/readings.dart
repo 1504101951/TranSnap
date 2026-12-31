@@ -76,12 +76,14 @@ class Readings {
     '音樂': 'yīn yuè',
   };
 
+  String? word(String text) =>
+      _english[text.toLowerCase().replaceAll('’', "'").codeUnits];
+
   Iterable<Reading> of(String text, String? language) sync* {
     final base = language?.split('-').first;
     if (base == 'en') {
       for (final word in _words.allMatches(text)) {
-        final key = word[0]!.toLowerCase().replaceAll('’', "'");
-        final label = _english[key.codeUnits];
+        final label = this.word(word[0]!);
         if (label != null) {
           yield (start: word.start, end: word.end, label: label);
         }

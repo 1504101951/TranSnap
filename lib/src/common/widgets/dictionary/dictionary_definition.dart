@@ -45,15 +45,16 @@ List<DefinitionLine> parseDefinition(String definition) {
   final lines = <DefinitionLine>[];
   var rest = text;
   final header = _header.firstMatch(text);
-  if (header != null) {
+  final entry = header ?? _hanHeader.firstMatch(text);
+  if (entry != null) {
     lines.add(
       DefinitionLine(
         DefinitionLineKind.headword,
-        header[1]!.trim(),
-        phonetic: header[2]!.trim(),
+        entry[1]!.trim(),
+        phonetic: entry[2]!.trim(),
       ),
     );
-    rest = text.substring(header.end);
+    rest = text.substring(entry.end);
   }
   final segments = rest
       .split(_boundary)
@@ -94,6 +95,11 @@ const _pinyinWord = "[a-zA-Zü'’-]*[$_toned][a-zA-Zü'’$_toned-]*";
 
 final _pinyin = RegExp(
   '(?<=[${Han.ranges}）…])\\s+($_pinyinWord…?(?:[,，]?\\s+(?:$_pinyinWord|de|le|zhe|zi)(?![a-z])…?)*)',
+  unicode: true,
+);
+
+final _hanHeader = RegExp(
+  '^([${Han.ranges}，]+)\\s+($_pinyinWord(?:[,，]?\\s+(?:$_pinyinWord|de|le|zhe|zi)(?![a-z]))*)\\s*',
   unicode: true,
 );
 

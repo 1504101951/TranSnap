@@ -12,6 +12,7 @@ add_executable(${BINARY_NAME} WIN32
   "capture_target.cpp"
   "clipboard.cpp"
   "credentials.cpp"
+  "document_flow.cpp"
   "document_page.cpp"
   "document_render.cpp"
   "document_window.cpp"

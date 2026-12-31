@@ -41,16 +41,10 @@ final class SpeechController {
         }
     }
 
-    func command(_ action: SpeechAction, source: String? = nil) {
-        var args = ["action": action.rawValue]
-        args["source"] = source
-        bridge?.requestApplication(AppConstants.speechCommandMethod, arguments: args) { [weak self] result in
-            if let error = result as? FlutterError {
-                if self?.requestedPermissions.isEmpty == true {
-                    AlertPresenter.present(title: "语音操作失败", info: error.message ?? "")
-                }
-            } else if action == .source {
-                StatusBarController.shared.refreshSettings?()
+    func command(_ action: SpeechAction) {
+        bridge?.requestApplication(AppConstants.speechCommandMethod, arguments: ["action": action.rawValue]) { [weak self] result in
+            if let error = result as? FlutterError, self?.requestedPermissions.isEmpty == true {
+                AlertPresenter.present(title: "语音操作失败", info: error.message ?? "")
             }
         }
     }

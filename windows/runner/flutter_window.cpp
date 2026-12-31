@@ -78,10 +78,7 @@ bool FlutterWindow::OnCreate() {
                         [this]() { bridge_->CheckForUpdates(); },
                         [this]() { ::PostMessageW(GetHandle(), WM_CLOSE, 0, 0); },
                         [this]() { document_->Choose(); },
-                        [this](const std::string& action, const std::string& source) {
-                          bridge_->Voice().Command(action, source);
-                        },
-                        [this]() { return bridge_->Voice().MeetingSource(); }});
+                        [this](const std::string& action) { bridge_->Voice().Command(action); }});
   bridge_->Voice().Connect(*settings_window_, *history_window_, *tray_);
   if (auto* host = bridge_->Mcp()) {
     host->OnStatus([this](bool controlling, bool capturing) { tray_->McpStatus(controlling, capturing); });

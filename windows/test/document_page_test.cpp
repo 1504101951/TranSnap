@@ -85,3 +85,20 @@ TEST(DocumentPage, KeepsTranslationInsideCellAndAboveNextParagraph) {
   EXPECT_EQ(blocks[0].background, (document_page::Color{255, 255, 255}));
   EXPECT_LE(blocks[1].box.y + blocks[1].box.height, blocks[2].cover.y);
 }
+
+TEST(DocumentPage, MeasuresRowPitchAndStrikethroughWithoutMistakingRules) {
+  auto image = White(200, 100);
+  Fill(image, 0, 5, 30, 1);
+  Fill(image, 0, 60, 200, 1);
+  const auto blocks = Blocks(Paragraphs({Text(L"这是一句话", 0, 0), Text(L"的后半", 0, 20)}, image), image);
+  ASSERT_EQ(blocks.size(), 1u);
+  const auto& block = blocks[0];
+  ASSERT_EQ(block.rows.size(), 2u);
+  EXPECT_EQ(block.rows[0].last, 5);
+  EXPECT_EQ(block.rows[1].last, 8);
+  EXPECT_EQ(block.pitch, 20);
+  EXPECT_EQ(block.strokes[1].size(), 1u);
+  EXPECT_EQ(block.strokes[1][0].bottom - block.strokes[1][0].top, 1);
+  EXPECT_EQ(block.strokes[4].size(), 0u);
+  EXPECT_EQ(block.strokes[6].size(), 0u);
+}
