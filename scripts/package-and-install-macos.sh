@@ -361,7 +361,7 @@ if [[ "$identity" == "-" ]]; then
   exit 1
 fi
 identities="$(security find-identity -v -p codesigning)"
-certificate="$(awk -v name="\"$identity\"" 'index($0, name) { print $2 }' <<< "$identities")"
+certificate="$(awk -v name="\"$identity\"" 'index($0, name) { print $2 }' <<< "$identities" | sort -u)"
 if [[ ! "$certificate" =~ ^[[:xdigit:]]{40}$ ]]; then
   echo "无法唯一确定有效代码签名身份：${identity}。请在钥匙串中完成证书和私钥配置。" >&2
   exit 1
